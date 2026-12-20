@@ -10,16 +10,17 @@ const DISCIPLINES = ["Jardin aquatique", "École de natation", "Natation course"
 const q1 = (sql: string, ...a: unknown[]) => (db.prepare(sql).get(...a) as any)?.n ?? 0;
 const debutSaison = `${new Date().getMonth() >= 8 ? new Date().getFullYear() : new Date().getFullYear() - 1}-09-01`;
 const stats = {
-  nageurs: q1("SELECT COUNT(*) n FROM nageurs WHERE actif = 1 AND masque = 0 AND maj_le IS NOT NULL"),
+  nageurs: q1("SELECT COUNT(DISTINCT r.iuf) n FROM courses r JOIN competitions k ON k.idcpt = r.idcpt JOIN nageurs n ON n.iuf = r.iuf WHERE k.date >= ? AND n.actif = 1 AND n.masque = 0 AND n.maj_le IS NOT NULL", debutSaison),
   compets: q1("SELECT COUNT(*) n FROM competitions WHERE date >= ?", debutSaison),
   courses: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ?", debutSaison),
   podiums: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ? AND c.place <= 3", debutSaison),
 };
 const top = (db.prepare(`SELECT p.iuf, n.nom, p.epreuve, p.bassin, p.temps, p.points FROM perfs p JOIN nageurs n ON n.iuf = p.iuf
-  WHERE n.actif = 1 AND n.masque = 0 AND p.points = (SELECT MAX(points) FROM perfs WHERE iuf = p.iuf) GROUP BY p.iuf ORDER BY p.points DESC LIMIT 8`).all() as any[])
+  WHERE n.actif = 1 AND n.masque = 0 AND p.points = (SELECT MAX(points) FROM perfs WHERE iuf = p.iuf)
+  AND EXISTS (SELECT 1 FROM courses r JOIN competitions k ON k.idcpt = r.idcpt WHERE r.iuf = n.iuf AND k.date >= ?) GROUP BY p.iuf ORDER BY p.points DESC LIMIT 8`).all(debutSaison) as any[])
   .map((p) => ({ ...p, prenom: p.nom.split(" ").filter((m: string) => m !== m.toUpperCase()).join(" ") || p.nom, initiale: p.nom.charAt(0) }));
 const CHIFFRES = stats.nageurs > 0 ? [
-  { n: stats.nageurs, suffixe: "", libelle: "nageurs classés FFN" },
+  { n: stats.nageurs, suffixe: "", libelle: "nageurs en compétition cette saison" },
   { n: stats.compets, suffixe: "", libelle: "compétitions cette saison" },
   { n: stats.courses, suffixe: "", libelle: "courses nagées" },
   { n: stats.podiums, suffixe: "", libelle: "podiums" },
@@ -44,7 +45,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
           <span class="ligne"><span class="hero__soleil">centième</span></span>
           <span class="ligne"><span>compte.</span></span>
         </h1>
-        <p class="hero__texte">Du premier plouf au podium : école de natation, compétition, artistique, water-polo. {stats.nageurs > 0 ? `${stats.nageurs} nageurs classés FFN cette saison.` : "Huit activités, de 3 à 80 ans."}</p>
+        <p class="hero__texte">Du premier plouf au podium : école de natation, compétition, artistique, water-polo. {stats.nageurs > 0 ? `${stats.nageurs} nageurs en compétition cette saison.` : "Huit activités, de 3 à 80 ans."}</p>
         <div class="hero__actions">
           <a class="bouton bouton--soleil" href="/inscription">S'inscrire <span class="fleche">→</span></a>
           <a class="bouton bouton--verre" href="/nageurs">Voir les nageurs</a>
