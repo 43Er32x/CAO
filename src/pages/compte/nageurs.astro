@@ -106,15 +106,15 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
 </Base>
 <style>
   .deco { margin-top: 1.5rem; }
-  .info, .erreur { padding: .9rem 1.2rem; border-radius: 16px; font-weight: 600; }
+  .info, .erreur { padding: .9rem 1.2rem; border-radius: 4px; font-weight: 600; }
   .info { background: #dff7e9; color: #13633b; } .erreur { background: #ffe9e6; color: #a5281b; }
   .mes { display: grid; grid-template-columns: 1.5fr 1fr; gap: 3rem; align-items: start; }
   .mes h2 { font-size: 2.4rem; }
   .vide { color: var(--doux); }
   .cartes-nageurs { list-style: none; padding: 0; margin: 0 0 2rem; display: grid; gap: .8rem; }
-  .nageur { display: grid; grid-template-columns: 3.4rem 1fr auto auto; align-items: center; gap: 1.2rem; padding: 1rem 1.3rem; background: #fff; border-radius: 22px; text-decoration: none; color: inherit; box-shadow: var(--ombre); transition: transform .4s var(--ressort); }
+  .nageur { display: grid; grid-template-columns: 3.4rem 1fr auto auto; align-items: center; gap: 1.2rem; padding: 1rem 1.3rem; background: #fff; border-radius: 4px; text-decoration: none; color: inherit; box-shadow: var(--ombre); transition: transform .4s var(--ressort); }
   .nageur:hover { transform: translateX(6px); }
-  .nageur__avatar { width: 3.4rem; height: 3.4rem; border-radius: 18px; display: grid; place-items: center; font-family: var(--titre); font-weight: 800; font-size: 1.5rem; color: #fff; background: linear-gradient(135deg, var(--lagon), var(--ocean)); }
+  .nageur__avatar { width: 3.4rem; height: 3.4rem; border-radius: 4px; display: grid; place-items: center; font-family: var(--titre); font-weight: 800; font-size: 1.5rem; color: #fff; background: linear-gradient(135deg, var(--lagon), var(--ocean)); }
   .nageur__avatar--F { background: linear-gradient(135deg, #ff8fb1, var(--corail)); }
   .nageur__nom strong { display: block; font-family: var(--titre); font-size: 1.3rem; color: var(--abysse); }
   .nageur__nom em { font-style: normal; color: var(--doux); font-size: .9rem; }
@@ -123,12 +123,12 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
   .recherche { display: grid; gap: .8rem; }
   .recherche label { display: grid; } .recherche label span { color: var(--doux); font-size: .9rem; }
   .recherche__ligne { display: flex; gap: .6rem; }
-  .recherche input { flex: 1; font: inherit; padding: .9rem 1.1rem; border: 2px solid #d3deef; border-radius: 16px; min-width: 0; }
+  .recherche input { flex: 1; font: inherit; padding: .9rem 1.1rem; border: 2px solid #d3deef; border-radius: 4px; min-width: 0; }
   .resultats { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .5rem; }
-  .resultats li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; background: #fff; padding: .7rem .7rem .7rem 1.2rem; border-radius: 18px; }
+  .resultats li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; background: #fff; padding: .7rem .7rem .7rem 1.2rem; border-radius: 4px; }
   .resultats .bouton { padding: .6rem 1.1rem; }
   .fil { list-style: none; padding: 0; margin: 0 0 2rem; display: grid; gap: .8rem; }
-  .fil li { display: grid; grid-template-columns: 2rem 1fr; gap: .6rem; background: #fff; padding: 1rem 1.2rem; border-radius: 18px; }
+  .fil li { display: grid; grid-template-columns: 2rem 1fr; gap: .6rem; background: #fff; padding: 1rem 1.2rem; border-radius: 4px; }
   .fil em { font-style: normal; color: var(--doux); font-size: .92rem; } .fil b { color: #13863f; }
   .danger summary { cursor: pointer; color: var(--doux); font-size: .9rem; }
   @media (max-width: 900px) { .mes { grid-template-columns: 1fr; } .nageur { grid-template-columns: 3rem 1fr auto; } .nageur__stat:last-child { display: none; } }

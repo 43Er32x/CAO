@@ -1,35 +1,68 @@
 ---
+export const prerender = false;
+import { db } from "../lib/db.mjs";
 import Base from "../layouts/Base.astro";
 import Eau from "../components/Eau.astro";
 import { ACTIVITES, AGES, ENVIES, CLUB, CALENDRIER, ACTUALITES } from "../data/club";
 const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const DISCIPLINES = ["Jardin aquatique", "École de natation", "Natation course", "Natation artistique", "Water-polo", "Aquaform", "Natation loisir", "Adultes débutants"];
-const CHIFFRES = [
+const q1 = (sql: string, ...a: unknown[]) => (db.prepare(sql).get(...a) as any)?.n ?? 0;
+const debutSaison = `${new Date().getMonth() >= 8 ? new Date().getFullYear() : new Date().getFullYear() - 1}-09-01`;
+const stats = {
+  nageurs: q1("SELECT COUNT(*) n FROM nageurs WHERE actif = 1 AND masque = 0 AND maj_le IS NOT NULL"),
+  compets: q1("SELECT COUNT(*) n FROM competitions WHERE date >= ?", debutSaison),
+  courses: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ?", debutSaison),
+  podiums: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ? AND c.place <= 3", debutSaison),
+};
+const top = (db.prepare(`SELECT p.iuf, n.nom, p.epreuve, p.bassin, p.temps, p.points FROM perfs p JOIN nageurs n ON n.iuf = p.iuf
+  WHERE n.actif = 1 AND n.masque = 0 AND p.points = (SELECT MAX(points) FROM perfs WHERE iuf = p.iuf) GROUP BY p.iuf ORDER BY p.points DESC LIMIT 8`).all() as any[])
+  .map((p) => ({ ...p, prenom: p.nom.split(" ").filter((m: string) => m !== m.toUpperCase()).join(" ") || p.nom, initiale: p.nom.charAt(0) }));
+const CHIFFRES = stats.nageurs > 0 ? [
+  { n: stats.nageurs, suffixe: "", libelle: "nageurs classés FFN" },
+  { n: stats.compets, suffixe: "", libelle: "compétitions cette saison" },
+  { n: stats.courses, suffixe: "", libelle: "courses nagées" },
+  { n: stats.podiums, suffixe: "", libelle: "podiums" },
+] : [
   { n: 1968, suffixe: "", libelle: "naissance de la section" },
   { n: 800, suffixe: "+", libelle: "nageuses et nageurs" },
   { n: 10, suffixe: "", libelle: "entraîneurs diplômés" },
   { n: 77, suffixe: " ans", libelle: "d'écart entre le plus jeune et le plus âgé" },
 ];
+Astro.response.headers.set("Cache-Control", "public, max-age=300");
 ---
 <Base>
-  <section class="hero grain">
+  <section class="hero vitesse">
     <Eau />
+    <div class="hero__voile" aria-hidden="true"></div>
     <div class="conteneur hero__corps">
-      <p class="surtitre hero__sur">Club Athlétique d'Orsay · Section natation · Saison 26/27</p>
-      <h1 class="hero__titre">
-        <span class="ligne"><span>Plonge</span></span>
-        <span class="ligne"><span>dans ta</span></span>
-        <span class="ligne"><span class="hero__soleil">saison.</span></span>
-      </h1>
-      <div class="hero__bas">
-        <p class="hero__texte">Du premier plouf au podium. Huit activités, de 3 à 80 ans, dans les bassins d'Orsay.</p>
+      <div class="hero__gauche">
+        <p class="surtitre hero__sur">CA Orsay Natation · Structure FFN 514 · Saison 26/27</p>
+        <h1 class="hero__titre">
+          <span class="ligne"><span>Chaque</span></span>
+          <span class="ligne"><span class="hero__soleil">centième</span></span>
+          <span class="ligne"><span>compte.</span></span>
+        </h1>
+        <p class="hero__texte">Du premier plouf au podium : école de natation, compétition, artistique, water-polo. {stats.nageurs > 0 ? `${stats.nageurs} nageurs classés FFN cette saison.` : "Huit activités, de 3 à 80 ans."}</p>
         <div class="hero__actions">
-          <a class="bouton bouton--soleil" href="#trouver">Trouver mon activité <span class="fleche">↓</span></a>
-          <a class="bouton bouton--verre" href="/inscription">S'inscrire en ligne</a>
+          <a class="bouton bouton--soleil" href="/inscription">S'inscrire <span class="fleche">→</span></a>
+          <a class="bouton bouton--verre" href="/nageurs">Voir les nageurs</a>
         </div>
       </div>
+      <div class="tableau-aff" aria-label="Meilleures performances FFN du club">
+        <div class="tableau-aff__tete"><span>CAO · Top perfs FFN</span><span class="chrono" id="chrono">00:00.00</span></div>
+        <ol>
+          {top.length ? top.map((p, i) => (
+            <li style={`--i:${i}`}>
+              <span class="couloir">{i + 1}</span>
+              <a href={`/nageurs/${p.iuf}`}><b>{p.prenom}</b> {p.initiale}.<small>{p.epreuve} · {p.bassin} m</small></a>
+              <span class="chrono tableau-aff__t">{p.temps.replace(/^00:/, "").replace(/^0(\d:)/, "$1")}</span>
+              <span class="tableau-aff__p">{p.points}</span>
+            </li>
+          )) : ["50 NL", "100 Dos", "200 4N", "100 Bra.", "50 Pap."].map((e, i) => <li style={`--i:${i}`}><span class="couloir">{i + 1}</span><span>{e}<small>Mise à jour en cours</small></span><span class="chrono tableau-aff__t">--:--.--</span><span class="tableau-aff__p">—</span></li>)}
+        </ol>
+        <a class="tableau-aff__pied" href="/nageurs">Classement complet →</a>
+      </div>
     </div>
-    <a href="#chiffres" class="hero__defiler" aria-label="Défiler"><span></span></a>
   </section>
 
   <div class="bandeau" aria-hidden="true">
@@ -109,6 +142,12 @@ const CHIFFRES = [
 </Base>
 
 <script>
+  const chrono = document.getElementById("chrono");
+  if (chrono && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const t0 = performance.now();
+    const tic = () => { const c = Math.floor((performance.now() - t0) / 10) % 360000; chrono.textContent = `${String(Math.floor(c / 6000)).padStart(2, "0")}:${String(Math.floor(c / 100) % 60).padStart(2, "0")}.${String(c % 100).padStart(2, "0")}`; requestAnimationFrame(tic); };
+    requestAnimationFrame(tic);
+  }
   const choix: Record<string, string | null> = { ages: null, envies: null };
   const lignes = [...document.querySelectorAll<HTMLElement>("#lignes .ligne-eau")];
   const resultat = document.getElementById("resultat")!;
@@ -222,4 +261,34 @@ const CHIFFRES = [
   .asso__carte--soleil { background: var(--soleil); }
   .asso__carte--soleil em { color: var(--abysse); }
   @media (max-width: 900px) { .asso__grille { grid-template-columns: 1fr; } }
+
+  /* --- Héros compétition --- */
+  .hero { position: relative; min-height: 100svh; display: flex; align-items: center; overflow: hidden; color: #c9d2e3; background: var(--abysse); }
+  .hero__voile { position: absolute; inset: 0; z-index: 1; background: linear-gradient(100deg, rgba(6,8,12,.96) 0 38%, rgba(6,8,12,.55) 62%, rgba(0,64,255,.35)), repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 2px), rgba(255,255,255,.07) calc(12.5% - 2px) 12.5%); }
+  .hero__corps { position: relative; z-index: 2; padding: 9rem 0 6rem; display: grid; grid-template-columns: 1.15fr .85fr; gap: 3rem; align-items: center; }
+  .hero__titre { color: #fff; font-size: clamp(4rem, 11.5vw, 11rem); line-height: .8; letter-spacing: -.02em; margin: 0 0 2rem; }
+  .hero__soleil { color: var(--soleil); }
+  .hero__texte { font-size: clamp(1.05rem, 1.6vw, 1.25rem); max-width: 32rem; margin: 0 0 2rem; color: #d3dbea; }
+  .hero__actions { display: flex; flex-wrap: wrap; gap: .8rem; animation: monte 1.2s var(--ressort) .45s both; }
+  .tableau-aff { background: rgba(6,8,12,.88); border: 1px solid rgba(255,255,255,.12); border-top: 4px solid var(--soleil); box-shadow: 0 40px 80px -30px #000, inset 0 0 60px rgba(0,64,255,.15); animation: monte 1.2s var(--ressort) .3s both; }
+  .tableau-aff__tete { display: flex; justify-content: space-between; align-items: center; padding: .9rem 1.2rem; background: #000; font-family: var(--chrono); font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; color: #8b95a8; }
+  .tableau-aff__tete .chrono { font-size: 1.3rem; color: var(--corail); text-shadow: 0 0 12px rgba(255,42,61,.7); letter-spacing: 0; }
+  .tableau-aff ol { list-style: none; margin: 0; padding: .4rem 0; }
+  .tableau-aff li { display: grid; grid-template-columns: auto 1fr auto 3.2rem; gap: .9rem; align-items: center; padding: .55rem 1.2rem; border-bottom: 1px solid rgba(255,255,255,.06); animation: allume .5s steps(2) both; animation-delay: calc(.6s + var(--i) * .12s); }
+  @keyframes allume { from { opacity: 0; } to { opacity: 1; } }
+  .tableau-aff li a, .tableau-aff li > span:nth-child(2) { color: #fff; text-decoration: none; font-family: var(--titre); font-size: 1.25rem; font-weight: 700; text-transform: uppercase; line-height: 1.05; }
+  .tableau-aff li b { font-weight: 800; }
+  .tableau-aff small { display: block; font-family: var(--chrono); font-size: .68rem; color: #7d879b; text-transform: none; font-weight: 400; }
+  .tableau-aff__t { font-size: 1.35rem; font-weight: 700; color: var(--soleil); text-shadow: 0 0 14px rgba(212,255,30,.45); }
+  .tableau-aff__p { font-family: var(--chrono); font-size: .8rem; color: var(--lagon); text-align: right; }
+  .tableau-aff li:first-child .couloir { background: var(--soleil); color: var(--abysse); }
+  .tableau-aff__pied { display: block; padding: .9rem 1.2rem; font-family: var(--titre); font-weight: 800; font-style: italic; text-transform: uppercase; color: var(--soleil); text-decoration: none; }
+  .bandeau { transform: none !important; margin: 0 !important; background: var(--soleil); }
+  .bandeau span { font-style: italic; font-weight: 900 !important; }
+  .chiffre { border-top: 6px solid var(--abysse) !important; }
+  .chiffre strong { font-family: var(--chrono) !important; font-weight: 800 !important; letter-spacing: -.06em !important; }
+  .chiffre:nth-child(1) { border-color: var(--ocean) !important; } .chiffre:nth-child(4) { border-color: var(--corail) !important; }
+  .bassin { background: var(--abysse) !important; }
+  .pastille[aria-pressed="true"] { box-shadow: none !important; }
+  @media (max-width: 960px) { .hero__corps { grid-template-columns: 1fr; padding-top: 8rem; } }
 </style>
