@@ -1,0 +1,206 @@
+/** Contenus repris du site actuel www.cao-natation.com (décembre 2026). */
+
+export const CLUB = {
+  nom: "CA Orsay Natation",
+  court: "CAO Natation",
+  email: "contact@cao-natation.com",
+  comiti: "https://cao.comiti-sport.fr/activites/school",
+  siteOfficiel: "https://www.cao-natation.com",
+  reseaux: [
+    { nom: "Instagram", url: "https://www.instagram.com/caorsaynatation/" },
+    { nom: "Facebook", url: "https://www.facebook.com/caonatation.orsay" },
+    { nom: "X", url: "https://twitter.com/CAONatation" },
+  ],
+  chiffres: [
+    { valeur: "1968", libelle: "création de la section natation" },
+    { valeur: "800+", libelle: "adhérents chaque saison" },
+    { valeur: "10", libelle: "entraîneurs diplômés" },
+    { valeur: "4", libelle: "disciplines, de 3 à 80 ans" },
+  ],
+  permanence: "Lundi et vendredi, 18 h – 20 h (hors vacances scolaires)",
+  permanenceLieu: "Local du CAO, 1er étage de la piscine d'Orsay, bureau de la section natation",
+};
+
+export type Activite = {
+  slug: string;
+  nom: string;
+  accroche: string;
+  public: string;
+  ages: ("tout-petits" | "enfants" | "ados" | "adultes")[];
+  envies: ("decouvrir" | "apprendre" | "progresser" | "competition" | "forme" | "equipe")[];
+  couleur: string;
+  emoji: string;
+  infos: string[];
+  texte: string[];
+  test?: boolean;
+};
+
+export const ACTIVITES: Activite[] = [
+  {
+    slug: "jardin-aquatique",
+    nom: "Jardin aquatique",
+    accroche: "Les premiers plongeons, en jouant.",
+    public: "De la petite section au CE1",
+    ages: ["tout-petits"],
+    envies: ["decouvrir"],
+    couleur: "var(--c-soleil)",
+    emoji: "🐣",
+    infos: ["Séances de 30 min (petits) ou 45 min (grands)", "Bassin d'apprentissage", "Groupes de 15 enfants avec un éducateur"],
+    texte: [
+      "Avant 6 ans, pas de nages codifiées : les séances sont exclusivement ludiques. Les enfants découvrent la flottabilité, prennent confiance, puis gagnent en autonomie (immersion, respiration, déplacements).",
+      "Trois cycles pour arriver à une vraie aisance dans l'eau, qui facilitera ensuite l'apprentissage de la natation. Les groupes sont faits par année de naissance.",
+    ],
+  },
+  {
+    slug: "ecole-de-natation",
+    nom: "École de natation",
+    accroche: "Apprendre les 4 nages, en sécurité.",
+    public: "Enfants, après le jardin aquatique",
+    ages: ["enfants"],
+    envies: ["apprendre", "progresser"],
+    couleur: "var(--c-lagon)",
+    emoji: "🟡",
+    infos: ["Groupes Initiation Jaune 1 et 2", "Groupe Pré-compétition", "1 à 2 séances par semaine"],
+    texte: [
+      "L'école suit le cahier des charges de l'École de Natation Française en trois étapes : le Savoir-Nager en Sécurité, le Pass'sports de l'eau, puis le Pass'compétition.",
+      "Les séances mêlent exercices ludiques et techniques, encadrées par des éducateurs sportifs. Objectif des bonnets jaunes : réussir le Savoir-Nager en Sécurité.",
+    ],
+    test: true,
+  },
+  {
+    slug: "natation-course",
+    nom: "Natation course",
+    accroche: "Le chrono, l'équipe, les compétitions FFN.",
+    public: "Nageurs de 8 ans et plus",
+    ages: ["enfants", "ados", "adultes"],
+    envies: ["competition", "progresser"],
+    couleur: "var(--c-ocean)",
+    emoji: "🏁",
+    infos: ["Pré-avenir & Avenir, Benjamin, Junior/Senior, Master", "Stages et compétitions", "Triathlètes bienvenus (niveau requis)"],
+    texte: [
+      "Pour les nageurs qui veulent se mesurer aux compétitions de la Fédération Française de Natation, à tous les niveaux.",
+      "L'entrée dans un groupe compétition est décidée par les entraîneurs : assiduité, régularité, investissement et objectifs sportifs.",
+    ],
+    test: true,
+  },
+  {
+    slug: "natation-artistique",
+    nom: "Natation artistique",
+    accroche: "Danse, propulsion, ballets : l'eau comme scène.",
+    public: "Enfants passés par l'ENF ou l'Initiation",
+    ages: ["enfants", "ados", "adultes"],
+    envies: ["apprendre", "progresser", "competition"],
+    couleur: "var(--c-corail)",
+    emoji: "✨",
+    infos: ["7 niveaux, de Loisir à Juniors/Séniors", "Grand bassin", "Épreuves FFN : danse, propulsion, technique, ballet"],
+    texte: [
+      "Dans les groupes Loisir et Poussines, on découvre les bases de la natation artistique tout en devenant parfaitement à l'aise dans l'eau.",
+      "Les groupes Avenirs et Juniors/Séniors accueillent celles et ceux qui ont déjà une ou plusieurs saisons de pratique.",
+    ],
+    test: true,
+  },
+  {
+    slug: "natation-loisir",
+    nom: "Natation loisir",
+    accroche: "Nager en groupe, à son rythme, dans la bonne humeur.",
+    public: "Jeunes (2 à 3 nages) et adultes dès 18 ans",
+    ages: ["enfants", "ados", "adultes"],
+    envies: ["progresser", "forme"],
+    couleur: "var(--c-lagon)",
+    emoji: "🌊",
+    infos: ["Adultes : savoir nager 50 m, deux nages", "Grand bassin 25 m ou 50 m", "Jeunes : 1 séance par semaine"],
+    texte: [
+      "Pour se maintenir en forme ou se perfectionner sur les 4 nages, avec un éducateur qui adapte la séance au niveau de chacun.",
+      "Côté jeunes, les groupes Avenir et Jeune Loisir misent sur la polyvalence, en bassin de 25 m ou de 50 m.",
+    ],
+  },
+  {
+    slug: "adultes-debutants",
+    nom: "Adultes débutants",
+    accroche: "Il n'est jamais trop tard pour apprendre.",
+    public: "Adultes qui ne savent pas nager, aquaphobes",
+    ages: ["adultes"],
+    envies: ["apprendre", "decouvrir"],
+    couleur: "var(--c-soleil)",
+    emoji: "🤝",
+    infos: ["Le mardi, 18 h 30 – 19 h 15", "Groupes de 10 personnes", "Ambiance bienveillante"],
+    texte: ["Un cours collectif pour apprendre à nager à l'âge adulte, en petit groupe, sans jugement et à son rythme."],
+  },
+  {
+    slug: "aquaform",
+    nom: "Aquaform",
+    accroche: "Le sport dans l'eau, sans savoir nager vite.",
+    public: "Adultes",
+    ages: ["adultes"],
+    envies: ["forme"],
+    couleur: "var(--c-corail)",
+    emoji: "💪",
+    infos: ["Aquatonic : ludique et sportif", "Aqua-training : circuit de 3 à 4 postes", "Vélo, élastiques, haltères, frites"],
+    texte: [
+      "Aquatonic : remise en forme, raffermissement, endurance et coordination, en déplacement ou sur place.",
+      "Aqua-training : une activité hyper complète en circuit, pour une bonne forme physique et le cœur qui travaille.",
+    ],
+  },
+  {
+    slug: "water-polo",
+    nom: "Water-polo",
+    accroche: "Le sport d'équipe le plus intense de la piscine.",
+    public: "Adultes dès 18 ans, tous horizons",
+    ages: ["adultes"],
+    envies: ["equipe", "competition"],
+    couleur: "var(--c-ocean)",
+    emoji: "🤽",
+    infos: ["Mardi et samedi", "Entraînements et matchs", "Au club depuis plus de 30 ans"],
+    texte: [
+      "Anciens nageurs, débutants qui reviennent à la piscine, joueurs confirmés : un groupe enthousiaste qui veut faire connaître le water-polo, dans la bonne humeur et avec l'envie de progresser.",
+      "Piscine intérieure ou extérieure selon les séances, avec parfois des déplacements en covoiturage.",
+    ],
+  },
+];
+
+export const AGES = [
+  { id: "tout-petits", libelle: "3 – 6 ans" },
+  { id: "enfants", libelle: "6 – 11 ans" },
+  { id: "ados", libelle: "12 – 17 ans" },
+  { id: "adultes", libelle: "Adulte" },
+] as const;
+
+export const ENVIES = [
+  { id: "decouvrir", libelle: "Découvrir l'eau" },
+  { id: "apprendre", libelle: "Apprendre à nager" },
+  { id: "progresser", libelle: "Progresser" },
+  { id: "competition", libelle: "La compétition" },
+  { id: "forme", libelle: "Garder la forme" },
+  { id: "equipe", libelle: "Un sport d'équipe" },
+] as const;
+
+export const CALENDRIER = [
+  { date: "Lundi 6 juillet", titre: "Ouverture des réinscriptions", texte: "Pour les adhérents de la saison précédente, en tenant compte des réaffectations." },
+  { date: "Lundi 3 août", titre: "Nouvelles inscriptions", texte: "Ouvertes à tous, sur Comiti, dans la limite des places." },
+  { date: "Début septembre", titre: "Tests de niveau", texte: "Obligatoires pour l'Initiation, la Pré-compétition, la compétition et la natation artistique." },
+  { date: "Dimanche 6 septembre", titre: "Journée des associations", texte: "On vous répond sur place (aucune inscription ni règlement ce jour-là)." },
+  { date: "Lundi 14 septembre", titre: "Reprise des entraînements", texte: "Bonne saison à toutes et à tous !" },
+];
+
+export const FAQ = [
+  { q: "Comment s'inscrire ?", r: "Uniquement en ligne, sur Comiti. Un tutoriel est disponible sous chaque offre. Le club ne réserve pas de place à distance." },
+  { q: "Faut-il un certificat médical ?", r: "Remplissez le questionnaire de santé sur Comiti. Si une réponse est positive, un certificat médical de moins de 6 mois est nécessaire." },
+  { q: "Quels documents fournir ?", r: "Questionnaire de santé, autorisation de droit à l'image et, pour les mineurs, autorisation parentale : tout se remplit sur Comiti." },
+  { q: "Chèques CE, ANCV, coupons sport ?", r: "Les chèques ANCV et coupons sport ne sont plus acceptés depuis janvier 2024. Pour un chèque CE, choisissez « autre moyen de règlement » et venez à la permanence (chèque de caution du même montant en attendant)." },
+  { q: "J'ai besoin d'une attestation pour mon CE", r: "Téléchargez votre facture sur votre compte Comiti, et faites-la tamponner à la permanence si nécessaire." },
+  { q: "Je veux changer de groupe", r: "Vérifiez d'abord les places disponibles sur Comiti et l'accord des entraîneurs, puis écrivez au club." },
+  { q: "Pourquoi le club ne répond pas tout de suite ?", r: "Le CAO Natation est une association loi 1901 gérée par une dizaine de bénévoles qui travaillent à côté. La boîte mail est fermée pendant les vacances scolaires : réponse sous 7 jours en période d'inscription." },
+];
+
+export const ACTUALITES = [
+  { date: "2026-07-17", titre: "Réinscriptions saison 2026/2027 : c'est parti !", texte: "Réinscriptions dès le 6 juillet, nouvelles inscriptions dès le 3 août, reprise le 14 septembre. Places limitées : inscrivez-vous dès l'ouverture." },
+  { date: "2026-03-29", titre: "Fête du club le vendredi 12 juin", texte: "Save the date ! Les informations arrivent bientôt." },
+  { date: "2026-03-29", titre: "Ouverture de la natation loisir adulte débutant", texte: "Un nouveau créneau pour apprendre à nager à l'âge adulte, à réserver sur Comiti." },
+  { date: "2025-09-27", titre: "Dîner de gala : 100 ans du CAO", texte: "Le Club Athlétique d'Orsay a fêté son centenaire. Merci à toutes celles et ceux qui font vivre le club." },
+];
+
+export const PARTENAIRES = [
+  { nom: "Primoscrib", texte: "Traduction certifiée et interprétariat dans plus de 60 langues.", avantage: "−10 % sur les frais de prestation" },
+  { nom: "Andy Coiff", texte: "Salon de coiffure, 7 rue Charles de Gaulle à Orsay.", avantage: "−10 % sur les prestations" },
+  { nom: "Smoon Lingerie", texte: "Culottes et maillots de bain menstruels sans couture.", avantage: "−20 % avec le code CAORSAY" },
+];

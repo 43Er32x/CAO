@@ -1,0 +1,30 @@
+---
+import Base from "../layouts/Base.astro";
+import { PARTENAIRES, CLUB } from "../data/club";
+---
+<Base titre="Partenaires">
+  <section class="section section--ecume">
+    <div class="conteneur">
+      <span class="surtitre">Partenaires</span>
+      <h1>Ils nagent avec nous.</h1>
+      <p class="intro">Les partenaires du CAO Natation offrent des avantages aux adhérents. Merci à eux !</p>
+      <div class="grille grille--3" style="margin-top:2rem">{PARTENAIRES.map((p) => <div class="carte"><h3>{p.nom}</h3><p>{p.texte}</p><span class="puce">{p.avantage}</span></div>)}</div>
+    </div>
+  </section>
+  <section class="section">
+    <div class="conteneur grille grille--2">
+      <div class="carte">
+        <span class="surtitre">Entreprises</span>
+        <h2>Devenez partenaire.</h2>
+        <p>Associez votre marque à l'histoire et aux valeurs du club : visibilité sur nos supports, nos événements et nos réseaux. Les dépenses de parrainage sont déductibles du résultat imposable (art. 39-1-7° du CGI).</p>
+        <a class="bouton bouton--ocean" href={`mailto:${CLUB.email}?subject=Partenariat`}>Nous contacter</a>
+      </div>
+      <div class="carte">
+        <span class="surtitre">Particuliers</span>
+        <h2>Faites un don.</h2>
+        <p>Le Club Athlétique d'Orsay est reconnu d'utilité publique : vos dons ouvrent droit à une réduction d'impôt de 66 %, dans la limite de 20 % du revenu imposable.</p>
+        <a class="bouton bouton--soleil" href={`mailto:${CLUB.email}?subject=Don`}>Je veux donner</a>
+      </div>
+    </div>
+  </section>
+</Base>

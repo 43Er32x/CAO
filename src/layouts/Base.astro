@@ -1,0 +1,111 @@
+---
+import "../styles/global.css";
+import { CLUB } from "../data/club";
+interface Props { titre?: string; description?: string }
+const { titre, description = "CA Orsay Natation : jardin aquatique, école de natation, natation course et artistique, loisir, aquaform et water-polo à Orsay, de 3 à 80 ans." } = Astro.props;
+const titreComplet = titre ? `${titre} · ${CLUB.nom}` : `${CLUB.nom} · Nager à Orsay, de 3 à 80 ans`;
+const chemin = Astro.url.pathname.replace(/\/$/, "") || "/";
+const NAV = [
+  { href: "/activites", libelle: "Activités" },
+  { href: "/inscriptions", libelle: "Inscriptions" },
+  { href: "/club", libelle: "Le club" },
+  { href: "/actualites", libelle: "Actualités" },
+  { href: "/partenaires", libelle: "Partenaires" },
+  { href: "/contact", libelle: "Contact" },
+];
+---
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#061a40" />
+    <title>{titreComplet}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.png" />
+  </head>
+  <body>
+    <div class="avertissement" role="note">
+      Proposition de refonte « 2027 », non officielle. Site actuel du club : <a href={CLUB.siteOfficiel}>cao-natation.com</a>
+    </div>
+    <header class="entete">
+      <div class="conteneur entete__barre">
+        <a href="/" class="marque" aria-label="Accueil CA Orsay Natation">
+          <img src="/logo-cao.png" alt="" width="44" height="44" />
+          <span><strong>CAO</strong> Natation</span>
+        </a>
+        <button class="burger" aria-expanded="false" aria-controls="menu" type="button"><span class="sr">Menu</span><span aria-hidden="true"></span></button>
+        <nav id="menu" class="nav" aria-label="Navigation principale">
+          {NAV.map((l) => <a href={l.href} aria-current={chemin.startsWith(l.href) ? "page" : undefined}>{l.libelle}</a>)}
+          <a class="bouton bouton--soleil nav__cta" href={CLUB.comiti} target="_blank" rel="noopener">S'inscrire</a>
+        </nav>
+      </div>
+    </header>
+    <main id="contenu"><slot /></main>
+    <footer class="pied">
+      <svg class="vague" viewBox="0 0 1440 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 35 C 240 70 480 0 720 35 S 1200 70 1440 35 V70 H0Z" fill="#061a40"/></svg>
+      <div class="pied__corps">
+        <div class="conteneur pied__grille">
+          <div>
+            <a href="/" class="marque marque--claire"><img src="/logo-cao.png" alt="" width="44" height="44" /><span><strong>CAO</strong> Natation</span></a>
+            <p>Section natation du Club Athlétique d'Orsay. Association loi 1901 affiliée à la Fédération Française de Natation, portée par ses bénévoles depuis 1968.</p>
+          </div>
+          <div>
+            <h3>Nous trouver</h3>
+            <p>{CLUB.permanenceLieu}</p>
+            <p><strong>Permanence :</strong> {CLUB.permanence}</p>
+          </div>
+          <div>
+            <h3>Nous écrire</h3>
+            <p><a href={`mailto:${CLUB.email}`}>{CLUB.email}</a></p>
+            <p class="reseaux">{CLUB.reseaux.map((r) => <a href={r.url} target="_blank" rel="noopener">{r.nom}</a>)}</p>
+          </div>
+        </div>
+        <p class="conteneur pied__mentions">Maquette de refonte proposée pour 2027. Contenus repris du site officiel du club ; elle n'engage pas le CA Orsay Natation.</p>
+      </div>
+    </footer>
+    <script>
+      const b = document.querySelector(".burger");
+      const n = document.getElementById("menu");
+      b?.addEventListener("click", () => {
+        const o = b.getAttribute("aria-expanded") === "true";
+        b.setAttribute("aria-expanded", String(!o));
+        n?.classList.toggle("nav--ouvert", !o);
+      });
+    </script>
+    <style is:global>
+      .avertissement { background: var(--c-soleil); color: var(--c-encre); text-align: center; font-size: .85rem; font-weight: 600; padding: .45rem 1rem; }
+      .avertissement a { color: inherit; }
+      .entete { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,.88); backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid rgba(6,26,64,.08); }
+      .entete__barre { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 72px; }
+      .marque { display: inline-flex; align-items: center; gap: .7rem; text-decoration: none; color: var(--c-encre); font-size: 1.2rem; }
+      .marque img { border-radius: 12px; }
+      .marque--claire { color: var(--c-blanc); }
+      .marque--claire img { background: #fff; }
+      .nav { display: flex; align-items: center; gap: .3rem; }
+      .nav a:not(.bouton) { text-decoration: none; color: var(--c-texte); font-weight: 700; padding: .55rem .8rem; border-radius: 999px; }
+      .nav a:not(.bouton):hover, .nav a[aria-current="page"] { background: var(--c-ecume); color: var(--c-ocean); }
+      .nav__cta { margin-left: .5rem; padding: .7rem 1.2rem; }
+      .burger { display: none; width: 46px; height: 46px; border-radius: 14px; border: 0; background: var(--c-ecume); position: relative; cursor: pointer; }
+      .burger span[aria-hidden], .burger span[aria-hidden]::before, .burger span[aria-hidden]::after { position: absolute; left: 12px; width: 22px; height: 2.5px; background: var(--c-encre); border-radius: 2px; content: ""; }
+      .burger span[aria-hidden] { top: 22px; }
+      .burger span[aria-hidden]::before { left: 0; top: -7px; }
+      .burger span[aria-hidden]::after { left: 0; top: 7px; }
+      @media (max-width: 960px) {
+        .burger { display: block; }
+        .nav { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; background: #fff; padding: 1rem 1.25rem 1.5rem; box-shadow: var(--ombre); }
+        .nav--ouvert { display: flex; }
+        .nav a:not(.bouton) { padding: .9rem 1rem; font-size: 1.1rem; }
+        .nav__cta { margin: .6rem 0 0; justify-content: center; }
+      }
+      .pied { margin-top: 0; }
+      .pied__corps { background: var(--c-encre); color: #b9cdf2; padding: 2.5rem 0 2rem; }
+      .pied h3 { color: #fff; font-size: 1rem; text-transform: uppercase; letter-spacing: .12em; }
+      .pied a { color: var(--c-soleil); }
+      .pied__grille { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+      .reseaux { display: flex; gap: 1rem; flex-wrap: wrap; }
+      .pied__mentions { margin-top: 2rem; padding-top: 1.4rem; border-top: 1px solid rgba(255,255,255,.1); font-size: .85rem; }
+    </style>
+  </body>
+</html>

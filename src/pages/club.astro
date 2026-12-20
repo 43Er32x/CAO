@@ -1,0 +1,65 @@
+---
+import Base from "../layouts/Base.astro";
+const HISTOIRE = [
+  { annee: "1925", texte: "Naissance du Club Athlétique d'Orsay, qui a fêté ses 100 ans en 2025." },
+  { annee: "1968", texte: "Création de la section natation, d'abord tournée vers la natation course." },
+  { annee: "1976", texte: "Première équipe de water-polo." },
+  { annee: "1978", texte: "Ouverture de l'école de natation synchronisée, devenue natation artistique." },
+  { annee: "2004", texte: "Lancement du jardin aquatique pour les 3 – 5 ans." },
+  { annee: "2027", texte: "Plus de 800 adhérents, quatre disciplines, de 3 à 80 ans." },
+];
+const OBJECTIFS = [
+  "Répondre à la demande du plus grand nombre",
+  "Accompagner un maximum de jeunes vers la compétition",
+  "Améliorer et pérenniser la qualité de l'encadrement",
+  "Développer le perfectionnement et la forme & santé",
+  "Renforcer l'image et l'attractivité du club",
+  "Augmenter l'engagement bénévole",
+];
+---
+<Base titre="Le club">
+  <section class="section section--ecume">
+    <div class="conteneur">
+      <span class="surtitre">Le club</span>
+      <h1>Près de 60 ans<br />dans le bassin.</h1>
+      <p class="intro">Affiliée à la Fédération Française de Natation, la section natation du Club Athlétique d'Orsay est une association reconnue d'utilité publique et agréée par l'État. Elle est gérée par un bureau et un comité de section entièrement bénévoles, avec une dizaine d'entraîneurs salariés.</p>
+    </div>
+  </section>
+  <section class="section">
+    <div class="conteneur">
+      <h2>Notre histoire.</h2>
+      <ol class="histoire">{HISTOIRE.map((h) => <li><span>{h.annee}</span><p>{h.texte}</p></li>)}</ol>
+    </div>
+  </section>
+  <section class="section section--encre">
+    <div class="conteneur">
+      <h2>Nos objectifs.</h2>
+      <ul class="objectifs">{OBJECTIFS.map((o) => <li>{o}</li>)}</ul>
+    </div>
+  </section>
+  <section class="section" id="officiels">
+    <div class="conteneur officiels">
+      <div>
+        <span class="surtitre">Bénévolat</span>
+        <h2>Devenez officiel.</h2>
+        <p class="intro">Sans officiels, pas de compétition. Chronométreur, juge aux virages ou à l'arrivée : un rôle essentiel pour les nageurs, en agréable compagnie.</p>
+      </div>
+      <div class="grille grille--2">
+        <div class="carte"><h3>Qui ?</h3><p>Toute personne de plus de 15 ans qui aime travailler avec les jeunes et veut servir la natation.</p></div>
+        <div class="carte"><h3>Comment ?</h3><p>Une licence FFN et une formation en deux parties : théorie (4 h, un week-end) et pratique (3 postes en double au bord du bassin).</p></div>
+        <div class="carte"><h3>Et ensuite ?</h3><p>Officiel B, puis, pour les plus passionnés, Officiel A : juge-arbitre, starter, juge de nages.</p></div>
+        <div class="carte"><h3>Pourquoi ?</h3><p>Le club doit présenter un quota d'officiels en compétition pour éviter une amende. Et vous rencontrez d'autres parents !</p></div>
+      </div>
+    </div>
+  </section>
+</Base>
+<style>
+  .histoire { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: 0; position: relative; }
+  .histoire li { display: grid; grid-template-columns: 7rem 1fr; gap: 1.5rem; padding: 1.2rem 0; border-bottom: 1px dashed #cfdbee; align-items: baseline; }
+  .histoire span { font-size: 2rem; font-weight: 900; color: var(--c-ocean); }
+  .histoire li:last-child span { color: var(--c-lagon); }
+  .histoire p { margin: 0; font-size: 1.1rem; }
+  .objectifs { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .objectifs li { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 1.2rem 1.3rem; color: #fff; font-weight: 700; }
+  .officiels { display: grid; gap: 2rem; }
+</style>

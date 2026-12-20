@@ -1,0 +1,146 @@
+---
+import Base from "../layouts/Base.astro";
+import CarteActivite from "../components/CarteActivite.astro";
+import { ACTIVITES, AGES, ENVIES, CLUB, CALENDRIER, ACTUALITES } from "../data/club";
+const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+---
+<Base>
+  <section class="hero">
+    <div class="hero__eau" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="conteneur hero__corps">
+      <span class="surtitre">Club Athlétique d'Orsay · Section natation</span>
+      <h1>Plonge dans<br /><span class="hero__accent">ta saison.</span></h1>
+      <p class="hero__texte">Du premier plouf au podium : jardin aquatique, école de natation, compétition, natation artistique, aquaform et water-polo. À Orsay, de 3 à 80 ans.</p>
+      <div class="hero__actions">
+        <a class="bouton bouton--soleil" href="#trouver">Trouver mon activité</a>
+        <a class="bouton bouton--contour" href="/inscriptions">Comment s'inscrire</a>
+      </div>
+      <dl class="chiffres">
+        {CLUB.chiffres.map((c) => <div><dt>{c.valeur}</dt><dd>{c.libelle}</dd></div>)}
+      </dl>
+    </div>
+    <svg class="vague hero__vague" viewBox="0 0 1440 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 35 C 240 70 480 0 720 35 S 1200 70 1440 35 V70 H0Z" fill="#ffffff"/></svg>
+  </section>
+
+  <section class="section" id="trouver">
+    <div class="conteneur">
+      <span class="surtitre">Trouver mon activité</span>
+      <h2>Quelle activité pour moi ?</h2>
+      <p class="intro">Deux clics : choisis un âge et une envie, on te montre les groupes faits pour toi.</p>
+      <div class="filtres" role="group" aria-label="Filtrer les activités">
+        <fieldset><legend>Âge</legend>
+          <div class="pastilles">{AGES.map((a) => <button type="button" class="pastille" data-filtre="ages" data-valeur={a.id} aria-pressed="false">{a.libelle}</button>)}</div>
+        </fieldset>
+        <fieldset><legend>Envie</legend>
+          <div class="pastilles">{ENVIES.map((e) => <button type="button" class="pastille" data-filtre="envies" data-valeur={e.id} aria-pressed="false">{e.libelle}</button>)}</div>
+        </fieldset>
+      </div>
+      <p class="resultat" aria-live="polite" id="resultat"></p>
+      <div class="grille grille--3" id="activites">
+        {ACTIVITES.map((a) => <CarteActivite a={a} />)}
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--encre">
+    <div class="conteneur">
+      <span class="surtitre">Saison 2026 – 2027</span>
+      <h2>Les dates à retenir.</h2>
+      <ol class="frise">
+        {CALENDRIER.map((c) => <li><span class="frise__date">{c.date}</span><strong>{c.titre}</strong><p>{c.texte}</p></li>)}
+      </ol>
+      <a class="bouton bouton--soleil" href={CLUB.comiti} target="_blank" rel="noopener">S'inscrire sur Comiti →</a>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="conteneur">
+      <div class="entete-section">
+        <div><span class="surtitre">Actualités</span><h2>Au bord du bassin.</h2></div>
+        <a href="/actualites" class="bouton bouton--contour">Toutes les actus</a>
+      </div>
+      <div class="grille grille--3">
+        {ACTUALITES.slice(0, 3).map((n) => <article class="carte actu"><time datetime={n.date}>{fmt(n.date)}</time><h3>{n.titre}</h3><p>{n.texte}</p></article>)}
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--ecume">
+    <div class="conteneur benevoles">
+      <div>
+        <span class="surtitre">Une association, pas une entreprise</span>
+        <h2>800 nageurs. Une dizaine de bénévoles.</h2>
+        <p class="intro">S'inscrire au CAO, c'est adhérer à une association loi 1901, pas acheter un service. Le club vit grâce à celles et ceux qui donnent un peu de leur temps : chronométreurs, officiels, aide aux compétitions, permanences.</p>
+        <div class="hero__actions">
+          <a class="bouton bouton--ocean" href="/club#officiels">Devenir officiel</a>
+          <a class="bouton bouton--contour" href="/partenaires">Soutenir le club</a>
+        </div>
+      </div>
+      <div class="carte benevoles__carte">
+        <h3>Permanence du club</h3>
+        <p><strong>{CLUB.permanence}</strong></p>
+        <p>{CLUB.permanenceLieu}. Dépôt de chèques, Pass'Sport, attestations CE et CAF.</p>
+        <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  const choix: Record<string, string | null> = { ages: null, envies: null };
+  const cartes = [...document.querySelectorAll<HTMLElement>("#activites [data-ages]")];
+  const resultat = document.getElementById("resultat")!;
+  document.querySelectorAll<HTMLButtonElement>(".pastille").forEach((b) => {
+    b.addEventListener("click", () => {
+      const f = b.dataset.filtre!;
+      const v = b.dataset.valeur!;
+      choix[f] = choix[f] === v ? null : v;
+      document.querySelectorAll<HTMLButtonElement>(`.pastille[data-filtre="${f}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.valeur === choix[f])));
+      let n = 0;
+      for (const c of cartes) {
+        const ok = (!choix.ages || c.dataset.ages!.split(" ").includes(choix.ages)) && (!choix.envies || c.dataset.envies!.split(" ").includes(choix.envies));
+        c.hidden = !ok;
+        if (ok) n++;
+      }
+      resultat.textContent = choix.ages || choix.envies ? (n ? `${n} activité${n > 1 ? "s" : ""} pour toi` : "Aucune activité ne correspond : essaie une autre envie, ou écris-nous !") : "";
+    });
+  });
+</script>
+
+<style>
+  .hero { position: relative; background: radial-gradient(120% 90% at 80% 0%, #1b6fd6 0%, var(--c-ocean) 40%, var(--c-encre) 100%); color: #d8e8ff; overflow: hidden; }
+  .hero__corps { position: relative; padding: clamp(4rem, 10vw, 8rem) 0 clamp(5rem, 10vw, 8rem); }
+  .hero h1 { color: #fff; }
+  .hero__accent { color: var(--c-soleil); }
+  .hero__texte { font-size: clamp(1.1rem, 2vw, 1.35rem); max-width: 40rem; }
+  .hero__actions { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1.8rem 0; }
+  .hero .bouton--contour { color: #fff; }
+  .hero__vague { position: absolute; bottom: -1px; left: 0; }
+  .hero__eau span { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.12); animation: onde 9s ease-out infinite; }
+  .hero__eau span:nth-child(1) { width: 520px; height: 520px; right: -120px; top: -80px; }
+  .hero__eau span:nth-child(2) { width: 820px; height: 820px; right: -270px; top: -230px; animation-delay: 3s; }
+  .hero__eau span:nth-child(3) { width: 1120px; height: 1120px; right: -420px; top: -380px; animation-delay: 6s; }
+  @keyframes onde { 0% { transform: scale(.85); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1.1); opacity: 0; } }
+  .chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin: 2.5rem 0 0; max-width: 760px; }
+  .chiffres div { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-radius: 18px; padding: 1rem 1.2rem; backdrop-filter: blur(6px); }
+  .chiffres dt { font-size: 2rem; font-weight: 900; color: #fff; }
+  .chiffres dd { margin: 0; font-size: .9rem; }
+  .filtres { display: grid; gap: 1rem; margin: 2rem 0 1rem; }
+  fieldset { border: 0; padding: 0; margin: 0; }
+  legend { font-weight: 800; color: var(--c-encre); margin-bottom: .5rem; }
+  .pastilles { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .pastille { border: 2px solid #d3deef; background: #fff; border-radius: 999px; padding: .6rem 1.1rem; font: inherit; font-weight: 700; color: var(--c-texte); cursor: pointer; transition: all .15s; }
+  .pastille:hover { border-color: var(--c-lagon); }
+  .pastille[aria-pressed="true"] { background: var(--c-encre); border-color: var(--c-encre); color: #fff; }
+  .resultat { min-height: 1.6em; font-weight: 800; color: var(--c-ocean); }
+  .frise { list-style: none; padding: 0; margin: 2.5rem 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; counter-reset: f; }
+  .frise li { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 1.3rem; position: relative; }
+  .frise strong { color: #fff; display: block; margin: .3rem 0; font-size: 1.1rem; }
+  .frise p { margin: 0; font-size: .92rem; }
+  .frise__date { color: var(--c-soleil); font-weight: 800; font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; }
+  .entete-section { display: flex; justify-content: space-between; align-items: end; gap: 1rem; flex-wrap: wrap; margin-bottom: 2rem; }
+  .actu time { font-size: .85rem; font-weight: 700; color: var(--c-lagon); }
+  .benevoles { display: grid; grid-template-columns: 1.4fr 1fr; gap: 3rem; align-items: center; }
+  .benevoles__carte { border-left: 6px solid var(--c-soleil); }
+  @media (max-width: 860px) { .benevoles { grid-template-columns: 1fr; } }
+</style>

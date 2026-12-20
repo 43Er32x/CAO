@@ -1,0 +1,22 @@
+---
+import type { Activite } from "../data/club";
+interface Props { a: Activite }
+const { a } = Astro.props;
+---
+<a class="ca carte" href={`/activites/${a.slug}`} data-ages={a.ages.join(" ")} data-envies={a.envies.join(" ")} style={`--accent: ${a.couleur}`}>
+  <span class="ca__emoji" aria-hidden="true">{a.emoji}</span>
+  <h3>{a.nom}</h3>
+  <p class="ca__accroche">{a.accroche}</p>
+  <span class="puce">{a.public}</span>
+  <span class="ca__fleche" aria-hidden="true">→</span>
+</a>
+<style>
+  .ca { display: flex; flex-direction: column; gap: .4rem; text-decoration: none; color: inherit; border-top: 6px solid var(--accent); transition: transform .2s ease, box-shadow .2s ease; min-height: 250px; }
+  .ca:hover { transform: translateY(-6px); box-shadow: 0 28px 60px -24px rgba(6,26,64,.45); }
+  .ca__emoji { font-size: 2.2rem; }
+  .ca__accroche { color: #41507a; flex: 1; }
+  .ca .puce { align-self: flex-start; }
+  .ca__fleche { position: absolute; right: 1.5rem; bottom: 1.4rem; font-size: 1.5rem; font-weight: 900; color: var(--c-ocean); transition: transform .2s; }
+  .ca:hover .ca__fleche { transform: translateX(5px); }
+  .ca[hidden] { display: none; }
+</style>
