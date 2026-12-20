@@ -1,4 +1,5 @@
 ---
+import LabelFFN from "../components/LabelFFN.astro";
 import "../styles/global.css";
 import { CLUB } from "../data/club";
 interface Props { titre?: string; description?: string; image?: string }
@@ -13,7 +14,7 @@ const NAV = [
   { href: "/competition", libelle: "Compétition" },
   { href: "/actualites", libelle: "Actus" },
 ];
-const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href: "/partenaires", libelle: "Partenaires" }, { href: "/contact", libelle: "Contact" }];
+const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href: "/boutique", libelle: "Boutique" }, { href: "/partenaires", libelle: "Partenaires" }, { href: "/contact", libelle: "Contact" }];
 ---
 <!doctype html>
 <html lang="fr">
@@ -57,6 +58,7 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
           <p class="surtitre">Saison 2026 – 2027</p>
           <h2>À l'eau ?</h2>
           <a class="bouton bouton--soleil" href="/inscription">Je m'inscris <span class="fleche">→</span></a>
+          <div class="pied__label"><LabelFFN /></div>
         </div>
         <div class="pied__grille">
           <div><h3>Nous trouver</h3><p>{CLUB.permanenceLieu}</p><p><strong>Permanence</strong><br />{CLUB.permanence}</p></div>
@@ -65,7 +67,7 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
         </div>
       </div>
       <p class="pied__mot" aria-hidden="true">CAO NATATION</p>
-      <p class="conteneur pied__mentions">Maquette de refonte proposée pour 2027 · Contenus repris du site officiel du club · N'engage pas le CA Orsay Natation.</p>
+      <p class="conteneur pied__mentions">Maquette de refonte proposée pour 2027 · Contenus repris du site officiel du club · N'engage pas le CA Orsay Natation.<span class="pied__legal"><a href="/mentions-legales">Mentions légales</a><a href="/confidentialite">Confidentialité</a><a href="/conditions">Conditions générales</a></span></p>
     </footer>
     <script>
       const entete = document.querySelector<HTMLElement>("[data-entete]")!;
@@ -125,6 +127,9 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
       .pied__grille { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; }
       .pied h3 { color: #fff; font-size: .85rem; text-transform: uppercase; letter-spacing: .16em; font-family: var(--titre); }
       .pied a:not(.bouton) { color: #d5e3ff; text-decoration: none; } .pied a:not(.bouton):hover { color: var(--soleil); }
+      .pied__label { margin-top: 1.6rem; }
+      .pied__legal { display: inline-flex; gap: 1.2rem; flex-wrap: wrap; margin-left: 1.2rem; }
+      .pied__legal a:not(.bouton) { color: var(--doux); text-decoration: underline; text-underline-offset: 3px; }
       .reseaux { display: flex; gap: 1rem; flex-wrap: wrap; }
       .pied__mot { margin: 0; font-family: var(--titre); font-weight: 800; font-size: clamp(4rem, 17vw, 17rem); line-height: .8; letter-spacing: -.06em; white-space: nowrap; text-align: center; background: linear-gradient(180deg, rgba(110,243,255,.35), rgba(110,243,255,0) 85%); -webkit-background-clip: text; background-clip: text; color: transparent; user-select: none; }
       .pied__mentions { font-size: .8rem; padding: 1.4rem 0 2rem; border-top: 1px solid rgba(255,255,255,.08); position: relative; z-index: 1; }

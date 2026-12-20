@@ -1,0 +1,22 @@
+---
+import Legal from "../layouts/Legal.astro";
+import { CLUB } from "../data/club";
+---
+<Legal titre="Mentions légales" surtitre="Informations légales" maj="20 décembre 2026">
+  <h2>Éditeur du site</h2>
+  <p><b>Club Athlétique d'Orsay, section natation</b> (CA Orsay Natation), association loi 1901 reconnue d'utilité publique et agréée par l'État, affiliée à la Fédération Française de Natation (structure n° 514).<br />
+  Siège : 29 avenue du Maréchal de Lattre de Tassigny, 91400 Orsay · 01 69 28 19 90 · <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a><br />
+  N° RNA : <em class="trou">à compléter</em> · SIRET : <em class="trou">à compléter</em></p>
+  <p><b>Directeur ou directrice de la publication :</b> <em class="trou">à compléter</em> (président·e de la section).</p>
+  <h2>Hébergement</h2>
+  <p><b>OVH SAS</b>, 2 rue Kellermann, 59100 Roubaix, France · <a href="https://www.ovhcloud.com">ovhcloud.com</a><br />
+  Acheminement et protection du trafic : <b>Cloudflare, Inc.</b>, 101 Townsend Street, San Francisco, CA 94107, États-Unis.</p>
+  <h2>Propriété intellectuelle</h2>
+  <p>Les textes, logos et photographies du club restent la propriété du CA Orsay Natation ou de leurs auteurs. Toute reproduction sans autorisation est interdite.<br />
+  Polices : Barlow Condensed, Inter et JetBrains Mono, sous licence SIL Open Font License.</p>
+  <h2>Résultats sportifs</h2>
+  <p>Les temps, classements et qualifications affichés proviennent des résultats publics de la Fédération Française de Natation (<a href="https://ffn.extranat.fr">ffn.extranat.fr</a>), repris une fois par jour. En cas d'écart, les résultats officiels de la FFN font foi.<br />
+  Toute personne (ou son représentant légal) peut demander le retrait de sa fiche : voir <a href="/confidentialite">la politique de confidentialité</a>.</p>
+  <h2>Contact</h2>
+  <p>Pour toute question sur le site : <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a> ou à la permanence ({CLUB.permanence.toLowerCase()}).</p>
+</Legal>

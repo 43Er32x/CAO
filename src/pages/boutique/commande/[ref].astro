@@ -1,0 +1,81 @@
+---
+export const prerender = false;
+import Base from "../../../layouts/Base.astro";
+import { CLUB } from "../../../data/club";
+import { db } from "../../../lib/db.mjs";
+import { compteCourant, origineValide } from "../../../lib/auth.mjs";
+import { MODE_DEMO } from "../../../lib/inscriptions.mjs";
+import { STATUTS_COMMANDE, euros, annulerCommande } from "../../../lib/boutique.mjs";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname)}`);
+const ref = String(Astro.params.ref);
+const charger = () => db.prepare("SELECT * FROM commandes WHERE reference = ? AND compte_id = ?").get(ref, compte.id) as any;
+let c = charger();
+if (!c) return new Response(null, { status: 404 });
+let message = Astro.url.searchParams.get("nouvelle") ? "Commande enregistrée." : "";
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  const action = String(f.get("action"));
+  if (action === "payer" && c.statut === "a_payer") {
+    const mode = String(f.get("mode")) === "permanence" ? "permanence" : "cb";
+    if (mode === "permanence") { db.prepare("UPDATE commandes SET paiement = 'permanence' WHERE id = ?").run(c.id); message = "Noté : tu régleras au retrait, à la permanence."; }
+    else if (MODE_DEMO) { db.prepare("UPDATE commandes SET statut = 'payee', paiement = 'cb (démo)', paye_le = datetime('now') WHERE id = ?").run(c.id); message = "Paiement de démonstration accepté : le club prépare ta commande."; }
+  }
+  if (action === "annuler" && c.statut === "a_payer") { annulerCommande(c.id); message = "Commande annulée."; }
+  c = charger();
+}
+const lignes = db.prepare("SELECT * FROM lignes_commande WHERE commande_id = ?").all(c.id) as any[];
+Astro.response.headers.set("Cache-Control", "private, no-store");
+---
+<Base titre={`Commande ${c.reference}`}>
+  <section class="section section--ecume cmd">
+    <div class="conteneur cmd__in">
+      <p class="surtitre">Boutique · {c.reference}</p>
+      <h1>{c.statut === "a_payer" ? <>Commande <em>à régler.</em></> : c.statut === "annulee" ? <>Commande <em>annulée.</em></> : <>Merci, <em>c'est noté !</em></>}</h1>
+      {message ? <p class="cmd__msg" role="status">{message}</p> : null}
+      <p class="cmd__statut"><span class={`pastille pastille--${c.statut}`}>{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</span>{c.paiement ? <small> · {c.paiement === "permanence" ? "règlement au retrait" : c.paiement}</small> : null}</p>
+      <table class="cmd__lignes">
+        <tbody>
+          {lignes.map((l) => <tr><td><b>{l.nom}</b>{l.taille ? <small> · taille {l.taille}</small> : null}</td><td class="chrono">× {l.quantite}</td><td class="chrono">{euros(l.prix * l.quantite)}</td></tr>)}
+        </tbody>
+        <tfoot><tr><td>Total</td><td></td><td class="chrono">{euros(c.total)}</td></tr></tfoot>
+      </table>
+      {c.statut === "a_payer" ? (
+        <div class="cmd__payer">
+          <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="cb" /><button class="bouton bouton--soleil" type="submit">Payer {euros(c.total)} par carte{MODE_DEMO ? " (démo)" : ""}</button></form>
+          {c.paiement !== "permanence" ? <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="permanence" /><button class="bouton bouton--contour" type="submit">Régler au retrait (chèque, espèces)</button></form> : null}
+          <form method="post"><input type="hidden" name="action" value="annuler" /><button class="lien-annuler" type="submit">Annuler la commande</button></form>
+        </div>
+      ) : null}
+      <div class="cmd__retrait">
+        <h2>Retrait</h2>
+        <p><b>{CLUB.permanenceLieu}</b><br />{CLUB.permanence}</p>
+        <p>Le club te prévient quand la commande est prête. Présente la référence <b class="chrono">{c.reference}</b>.</p>
+      </div>
+      <p><a href="/compte/commandes">Toutes mes commandes →</a> · <a href="/boutique">Retour à la boutique</a></p>
+    </div>
+  </section>
+</Base>
+{Astro.url.searchParams.get("nouvelle") ? <script>localStorage.removeItem("cao-panier");</script> : null}
+<style>
+  .cmd__in { max-width: 760px; padding-top: 2rem; padding-bottom: 5rem; }
+  .cmd h1 { font-size: clamp(2.6rem, 6vw, 4.4rem); margin: .4rem 0 1rem; }
+  .cmd h1 em { color: var(--soleil); }
+  .cmd__msg { background: rgba(212,255,30,.1); border-left: 4px solid var(--soleil); padding: .8rem 1rem; color: #fff; }
+  .pastille { font-family: var(--chrono); font-size: .78rem; font-weight: 700; text-transform: uppercase; padding: .3rem .6rem; background: var(--surface-2); color: var(--texte); }
+  .pastille--payee, .pastille--prete { background: var(--soleil); color: #06080c; }
+  .pastille--retiree { background: var(--lagon); color: #06080c; }
+  .pastille--annulee { background: var(--corail); color: #fff; }
+  .cmd__statut small { color: var(--doux); }
+  .cmd__lignes { width: 100%; border-collapse: collapse; margin: 1.5rem 0; }
+  .cmd__lignes td { padding: .8rem .4rem; border-bottom: 1px solid var(--trait); }
+  .cmd__lignes td:not(:first-child) { text-align: right; white-space: nowrap; }
+  .cmd__lignes small { color: var(--doux); }
+  .cmd__lignes tfoot td { font-weight: 800; color: #fff; font-size: 1.2rem; border-bottom: 0; }
+  .cmd__lignes tfoot .chrono { color: var(--soleil); }
+  .cmd__payer { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; margin-bottom: 2rem; }
+  .lien-annuler { background: none; border: 0; color: var(--doux); text-decoration: underline; cursor: pointer; font: inherit; }
+  .cmd__retrait { background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--lagon); padding: 1.2rem 1.4rem; margin-bottom: 1.5rem; }
+  .cmd__retrait h2 { font-size: 1.5rem; margin: 0 0 .5rem; }
+</style>

@@ -1,0 +1,41 @@
+---
+import Legal from "../layouts/Legal.astro";
+import { CLUB } from "../data/club";
+---
+<Legal titre="Confidentialité" surtitre="Données personnelles (RGPD)" maj="20 décembre 2026">
+  <p>Le CA Orsay Natation est responsable du traitement des données collectées sur ce site. Nous collectons le strict nécessaire à la vie du club, nous ne vendons aucune donnée et nous n'utilisons <b>aucun outil de publicité ni de mesure d'audience</b>.</p>
+  <p>Référent·e données personnelles : <em class="trou">à compléter</em> · <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a></p>
+
+  <h2>Ce que nous collectons, et pourquoi</h2>
+  <table>
+    <thead><tr><th>Données</th><th>Finalité</th><th>Base légale</th><th>Conservation</th></tr></thead>
+    <tbody>
+      <tr><td>Compte famille : e-mail, prénom, mot de passe (stocké uniquement sous forme chiffrée irréversible)</td><td>Accès à l'espace famille, suivi des inscriptions et commandes</td><td>Contrat</td><td>Jusqu'à la suppression du compte, ou 3 ans sans connexion</td></tr>
+      <tr><td>Adhérents : nom, prénom, date de naissance, sexe, contact d'urgence, autorisations (parentale, droit à l'image)</td><td>Inscription, licence FFN, sécurité pendant les séances</td><td>Contrat et obligations de la fédération</td><td>Saison en cours + 3 ans</td></tr>
+      <tr><td>Questionnaire de santé</td><td>Savoir si un certificat médical est nécessaire</td><td>Obligation légale (Code du sport)</td><td>Seul le résultat « certificat requis : oui / non » est conservé ; les réponses ne sont pas enregistrées</td></tr>
+      <tr><td>Commandes de la boutique</td><td>Préparation, retrait et comptabilité</td><td>Contrat et obligation comptable</td><td>10 ans (pièces comptables)</td></tr>
+      <tr><td>Paiements</td><td>Règlement des cotisations et commandes</td><td>Contrat</td><td>Les données de carte sont traitées par le prestataire de paiement ; le site ne les voit ni ne les conserve</td></tr>
+      <tr><td>Résultats sportifs publics (nom, année de naissance, temps, classements) issus de la FFN</td><td>Fiches nageurs, actualités, records du club</td><td>Intérêt légitime du club à valoriser ses sportifs</td><td>Tant que la personne est licenciée au club ; fiche retirée à la demande</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Qui y a accès</h2>
+  <p>Les seuls bénévoles et salariés du club habilités (bureau, secrétariat, entraîneurs pour leurs groupes), l'hébergeur du site (OVH, en France) et, le cas échéant, la Fédération Française de Natation pour la prise de licence. Aucune donnée n'est transmise à des fins commerciales.</p>
+
+  <h2>Cookies et stockage local</h2>
+  <p>Le site n'utilise qu'un seul cookie, <code>cao_session</code>, strictement nécessaire pour rester connecté (durée : 30 jours). Le panier de la boutique est gardé dans votre navigateur (stockage local) jusqu'à la commande. Ni l'un ni l'autre ne servent au suivi : aucun bandeau de consentement n'est donc nécessaire.</p>
+
+  <h2>Mineurs</h2>
+  <p>Les comptes sont tenus par un parent ou un représentant légal pour les adhérents mineurs. Les fiches nageurs n'affichent que les informations déjà publiques sur le site de la FFN (nom, année de naissance, résultats). Un parent peut masquer la fiche de son enfant depuis son espace, ou en écrivant au club.</p>
+
+  <h2>Vos droits</h2>
+  <p>Vous pouvez accéder à vos données, les corriger, les effacer, vous opposer à leur publication ou en demander une copie :</p>
+  <ul>
+    <li>directement depuis <a href="/compte/nageurs">votre espace</a> (suppression du compte en un clic, masquage d'une fiche nageur) ;</li>
+    <li>par e-mail à <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a>, réponse sous un mois.</li>
+  </ul>
+  <p>Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir la CNIL (<a href="https://www.cnil.fr/fr/plaintes">cnil.fr</a>).</p>
+
+  <h2>Sécurité</h2>
+  <p>Connexion chiffrée (HTTPS), mots de passe hachés (scrypt), protection contre les envois de formulaires depuis d'autres sites, limitation des tentatives de connexion, sauvegardes <em class="trou">à compléter</em>.</p>
+</Legal>

@@ -199,6 +199,15 @@ export const ACTUALITES = [
   { date: "2025-09-27", titre: "Dîner de gala : 100 ans du CAO", texte: "Le Club Athlétique d'Orsay a fêté son centenaire. Merci à toutes celles et ceux qui font vivre le club." },
 ];
 
+/** Partenaires institutionnels et équipementier (logos dans public/partenaires). */
+export const PARTENAIRES_OFFICIELS = [
+  { nom: "Ville d'Orsay", role: "Partenaire institutionnel", logo: "/partenaires/ville-orsay.svg", url: "https://www.mairie-orsay.fr/" },
+  { nom: "Département de l'Essonne", role: "Partenaire institutionnel", logo: "/partenaires/essonne.svg", url: "https://www.essonne.fr/" },
+  { nom: "Fédération Française de Natation", role: "Fédération", logo: "/partenaires/ffn.svg", url: "https://www.ffnatation.fr/" },
+  { nom: "Fédération Française de Triathlon", role: "Fédération", logo: "/partenaires/fftri.svg", url: "https://www.fftri.com/" },
+  { nom: "Le Coq Sportif", role: "Équipementier", logo: "/partenaires/le-coq-sportif.svg", url: "https://www.lecoqsportif.com/" },
+];
+
 export const PARTENAIRES = [
   { nom: "Primoscrib", texte: "Traduction certifiée et interprétariat dans plus de 60 langues.", avantage: "−10 % sur les frais de prestation" },
   { nom: "Andy Coiff", texte: "Salon de coiffure, 7 rue Charles de Gaulle à Orsay.", avantage: "−10 % sur les prestations" },

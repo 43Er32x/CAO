@@ -54,7 +54,7 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
 ---
 <Base titre="Mes nageurs">
   <Tete surtitre={`Mon espace · ${compte.prenom}`} titre="Mes <em>nageurs.</em>">
-    <div class="deco" style="display:flex;gap:.6rem;flex-wrap:wrap"><a class="bouton bouton--soleil" href="/compte/inscriptions">Mes inscriptions</a><form method="post" action="/compte/deconnexion"><button class="bouton bouton--verre" type="submit">Se déconnecter</button></form></div>
+    <div class="deco" style="display:flex;gap:.6rem;flex-wrap:wrap"><a class="bouton bouton--soleil" href="/compte/inscriptions">Mes inscriptions</a><a class="bouton bouton--lagon" href="/compte/commandes">Mes commandes</a><form method="post" action="/compte/deconnexion"><button class="bouton bouton--verre" type="submit">Se déconnecter</button></form></div>
   </Tete>
   <section class="section section--ecume">
     <div class="conteneur">

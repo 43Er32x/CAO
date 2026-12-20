@@ -1,0 +1,150 @@
+---
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import Tete from "../../components/Tete.astro";
+import VisuelProduit from "../../components/VisuelProduit.astro";
+import { db } from "../../lib/db.mjs";
+import { CATEGORIES, euros } from "../../lib/boutique.mjs";
+import { MODE_DEMO } from "../../lib/inscriptions.mjs";
+import { CLUB } from "../../data/club";
+const produits = (db.prepare("SELECT * FROM produits WHERE actif = 1 ORDER BY ordre, id").all() as any[]).map((p) => ({
+  ...p,
+  listeTailles: p.tailles ? (JSON.parse(p.tailles) as string[]) : null,
+  epuise: p.stock !== null && p.stock <= 0,
+  peu: p.stock !== null && p.stock > 0 && p.stock <= 5,
+}));
+const exemples = produits.some((p) => p.source === "exemple");
+const erreur = Astro.url.searchParams.get("erreur")?.slice(0, 200) ?? "";
+Astro.response.headers.set("Cache-Control", "public, max-age=120");
+---
+<Base titre="Boutique" description="Bonnets, maillots et textiles du CA Orsay Natation, à commander en ligne et à retirer à la permanence.">
+  <Tete surtitre="Boutique du club" titre="Aux couleurs <em>du CAO.</em>" intro={`Commande en ligne, retrait à la permanence (${CLUB.permanence.toLowerCase()}). Un compte famille suffit.`} />
+  <section class="section section--ecume">
+    <div class="conteneur">
+      {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+      {exemples ? <p class="avis">Articles et prix d'exemple pour la démonstration : le club les remplace depuis sa console.</p> : null}
+      <nav class="cats" aria-label="Catégories">
+        <button type="button" data-cat="" aria-pressed="true">Tout</button>
+        {Object.entries(CATEGORIES).map(([k, v]) => <button type="button" data-cat={k} aria-pressed="false">{v}</button>)}
+      </nav>
+      <div class="produits">
+        {produits.map((p) => {
+          const tailles = p.listeTailles;
+          const epuise = p.epuise;
+          return (
+            <article class="produit" data-cat={p.categorie} data-id={p.id} data-nom={p.nom} data-prix={p.prix}>
+              <VisuelProduit visuel={p.visuel} nom={p.nom} />
+              {p.source === "exemple" ? <span class="produit__ex">Exemple</span> : null}
+              <div class="produit__corps">
+                <span class="produit__cat">{CATEGORIES[p.categorie as keyof typeof CATEGORIES] ?? p.categorie}</span>
+                <h2>{p.nom}</h2>
+                {p.description ? <p>{p.description}</p> : null}
+                <div class="produit__achat">
+                  <b class="chrono">{euros(p.prix)}</b>
+                  {tailles ? <select aria-label={`Taille pour ${p.nom}`} data-taille><option value="">Taille</option>{tailles.map((t) => <option>{t}</option>)}</select> : null}
+                  <button type="button" class="bouton bouton--soleil" data-ajouter disabled={epuise}>{epuise ? "Épuisé" : "Ajouter"}</button>
+                </div>
+                {p.peu ? <small class="produit__stock">Plus que {p.stock} en stock</small> : null}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+  <aside class="panier" id="panier" hidden>
+    <div class="panier__tete"><strong>Panier</strong><span id="panier-nb"></span></div>
+    <ul id="panier-lignes"></ul>
+    <form method="post" action="/boutique/commander" id="panier-form">
+      <input type="hidden" name="panier" id="panier-json" />
+      <div class="panier__total"><span>Total</span><b class="chrono" id="panier-total"></b></div>
+      <button class="bouton bouton--soleil" type="submit">Commander</button>
+      <p class="panier__info">Retrait à la permanence{MODE_DEMO ? " · paiement de démonstration" : ""}</p>
+    </form>
+  </aside>
+</Base>
+<script>
+  const CLE = "cao-panier";
+  type Ligne = { id: number; nom: string; prix: number; taille: string; quantite: number };
+  const lire = (): Ligne[] => { try { return JSON.parse(localStorage.getItem(CLE) ?? "[]"); } catch { return []; } };
+  const ecrire = (l: Ligne[]) => { localStorage.setItem(CLE, JSON.stringify(l)); afficher(); };
+  const eur = (c: number) => (c / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+  function afficher() {
+    const l = lire();
+    const panier = document.getElementById("panier")!;
+    panier.hidden = l.length === 0;
+    document.getElementById("panier-nb")!.textContent = `${l.reduce((s, x) => s + x.quantite, 0)} article(s)`;
+    document.getElementById("panier-total")!.textContent = eur(l.reduce((s, x) => s + x.prix * x.quantite, 0));
+    (document.getElementById("panier-json") as HTMLInputElement).value = JSON.stringify(l.map(({ id, taille, quantite }) => ({ id, taille, quantite })));
+    const ul = document.getElementById("panier-lignes")!;
+    ul.innerHTML = "";
+    l.forEach((x, i) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span><b></b><small></small></span><span class="q"><button type="button" aria-label="Moins">−</button><em></em><button type="button" aria-label="Plus">+</button></span>`;
+      li.querySelector("b")!.textContent = x.nom;
+      li.querySelector("small")!.textContent = `${x.taille ? x.taille + " · " : ""}${eur(x.prix)}`;
+      li.querySelector("em")!.textContent = String(x.quantite);
+      const [moins, plus] = li.querySelectorAll("button");
+      moins.addEventListener("click", () => { const n = lire(); n[i].quantite--; ecrire(n.filter((y) => y.quantite > 0)); });
+      plus.addEventListener("click", () => { const n = lire(); n[i].quantite = Math.min(10, n[i].quantite + 1); ecrire(n); });
+      ul.appendChild(li);
+    });
+  }
+  document.querySelectorAll<HTMLElement>(".produit").forEach((p) => {
+    p.querySelector<HTMLButtonElement>("[data-ajouter]")?.addEventListener("click", (e) => {
+      const sel = p.querySelector<HTMLSelectElement>("[data-taille]");
+      if (sel && !sel.value) { sel.focus(); sel.classList.add("manque"); return; }
+      sel?.classList.remove("manque");
+      const l = lire(), id = Number(p.dataset.id), taille = sel?.value ?? "";
+      const ex = l.find((x) => x.id === id && x.taille === taille);
+      if (ex) ex.quantite = Math.min(10, ex.quantite + 1); else l.push({ id, nom: p.dataset.nom!, prix: Number(p.dataset.prix), taille, quantite: 1 });
+      ecrire(l);
+      const b = e.currentTarget as HTMLButtonElement; b.textContent = "Ajouté ✓"; setTimeout(() => (b.textContent = "Ajouter"), 1200);
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>(".cats button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".cats button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    document.querySelectorAll<HTMLElement>(".produit").forEach((p) => (p.hidden = !!b.dataset.cat && p.dataset.cat !== b.dataset.cat));
+  }));
+  if (new URLSearchParams(location.search).get("vider")) localStorage.removeItem(CLE);
+  afficher();
+  // Retour après connexion : la commande part toute seule
+  if (new URLSearchParams(location.search).get("commander") && lire().length) (document.getElementById("panier-form") as HTMLFormElement).requestSubmit();
+</script>
+<style>
+  .erreur { background: rgba(255,42,61,.12); border-left: 4px solid var(--corail); padding: .8rem 1rem; color: #fff; }
+  .avis { font-family: var(--chrono); font-size: .8rem; color: var(--soleil); border: 1px dashed rgba(212,255,30,.4); padding: .7rem 1rem; display: inline-block; }
+  .cats { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1rem 0 1.8rem; }
+  .cats button { font: inherit; font-weight: 700; padding: .6rem 1.1rem; background: var(--surface); color: var(--texte); border: 1px solid var(--trait); cursor: pointer; clip-path: var(--biais); }
+  .cats button[aria-pressed="true"] { background: var(--soleil); color: #06080c; }
+  .produits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 1.2rem; padding-bottom: 8rem; }
+  .produit { position: relative; background: var(--surface); border: 1px solid var(--trait); display: flex; flex-direction: column; transition: transform .3s var(--ressort); }
+  .produit[hidden] { display: none; }
+  .produit:hover { transform: translateY(-5px); }
+  .produit__ex { position: absolute; top: .8rem; left: .8rem; font-family: var(--chrono); font-size: .65rem; font-weight: 700; text-transform: uppercase; background: #06080c; color: var(--soleil); padding: .2rem .5rem; border: 1px solid rgba(212,255,30,.4); }
+  .produit__corps { padding: 1.2rem 1.3rem 1.3rem; display: flex; flex-direction: column; gap: .4rem; flex: 1; }
+  .produit__cat { font-family: var(--chrono); font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; color: var(--lagon); }
+  .produit h2 { font-size: 1.6rem; margin: 0; }
+  .produit p { color: var(--doux); font-size: .9rem; margin: 0; }
+  .produit__achat { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: auto; padding-top: .8rem; }
+  .produit__achat b { font-size: 1.4rem; color: var(--soleil); margin-right: auto; }
+  .produit__achat select { font: inherit; padding: .55rem .6rem; border: 1px solid var(--trait-hex); }
+  .produit__achat select.manque { border-color: var(--corail); outline: 2px solid var(--corail); }
+  .produit__achat .bouton { padding: .7rem 1.2rem; font-size: 1rem; }
+  .produit__achat .bouton[disabled] { opacity: .4; cursor: not-allowed; }
+  .produit__stock { color: var(--corail); font-family: var(--chrono); font-size: .72rem; }
+  .panier { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 60; width: min(380px, calc(100vw - 2.4rem)); background: #0b0f15; border: 1px solid var(--trait); border-top: 4px solid var(--soleil); box-shadow: 0 30px 80px -20px #000; padding: 1.1rem 1.2rem; }
+  .panier__tete { display: flex; justify-content: space-between; align-items: baseline; }
+  .panier__tete strong { font-family: var(--titre); font-style: italic; text-transform: uppercase; font-size: 1.5rem; color: #fff; }
+  .panier__tete span { font-family: var(--chrono); font-size: .75rem; color: var(--doux); }
+  .panier ul { list-style: none; margin: .6rem 0; padding: 0; max-height: 34vh; overflow: auto; }
+  .panier :global(li) { display: flex; justify-content: space-between; gap: .6rem; align-items: center; padding: .5rem 0; border-bottom: 1px solid var(--trait); }
+  .panier :global(li b) { display: block; color: #fff; font-size: .92rem; } .panier :global(li small) { color: var(--doux); }
+  .panier :global(.q) { display: flex; align-items: center; gap: .4rem; }
+  .panier :global(.q button) { width: 1.8rem; height: 1.8rem; background: var(--surface-2); color: #fff; border: 1px solid var(--trait); cursor: pointer; font: inherit; }
+  .panier :global(.q em) { font-style: normal; font-family: var(--chrono); min-width: 1.2rem; text-align: center; }
+  .panier__total { display: flex; justify-content: space-between; align-items: baseline; margin: .4rem 0 .8rem; }
+  .panier__total b { font-size: 1.5rem; color: var(--soleil); }
+  .panier .bouton { width: 100%; justify-content: center; }
+  .panier__info { font-size: .75rem; color: var(--doux); margin: .6rem 0 0; text-align: center; }
+</style>

@@ -1,13 +1,27 @@
 ---
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
-import { PARTENAIRES, CLUB } from "../data/club";
+import { PARTENAIRES, PARTENAIRES_OFFICIELS, CLUB } from "../data/club";
+import LabelFFN from "../components/LabelFFN.astro";
 ---
 <Base titre="Partenaires">
   <Tete surtitre="Partenaires" titre="Ils nagent<br/>avec <em>nous.</em>" intro="Les partenaires du CAO Natation offrent des avantages aux adhérents. Merci à eux !" />
   <section class="section section--ecume">
     <div class="conteneur">
-      <div class="grille grille--3" style="margin-top:2rem">{PARTENAIRES.map((p, i) => <div class="carte" data-reveler style={`--i:${i}`}><h3>{p.nom}</h3><p>{p.texte}</p><span class="puce">{p.avantage}</span></div>)}</div>
+      <div class="officiels__tete">
+        <h2>Partenaires <em>officiels.</em></h2>
+        <LabelFFN taille="grand" />
+      </div>
+      <div class="officiels">
+        {PARTENAIRES_OFFICIELS.map((p, i) => (
+          <a class="officiel" href={p.url} target="_blank" rel="noopener" data-reveler style={`--i:${i}`}>
+            <span class="officiel__logo"><img src={p.logo} alt={p.nom} loading="lazy" /></span>
+            <span class="officiel__nom"><b>{p.nom}</b><small>{p.role}</small></span>
+          </a>
+        ))}
+      </div>
+      <h2 class="avantages__titre">Avantages <em>adhérents.</em></h2>
+      <div class="grille grille--3" style="margin-top:1.2rem">{PARTENAIRES.map((p, i) => <div class="carte" data-reveler style={`--i:${i}`}><h3>{p.nom}</h3><p>{p.texte}</p><span class="puce">{p.avantage}</span></div>)}</div>
     </div>
   </section>
   <section class="section">
@@ -27,3 +41,17 @@ import { PARTENAIRES, CLUB } from "../data/club";
     </div>
   </section>
 </Base>
+<style>
+  .officiels__tete { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; flex-wrap: wrap; margin-top: 1rem; }
+  .officiels__tete h2, .avantages__titre { font-size: clamp(2rem, 4vw, 3rem); margin: 0; }
+  .officiels__tete h2 em, .avantages__titre em { color: var(--soleil); }
+  .avantages__titre { margin-top: 4rem; }
+  .officiels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 1rem; margin-top: 1.6rem; }
+  .officiel { display: flex; flex-direction: column; text-decoration: none; background: var(--surface); border: 1px solid var(--trait); transition: transform .3s var(--ressort), border-color .3s; }
+  .officiel:hover { transform: translateY(-5px); border-color: var(--soleil); }
+  .officiel__logo { display: flex; align-items: center; justify-content: center; background: #f4f6f9; height: 150px; padding: 1.3rem 1.6rem; }
+  .officiel__logo img { width: 100%; height: 100%; object-fit: contain; }
+  .officiel__nom { padding: .8rem 1rem 1rem; display: flex; flex-direction: column; gap: .15rem; }
+  .officiel__nom b { color: #fff; font-size: .98rem; }
+  .officiel__nom small { font-family: var(--chrono); font-size: .68rem; text-transform: uppercase; letter-spacing: .1em; color: var(--lagon); }
+</style>

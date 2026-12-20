@@ -1,0 +1,33 @@
+---
+import Legal from "../layouts/Legal.astro";
+import { CLUB } from "../data/club";
+---
+<Legal titre="Conditions générales" surtitre="Inscriptions et boutique" maj="20 décembre 2026">
+  <h2>1. Objet</h2>
+  <p>Ces conditions encadrent l'adhésion au CA Orsay Natation et les achats sur la boutique du club, réalisés en ligne sur ce site ou à la permanence. Valider une inscription ou une commande vaut acceptation de ces conditions et du règlement intérieur du club (<em class="trou">à compléter</em>).</p>
+
+  <h2>2. Inscriptions</h2>
+  <h3>Adhésion</h3>
+  <p>L'adhésion est annuelle (septembre à juin) et comprend la cotisation au club et la licence FFN. Elle est définitive une fois le dossier complet (questionnaire de santé ou certificat médical si requis, autorisations) et le paiement reçu. Certaines activités demandent un test de niveau avant l'inscription.</p>
+  <h3>Places et liste d'attente</h3>
+  <p>Les places de chaque groupe sont limitées. Lorsqu'un groupe est complet, l'inscription passe en liste d'attente ; le club propose les places libérées dans l'ordre d'arrivée. Une place proposée et non réglée sous 7 jours peut être réattribuée.</p>
+  <h3>Paiement</h3>
+  <p>Par carte en ligne (en une ou trois fois), ou à la permanence par chèque, espèces, chèques CE ou Pass'Sport. Les chèques ANCV et coupons sport ne sont plus acceptés.</p>
+  <h3>Remboursement</h3>
+  <p>La licence FFN n'est jamais remboursable. La cotisation peut être remboursée au prorata, sur justificatif, en cas de déménagement ou de contre-indication médicale ; <em class="trou">à compléter</em> (conditions et délais fixés par le bureau). Les séances annulées pour fermeture de la piscine, compétitions ou cas de force majeure ne donnent pas lieu à remboursement.</p>
+
+  <h2>3. Boutique</h2>
+  <h3>Articles et prix</h3>
+  <p>Les articles sont présentés avec leurs caractéristiques principales et leur prix en euros, toutes taxes comprises. Les photos ne sont pas contractuelles. Le club peut modifier ses prix à tout moment ; le prix appliqué est celui affiché au moment de la commande.</p>
+  <h3>Commande et paiement</h3>
+  <p>La commande est enregistrée dans l'espace famille. Elle se règle par carte en ligne ou au moment du retrait. Une commande non réglée peut être annulée par le club après 30 jours.</p>
+  <h3>Retrait</h3>
+  <p>Pas de livraison : les articles sont à retirer à la permanence (<b>{CLUB.permanenceLieu}</b>, {CLUB.permanence.toLowerCase()}). Le club prévient quand la commande est prête.</p>
+  <h3>Rétractation, échange</h3>
+  <p>Vous disposez de 14 jours après le retrait pour changer d'avis : un article non porté, dans son état d'origine, est échangé ou remboursé. Les articles personnalisés (flocage au nom du nageur) ne sont ni repris ni échangés. Les maillots et bonnets ne sont pas échangés une fois portés, pour des raisons d'hygiène.</p>
+  <h3>Garantie</h3>
+  <p>Les articles bénéficient de la garantie légale de conformité et de la garantie des vices cachés. En cas de défaut, rapportez l'article à la permanence.</p>
+
+  <h2>4. Litiges</h2>
+  <p>En cas de difficulté, écrivez d'abord au club (<a href={`mailto:${CLUB.email}`}>{CLUB.email}</a>) : nous cherchons toujours une solution amiable. Ces conditions sont soumises au droit français.</p>
+</Legal>
