@@ -1,0 +1,52 @@
+---
+/** Partage d'un résultat : réseaux, lien, et visuel (téléchargeable ou partagé directement depuis un téléphone). */
+interface Props { url: string; titre: string; visuel: string; compact?: boolean }
+const { url, titre, visuel, compact = false } = Astro.props;
+const lien = new URL(url, Astro.site).href;
+const e = encodeURIComponent;
+const RESEAUX = [
+  ["WhatsApp", `https://wa.me/?text=${e(titre + " " + lien)}`],
+  ["Facebook", `https://www.facebook.com/sharer/sharer.php?u=${e(lien)}`],
+  ["X", `https://x.com/intent/post?text=${e(titre)}&url=${e(lien)}`],
+  ["LinkedIn", `https://www.linkedin.com/sharing/share-offsite/?url=${e(lien)}`],
+];
+---
+<div class={`partage${compact ? " partage--compact" : ""}`} data-partage data-url={lien} data-titre={titre} data-visuel={visuel}>
+  {!compact ? <img class="partage__visuel" src={visuel} alt={`Visuel à partager : ${titre}`} width="1080" height="1350" loading="lazy" /> : null}
+  <div class="partage__actions">
+    <button type="button" class="bouton bouton--soleil" data-natif hidden>Partager l'image</button>
+    <a class="bouton bouton--verre" href={visuel + "?telecharger=1"} download>Télécharger le visuel</a>
+    {RESEAUX.map(([n, h]) => <a class="partage__reseau" href={h} target="_blank" rel="noopener">{n}</a>)}
+    <button type="button" class="partage__reseau" data-copier>Copier le lien</button>
+  </div>
+  <p class="partage__aide">Instagram : télécharge le visuel puis publie-le en post ou en story.</p>
+</div>
+<script>
+  document.querySelectorAll<HTMLElement>("[data-partage]").forEach((bloc) => {
+    const { url, titre, visuel } = bloc.dataset as Record<string, string>;
+    const natif = bloc.querySelector<HTMLButtonElement>("[data-natif]")!;
+    if (navigator.share) {
+      natif.hidden = false;
+      natif.addEventListener("click", async () => {
+        try {
+          const blob = await (await fetch(visuel)).blob();
+          const fichier = new File([blob], "cao-resultats.png", { type: "image/png" });
+          if (navigator.canShare?.({ files: [fichier] })) await navigator.share({ files: [fichier], title: titre, text: `${titre} ${url}` });
+          else await navigator.share({ title: titre, url });
+        } catch {}
+      });
+    }
+    const copier = bloc.querySelector<HTMLButtonElement>("[data-copier]")!;
+    copier.addEventListener("click", async () => { try { await navigator.clipboard.writeText(url); copier.textContent = "Lien copié ✓"; setTimeout(() => (copier.textContent = "Copier le lien"), 2000); } catch {} });
+  });
+</script>
+<style>
+  .partage { display: grid; grid-template-columns: minmax(0, 340px) 1fr; gap: 2rem; align-items: center; }
+  .partage--compact { display: block; }
+  .partage__visuel { width: 100%; height: auto; box-shadow: 0 30px 80px -30px #000; border: 1px solid var(--trait); }
+  .partage__actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  .partage__reseau { font: inherit; font-weight: 700; font-size: .9rem; padding: .7rem 1.1rem; background: var(--surface-2); color: var(--texte); border: 1px solid var(--trait); text-decoration: none; cursor: pointer; clip-path: var(--biais); }
+  .partage__reseau:hover { background: var(--soleil); color: #06080c; }
+  .partage__aide { grid-column: 2; color: var(--doux); font-size: .85rem; margin: 0; }
+  @media (max-width: 760px) { .partage { grid-template-columns: 1fr; } .partage__aide { grid-column: 1; } }
+</style>

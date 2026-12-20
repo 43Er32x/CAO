@@ -1,0 +1,63 @@
+---
+export const prerender = false;
+import Base from "../layouts/Base.astro";
+import Tete from "../components/Tete.astro";
+import { CALENDRIER } from "../data/club";
+import { aVenir } from "../lib/calendrier.mjs";
+const evts = await aVenir();
+const court = (nom: string) => `${nom.split(" ").filter((m) => m !== m.toUpperCase()).join(" ")} ${nom.charAt(0)}.`;
+const jour = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric" });
+const mois = (d: string) => new Date(d).toLocaleDateString("fr-FR", { month: "short" }).replace(".", "");
+const periode = (e: any) => e.debut === e.fin ? new Date(e.debut).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : `du ${new Date(e.debut).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} au ${new Date(e.fin).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`;
+Astro.response.headers.set("Cache-Control", "public, max-age=1800");
+---
+<Base titre="Calendrier des compétitions" description="Les prochains championnats et grands meetings FFN, et les nageurs du CAO qualifiés.">
+  <Tete surtitre="Calendrier · source FFN" titre="Prochaines <em>échéances.</em>" intro="Les championnats de France et grands meetings à venir, avec les nageurs du CAO qualifiés dès que la FFN publie les listes. Les compétitions départementales et régionales apparaissent dans les actualités dès leurs résultats." />
+  <section class="section section--ecume">
+    <div class="conteneur cal">
+      <div>
+        <h2>Championnats <em>nationaux</em></h2>
+        {evts.length === 0 ? <p class="vide">Aucun championnat national publié pour les prochains mois.</p> : null}
+        <ol class="evts">
+          {evts.map((e: any) => (
+            <li class="evt">
+              <span class="evt__date"><b>{jour(e.debut)}</b>{mois(e.debut)}</span>
+              <div>
+                <strong>{e.nom}</strong>
+                <span class="evt__info">{periode(e)}{e.lieu ? ` · ${e.lieu}` : ""}</span>
+                {e.qualifies.length ? (
+                  <ul class="evt__q">{e.qualifies.map((q: any) => <li><a href={`/nageurs/${q.iuf}`}>{court(q.nom)}</a><small>{q.epreuves.join(", ")}</small></li>)}</ul>
+                ) : <span class="evt__nq">Qualifiés du CAO : liste pas encore publiée</span>}
+              </div>
+              {e.qualifies.length ? <span class="evt__nb"><b>{e.qualifies.length}</b>CAO</span> : null}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <aside class="carte">
+        <h3>La saison du club</h3>
+        <ul class="saison">{CALENDRIER.map((c) => <li><b>{c.date}</b><span>{c.titre}</span></li>)}</ul>
+      </aside>
+    </div>
+  </section>
+</Base>
+<style>
+  .cal { display: grid; grid-template-columns: 1.7fr 1fr; gap: 2.5rem; align-items: start; }
+  .evts { list-style: none; padding: 0; margin: 1.5rem 0 0; display: grid; gap: .8rem; }
+  .evt { display: grid; grid-template-columns: 5rem 1fr auto; gap: 1.3rem; align-items: start; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--soleil); padding: 1.2rem 1.4rem; }
+  .evt__date { display: grid; justify-items: center; font-family: var(--chrono); text-transform: uppercase; font-size: .75rem; color: var(--doux); }
+  .evt__date b { font-family: var(--titre); font-style: italic; font-weight: 900; font-size: 2.8rem; line-height: 1; color: var(--fort); }
+  .evt strong { font-family: var(--titre); font-style: italic; text-transform: uppercase; font-size: 1.5rem; color: var(--fort); display: block; line-height: 1.05; }
+  .evt__info { color: var(--doux); font-size: .9rem; }
+  .evt__nq { display: block; margin-top: .6rem; font-family: var(--chrono); font-size: .72rem; color: var(--doux); }
+  .evt__q { list-style: none; padding: 0; margin: .7rem 0 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+  .evt__q li { background: var(--surface-2); padding: .35rem .7rem; font-size: .85rem; }
+  .evt__q a { color: var(--fort); font-weight: 700; text-decoration: none; } .evt__q small { color: var(--doux); margin-left: .35rem; }
+  .evt__nb { display: grid; justify-items: center; font-family: var(--chrono); font-size: .7rem; color: #06080c; background: var(--soleil); padding: .4rem .7rem; clip-path: var(--biais); }
+  .evt__nb b { font-family: var(--titre); font-style: italic; font-size: 1.8rem; line-height: 1; }
+  .saison { list-style: none; padding: 0; margin: 0; display: grid; gap: .7rem; }
+  .saison li { display: grid; gap: .1rem; padding-bottom: .7rem; border-bottom: 1px solid var(--trait); }
+  .saison b { font-family: var(--chrono); font-size: .78rem; color: var(--soleil); } .saison span { color: var(--texte); }
+  .vide { color: var(--doux); }
+  @media (max-width: 900px) { .cal { grid-template-columns: 1fr; } .evt { grid-template-columns: 3.6rem 1fr; } .evt__nb { display: none; } }
+</style>

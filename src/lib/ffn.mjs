@@ -112,30 +112,30 @@ export function lireResultatsClub(html) {
   const quand = titres.find((t) => /^(Du|Le) /.test(t)) ?? "";
   const morceaux = entete.split(" - ");
   const lieu = morceaux.length > 1 ? morceaux.pop().replace(/\s*\(\w{3}\)\s*$/, "").trim() : null;
-  const t = html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " | ").replace(/&(amp|lt|gt|quot|#039|nbsp);/g, (m) => ENTITES[m]).replace(/&egrave;/g, "è");
-  const jetons = t.split("|").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+  // Lecture ligne à ligne (<tr>) : en-tête de nageur (nom, année, [IUF]) puis ses courses
+  const EVOL = { "arrow-trend-up": "amelioration", equals: "egal", "arrow-trend-down": "baisse", plus: "nouvelle" };
   const nageurs = [];
   let courant = null;
-  for (let i = 0; i < jetons.length; i++) {
-    const j = jetons[i];
-    const n = /^(.+) \((\d{4})\/\d+ ans\)$/.exec(j);
-    if (n) {
-      const iuf = jetons.slice(i + 1, i + 4).map((x) => /^\[(\d+)\]$/.exec(x)?.[1]).find(Boolean);
-      courant = iuf ? { iuf, nom: n[1], annee: Number(n[2]), courses: [] } : null;
-      if (courant) nageurs.push(courant);
-      continue;
-    }
-    const place = /^(\d+)(?:er|e)$/.exec(j);
-    if (courant && place) {
-      const epreuve = jetons[i + 1] ?? "";
-      if (/^4x/.test(epreuve) || !/(Nage Libre|Dos|Brasse|Papillon|4 Nages)/.test(epreuve)) continue;
-      const phase = jetons[i + 2] ?? "";
-      const temps = jetons.slice(i + 3, i + 6).find((x) => /^\d{2}:\d{2}\.\d{2}$/.test(x));
-      const pts = jetons.slice(i + 3, i + 8).map((x) => /^(\d+) pts$/.exec(x)?.[1]).find(Boolean);
-      if (temps) courant.courses.push({ place: Number(place[1]), epreuve, phase, temps, centiemes: centiemes(temps), points: pts ? Number(pts) : null });
-    }
+  for (const tr of html.replace(/<script[\s\S]*?<\/script>/g, " ").split(/<tr[\s>]/).slice(1)) {
+    const brut = texte(tr);
+    const n = /([^|]+?) \((\d{4})\/\d+ ans\)/.exec(brut);
+    const iuf = /\[(\d{5,9})\]/.exec(brut)?.[1];
+    if (n && iuf) { courant = { iuf, nom: n[1].trim(), annee: Number(n[2]), courses: [] }; nageurs.push(courant); continue; }
+    if (!courant) continue;
+    const tds = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => texte(m[1]));
+    if (tds.length < 5) continue;
+    const place = /^(\d+)(?:er|e)$/.exec(tds[0])?.[1];
+    const epreuve = tds[1];
+    if (!place || /^4x/.test(epreuve) || !/(Nage Libre|Dos|Brasse|Papillon|4 Nages)/.test(epreuve)) continue;
+    const temps = tds.find((x) => /^\d{2}:\d{2}\.\d{2}$/.test(x));
+    if (!temps) continue;
+    const pts = tds.map((x) => /^(\d+) pts$/.exec(x)?.[1]).find(Boolean);
+    const icone = /fa-solid fa-(arrow-trend-up|equals|arrow-trend-down|plus)/.exec(tr)?.[1];
+    const avant = /MPP : (\d{2}:\d{2}\.\d{2})/.exec(tr)?.[1] ?? null;
+    courant.courses.push({ place: Number(place), epreuve, phase: tds[2] ?? "", temps, centiemes: centiemes(temps), points: pts ? Number(pts) : null, evolution: icone ? EVOL[icone] : null, ancien: avant });
   }
-  return { titre: morceaux.join(" - ").trim() || entete, lieu, date: dateFin(quand), quand, nageurs };
+  const bassin = Number(/Bassin de[\s\S]{0,300}?(25|50) m[èe]tres/.exec(html)?.[1]) || null;
+  return { titre: morceaux.join(" - ").trim() || entete, lieu, date: dateFin(quand), quand, bassin, nageurs };
 }
 
 export async function resultatsClub(idcpt) {

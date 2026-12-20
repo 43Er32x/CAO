@@ -1,7 +1,8 @@
 ---
 export const prerender = false;
 import Base from "../../../layouts/Base.astro";
-import { resultatCompetition, epreuveCourte, tempsCourt } from "../../../lib/actus.mjs";
+import { resultatCompetition, epreuveCourte, tempsCourt, ecart } from "../../../lib/actus.mjs";
+import Partage from "../../../components/Partage.astro";
 import { FFN } from "../../../lib/ffn.mjs";
 const r = resultatCompetition(String(Astro.params.idcpt).replace(/\D/g, "")) as any;
 if (!r) return new Response(null, { status: 404 });
@@ -10,7 +11,7 @@ const parNageur = r.nageurs.map((n: any) => ({ ...n, courses: r.courses.filter((
   .sort((a: any, b: any) => a.courses[0].place - b.courses[0].place || (b.courses[0].points ?? 0) - (a.courses[0].points ?? 0));
 Astro.response.headers.set("Cache-Control", "public, max-age=300");
 ---
-<Base titre={r.titre} description={r.texte}>
+<Base titre={r.titre} description={r.texte} image={`/actualites/resultats/${r.idcpt}/visuel.png?format=apercu`}>
   <section class="res vitesse">
     <div class="conteneur res__in">
       <a class="res__retour" href="/actualites?type=resultats">← Tous les résultats</a>
@@ -19,12 +20,19 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
       <p class="res__compet">{r.competition}{r.lieu ? ` · ${r.lieu}` : ""}</p>
       <div class="res__kpi">
         <div><b>{r.nageurs.length}</b>nageurs</div><div><b>{r.courses.length}</b>courses</div>
-        <div class="or"><b>{r.medailles.o}</b>or</div><div class="ar"><b>{r.medailles.a}</b>argent</div><div class="br"><b>{r.medailles.b}</b>bronze</div>
+        <div class="rp"><b>{r.records.length}</b>records persos</div><div class="or"><b>{r.medailles.o}</b>or</div><div class="ar"><b>{r.medailles.a}</b>argent</div><div class="br"><b>{r.medailles.b}</b>bronze</div>
       </div>
     </div>
   </section>
   <section class="section section--ecume">
     <div class="conteneur">
+      <div class="bloc-partage"><h2>Partage <em>les résultats</em></h2><Partage url={`/actualites/resultats/${r.idcpt}`} titre={`${r.titre} · CAO Natation`} visuel={`/actualites/resultats/${r.idcpt}/visuel.png`} /></div>
+      {r.records.length ? (<>
+        <h2>Records <em>personnels</em></h2>
+        <div class="rps">
+          {r.records.map((p: any) => <a class="rpc" href={`/nageurs/${p.iuf}`}><strong>{r.court(p.nom)}</strong><span>{epreuveCourte(p.epreuve)} · {p.phase}</span><span class="rpc__t"><s>{tempsCourt(p.ancien)}</s> → <b class="chrono">{tempsCourt(p.temps)}</b></span><em>-{ecart(p.gain)}</em></a>)}
+        </div>
+      </>) : null}
       {r.podiums.length ? (<>
         <h2>Les <em>podiums</em></h2>
         <div class="podiums">
@@ -36,7 +44,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
         {parNageur.map((n: any) => (
           <div class="nag">
             <a href={`/nageurs/${n.iuf}`}><strong>{r.court(n.nom)}</strong></a>
-            <ul>{n.courses.map((c: any) => <li><span class={`place place--${c.place <= 3 ? c.place : "x"}`}>{c.place}</span><span>{epreuveCourte(c.epreuve)} <small>{c.phase}</small></span><b class="chrono">{tempsCourt(c.temps)}</b><em>{c.points ?? "–"} pts</em></li>)}</ul>
+            <ul>{n.courses.map((c: any) => <li><span class={`place place--${c.place <= 3 ? c.place : "x"}`}>{c.place}</span><span>{epreuveCourte(c.epreuve)} <small>{c.phase}</small></span><b class="chrono">{tempsCourt(c.temps)}{c.evolution === "amelioration" ? <i class="rp-badge" title={`Record personnel (avant : ${tempsCourt(c.ancien ?? "")})`}>RP</i> : null}</b><em>{c.points ?? "–"} pts</em></li>)}</ul>
           </div>
         ))}
       </div>
@@ -70,5 +78,14 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   .nag small { color: var(--doux); } .nag em { font-style: normal; text-align: right; color: var(--ocean); font-size: .8rem; font-weight: 600; }
   .place { min-width: 1.8rem; padding: 0 .3rem; height: 1.8rem; display: grid; place-items: center; font-weight: 800; font-size: .8rem; background: var(--surface-2); color: var(--ocean); clip-path: var(--biais); }
   .place--1 { background: #f5b700; color: #3d2c00; } .place--2 { background: #c8d1dc; color: #222c3a; } .place--3 { background: #c97a3d; color: #fff; }
+  .bloc-partage { margin-bottom: 4rem; }
+  .res__kpi .rp { border-color: var(--lagon); }
+  .rps { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .8rem; margin-bottom: 4rem; }
+  .rpc { display: grid; gap: .2rem; padding: 1.1rem 1.3rem; background: var(--surface); border-left: 4px solid var(--lagon); text-decoration: none; color: inherit; position: relative; }
+  .rpc strong { font-family: var(--titre); font-size: 1.35rem; text-transform: uppercase; color: var(--fort); }
+  .rpc span { color: var(--doux); font-size: .88rem; }
+  .rpc__t s { color: var(--doux); } .rpc__t b { color: var(--soleil); font-size: 1.15rem; }
+  .rpc em { position: absolute; top: 1rem; right: 1.1rem; font-style: normal; font-family: var(--chrono); font-weight: 700; color: var(--lagon); }
+  .rp-badge { font-style: normal; font-family: var(--chrono); font-size: .65rem; font-weight: 800; background: var(--lagon); color: #06080c; padding: .1rem .3rem; margin-left: .4rem; vertical-align: middle; }
   .source { margin-top: 3rem; color: var(--doux); font-size: .85rem; }
 </style>

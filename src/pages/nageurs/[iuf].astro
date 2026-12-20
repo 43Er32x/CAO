@@ -5,6 +5,7 @@ import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../lib/auth.mjs";
 import { FFN } from "../../lib/ffn.mjs";
+import Progression from "../../components/Progression.astro";
 import { prenomDe, nomDeFamille, sansZero, dateFr, categorie, saisonCourante } from "../../lib/nageur";
 
 const iuf = String(Astro.params.iuf).replace(/\D/g, "");
@@ -27,7 +28,8 @@ const cle = (e: string) => { const [d, ...r] = e.split(" "); return [ORDRE.index
 perfs.sort((a, b) => { const [na, da] = cle(a.epreuve), [nb, db2] = cle(b.epreuve); return na - nb || da - db2; });
 const maxPts = Math.max(1, ...perfs.map((p) => p.points ?? 0));
 const top = perfs.slice().sort((a, b) => (b.points ?? 0) - (a.points ?? 0))[0];
-const progres = db.prepare("SELECT * FROM progres WHERE iuf = ? ORDER BY vu_le DESC LIMIT 8").all(iuf) as any[];
+const progres = db.prepare(`SELECT r.epreuve, c.bassin, r.ancien, r.temps AS nouveau, c.date, c.idcpt FROM courses r JOIN competitions c ON c.idcpt = r.idcpt
+  WHERE r.iuf = ? AND r.evolution = 'amelioration' AND r.ancien IS NOT NULL ORDER BY c.date DESC, r.centiemes LIMIT 8`).all(iuf) as any[];
 const qualifs = db.prepare("SELECT * FROM qualifs WHERE iuf = ? ORDER BY saison DESC, competition").all(iuf) as any[];
 const compets = db.prepare(`SELECT c.idcpt, c.titre, c.lieu, c.date, COUNT(*) nb, MIN(r.place) meilleure, MAX(r.points) pts
   FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE r.iuf = ? GROUP BY c.idcpt ORDER BY c.date DESC LIMIT 8`).all(iuf) as any[];
@@ -68,6 +70,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   <section class="section section--ecume">
     <div class="conteneur fiche">
       <div>
+        <Progression iuf={n.iuf} />
         {[25, 50].map((bassin) => {
           const liste = perfs.filter((p) => p.bassin === bassin);
           return liste.length ? (
@@ -94,7 +97,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               {compets.map((c) => (
                 <details class="compet">
                   <summary><span class="compet__date">{dateFr(c.date)}</span><strong>{c.titre}</strong><span class="compet__lieu">{c.lieu}</span><span class="compet__res">{c.nb} course{c.nb > 1 ? "s" : ""} · meilleure place : {c.meilleure}<sup>{c.meilleure === 1 ? "re" : "e"}</sup></span></summary>
-                  <ul>{(courses(iuf, c.idcpt) as any[]).map((r) => <li><span class={`place place--${r.place <= 3 ? r.place : "x"}`}>{r.place}</span><span>{r.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")} <small>{r.phase}</small></span><b>{sansZero(r.temps)}</b><em>{r.points ?? "–"} pts</em></li>)}</ul>
+                  <ul>{(courses(iuf, c.idcpt) as any[]).map((r) => <li><span class={`place place--${r.place <= 3 ? r.place : "x"}`}>{r.place}</span><span>{r.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")} <small>{r.phase}</small></span><b>{sansZero(r.temps)}{r.evolution === "amelioration" ? <i class="rp-b">RP</i> : null}</b><em>{r.points ?? "–"} pts</em></li>)}</ul>
                 </details>
               ))}
             </div>
@@ -108,7 +111,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         </div>
         <div class="carte" data-reveler style="--i:1">
           <h3>🔥 Records battus</h3>
-          {progres.length ? <ul class="liste-coches">{progres.map((g) => <li>{g.epreuve} ({g.bassin} m) : {sansZero(g.ancien)} → <b>{sansZero(g.nouveau)}</b></li>)}</ul> : <p class="vide">Les prochains records apparaîtront ici dès leur publication.</p>}
+          {progres.length ? <ul class="liste-coches">{progres.map((g) => <li><a href={`/actualites/resultats/${g.idcpt}`} style="color:inherit;text-decoration:none">{g.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")}{g.bassin ? ` (${g.bassin} m)` : ""} : {sansZero(g.ancien)} → <b>{sansZero(g.nouveau)}</b><br /><small>{dateFr(g.date)}</small></a></li>)}</ul> : <p class="vide">Les prochains records apparaîtront ici dès leur publication.</p>}
         </div>
         <div class="carte carte--total" data-reveler style="--i:2"><span>Total des points sur ses records</span><b>{totalPts.toLocaleString("fr-FR")}</b></div>
         <details class="retrait"><summary>Ne plus apparaître sur ce site</summary><form method="post"><input type="hidden" name="action" value="masquer" /><p>Tu es ce nageur, ou son parent ? La fiche disparaît immédiatement de ce site (les données restent publiques sur le site de la FFN).</p><button class="bouton bouton--contour" type="submit">Masquer cette fiche</button></form></details>
@@ -170,6 +173,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .place--1 { background: linear-gradient(135deg, #ffe680, #f5b700); color: #4a3500; }
   .place--2 { background: linear-gradient(135deg, #f1f4f8, #b7c2d0); color: #2b3647; }
   .place--3 { background: linear-gradient(135deg, #f5c59c, #c97a3d); color: #3d1f06; }
+  .rp-b { font-style: normal; font-family: var(--chrono); font-size: .62rem; font-weight: 800; background: var(--lagon); color: #06080c; padding: .1rem .3rem; margin-left: .4rem; vertical-align: middle; }
   .vide { color: var(--doux); font-size: .92rem; }
   .carte--total { background: var(--abysse); color: #b8cdf0; }
   .carte--total b { display: block; font-family: var(--titre); font-size: 3rem; color: var(--soleil); letter-spacing: -.04em; }

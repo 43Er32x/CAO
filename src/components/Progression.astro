@@ -1,0 +1,75 @@
+---
+/** Courbes de progression d'un nageur : meilleur temps par compétition, une courbe par épreuve et par bassin. Plus haut = plus rapide. */
+import { db } from "../lib/db.mjs";
+import { tempsCourt } from "../lib/actus.mjs";
+interface Props { iuf: string }
+const lignes = db.prepare(`SELECT r.epreuve, c.bassin, c.date, c.titre, MIN(r.centiemes) cs, MIN(r.temps) temps, MAX(r.evolution = 'amelioration') rp
+  FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE r.iuf = ? AND c.date IS NOT NULL GROUP BY r.epreuve, c.bassin, c.idcpt ORDER BY c.date`).all(Astro.props.iuf) as any[];
+const groupes = new Map<string, any[]>();
+for (const l of lignes) { const k = `${l.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")}|${l.bassin ?? ""}`; (groupes.get(k) ?? groupes.set(k, []).get(k)!).push(l); }
+const W = 520, H = 170, G = 46, D = 14, HAUT = 18, BAS = 30;
+const courbes = [...groupes.entries()].filter(([, v]) => v.length >= 2).sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([k, pts]) => {
+  const [epreuve, bassin] = k.split("|");
+  const t0 = +new Date(pts[0].date), t1 = +new Date(pts[pts.length - 1].date) || t0 + 1;
+  const min = Math.min(...pts.map((p) => p.cs)), max = Math.max(...pts.map((p) => p.cs)), marge = Math.max(20, (max - min) * 0.15);
+  const px = (d: string) => G + ((+new Date(d) - t0) / Math.max(1, t1 - t0)) * (W - G - D);
+  const py = (c: number) => HAUT + ((c - (min - marge)) / (max + marge - (min - marge))) * (H - HAUT - BAS);
+  const points = pts.map((p) => ({ ...p, x: px(p.date), y: py(p.cs) }));
+  const gain = pts[0].cs - pts[pts.length - 1].cs;
+  const meilleur = points.reduce((a, b) => (b.cs < a.cs ? b : a));
+  return { epreuve, bassin, points, gain, meilleur, min, max, marge, annees: [new Date(t0).getFullYear(), new Date(t1).getFullYear()] };
+});
+const fmtD = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "2-digit" });
+---
+{courbes.length ? (
+  <div class="prog" data-reveler>
+    <h2>Progression</h2>
+    <p class="prog__aide">Meilleur temps à chaque compétition. Plus le point est haut, plus c'est rapide. <span class="prog__leg"><i></i> record personnel</span></p>
+    <div class="prog__grille">
+      {courbes.map((c) => (
+        <figure class="prog__c">
+          <figcaption><strong>{c.epreuve}</strong>{c.bassin ? <span>{c.bassin} m</span> : null}<em class={c.gain >= 0 ? "mieux" : "moins"}>{c.gain >= 0 ? "−" : "+"}{(Math.abs(c.gain) / 100).toFixed(2)} s</em></figcaption>
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Progression au ${c.epreuve} : de ${tempsCourt(c.points[0].temps)} à ${tempsCourt(c.points[c.points.length - 1].temps)}`}>
+            <line x1={G} x2={W - D} y1={c.meilleur.y} y2={c.meilleur.y} class="prog__ref" />
+            <text x={G - 8} y={c.meilleur.y + 4} text-anchor="end" class="prog__lab">{tempsCourt(c.meilleur.temps)}</text>
+            <line x1={G} x2={W - D} y1={H - BAS + 8} y2={H - BAS + 8} class="prog__axe" />
+            <text x={G} y={H - 6} class="prog__lab">{fmtD(c.points[0].date)}</text>
+            <text x={W - D} y={H - 6} text-anchor="end" class="prog__lab">{fmtD(c.points[c.points.length - 1].date)}</text>
+            <polyline points={c.points.map((p) => `${p.x},${p.y}`).join(" ")} class="prog__ligne" />
+            {c.points.map((p, i) => (
+              <g class="prog__pt">
+                <circle cx={p.x} cy={p.y} r="12" fill="transparent" />
+                <circle cx={p.x} cy={p.y} r={p.rp || i === c.points.length - 1 ? 5.5 : 3.5} class={p.rp ? "rp" : i === c.points.length - 1 ? "der" : ""} />
+                <title>{fmtD(p.date)} · {tempsCourt(p.temps)}{p.rp ? " · record personnel" : ""} · {p.titre}</title>
+              </g>
+            ))}
+            <text x={c.points[c.points.length - 1].x - 8} y={c.points[c.points.length - 1].y - 10} text-anchor="end" class="prog__der">{tempsCourt(c.points[c.points.length - 1].temps)}</text>
+          </svg>
+        </figure>
+      ))}
+    </div>
+  </div>
+) : null}
+<style>
+  .prog { margin-bottom: 3.5rem; }
+  .prog h2 { font-size: 2rem; margin-bottom: .2rem; }
+  .prog__aide { color: var(--doux); font-size: .9rem; }
+  .prog__leg { margin-left: .8rem; white-space: nowrap; } .prog__leg i { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--soleil); vertical-align: middle; margin-right: .3rem; }
+  .prog__grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 1rem; }
+  .prog__c { margin: 0; background: var(--surface); border: 1px solid var(--trait); padding: 1rem 1.1rem .6rem; }
+  .prog__c figcaption { display: flex; gap: .6rem; align-items: baseline; }
+  .prog__c strong { font-family: var(--titre); font-size: 1.25rem; text-transform: uppercase; color: var(--fort); font-style: italic; }
+  .prog__c figcaption span { font-family: var(--chrono); font-size: .75rem; color: var(--doux); }
+  .prog__c em { margin-left: auto; font-style: normal; font-family: var(--chrono); font-weight: 700; font-size: .85rem; }
+  .prog__c em.mieux { color: var(--soleil); } .prog__c em.moins { color: var(--corail); }
+  .prog__c svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .prog__ligne { fill: none; stroke: var(--lagon); stroke-width: 2.5; stroke-linejoin: round; }
+  .prog__ref { stroke: var(--soleil); stroke-width: 1; stroke-dasharray: 4 5; opacity: .5; }
+  .prog__axe { stroke: rgba(255,255,255,.1); }
+  .prog__lab { fill: var(--doux); font: 11px var(--chrono); }
+  .prog__der { fill: #fff; font: 700 13px var(--chrono); }
+  .prog__pt circle:not([fill]) { fill: var(--lagon); stroke: var(--surface); stroke-width: 2; }
+  .prog__pt circle.rp { fill: var(--soleil); }
+  .prog__pt circle.der { fill: #fff; }
+  .prog__pt:hover circle:not([fill]) { r: 7; }
+</style>

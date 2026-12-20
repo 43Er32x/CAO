@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS synchros (id INTEGER PRIMARY KEY, debut TEXT NOT NULL
 `);
 
 // Colonnes ajoutées après la première mise en ligne
-for (const sql of ["ALTER TABLE nageurs ADD COLUMN masque INTEGER NOT NULL DEFAULT 0", "ALTER TABLE nageurs ADD COLUMN vu_le TEXT"]) { try { db.exec(sql); } catch {} }
+for (const sql of ["ALTER TABLE nageurs ADD COLUMN masque INTEGER NOT NULL DEFAULT 0", "ALTER TABLE nageurs ADD COLUMN vu_le TEXT", "ALTER TABLE courses ADD COLUMN evolution TEXT", "ALTER TABLE courses ADD COLUMN ancien TEXT", "ALTER TABLE competitions ADD COLUMN bassin INTEGER"]) { try { db.exec(sql); } catch {} }
 
 /** Enregistre la fiche d'un nageur ; renvoie le nombre de records personnels battus depuis la dernière lecture. */
 export function enregistrerFiche(iuf, f, source = "suivi") {
@@ -72,15 +72,15 @@ export function enregistrerFiche(iuf, f, source = "suivi") {
 
 /** Résultats d'une compétition pour le club : compétition, nageurs (créés au besoin) et courses. Renvoie les IUF vus. */
 export function enregistrerCompetition(idcpt, r) {
-  db.prepare(`INSERT INTO competitions (idcpt, titre, lieu, date, quand, lu_le) VALUES (?, ?, ?, ?, ?, datetime('now'))
-    ON CONFLICT(idcpt) DO UPDATE SET titre = excluded.titre, lieu = excluded.lieu, date = excluded.date, quand = excluded.quand, lu_le = excluded.lu_le`)
-    .run(idcpt, r.titre, r.lieu, r.date, r.quand);
+  db.prepare(`INSERT INTO competitions (idcpt, titre, lieu, date, quand, bassin, lu_le) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(idcpt) DO UPDATE SET titre = excluded.titre, lieu = excluded.lieu, date = excluded.date, quand = excluded.quand, bassin = excluded.bassin, lu_le = excluded.lu_le`)
+    .run(idcpt, r.titre, r.lieu, r.date, r.quand, r.bassin ?? null);
   const nag = db.prepare(`INSERT INTO nageurs (iuf, nom, annee, club, source, vu_le) VALUES (?, ?, ?, 'CA ORSAY', 'club', ?)
     ON CONFLICT(iuf) DO UPDATE SET vu_le = MAX(COALESCE(vu_le, ''), excluded.vu_le)`);
-  const crs = db.prepare(`INSERT OR REPLACE INTO courses (iuf, idcpt, epreuve, phase, place, temps, centiemes, points) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+  const crs = db.prepare(`INSERT OR REPLACE INTO courses (iuf, idcpt, epreuve, phase, place, temps, centiemes, points, evolution, ancien) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   for (const n of r.nageurs) {
     nag.run(n.iuf, n.nom, n.annee, r.date ?? "");
-    for (const c of n.courses) crs.run(n.iuf, idcpt, c.epreuve, c.phase, c.place, c.temps, c.centiemes, c.points);
+    for (const c of n.courses) crs.run(n.iuf, idcpt, c.epreuve, c.phase, c.place, c.temps, c.centiemes, c.points, c.evolution ?? null, c.ancien ?? null);
   }
   return r.nageurs.map((n) => n.iuf);
 }

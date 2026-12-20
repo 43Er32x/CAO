@@ -21,11 +21,12 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
             <div class="post__tete"><span class="puce">Résultats FFN</span><time datetime={n.date}>{fmt(n.date)}</time></div>
             <h2>{n.titre}</h2>
             <p class="post__compet">{n.competition}</p>
-            {n.podiums.length ? (
+            {n.podiums.length || n.records.length ? (
               <div class="post__medailles">
                 {n.medailles.o ? <span class="med med--1">{n.medailles.o}<small>or</small></span> : null}
                 {n.medailles.a ? <span class="med med--2">{n.medailles.a}<small>argent</small></span> : null}
                 {n.medailles.b ? <span class="med med--3">{n.medailles.b}<small>bronze</small></span> : null}
+                {n.records.length ? <span class="med med--rp">{n.records.length}<small>rec. perso</small></span> : null}
               </div>
             ) : null}
             <ol class="post__podium">
@@ -60,6 +61,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   .med small { font-family: var(--chrono); font-style: normal; font-size: .6rem; font-weight: 700; text-transform: uppercase; }
   .med--1 { background: linear-gradient(135deg, #ffe680, #f5b700); color: #3d2c00; }
   .med--2 { background: linear-gradient(135deg, #f1f4f8, #aab6c6); color: #222c3a; }
+  .med--rp { background: var(--lagon); color: #06080c; width: 5rem; }
   .med--3 { background: linear-gradient(135deg, #f5c59c, #c07035); color: #351a04; }
   .post__podium { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
   .post__podium li { display: grid; grid-template-columns: 1.8rem auto 1fr auto; gap: .7rem; align-items: center; padding: .45rem 0; border-bottom: 1px solid rgba(255,255,255,.07); font-size: .9rem; }
