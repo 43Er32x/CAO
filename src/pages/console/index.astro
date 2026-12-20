@@ -115,35 +115,35 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   </section>
 </Base>
 <style>
-  .console { background: #f3f6fb; padding: 9rem 0 5rem; min-height: 100vh; }
+  .console { background: var(--surface); padding: 9rem 0 5rem; min-height: 100vh; }
   .console h1 { font-size: clamp(2.6rem, 6vw, 4.5rem); }
   .surtitre { color: var(--ocean); }
   .msg { background: #dff8ee; color: #0b6b45; padding: .8rem 1.1rem; border-radius: 4px; font-weight: 600; }
   .kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .8rem; margin: 1.5rem 0 2.5rem; }
-  .kpi div { background: #fff; border-radius: 4px; padding: 1.1rem 1.2rem; box-shadow: var(--ombre); color: var(--doux); font-size: .85rem; }
-  .kpi b { display: block; font-family: var(--titre); font-size: 2rem; color: var(--abysse); }
+  .kpi div { background: var(--surface); border-radius: 4px; padding: 1.1rem 1.2rem; box-shadow: var(--ombre); color: var(--doux); font-size: .85rem; }
+  .kpi b { display: block; font-family: var(--titre); font-size: 2rem; color: var(--fort); }
   .barre { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
   .barre nav { display: flex; gap: .4rem; flex-wrap: wrap; }
-  .barre nav a { padding: .45rem .9rem; border-radius: 2px; background: #fff; color: var(--texte); text-decoration: none; font-size: .85rem; font-weight: 600; }
+  .barre nav a { padding: .45rem .9rem; border-radius: 2px; background: var(--surface); color: var(--texte); text-decoration: none; font-size: .85rem; font-weight: 600; }
   .barre nav a[aria-current] { background: var(--abysse); color: #fff; }
-  .tableau { overflow-x: auto; background: #fff; border-radius: 4px; box-shadow: var(--ombre); margin-bottom: 3rem; }
+  .tableau { overflow-x: auto; background: var(--surface); border-radius: 4px; box-shadow: var(--ombre); margin-bottom: 3rem; }
   table { width: 100%; border-collapse: collapse; font-size: .9rem; }
   th { text-align: left; padding: .9rem 1rem; background: var(--abysse); color: #fff; font-weight: 600; }
-  td { padding: .8rem 1rem; border-top: 1px solid #eef2f8; vertical-align: top; }
+  td { padding: .8rem 1rem; border-top: 1px solid var(--trait-hex); vertical-align: top; }
   td small { color: var(--doux); }
   .vide { text-align: center; color: var(--doux); padding: 2rem; }
-  select, .g input:not([type=checkbox]) { font: inherit; padding: .45rem .6rem; border-radius: 4px; border: 1.5px solid #d3deef; background: #fff; width: 100%; }
+  select, .g input:not([type=checkbox]) { font: inherit; padding: .45rem .6rem; border-radius: 4px; border: 1.5px solid var(--trait-hex); background: var(--surface); width: 100%; }
   .comiti { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: 1.2rem; }
   .comiti .bouton { background: var(--abysse); color: #fff; } .comiti small { color: var(--doux); }
   .groupes { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 1rem; }
-  .g { display: grid; gap: .5rem; align-content: start; background: #fff; border-radius: 4px; padding: 1.3rem; box-shadow: var(--ombre); }
+  .g { display: grid; gap: .5rem; align-content: start; background: var(--surface); border-radius: 4px; padding: 1.3rem; box-shadow: var(--ombre); }
   .g--off { opacity: .55; }
-  .g--nouveau { border: 2px dashed #c4d3ea; background: transparent; box-shadow: none; }
+  .g--nouveau { border: 2px dashed var(--trait-hex); background: transparent; box-shadow: none; }
   .g__act { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--doux); }
-  .g__act em { font-style: normal; margin-left: .4rem; background: var(--ecume); padding: .05rem .4rem; border-radius: 6px; text-transform: none; }
-  .g strong { font-family: var(--titre); color: var(--abysse); font-size: 1.1rem; }
+  .g__act em { font-style: normal; margin-left: .4rem; background: var(--surface-2); padding: .05rem .4rem; border-radius: 6px; text-transform: none; }
+  .g strong { font-family: var(--titre); color: var(--fort); font-size: 1.1rem; }
   .g small { color: var(--doux); }
-  .g__jauge { height: 8px; border-radius: 8px; background: #e7eef8; overflow: hidden; }
+  .g__jauge { height: 8px; border-radius: 8px; background: var(--surface); overflow: hidden; }
   .g__jauge i { display: block; height: 100%; background: linear-gradient(90deg, var(--lagon), var(--ocean)); }
   .g__champs { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
   .g label { display: grid; gap: .2rem; font-size: .8rem; font-weight: 600; color: var(--doux); }

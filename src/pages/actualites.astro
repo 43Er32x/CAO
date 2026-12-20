@@ -42,10 +42,10 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
 </Base>
 <style>
   .filtres { display: flex; gap: .5rem; flex-wrap: wrap; }
-  .filtres a { padding: .6rem 1.1rem; background: #fff; color: var(--texte); text-decoration: none; font-weight: 700; clip-path: var(--biais); }
+  .filtres a { padding: .6rem 1.1rem; background: var(--surface); color: var(--texte); text-decoration: none; font-weight: 700; clip-path: var(--biais); }
   .filtres a[aria-current] { background: var(--abysse); color: var(--soleil); }
   .fil { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 1.2rem; margin-top: 2rem; }
-  .post { display: flex; flex-direction: column; gap: .6rem; background: #fff; padding: 1.8rem; border-top: 4px solid var(--abysse); box-shadow: var(--ombre); text-decoration: none; color: inherit; transition: transform .3s var(--ressort); }
+  .post { display: flex; flex-direction: column; gap: .6rem; background: var(--surface); padding: 1.8rem; border-top: 4px solid var(--abysse); box-shadow: var(--ombre); text-decoration: none; color: inherit; transition: transform .3s var(--ressort); }
   .post--res { background: var(--abysse); color: #c9d2e3; border-top-color: var(--soleil); }
   a.post:hover { transform: translateY(-5px); }
   .post__tete { display: flex; justify-content: space-between; align-items: center; }

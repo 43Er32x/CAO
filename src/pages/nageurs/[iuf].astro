@@ -118,8 +118,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 </Base>
 <style>
   .profil { position: relative; overflow: hidden; color: #b8cdf0; padding: 9.5rem 0 7rem; background: var(--abysse); }
-  .profil__fond { position: absolute; inset: 0; background: radial-gradient(70% 90% at 85% 10%, rgba(31,216,234,.45), transparent 60%), radial-gradient(60% 80% at 0% 100%, rgba(10,59,140,.9), transparent 70%), linear-gradient(160deg, #0a3b8c, var(--abysse) 70%); }
-  .profil--F .profil__fond { background: radial-gradient(70% 90% at 85% 10%, rgba(255,90,78,.45), transparent 60%), radial-gradient(60% 80% at 0% 100%, rgba(10,59,140,.9), transparent 70%), linear-gradient(160deg, #3b1d6e, var(--abysse) 70%); }
+  .profil__fond { position: absolute; inset: 0; background: linear-gradient(115deg, var(--abysse) 0 50%, #0d1320 50% 66%, var(--lagon) 66% 66.3%, #0d1320 66.3%), repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), rgba(255,255,255,.05) calc(12.5% - 1px) 12.5%); background-blend-mode: normal; }
+  .profil--F .profil__fond { background: linear-gradient(115deg, var(--abysse) 0 50%, #0d1320 50% 66%, var(--corail) 66% 66.3%, #0d1320 66.3%); }
   .profil__grille { position: relative; z-index: 2; display: grid; grid-template-columns: 1.2fr 1fr; gap: 3rem; align-items: end; }
   .profil__retour { color: #cfe0ff; text-decoration: none; font-weight: 600; display: block; width: fit-content; margin-bottom: 1.5rem; }
   .profil .surtitre { color: var(--lagon); }
@@ -142,31 +142,31 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .fiche aside { display: grid; gap: 1.2rem; position: sticky; top: 120px; }
   .bassin-bloc { margin-bottom: 3.5rem; }
   .bassin-bloc h2 { font-size: 2rem; }
-  .mpp { background: #fff; border-radius: var(--rayon); box-shadow: var(--ombre); overflow: hidden; }
-  .mpp__ligne { display: grid; grid-template-columns: 9.5rem 6rem 1fr 5rem; grid-template-rows: auto auto; column-gap: 1rem; align-items: center; padding: .9rem 1.4rem; border-bottom: 1px solid #eef2f8; }
-  .mpp__ligne:hover { background: #f6fbfd; }
-  .mpp__epreuve { color: var(--doux); } .mpp__epreuve b { color: var(--abysse); font-family: var(--titre); font-size: 1.15rem; }
-  .mpp__temps { font-family: var(--titre); font-weight: 800; font-size: 1.3rem; color: var(--abysse); font-variant-numeric: tabular-nums; }
-  .mpp__barre { height: 8px; border-radius: 8px; background: #e7eef8; overflow: hidden; }
-  .mpp__barre i { display: block; height: 100%; border-radius: 8px; background: linear-gradient(90deg, var(--lagon), var(--ocean)); }
-  .profil--F ~ .section .mpp__barre i { background: linear-gradient(90deg, #ffb3c8, var(--corail)); }
+  .mpp { background: var(--surface); border-radius: var(--rayon); box-shadow: var(--ombre); overflow: hidden; }
+  .mpp__ligne { display: grid; grid-template-columns: 9.5rem 6rem 1fr 5rem; grid-template-rows: auto auto; column-gap: 1rem; align-items: center; padding: .9rem 1.4rem; border-bottom: 1px solid var(--trait-hex); }
+  .mpp__ligne:hover { background: var(--surface); }
+  .mpp__epreuve { color: var(--doux); } .mpp__epreuve b { color: var(--fort); font-family: var(--titre); font-size: 1.15rem; }
+  .mpp__temps { font-family: var(--titre); font-weight: 800; font-size: 1.3rem; color: var(--fort); font-variant-numeric: tabular-nums; }
+  .mpp__barre { height: 8px; border-radius: 8px; background: var(--surface); overflow: hidden; }
+  .mpp__barre i { display: block; height: 100%; background: linear-gradient(90deg, #3b74ff, var(--lagon)); }
+  
   .mpp__pts { text-align: right; font-weight: 700; color: var(--ocean); }
-  .mpp__ou { grid-column: 1 / -1; font-size: .8rem; color: #8392b8; }
-  .mpp__ou em { font-style: normal; background: var(--ecume); padding: .05rem .4rem; border-radius: 6px; margin-left: .3rem; }
+  .mpp__ou { grid-column: 1 / -1; font-size: .8rem; color: var(--doux); }
+  .mpp__ou em { font-style: normal; background: var(--surface-2); padding: .05rem .4rem; border-radius: 6px; margin-left: .3rem; }
   .compets { display: grid; gap: .7rem; }
-  .compet { background: #fff; border-radius: 4px; box-shadow: var(--ombre); overflow: hidden; }
+  .compet { background: var(--surface); border-radius: 4px; box-shadow: var(--ombre); overflow: hidden; }
   .compet summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 8rem 1fr auto; grid-template-rows: auto auto; column-gap: 1rem; padding: 1.1rem 1.4rem; }
   .compet summary::-webkit-details-marker { display: none; }
   .compet__date { grid-row: span 2; font-family: var(--titre); font-weight: 700; color: var(--corail); font-size: .9rem; }
-  .compet strong { color: var(--abysse); font-family: var(--titre); font-size: 1.1rem; }
+  .compet strong { color: var(--fort); font-family: var(--titre); font-size: 1.1rem; }
   .compet__lieu { grid-row: span 2; color: var(--doux); font-size: .85rem; align-self: center; }
   .compet__res { font-size: .85rem; color: var(--doux); }
   .compet ul { list-style: none; margin: 0; padding: 0 1.4rem 1rem; display: grid; gap: .3rem; }
-  .compet li { display: grid; grid-template-columns: 2.2rem 1fr auto 4.5rem; gap: .8rem; align-items: center; padding: .5rem 0; border-top: 1px solid #f0f3f9; }
-  .compet li small { color: #8392b8; margin-left: .3rem; }
-  .compet li b { font-family: var(--titre); font-variant-numeric: tabular-nums; color: var(--abysse); }
+  .compet li { display: grid; grid-template-columns: 2.2rem 1fr auto 4.5rem; gap: .8rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--trait-hex); }
+  .compet li small { color: var(--doux); margin-left: .3rem; }
+  .compet li b { font-family: var(--titre); font-variant-numeric: tabular-nums; color: var(--fort); }
   .compet li em { font-style: normal; text-align: right; color: var(--ocean); font-weight: 600; font-size: .9rem; }
-  .place { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .85rem; background: var(--ecume); color: var(--ocean); }
+  .place { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .85rem; background: var(--surface-2); color: var(--ocean); }
   .place--1 { background: linear-gradient(135deg, #ffe680, #f5b700); color: #4a3500; }
   .place--2 { background: linear-gradient(135deg, #f1f4f8, #b7c2d0); color: #2b3647; }
   .place--3 { background: linear-gradient(135deg, #f5c59c, #c97a3d); color: #3d1f06; }

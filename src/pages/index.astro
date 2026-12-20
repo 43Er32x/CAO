@@ -191,7 +191,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   .hero__texte { font-size: clamp(1.1rem, 2vw, 1.4rem); max-width: 30rem; margin: 0; color: #d6e5ff; }
   .hero__actions { display: flex; flex-wrap: wrap; gap: .8rem; }
   .hero__defiler { position: absolute; z-index: 2; left: 50%; bottom: 1.6rem; width: 26px; height: 42px; border: 2px solid rgba(255,255,255,.5); border-radius: 20px; transform: translateX(-50%); }
-  .hero__defiler span { position: absolute; left: 50%; top: 8px; width: 4px; height: 8px; border-radius: 2px; background: #fff; transform: translateX(-50%); animation: defile 1.8s ease-in-out infinite; }
+  .hero__defiler span { position: absolute; left: 50%; top: 8px; width: 4px; height: 8px; border-radius: 2px; background: var(--surface); transform: translateX(-50%); animation: defile 1.8s ease-in-out infinite; }
   @keyframes defile { 0% { opacity: 0; transform: translate(-50%, 0); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, 14px); } }
 
   .bandeau { background: var(--soleil); color: var(--abysse); overflow: hidden; padding: 1.1rem 0; transform: rotate(-1.2deg); margin: -1.4rem -1rem 0; position: relative; z-index: 3; box-shadow: 0 20px 40px -20px rgba(2,10,28,.5); }
@@ -202,7 +202,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
 
   .chiffres__grille { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; }
   .chiffre { border-top: 2px solid var(--abysse); padding-top: 1.2rem; }
-  .chiffre strong { display: block; font-family: var(--titre); font-size: clamp(3rem, 6vw, 5.2rem); font-weight: 800; letter-spacing: -.05em; line-height: 1; color: var(--abysse); font-variant-numeric: tabular-nums; }
+  .chiffre strong { display: block; font-family: var(--titre); font-size: clamp(3rem, 6vw, 5.2rem); font-weight: 800; letter-spacing: -.05em; line-height: 1; color: var(--fort); font-variant-numeric: tabular-nums; }
   .chiffre span { color: var(--doux); font-weight: 500; }
   @media (max-width: 800px) { .chiffres__grille { grid-template-columns: 1fr 1fr; } }
 
@@ -222,7 +222,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   .ligne-eau__n { font-family: var(--titre); font-weight: 800; font-size: 1.1rem; color: var(--accent); position: relative; }
   .ligne-eau__nom { font-family: var(--titre); font-weight: 800; font-size: clamp(1.6rem, 4vw, 3rem); letter-spacing: -.04em; line-height: 1; position: relative; transition: transform .5s var(--ressort); }
   .ligne-eau a:hover .ligne-eau__nom { transform: translateX(14px); }
-  .ligne-eau__public { color: #93a9d4; font-size: .95rem; position: relative; text-align: right; }
+  .ligne-eau__public { color: var(--doux); font-size: .95rem; position: relative; text-align: right; }
   .ligne-eau__emoji { font-size: 1.8rem; position: relative; transition: transform .6s var(--ressort); }
   .ligne-eau a:hover .ligne-eau__emoji { transform: translateX(-12px) rotate(-12deg) scale(1.2); }
   .ligne-eau__go { font-size: 1.5rem; color: var(--lagon); position: relative; transition: transform .4s var(--ressort); }
@@ -237,12 +237,12 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   .frise li { position: relative; padding-top: 2.4rem; }
   .frise__point { position: absolute; top: 0; left: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--soleil); border: 4px solid #fff; box-shadow: 0 0 0 2px var(--abysse); }
   .frise__date { display: block; font-family: var(--titre); font-weight: 800; color: var(--ocean); text-transform: uppercase; letter-spacing: .06em; font-size: .85rem; }
-  .frise strong { display: block; font-family: var(--titre); font-size: 1.3rem; color: var(--abysse); letter-spacing: -.02em; margin: .3rem 0 .4rem; line-height: 1.15; }
+  .frise strong { display: block; font-family: var(--titre); font-size: 1.3rem; color: var(--fort); letter-spacing: -.02em; margin: .3rem 0 .4rem; line-height: 1.15; }
   .frise p { color: var(--doux); font-size: .95rem; }
   @media (max-width: 900px) { .frise { grid-template-columns: 1fr; gap: .5rem; } .frise::before { left: 9px; right: auto; top: 0; bottom: 0; width: 4px; height: auto; background: repeating-linear-gradient(180deg, var(--corail) 0 14px, #e8eef8 14px 28px, var(--ocean) 28px 42px, #e8eef8 42px 56px); } .frise li { padding: 0 0 1.5rem 3rem; } }
 
   .actus { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 1.4rem; }
-  .actu { background: #fff; border-radius: var(--rayon); padding: 2rem; box-shadow: var(--ombre); display: flex; flex-direction: column; transition: transform .5s var(--ressort); }
+  .actu { background: var(--surface); border-radius: var(--rayon); padding: 2rem; box-shadow: var(--ombre); display: flex; flex-direction: column; transition: transform .5s var(--ressort); }
   .actu:hover { transform: translateY(-6px); }
   .actu--0 { background: radial-gradient(120% 120% at 100% 0%, #1658c4, var(--abysse)); color: #c7d8f7; }
   .actu--0 h3 { color: #fff; font-size: 2rem; }
@@ -252,16 +252,16 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
 
   .asso__grille { display: grid; grid-template-columns: 1.2fr 1fr; gap: 4rem; align-items: center; }
   .asso blockquote { margin: 0; }
-  .asso blockquote p { font-family: var(--titre); font-size: clamp(2rem, 4vw, 3.3rem); font-weight: 700; line-height: 1.08; letter-spacing: -.035em; color: var(--abysse); }
+  .asso blockquote p { font-family: var(--titre); font-size: clamp(2rem, 4vw, 3.3rem); font-weight: 700; line-height: 1.08; letter-spacing: -.035em; color: var(--fort); }
   .asso blockquote footer { color: var(--doux); font-size: 1.1rem; }
   .asso__cartes { display: grid; gap: 1rem; }
-  .asso__carte { display: grid; grid-template-columns: 3rem 1fr; grid-template-rows: auto auto; column-gap: 1rem; padding: 1.4rem 1.6rem; border-radius: 22px; background: var(--ecume); text-decoration: none; color: var(--texte); transition: transform .45s var(--ressort), background .3s; }
+  .asso__carte { display: grid; grid-template-columns: 3rem 1fr; grid-template-rows: auto auto; column-gap: 1rem; padding: 1.4rem 1.6rem; border-radius: 22px; background: var(--surface-2); text-decoration: none; color: var(--texte); transition: transform .45s var(--ressort), background .3s; }
   .asso__carte:hover { transform: translateX(8px); background: #dff4fa; }
   .asso__carte span { grid-row: span 2; font-size: 2rem; }
-  .asso__carte strong { font-family: var(--titre); font-size: 1.25rem; color: var(--abysse); }
+  .asso__carte strong { font-family: var(--titre); font-size: 1.25rem; color: var(--fort); }
   .asso__carte em { font-style: normal; color: var(--doux); }
   .asso__carte--soleil { background: var(--soleil); }
-  .asso__carte--soleil em { color: var(--abysse); }
+  .asso__carte--soleil em { color: var(--fort); }
   @media (max-width: 900px) { .asso__grille { grid-template-columns: 1fr; } }
 
   /* --- Héros compétition --- */

@@ -65,17 +65,17 @@ if (Astro.request.method === "POST") {
 </Base>
 <style>
   .espace { display: grid; grid-template-columns: minmax(0, 520px) 1fr; gap: 3rem; align-items: start; }
-  .espace__onglets { grid-column: 1 / -1; display: inline-flex; gap: .4rem; background: #fff; padding: .4rem; border-radius: 2px; box-shadow: var(--ombre); justify-self: start; }
+  .espace__onglets { grid-column: 1 / -1; display: inline-flex; gap: .4rem; background: var(--surface); padding: .4rem; border-radius: 2px; box-shadow: var(--ombre); justify-self: start; }
   .espace__onglets a { padding: .7rem 1.3rem; border-radius: 2px; text-decoration: none; font-weight: 700; color: var(--doux); }
   .espace__onglets a[aria-selected="true"] { background: var(--abysse); color: #fff; }
   .espace__form { display: grid; gap: 1.1rem; }
-  .espace__form label { display: grid; gap: .4rem; font-weight: 700; color: var(--abysse); }
-  .espace__form input:not([type="checkbox"]) { font: inherit; padding: .9rem 1.1rem; border: 2px solid #d3deef; border-radius: 4px; background: #fff; }
+  .espace__form label { display: grid; gap: .4rem; font-weight: 700; color: var(--fort); }
+  .espace__form input:not([type="checkbox"]) { font: inherit; padding: .9rem 1.1rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); }
   .espace__form input:focus { border-color: var(--lagon); outline: none; box-shadow: 0 0 0 4px rgba(31,216,234,.18); }
   .case { grid-template-columns: auto 1fr; align-items: start; font-weight: 500 !important; font-size: .9rem; color: var(--doux) !important; }
   .case input { width: 1.2rem; height: 1.2rem; margin-top: .2rem; accent-color: var(--ocean); }
   .erreur { background: #ffe9e6; color: #a5281b; padding: .8rem 1rem; border-radius: 4px; font-weight: 600; margin: 0; }
   .espace__plus { list-style: none; padding: 0; margin: 0; display: grid; gap: 1.2rem; font-size: 1.1rem; }
-  .espace__plus strong { display: block; font-family: var(--titre); font-size: 1.3rem; color: var(--abysse); }
+  .espace__plus strong { display: block; font-family: var(--titre); font-size: 1.3rem; color: var(--fort); }
   @media (max-width: 860px) { .espace { grid-template-columns: 1fr; } }
 </style>

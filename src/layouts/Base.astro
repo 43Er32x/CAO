@@ -77,14 +77,14 @@ const NAV_PIED = [...NAV, { href: "/partenaires", libelle: "Partenaires" }, { hr
     </script>
     <style is:global>
       .entete { position: fixed; inset: 0 0 auto; z-index: 60; color: #fff; transition: background .4s, box-shadow .4s, color .4s; }
-      .avertissement { text-align: center; font-size: .76rem; font-weight: 600; padding: .35rem 1rem; background: rgba(255, 210, 63, .95); color: var(--abysse); letter-spacing: .01em; }
+      .avertissement { text-align: center; font-size: .76rem; font-weight: 600; padding: .35rem 1rem; background: var(--soleil); color: #06080c; letter-spacing: .01em; }
       .avertissement a { color: inherit; }
       .entete__barre { display: flex; align-items: center; justify-content: space-between; gap: 1rem; height: 78px; }
       .entete--defile { background: rgba(2, 10, 28, .72); backdrop-filter: blur(18px) saturate(1.5); box-shadow: 0 10px 40px -20px rgba(0,0,0,.6); }
       /* Le flou crée un bloc conteneur : le menu plein écran (position fixe) serait rogné à la hauteur de l'en-tête */
       .menu-ouvert .entete { backdrop-filter: none; background: transparent; box-shadow: none; }
       .marque { display: inline-flex; align-items: center; gap: .75rem; text-decoration: none; color: inherit; }
-      .marque__logo { width: 46px; height: 46px; border-radius: 4px; background: #fff; display: grid; place-items: center; box-shadow: 0 8px 24px -8px rgba(31,216,234,.7); }
+      .marque__logo { width: 46px; height: 46px; border-radius: 4px; background: var(--surface); display: grid; place-items: center; box-shadow: 0 8px 24px -8px rgba(31,216,234,.7); }
       .marque__logo img { width: 38px; height: 38px; }
       .marque__nom { font-family: var(--titre); font-weight: 800; font-size: 1.35rem; letter-spacing: -.03em; }
       .marque__nom em { font-style: normal; font-weight: 400; opacity: .8; margin-left: .3rem; }
@@ -98,7 +98,7 @@ const NAV_PIED = [...NAV, { href: "/partenaires", libelle: "Partenaires" }, { hr
       .nav__compte span { display: none; }
       @media (max-width: 1000px) { .nav__compte { width: auto; height: auto; border: 0; margin: 0; font-family: var(--titre); font-size: clamp(2rem, 9vw, 3rem); font-weight: 800; } .nav__compte svg { display: none; } .nav__compte span { display: inline; } }
       .burger { display: none; width: 50px; height: 50px; border-radius: 4px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); backdrop-filter: blur(10px); position: relative; cursor: pointer; z-index: 70; }
-      .burger i { position: absolute; left: 14px; right: 14px; height: 2px; background: #fff; border-radius: 2px; transition: transform .4s var(--ressort), top .4s; }
+      .burger i { position: absolute; left: 14px; right: 14px; height: 2px; background: var(--surface); border-radius: 2px; transition: transform .4s var(--ressort), top .4s; }
       .burger i:first-of-type { top: 20px; } .burger i:last-of-type { top: 28px; }
       .menu-ouvert .burger i:first-of-type { top: 24px; transform: rotate(45deg); }
       .menu-ouvert .burger i:last-of-type { top: 24px; transform: rotate(-45deg); }
@@ -113,7 +113,7 @@ const NAV_PIED = [...NAV, { href: "/partenaires", libelle: "Partenaires" }, { hr
         .nav__cta { margin: 1.5rem 0 0; }
         .menu-ouvert { overflow: hidden; }
       }
-      .pied { position: relative; overflow: hidden; background: var(--abysse); color: #93a9d4; }
+      .pied { position: relative; overflow: hidden; background: var(--abysse); color: var(--doux); }
       .pied__haut { display: grid; grid-template-columns: 1fr 1.6fr; gap: 3rem; padding: 6rem 0 3rem; position: relative; z-index: 1; }
       .pied__appel h2 { color: #fff; font-size: clamp(3rem, 7vw, 5.5rem); }
       .pied__grille { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; }

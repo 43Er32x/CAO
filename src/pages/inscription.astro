@@ -217,19 +217,19 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .bienvenue { display: grid; grid-template-columns: 1.2fr 1fr; gap: 2rem; align-items: center; }
   .bienvenue__actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.5rem; }
   .atouts { list-style: none; padding: 0; margin: 0; display: grid; gap: .8rem; }
-  .atouts li { display: flex; gap: 1rem; align-items: center; background: #fff; border-radius: 4px; padding: 1rem 1.2rem; box-shadow: var(--ombre); }
+  .atouts li { display: flex; gap: 1rem; align-items: center; background: var(--surface); border-radius: 4px; padding: 1rem 1.2rem; box-shadow: var(--ombre); }
   .atouts b { font-size: 1.6rem; }
   .grille-membres { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1.2rem; }
-  .membre { display: flex; flex-direction: column; gap: .4rem; background: #fff; border-radius: 4px; padding: 1.6rem; box-shadow: var(--ombre); text-decoration: none; color: inherit; transition: transform .4s var(--ressort); }
+  .membre { display: flex; flex-direction: column; gap: .4rem; background: var(--surface); border-radius: 4px; padding: 1.6rem; box-shadow: var(--ombre); text-decoration: none; color: inherit; transition: transform .4s var(--ressort); }
   a.membre:hover { transform: translateY(-6px); }
   .membre__av { width: 64px; height: 64px; border-radius: 4px; display: grid; place-items: center; background: linear-gradient(135deg, var(--lagon), var(--ocean)); color: #fff; font-family: var(--titre); font-weight: 800; font-size: 1.8rem; margin-bottom: .6rem; }
-  .membre strong { font-family: var(--titre); font-size: 1.3rem; color: var(--abysse); }
+  .membre strong { font-family: var(--titre); font-size: 1.3rem; color: var(--fort); }
   .membre em { font-style: normal; color: var(--doux); }
   .membre__go { margin-top: auto; padding-top: 1rem; font-weight: 700; color: var(--ocean); }
-  .membre--ajout { border: 2px dashed #c4d3ea; background: transparent; box-shadow: none; }
+  .membre--ajout { border: 2px dashed var(--trait-hex); background: transparent; box-shadow: none; }
   .duo { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
   label { display: grid; gap: .3rem; font-weight: 600; font-size: .85rem; color: var(--doux); }
-  input:not([type=radio]):not([type=checkbox]) { font: inherit; padding: .75rem .9rem; border-radius: 4px; border: 1.5px solid #d3deef; background: #fff; color: var(--texte); }
+  input:not([type=radio]):not([type=checkbox]) { font: inherit; padding: .75rem .9rem; border-radius: 4px; border: 1.5px solid var(--trait-hex); background: var(--surface); color: var(--texte); }
   input:focus { outline: none; border-color: var(--lagon); box-shadow: 0 0 0 4px rgba(31,216,234,.18); }
   .sexe { border: 0; padding: 0; margin: 0; display: flex; gap: .8rem; align-items: end; }
   .sexe legend { font-weight: 600; font-size: .85rem; color: var(--doux); }
@@ -237,14 +237,14 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .membre--ajout .bouton { margin-top: .6rem; }
   .pour { font-size: 1.15rem; } .pour a { color: var(--ocean); }
   .groupes { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1.2rem; }
-  .groupe { position: relative; display: flex; flex-direction: column; gap: .45rem; background: #fff; border-radius: 4px; padding: 1.6rem; padding-top: 2rem; box-shadow: var(--ombre); text-decoration: none; color: inherit; overflow: hidden; transition: transform .4s var(--ressort), box-shadow .4s; }
+  .groupe { position: relative; display: flex; flex-direction: column; gap: .45rem; background: var(--surface); border-radius: 4px; padding: 1.6rem; padding-top: 2rem; box-shadow: var(--ombre); text-decoration: none; color: inherit; overflow: hidden; transition: transform .4s var(--ressort), box-shadow .4s; }
   .groupe::before { content: ""; position: absolute; inset: 0 0 auto; height: 7px; background: var(--c); }
   .groupe:hover { transform: translateY(-6px); box-shadow: 0 40px 80px -30px rgba(2,10,28,.45); }
   .groupe--vise { outline: 3px solid var(--soleil); }
   .groupe__act { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
-  .groupe strong { font-family: var(--titre); font-size: 1.35rem; color: var(--abysse); line-height: 1.15; }
+  .groupe strong { font-family: var(--titre); font-size: 1.35rem; color: var(--fort); line-height: 1.15; }
   .groupe__quand, .groupe__ou { color: var(--doux); font-size: .92rem; }
-  .groupe__pied { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 1rem; border-top: 1px solid #eef2f8; }
+  .groupe__pied { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--trait-hex); }
   .groupe__pied b { font-family: var(--titre); font-size: 1.5rem; color: var(--ocean); }
   .places { font-weight: 700; font-size: .85rem; padding: .3rem .7rem; border-radius: 2px; background: #dff8ee; color: #0b6b45; }
   .places--peu { background: #fff1cc; color: #7a5300; }
@@ -253,8 +253,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .dossier { display: grid; grid-template-columns: 1.6fr 1fr; gap: 2rem; align-items: start; }
   .dossier__champs { display: grid; gap: 1.2rem; }
   fieldset.carte { border: 0; display: grid; gap: .8rem; }
-  fieldset.carte legend { float: left; width: 100%; font-family: var(--titre); font-weight: 700; font-size: 1.3rem; color: var(--abysse); margin-bottom: .3rem; }
-  .choix { display: flex; gap: .7rem; align-items: flex-start; font-size: .98rem; color: var(--texte); font-weight: 400; padding: .8rem 1rem; border-radius: 4px; background: var(--ecume); cursor: pointer; }
+  fieldset.carte legend { float: left; width: 100%; font-family: var(--titre); font-weight: 700; font-size: 1.3rem; color: var(--fort); margin-bottom: .3rem; }
+  .choix { display: flex; gap: .7rem; align-items: flex-start; font-size: .98rem; color: var(--texte); font-weight: 400; padding: .8rem 1rem; border-radius: 4px; background: var(--surface-2); cursor: pointer; }
   .choix input { margin-top: .25rem; accent-color: var(--ocean); width: 1.1rem; height: 1.1rem; }
   .choix small { color: var(--doux); }
   .qs summary { cursor: pointer; color: var(--ocean); font-weight: 600; }
