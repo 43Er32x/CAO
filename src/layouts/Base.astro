@@ -124,7 +124,7 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
       .pied__appel h2 { color: #fff; font-size: clamp(3rem, 7vw, 5.5rem); }
       .pied__grille { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; }
       .pied h3 { color: #fff; font-size: .85rem; text-transform: uppercase; letter-spacing: .16em; font-family: var(--titre); }
-      .pied a { color: #d5e3ff; text-decoration: none; } .pied a:hover { color: var(--soleil); }
+      .pied a:not(.bouton) { color: #d5e3ff; text-decoration: none; } .pied a:not(.bouton):hover { color: var(--soleil); }
       .reseaux { display: flex; gap: 1rem; flex-wrap: wrap; }
       .pied__mot { margin: 0; font-family: var(--titre); font-weight: 800; font-size: clamp(4rem, 17vw, 17rem); line-height: .8; letter-spacing: -.06em; white-space: nowrap; text-align: center; background: linear-gradient(180deg, rgba(110,243,255,.35), rgba(110,243,255,0) 85%); -webkit-background-clip: text; background-clip: text; color: transparent; user-select: none; }
       .pied__mentions { font-size: .8rem; padding: 1.4rem 0 2rem; border-top: 1px solid rgba(255,255,255,.08); position: relative; z-index: 1; }
