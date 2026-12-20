@@ -32,6 +32,10 @@ const CHIFFRES = stats.nageurs > 0 ? [
 ];
 const ACTUS_ACCUEIL = [...actusAuto(3).map((a: any) => ({ date: a.date, titre: a.titre, texte: a.texte, lien: a.lien, auto: true })), ...ACTUALITES.map((n) => ({ ...n, lien: "/actualites", auto: false }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
 Astro.response.headers.set("Cache-Control", "public, max-age=300");
+// Transition : la toute première version statique (nginx) redirigeait /club vers /club/ avec une adresse interne
+// (port 3020) que certains navigateurs ont gardée en cache (redirection 301 permanente). On vide le cache du navigateur
+// pour ce site à la visite de l'accueil. À retirer d'ici fin janvier 2027.
+Astro.response.headers.set("Clear-Site-Data", '"cache"');
 ---
 <Base>
   <section class="hero vitesse">
