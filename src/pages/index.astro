@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import { db } from "../lib/db.mjs";
+import { actusAuto } from "../lib/actus.mjs";
 import Base from "../layouts/Base.astro";
 import Eau from "../components/Eau.astro";
 import { ACTIVITES, AGES, ENVIES, CLUB, CALENDRIER, ACTUALITES } from "../data/club";
@@ -28,6 +29,7 @@ const CHIFFRES = stats.nageurs > 0 ? [
   { n: 10, suffixe: "", libelle: "entraîneurs diplômés" },
   { n: 77, suffixe: " ans", libelle: "d'écart entre le plus jeune et le plus âgé" },
 ];
+const ACTUS_ACCUEIL = [...actusAuto(3).map((a: any) => ({ date: a.date, titre: a.titre, texte: a.texte, lien: a.lien, auto: true })), ...ACTUALITES.map((n) => ({ ...n, lien: "/actualites", auto: false }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
 Astro.response.headers.set("Cache-Control", "public, max-age=300");
 ---
 <Base>
@@ -121,7 +123,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
         <a href="/actualites" class="bouton bouton--contour" data-reveler style="--i:2">Toutes les actus</a>
       </div>
       <div class="actus">
-        {ACTUALITES.slice(0, 3).map((n, i) => <article class={`actu actu--${i}`} data-reveler style={`--i:${i}`}><time datetime={n.date}>{fmt(n.date)}</time><h3>{n.titre}</h3><p>{n.texte}</p></article>)}
+        {ACTUS_ACCUEIL.map((n, i) => <a href={n.lien} class={`actu actu--${i}`} data-reveler style={`--i:${i}; text-decoration:none; color:inherit; display:block`}><time datetime={n.date}>{n.auto ? "🏁 Résultats · " : ""}{fmt(n.date)}</time><h3>{n.titre}</h3><p>{n.texte}</p></a>)}
       </div>
     </div>
   </section>
