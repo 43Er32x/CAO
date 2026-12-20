@@ -1,0 +1,103 @@
+---
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import Tete from "../../components/Tete.astro";
+import { db } from "../../lib/db.mjs";
+import { prenomDe, nomDeFamille, categorie, saisonCourante } from "../../lib/nageur";
+const saison = saisonCourante();
+const liste = db.prepare(`SELECT n.iuf, n.nom, n.annee, n.sexe,
+  (SELECT MAX(points) FROM perfs p WHERE p.iuf = n.iuf) AS top,
+  (SELECT COUNT(*) FROM perfs p WHERE p.iuf = n.iuf) AS mpp,
+  (SELECT COUNT(DISTINCT idcpt) FROM courses c WHERE c.iuf = n.iuf) AS compets,
+  (SELECT COUNT(*) FROM qualifs q WHERE q.iuf = n.iuf AND q.saison >= ?) AS qualifs
+  FROM nageurs n WHERE n.actif = 1 AND n.masque = 0 AND n.maj_le IS NOT NULL ORDER BY top DESC NULLS LAST, n.nom`).all(saison - 1) as any[];
+const CATS = ["Avenirs", "Jeunes", "Juniors", "Seniors", "Maîtres"];
+Astro.response.headers.set("Cache-Control", "public, max-age=300");
+---
+<Base titre="Les nageurs" description="Les nageuses et nageurs du CA Orsay en compétition : records personnels, courses, qualifications.">
+  <Tete surtitre={`Saison ${saison - 1} – ${saison} · ${liste.length} nageurs`} titre="Les <em>nageurs.</em>" intro="Toutes les nageuses et tous les nageurs du CAO vus en compétition FFN, avec leurs records, leurs courses et leurs qualifications. Mis à jour chaque nuit." />
+  <section class="section section--ecume">
+    <div class="conteneur">
+      <div class="outils">
+        <input id="cherche" type="search" placeholder="Chercher un nageur…" aria-label="Chercher un nageur" />
+        <div class="pastilles-c" role="group" aria-label="Filtrer">
+          <button type="button" data-f="tous" aria-pressed="true">Tous</button>
+          <button type="button" data-f="F" aria-pressed="false">Nageuses</button>
+          <button type="button" data-f="M" aria-pressed="false">Nageurs</button>
+          {CATS.map((c) => <button type="button" data-f={c} aria-pressed="false">{c}</button>)}
+        </div>
+      </div>
+      <p class="compte-res" id="compte">{liste.length} nageurs</p>
+      <ul class="trombi" id="trombi">
+        {liste.map((n, i) => {
+          const cat = categorie(n.annee, n.sexe, saison);
+          return (
+            <li data-nom={n.nom.toLowerCase()} data-sexe={n.sexe ?? ""} data-cat={cat}>
+              <a href={`/nageurs/${n.iuf}`} class={`carte-n carte-n--${n.sexe ?? "x"}`}>
+                <span class="carte-n__rang">#{i + 1}</span>
+                <span class="carte-n__avatar">{prenomDe(n.nom).slice(0, 1)}{nomDeFamille(n.nom).slice(0, 1)}</span>
+                <strong>{prenomDe(n.nom)}</strong>
+                <em>{nomDeFamille(n.nom)}</em>
+                <span class="carte-n__meta">{n.annee} · {cat}</span>
+                <span class="carte-n__chiffres">
+                  <span><b>{n.top ?? "–"}</b>pts max</span>
+                  <span><b>{n.mpp}</b>records</span>
+                  <span><b>{n.compets}</b>compét.</span>
+                </span>
+                {n.qualifs ? <span class="carte-n__q">🏆 Qualifié{n.sexe === "F" ? "e" : ""}</span> : null}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+      {liste.length === 0 ? <p class="intro">La première mise à jour est en cours : reviens dans quelques minutes.</p> : null}
+      <p class="note">Données publiques de l'extranat FFN (ffn.extranat.fr). Chaque fiche permet de demander à ne plus apparaître.</p>
+    </div>
+  </section>
+</Base>
+<script>
+  const items = [...document.querySelectorAll<HTMLElement>("#trombi li")];
+  const champ = document.getElementById("cherche") as HTMLInputElement;
+  const compte = document.getElementById("compte")!;
+  let filtre = "tous";
+  const maj = () => {
+    const q = champ.value.trim().toLowerCase();
+    let n = 0;
+    for (const li of items) {
+      const ok = (!q || li.dataset.nom!.includes(q)) && (filtre === "tous" || li.dataset.sexe === filtre || li.dataset.cat === filtre);
+      li.hidden = !ok; if (ok) n++;
+    }
+    compte.textContent = `${n} nageur${n > 1 ? "s" : ""}`;
+  };
+  champ.addEventListener("input", maj);
+  document.querySelectorAll<HTMLButtonElement>(".pastilles-c button").forEach((b) => b.addEventListener("click", () => {
+    filtre = b.dataset.f!;
+    document.querySelectorAll(".pastilles-c button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    maj();
+  }));
+</script>
+<style>
+  .outils { display: grid; gap: 1rem; margin-bottom: 1rem; }
+  #cherche { font: inherit; font-size: 1.2rem; padding: 1.1rem 1.4rem; border-radius: 999px; border: 2px solid #d3deef; background: #fff; max-width: 520px; }
+  #cherche:focus { outline: none; border-color: var(--lagon); box-shadow: 0 0 0 5px rgba(31,216,234,.18); }
+  .pastilles-c { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .pastilles-c button { font: inherit; font-weight: 600; padding: .6rem 1.1rem; border-radius: 999px; border: 1px solid #cbd8ec; background: #fff; color: var(--texte); cursor: pointer; transition: all .3s var(--ressort); }
+  .pastilles-c button[aria-pressed="true"] { background: var(--abysse); color: #fff; border-color: var(--abysse); }
+  .compte-res { font-family: var(--titre); font-weight: 700; color: var(--ocean); }
+  .trombi { list-style: none; padding: 0; margin: 1.5rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1.2rem; }
+  .trombi li[hidden] { display: none; }
+  .carte-n { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 1.5rem; border-radius: 26px; background: #fff; text-decoration: none; color: inherit; box-shadow: var(--ombre); overflow: hidden; transition: transform .45s var(--ressort), box-shadow .45s; }
+  .carte-n::before { content: ""; position: absolute; inset: 0 0 auto; height: 92px; background: radial-gradient(120% 140% at 0% 0%, var(--lagon), var(--ocean)); }
+  .carte-n--F::before { background: radial-gradient(120% 140% at 0% 0%, #ffb3c8, var(--corail)); }
+  .carte-n:hover { transform: translateY(-8px); box-shadow: 0 40px 80px -30px rgba(2,10,28,.5); }
+  .carte-n__rang { position: absolute; top: 1rem; right: 1.2rem; font-family: var(--titre); font-weight: 800; color: rgba(255,255,255,.85); }
+  .carte-n__avatar { position: relative; width: 74px; height: 74px; border-radius: 24px; display: grid; place-items: center; margin: 1.5rem 0 1rem; background: var(--abysse); color: #fff; font-family: var(--titre); font-weight: 800; font-size: 1.7rem; letter-spacing: -.04em; border: 4px solid #fff; box-shadow: 0 14px 30px -12px rgba(2,10,28,.6); transition: transform .5s var(--ressort); }
+  .carte-n:hover .carte-n__avatar { transform: rotate(-6deg) scale(1.06); }
+  .carte-n strong { font-family: var(--titre); font-size: 1.5rem; line-height: 1.05; color: var(--abysse); letter-spacing: -.03em; }
+  .carte-n em { font-style: normal; font-weight: 600; color: var(--doux); text-transform: uppercase; letter-spacing: .05em; font-size: .85rem; }
+  .carte-n__meta { font-size: .85rem; color: #7d8bb0; margin-top: .3rem; }
+  .carte-n__chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; width: 100%; margin-top: 1.1rem; padding-top: 1rem; border-top: 1px solid #edf1f8; font-size: .72rem; color: var(--doux); text-align: center; }
+  .carte-n__chiffres b { display: block; font-family: var(--titre); font-size: 1.25rem; color: var(--ocean); }
+  .carte-n__q { position: absolute; top: 3.6rem; right: 1rem; background: var(--soleil); color: var(--abysse); font-weight: 700; font-size: .75rem; padding: .25rem .6rem; border-radius: 999px; }
+  .note { color: var(--doux); font-size: .85rem; margin-top: 2.5rem; }
+</style>

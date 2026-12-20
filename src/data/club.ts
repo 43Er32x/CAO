@@ -176,26 +176,26 @@ export const ENVIES = [
 
 export const CALENDRIER = [
   { date: "Lundi 6 juillet", titre: "Ouverture des réinscriptions", texte: "Pour les adhérents de la saison précédente, en tenant compte des réaffectations." },
-  { date: "Lundi 3 août", titre: "Nouvelles inscriptions", texte: "Ouvertes à tous, sur Comiti, dans la limite des places." },
+  { date: "Lundi 3 août", titre: "Nouvelles inscriptions", texte: "Ouvertes à tous, sur ce site, dans la limite des places." },
   { date: "Début septembre", titre: "Tests de niveau", texte: "Obligatoires pour l'Initiation, la Pré-compétition, la compétition et la natation artistique." },
   { date: "Dimanche 6 septembre", titre: "Journée des associations", texte: "On vous répond sur place (aucune inscription ni règlement ce jour-là)." },
   { date: "Lundi 14 septembre", titre: "Reprise des entraînements", texte: "Bonne saison à toutes et à tous !" },
 ];
 
 export const FAQ = [
-  { q: "Comment s'inscrire ?", r: "Uniquement en ligne, sur Comiti. Un tutoriel est disponible sous chaque offre. Le club ne réserve pas de place à distance." },
-  { q: "Faut-il un certificat médical ?", r: "Remplissez le questionnaire de santé sur Comiti. Si une réponse est positive, un certificat médical de moins de 6 mois est nécessaire." },
-  { q: "Quels documents fournir ?", r: "Questionnaire de santé, autorisation de droit à l'image et, pour les mineurs, autorisation parentale : tout se remplit sur Comiti." },
+  { q: "Comment s'inscrire ?", r: "Uniquement en ligne, sur la page Inscription de ce site : un compte famille, le groupe, le dossier, le paiement. Si le groupe est complet, la liste d'attente est automatique." },
+  { q: "Faut-il un certificat médical ?", r: "Le questionnaire de santé fait partie de l'inscription en ligne. Si une réponse est positive, un certificat médical de moins de 6 mois est nécessaire." },
+  { q: "Quels documents fournir ?", r: "Questionnaire de santé, autorisation de droit à l'image et, pour les mineurs, autorisation parentale : tout se remplit pendant l'inscription en ligne." },
   { q: "Chèques CE, ANCV, coupons sport ?", r: "Les chèques ANCV et coupons sport ne sont plus acceptés depuis janvier 2024. Pour un chèque CE, choisissez « autre moyen de règlement » et venez à la permanence (chèque de caution du même montant en attendant)." },
-  { q: "J'ai besoin d'une attestation pour mon CE", r: "Téléchargez votre facture sur votre compte Comiti, et faites-la tamponner à la permanence si nécessaire." },
-  { q: "Je veux changer de groupe", r: "Vérifiez d'abord les places disponibles sur Comiti et l'accord des entraîneurs, puis écrivez au club." },
+  { q: "J'ai besoin d'une attestation pour mon CE", r: "L'attestation d'adhésion se télécharge depuis « Mes inscriptions », dès le paiement validé." },
+  { q: "Je veux changer de groupe", r: "Vérifiez d'abord les places disponibles sur la page Inscription et l'accord des entraîneurs, puis écrivez au club." },
   { q: "Pourquoi le club ne répond pas tout de suite ?", r: "Le CAO Natation est une association loi 1901 gérée par une dizaine de bénévoles qui travaillent à côté. La boîte mail est fermée pendant les vacances scolaires : réponse sous 7 jours en période d'inscription." },
 ];
 
 export const ACTUALITES = [
   { date: "2026-07-17", titre: "Réinscriptions saison 2026/2027 : c'est parti !", texte: "Réinscriptions dès le 6 juillet, nouvelles inscriptions dès le 3 août, reprise le 14 septembre. Places limitées : inscrivez-vous dès l'ouverture." },
   { date: "2026-03-29", titre: "Fête du club le vendredi 12 juin", texte: "Save the date ! Les informations arrivent bientôt." },
-  { date: "2026-03-29", titre: "Ouverture de la natation loisir adulte débutant", texte: "Un nouveau créneau pour apprendre à nager à l'âge adulte, à réserver sur Comiti." },
+  { date: "2026-03-29", titre: "Ouverture de la natation loisir adulte débutant", texte: "Un nouveau créneau pour apprendre à nager à l'âge adulte, à réserver en ligne." },
   { date: "2025-09-27", titre: "Dîner de gala : 100 ans du CAO", texte: "Le Club Athlétique d'Orsay a fêté son centenaire. Merci à toutes celles et ceux qui font vivre le club." },
 ];
 

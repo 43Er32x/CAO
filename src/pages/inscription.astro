@@ -1,57 +1,275 @@
 ---
+export const prerender = false;
 import Base from "../layouts/Base.astro";
-import { CLUB, ACTIVITES } from "../data/club";
+import { ACTIVITES } from "../data/club";
+import { db } from "../lib/db.mjs";
+import { compteCourant, origineValide } from "../lib/auth.mjs";
+import { MODE_DEMO, placesPrises, nouvelleReference, euros, ageAu } from "../lib/inscriptions.mjs";
+import { saisonCourante } from "../lib/nageur";
+
+const saison = saisonCourante() + (new Date().getMonth() >= 5 && new Date().getMonth() < 8 ? 1 : 0);
+const compte = compteCourant(Astro.cookies);
+const q = Astro.url.searchParams;
+const activiteVoulue = q.get("activite") ?? "";
+const ACT = Object.fromEntries(ACTIVITES.map((a) => [a.slug, a]));
+let erreur = "";
+
+if (compte && Astro.request.method === "POST") {
+  if (!origineValide(Astro.request)) erreur = "Requête refusée : recharge la page.";
+  else {
+    const f = await Astro.request.formData();
+    const action = String(f.get("action"));
+    if (action === "membre") {
+      const prenom = String(f.get("prenom") ?? "").trim().slice(0, 40), nom = String(f.get("nom") ?? "").trim().slice(0, 60);
+      const naissance = String(f.get("naissance") ?? ""), sexe = String(f.get("sexe") ?? "");
+      const d = new Date(naissance);
+      if (!prenom || !nom) erreur = "Prénom et nom sont nécessaires.";
+      else if (isNaN(+d) || d.getFullYear() < 1920 || d > new Date()) erreur = "Date de naissance invalide.";
+      else if (!["F", "M"].includes(sexe)) erreur = "Indique le sexe (licence FFN).";
+      else if ((db.prepare("SELECT COUNT(*) n FROM membres WHERE compte_id = ?").get(compte.id) as any).n >= 8) erreur = "8 membres au plus par compte.";
+      else {
+        const r = db.prepare("INSERT INTO membres (compte_id, prenom, nom, naissance, sexe) VALUES (?, ?, ?, ?, ?)").run(compte.id, prenom, nom.toUpperCase(), naissance, sexe);
+        return Astro.redirect(`/inscription?membre=${r.lastInsertRowid}${activiteVoulue ? `&activite=${activiteVoulue}` : ""}`, 303);
+      }
+    }
+    if (action === "inscrire") {
+      const membre = db.prepare("SELECT * FROM membres WHERE id = ? AND compte_id = ?").get(Number(f.get("membre")), compte.id) as any;
+      const groupe = db.prepare("SELECT * FROM groupes WHERE id = ? AND actif = 1").get(Number(f.get("groupe"))) as any;
+      const annee = membre ? new Date(membre.naissance).getFullYear() : 0;
+      const mineur = membre ? ageAu(membre.naissance) < 18 : false;
+      const urgence = String(f.get("urgence") ?? "").trim().slice(0, 120);
+      if (!membre || !groupe) erreur = "Membre ou groupe introuvable.";
+      else if ((groupe.annee_min && annee < groupe.annee_min) || (groupe.annee_max && annee > groupe.annee_max)) erreur = "Ce groupe ne correspond pas à l'année de naissance.";
+      else if (!f.get("sante")) erreur = "Réponds au questionnaire de santé.";
+      else if (urgence.length < 8) erreur = "Indique une personne à prévenir en cas d'urgence, avec son téléphone.";
+      else if (mineur && !f.get("parental")) erreur = "L'autorisation parentale est nécessaire pour un mineur.";
+      else if (!f.get("reglement")) erreur = "Merci d'accepter le règlement intérieur.";
+      else if (db.prepare("SELECT 1 FROM inscriptions WHERE membre_id = ? AND groupe_id = ? AND saison = ? AND statut != 'annulee'").get(membre.id, groupe.id, saison)) erreur = "Déjà inscrit dans ce groupe.";
+      else {
+        const libre = groupe.places - placesPrises(groupe.id, saison) > 0;
+        const statut = !libre ? "attente" : groupe.test_requis ? "test" : "a_payer";
+        // Réduction famille : -10 % à partir de la 2e inscription payante de la saison
+        const deja = (db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE compte_id = ? AND saison = ? AND statut != 'annulee'").get(compte.id, saison) as any).n;
+        const montant = Math.round(groupe.tarif * (deja >= 1 ? 0.9 : 1));
+        const ref = nouvelleReference();
+        db.prepare(`INSERT INTO inscriptions (reference, compte_id, membre_id, groupe_id, saison, statut, montant, certificat_requis, droit_image, autorisation_parentale, contact_urgence)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(ref, compte.id, membre.id, groupe.id, saison, statut, montant, f.get("sante") === "oui" ? 1 : 0, f.get("image") ? 1 : 0, mineur ? 1 : null, urgence);
+        return Astro.redirect(`/inscription/${ref}`, 303);
+      }
+    }
+  }
+}
+
+const membres = compte ? (db.prepare("SELECT * FROM membres WHERE compte_id = ? ORDER BY naissance").all(compte.id) as any[]) : [];
+const membre = membres.find((m) => m.id === Number(q.get("membre")));
+const annee = membre ? new Date(membre.naissance).getFullYear() : null;
+const groupes = membre ? (db.prepare("SELECT * FROM groupes WHERE actif = 1 AND (annee_min IS NULL OR annee_min <= ?) AND (annee_max IS NULL OR annee_max >= ?) ORDER BY activite, nom").all(annee, annee) as any[]).map((g) => ({ ...g, libres: Math.max(0, g.places - placesPrises(g.id, saison)) })) : [];
+const groupe = groupes.find((g) => g.id === Number(q.get("groupe")));
+const mineur = membre ? ageAu(membre.naissance) < 18 : false;
+const etape = !compte ? 0 : !membre ? 1 : !groupe ? 2 : 3;
+const nbInscr = compte ? (db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE compte_id = ? AND saison = ? AND statut != 'annulee'").get(compte.id, saison) as any).n : 0;
+const lien = (p: Record<string, string | number>) => "/inscription?" + new URLSearchParams({ ...(activiteVoulue ? { activite: activiteVoulue } : {}), ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])) });
+const ETAPES = ["Compte famille", "Qui nage ?", "Le groupe", "Dossier & paiement"];
+Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
-<Base titre="Inscription en ligne" description="Inscription au CA Orsay Natation, via Comiti, sans quitter le site.">
-  <section class="insc">
+<Base titre="Inscription en ligne" description="Inscription au CA Orsay Natation, directement sur le site : groupe, dossier, paiement.">
+  <section class="insc grain">
     <div class="insc__fond" aria-hidden="true"></div>
-    <div class="conteneur insc__grille">
-      <aside class="insc__guide">
-        <p class="surtitre">Inscription 2026 – 2027</p>
-        <h1>On s'occupe<br />de <em>tout.</em></h1>
-        <p class="insc__activite" id="activite" hidden></p>
-        <ol class="insc__etapes">
-          <li><strong>Crée ou ouvre ton compte Comiti</strong><span>Un compte par famille suffit.</span></li>
-          <li><strong>Choisis le groupe</strong><span>Âge, niveau, créneau : vérifie le planning.</span></li>
-          <li><strong>Remplis les formulaires</strong><span>Questionnaire de santé, droit à l'image, autorisation parentale.</span></li>
-          <li><strong>Règle l'adhésion</strong><span>En ligne, ou à la permanence pour les chèques CE.</span></li>
-        </ol>
-        <div class="insc__aide">
-          <p>La page ne s'affiche pas, ou la connexion échoue ?</p>
-          <a class="bouton bouton--verre" href={CLUB.comiti} target="_blank" rel="noopener">Ouvrir Comiti dans un nouvel onglet ↗</a>
+    <div class="conteneur">
+      <p class="surtitre">Inscription {saison - 1} – {saison}{MODE_DEMO ? " · démonstration" : ""}</p>
+      <h1>{etape === 0 ? <>Ta saison commence <em>ici.</em></> : etape === 1 ? <>Qui se jette <em>à l'eau ?</em></> : etape === 2 ? <>Choisis ta <em>ligne.</em></> : <>Dernière <em>longueur.</em></>}</h1>
+      <ol class="fil">
+        {ETAPES.map((e, i) => <li class={i < etape ? "fait" : i === etape ? "ici" : ""}><span>{i < etape ? "✓" : i + 1}</span>{e}</li>)}
+      </ol>
+    </div>
+  </section>
+
+  <section class="section section--ecume insc-corps">
+    <div class="conteneur">
+      {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+
+      {etape === 0 && (
+        <div class="bienvenue">
+          <div class="carte">
+            <h2>Un compte pour toute la famille</h2>
+            <p>Inscris tes enfants et toi-même en quelques minutes, sans quitter le site : choix du groupe selon l'âge, places en temps réel, questionnaire de santé, paiement, liste d'attente.</p>
+            <div class="bienvenue__actions">
+              <a class="bouton bouton--soleil" href={`/compte?mode=creer&retour=${encodeURIComponent("/inscription" + Astro.url.search)}`}>Créer mon compte</a>
+              <a class="bouton bouton--contour" href={`/compte?retour=${encodeURIComponent("/inscription" + Astro.url.search)}`}>J'ai déjà un compte</a>
+            </div>
+          </div>
+          <ul class="atouts">
+            <li><b>⏱</b><span><strong>5 minutes</strong> par inscription</span></li>
+            <li><b>🎟</b><span><strong>Places en direct</strong>, liste d'attente automatique</span></li>
+            <li><b>👨‍👩‍👧</b><span><strong>-10 %</strong> dès la 2e inscription de la famille</span></li>
+            <li><b>💳</b><span><strong>CB, 3 fois</strong>, Pass'Sport, chèques ANCV</span></li>
+          </ul>
         </div>
-      </aside>
-      <div class="insc__ecran">
-        <div class="insc__barre"><span></span><span></span><span></span><em>cao.comiti-sport.fr · inscription sécurisée</em></div>
-        <iframe src={CLUB.comiti} title="Inscription en ligne au CA Orsay Natation (Comiti)" loading="eager" allow="payment" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-      </div>
+      )}
+
+      {etape === 1 && (
+        <div class="grille-membres">
+          {membres.map((m) => (
+            <a class="membre" href={lien({ membre: m.id })}>
+              <span class="membre__av">{m.prenom.slice(0, 1)}</span>
+              <strong>{m.prenom} {m.nom}</strong>
+              <em>{ageAu(m.naissance)} ans · né{m.sexe === "F" ? "e" : ""} en {new Date(m.naissance).getFullYear()}</em>
+              <span class="membre__go">Choisir →</span>
+            </a>
+          ))}
+          <form method="post" class="membre membre--ajout">
+            <input type="hidden" name="action" value="membre" />
+            <strong>＋ Ajouter un membre</strong>
+            <div class="duo"><label>Prénom<input name="prenom" required maxlength="40" autocomplete="off" /></label><label>Nom<input name="nom" required maxlength="60" autocomplete="family-name" /></label></div>
+            <div class="duo"><label>Naissance<input type="date" name="naissance" required /></label>
+              <fieldset class="sexe"><legend>Sexe</legend><label><input type="radio" name="sexe" value="F" required /> F</label><label><input type="radio" name="sexe" value="M" /> M</label></fieldset></div>
+            <button class="bouton bouton--abysse" type="submit">Ajouter</button>
+          </form>
+        </div>
+      )}
+
+      {etape === 2 && membre && (
+        <>
+          <p class="pour">Pour <strong>{membre.prenom}</strong>, {ageAu(membre.naissance)} ans · <a href={lien({})}>changer</a></p>
+          {groupes.length === 0 ? <p class="carte">Aucun groupe ne correspond à cette année de naissance pour l'instant. Écris au club : il te proposera une solution.</p> : null}
+          <div class="groupes">
+            {groupes.map((g) => {
+              const a = ACT[g.activite];
+              return (
+                <a class={`groupe${activiteVoulue && activiteVoulue === g.activite ? " groupe--vise" : ""}`} href={lien({ membre: membre.id, groupe: g.id })} style={`--c:${a?.couleur ?? "var(--lagon)"}`}>
+                  <span class="groupe__act">{a?.emoji} {a?.nom ?? g.activite}</span>
+                  <strong>{g.nom}</strong>
+                  <span class="groupe__quand">🕒 {g.creneau}</span>
+                  {g.lieu ? <span class="groupe__ou">📍 {g.lieu}</span> : null}
+                  <span class="groupe__pied">
+                    <b>{euros(Math.round(g.tarif * (nbInscr >= 1 ? 0.9 : 1)))}</b>
+                    <span class={`places ${g.libres === 0 ? "places--0" : g.libres <= 3 ? "places--peu" : ""}`}>{g.libres === 0 ? "Liste d'attente" : `${g.libres} place${g.libres > 1 ? "s" : ""}`}</span>
+                  </span>
+                  {g.test_requis ? <span class="groupe__test">Test de niveau</span> : null}
+                </a>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {etape === 3 && membre && groupe && (
+        <form method="post" class="dossier">
+          <input type="hidden" name="action" value="inscrire" />
+          <input type="hidden" name="membre" value={membre.id} />
+          <input type="hidden" name="groupe" value={groupe.id} />
+          <div class="dossier__champs">
+            <fieldset class="carte">
+              <legend>❤️ Questionnaire de santé</legend>
+              <p>{mineur ? "Questionnaire relatif à l'état de santé du sportif mineur" : "Questionnaire de santé QS-SPORT (Cerfa n°15699)"} : lis-le avec {mineur ? "ton enfant" : "attention"}. Les réponses restent chez toi, seul ton résultat est enregistré.</p>
+              <details class="qs"><summary>Voir les questions</summary><ul>
+                {(mineur ? ["As-tu été opéré ou hospitalisé ces 12 derniers mois ?", "As-tu ressenti une douleur dans la poitrine, des palpitations ou un essoufflement inhabituel à l'effort ?", "As-tu perdu connaissance ou fait un malaise ?", "As-tu eu une douleur, une blessure ou une gêne qui t'a empêché de faire du sport ?", "Un médecin t'a-t-il dit d'arrêter le sport ?", "Prends-tu un traitement de longue durée ?", "Un membre de ta famille est-il décédé subitement avant 50 ans ?"] : ["Un membre de votre famille est-il décédé subitement d'une cause cardiaque ou inexpliquée ?", "Avez-vous ressenti une douleur dans la poitrine, des palpitations, un essoufflement inhabituel ou un malaise ?", "Avez-vous eu un épisode de respiration sifflante (asthme) ?", "Avez-vous eu une perte de connaissance ?", "Avez-vous arrêté le sport 30 jours ou plus pour raison de santé et repris sans accord médical ?", "Avez-vous débuté un traitement médical de longue durée ?", "Ressentez-vous une douleur, un manque de force ou une raideur suite à un problème osseux, articulaire ou musculaire ?", "Votre pratique sportive est-elle interrompue pour des raisons de santé ?", "Pensez-vous avoir besoin d'un avis médical pour poursuivre votre pratique sportive ?"]).map((x) => <li>{x}</li>)}
+              </ul></details>
+              <label class="choix"><input type="radio" name="sante" value="non" required /> J'atteste avoir répondu <b>NON à toutes</b> les questions</label>
+              <label class="choix"><input type="radio" name="sante" value="oui" /> Au moins une réponse est <b>OUI</b> : je fournirai un certificat médical</label>
+            </fieldset>
+            <fieldset class="carte">
+              <legend>📞 En cas d'urgence</legend>
+              <label>Personne à prévenir et téléphone<input name="urgence" required maxlength="120" placeholder="Ex. Camille, 06 12 34 56 78" /></label>
+            </fieldset>
+            <fieldset class="carte">
+              <legend>✍️ Autorisations</legend>
+              {mineur ? <label class="choix"><input type="checkbox" name="parental" required /> Je suis responsable légal de {membre.prenom} et l'autorise à pratiquer au CAO et à être transporté(e) en cas d'urgence.</label> : null}
+              <label class="choix"><input type="checkbox" name="image" /> J'accepte que {mineur ? membre.prenom : "je"} {mineur ? "apparaisse" : "puisse apparaître"} sur les photos du club (site, réseaux). <small>Facultatif</small></label>
+              <label class="choix"><input type="checkbox" name="reglement" required /> J'ai lu et j'accepte le règlement intérieur et l'adhésion à la FFN (licence incluse).</label>
+            </fieldset>
+          </div>
+          <aside class="recap carte">
+            <span class="surtitre">Récapitulatif</span>
+            <h2>{membre.prenom} {membre.nom}</h2>
+            <p class="recap__g"><b>{ACT[groupe.activite]?.emoji} {groupe.nom}</b><br />{groupe.creneau}{groupe.lieu ? ` · ${groupe.lieu}` : ""}</p>
+            <dl>
+              <div><dt>Adhésion + licence FFN</dt><dd>{euros(groupe.tarif)}</dd></div>
+              {nbInscr >= 1 ? <div class="remise"><dt>Réduction famille -10 %</dt><dd>-{euros(groupe.tarif - Math.round(groupe.tarif * 0.9))}</dd></div> : null}
+              <div class="total"><dt>Total</dt><dd>{euros(Math.round(groupe.tarif * (nbInscr >= 1 ? 0.9 : 1)))}</dd></div>
+            </dl>
+            <p class="recap__statut">{groupe.libres === 0 ? "⏳ Groupe complet : tu passes en liste d'attente, sans rien payer." : groupe.test_requis ? "🏊 Un test de niveau valide la place ; le paiement vient après." : "✅ Place réservée 7 jours pour le paiement."}</p>
+            <button class="bouton bouton--soleil" type="submit">{groupe.libres === 0 ? "Rejoindre la liste d'attente" : "Valider l'inscription"}</button>
+            <a class="recap__retour" href={lien({ membre: membre.id })}>← Changer de groupe</a>
+          </aside>
+        </form>
+      )}
+
+      {compte && etape > 0 ? <p class="mes-insc"><a href="/compte/inscriptions">Voir les inscriptions de ma famille →</a></p> : null}
     </div>
   </section>
 </Base>
-<script define:vars={{ noms: Object.fromEntries(ACTIVITES.map((a) => [a.slug, a.nom])) }}>
-  const slug = new URLSearchParams(location.search).get("activite");
-  if (slug && noms[slug]) { const el = document.getElementById("activite"); el.textContent = "Activité choisie : " + noms[slug]; el.hidden = false; }
-</script>
 <style>
-  .insc { position: relative; min-height: 100svh; padding: 8.5rem 0 4rem; background: var(--abysse); color: #b8cdf0; overflow: hidden; }
-  .insc__fond { position: absolute; inset: 0; background: radial-gradient(60% 60% at 0% 0%, rgba(31,216,234,.25), transparent 70%), radial-gradient(50% 60% at 100% 100%, rgba(255,210,63,.15), transparent 70%); }
-  .insc__grille { position: relative; display: grid; grid-template-columns: 360px 1fr; gap: 3rem; align-items: start; }
-  .insc__guide { position: sticky; top: 7.5rem; }
-  .insc h1 { color: #fff; font-size: clamp(2.6rem, 5vw, 4rem); }
-  .insc h1 em { font-style: normal; color: var(--soleil); }
-  .insc .surtitre { color: var(--lagon); }
-  .insc__activite { display: inline-block; background: var(--soleil); color: var(--abysse); font-weight: 700; border-radius: 999px; padding: .4rem 1rem; }
-  .insc__etapes { list-style: none; counter-reset: e; padding: 0; margin: 1.5rem 0 2rem; display: grid; gap: 1.1rem; }
-  .insc__etapes li { counter-increment: e; display: grid; grid-template-columns: 2.6rem 1fr; column-gap: .8rem; }
-  .insc__etapes li::before { content: counter(e); grid-row: span 2; width: 2.3rem; height: 2.3rem; border-radius: 12px; display: grid; place-items: center; background: rgba(31,216,234,.15); color: var(--lagon); font-family: var(--titre); font-weight: 800; }
-  .insc__etapes strong { color: #fff; }
-  .insc__etapes span { font-size: .92rem; }
-  .insc__aide p { font-size: .9rem; margin-bottom: .7rem; }
-  .insc__ecran { border-radius: 26px; overflow: hidden; background: #fff; box-shadow: 0 60px 120px -40px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.12), 0 0 80px -20px rgba(31,216,234,.35); }
-  .insc__barre { display: flex; align-items: center; gap: .45rem; padding: .8rem 1.1rem; background: #eef3fa; border-bottom: 1px solid #dde6f2; }
-  .insc__barre span { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
-  .insc__barre span:nth-child(2) { background: #febc2e; } .insc__barre span:nth-child(3) { background: #28c840; }
-  .insc__barre em { font-style: normal; margin-left: .8rem; font-size: .8rem; color: #5b6b90; }
-  .insc iframe { display: block; width: 100%; height: min(82vh, 980px); border: 0; background: #fff; }
-  @media (max-width: 960px) { .insc__grille { grid-template-columns: 1fr; } .insc__guide { position: static; } .insc iframe { height: 85vh; } }
+  .insc { position: relative; overflow: hidden; background: var(--abysse); color: #b8cdf0; padding: 9.5rem 0 3.5rem; }
+  .insc__fond { position: absolute; inset: 0; background: radial-gradient(60% 90% at 90% 0%, rgba(31,216,234,.4), transparent 60%), radial-gradient(50% 80% at 0% 100%, rgba(255,210,63,.18), transparent 70%), linear-gradient(160deg, var(--ocean), var(--abysse) 75%); }
+  .insc .conteneur { position: relative; z-index: 2; }
+  .insc h1 { color: #fff; font-size: clamp(3rem, 8vw, 6.5rem); line-height: .9; margin: .5rem 0 2.5rem; }
+  .insc h1 em { color: var(--soleil); font-style: normal; }
+  .surtitre { color: var(--lagon); }
+  .fil { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
+  .fil li { display: flex; align-items: center; gap: .6rem; font-weight: 600; opacity: .55; }
+  .fil li span { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; border: 2px solid currentColor; font-size: .85rem; }
+  .fil li.fait { opacity: .85; color: var(--lagon); }
+  .fil li.ici { opacity: 1; color: #fff; }
+  .fil li.ici span { background: var(--soleil); color: var(--abysse); border-color: var(--soleil); }
+  .insc-corps { padding-top: 3.5rem; }
+  .erreur { background: #ffe5e2; color: #8d1b10; border-radius: 16px; padding: 1rem 1.3rem; font-weight: 600; }
+  .bienvenue { display: grid; grid-template-columns: 1.2fr 1fr; gap: 2rem; align-items: center; }
+  .bienvenue__actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.5rem; }
+  .atouts { list-style: none; padding: 0; margin: 0; display: grid; gap: .8rem; }
+  .atouts li { display: flex; gap: 1rem; align-items: center; background: #fff; border-radius: 20px; padding: 1rem 1.2rem; box-shadow: var(--ombre); }
+  .atouts b { font-size: 1.6rem; }
+  .grille-membres { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1.2rem; }
+  .membre { display: flex; flex-direction: column; gap: .4rem; background: #fff; border-radius: 26px; padding: 1.6rem; box-shadow: var(--ombre); text-decoration: none; color: inherit; transition: transform .4s var(--ressort); }
+  a.membre:hover { transform: translateY(-6px); }
+  .membre__av { width: 64px; height: 64px; border-radius: 22px; display: grid; place-items: center; background: linear-gradient(135deg, var(--lagon), var(--ocean)); color: #fff; font-family: var(--titre); font-weight: 800; font-size: 1.8rem; margin-bottom: .6rem; }
+  .membre strong { font-family: var(--titre); font-size: 1.3rem; color: var(--abysse); }
+  .membre em { font-style: normal; color: var(--doux); }
+  .membre__go { margin-top: auto; padding-top: 1rem; font-weight: 700; color: var(--ocean); }
+  .membre--ajout { border: 2px dashed #c4d3ea; background: transparent; box-shadow: none; }
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  label { display: grid; gap: .3rem; font-weight: 600; font-size: .85rem; color: var(--doux); }
+  input:not([type=radio]):not([type=checkbox]) { font: inherit; padding: .75rem .9rem; border-radius: 12px; border: 1.5px solid #d3deef; background: #fff; color: var(--texte); }
+  input:focus { outline: none; border-color: var(--lagon); box-shadow: 0 0 0 4px rgba(31,216,234,.18); }
+  .sexe { border: 0; padding: 0; margin: 0; display: flex; gap: .8rem; align-items: end; }
+  .sexe legend { font-weight: 600; font-size: .85rem; color: var(--doux); }
+  .sexe label { display: flex; gap: .3rem; align-items: center; color: var(--texte); font-size: 1rem; }
+  .membre--ajout .bouton { margin-top: .6rem; }
+  .pour { font-size: 1.15rem; } .pour a { color: var(--ocean); }
+  .groupes { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1.2rem; }
+  .groupe { position: relative; display: flex; flex-direction: column; gap: .45rem; background: #fff; border-radius: 26px; padding: 1.6rem; padding-top: 2rem; box-shadow: var(--ombre); text-decoration: none; color: inherit; overflow: hidden; transition: transform .4s var(--ressort), box-shadow .4s; }
+  .groupe::before { content: ""; position: absolute; inset: 0 0 auto; height: 7px; background: var(--c); }
+  .groupe:hover { transform: translateY(-6px); box-shadow: 0 40px 80px -30px rgba(2,10,28,.45); }
+  .groupe--vise { outline: 3px solid var(--soleil); }
+  .groupe__act { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .groupe strong { font-family: var(--titre); font-size: 1.35rem; color: var(--abysse); line-height: 1.15; }
+  .groupe__quand, .groupe__ou { color: var(--doux); font-size: .92rem; }
+  .groupe__pied { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 1rem; border-top: 1px solid #eef2f8; }
+  .groupe__pied b { font-family: var(--titre); font-size: 1.5rem; color: var(--ocean); }
+  .places { font-weight: 700; font-size: .85rem; padding: .3rem .7rem; border-radius: 999px; background: #dff8ee; color: #0b6b45; }
+  .places--peu { background: #fff1cc; color: #7a5300; }
+  .places--0 { background: #ffe5e2; color: #8d1b10; }
+  .groupe__test { position: absolute; top: 1.3rem; right: 1.2rem; font-size: .72rem; font-weight: 700; background: var(--abysse); color: #fff; padding: .25rem .6rem; border-radius: 999px; }
+  .dossier { display: grid; grid-template-columns: 1.6fr 1fr; gap: 2rem; align-items: start; }
+  .dossier__champs { display: grid; gap: 1.2rem; }
+  fieldset.carte { border: 0; display: grid; gap: .8rem; }
+  fieldset.carte legend { float: left; width: 100%; font-family: var(--titre); font-weight: 700; font-size: 1.3rem; color: var(--abysse); margin-bottom: .3rem; }
+  .choix { display: flex; gap: .7rem; align-items: flex-start; font-size: .98rem; color: var(--texte); font-weight: 400; padding: .8rem 1rem; border-radius: 14px; background: var(--ecume); cursor: pointer; }
+  .choix input { margin-top: .25rem; accent-color: var(--ocean); width: 1.1rem; height: 1.1rem; }
+  .choix small { color: var(--doux); }
+  .qs summary { cursor: pointer; color: var(--ocean); font-weight: 600; }
+  .qs ul { color: var(--doux); font-size: .92rem; }
+  .recap { position: sticky; top: 120px; display: grid; gap: .8rem; background: var(--abysse); color: #b8cdf0; }
+  .recap h2 { color: #fff; margin: 0; }
+  .recap__g b { color: #fff; }
+  .recap dl { margin: 0; display: grid; gap: .4rem; }
+  .recap dl div { display: flex; justify-content: space-between; }
+  .recap dd { margin: 0; color: #fff; font-weight: 600; }
+  .recap .remise dd { color: var(--lagon); }
+  .recap .total { border-top: 1px solid rgba(255,255,255,.15); padding-top: .6rem; margin-top: .3rem; }
+  .recap .total dd { font-family: var(--titre); font-size: 2rem; color: var(--soleil); }
+  .recap__statut { font-size: .92rem; }
+  .recap__retour { color: #cfe0ff; font-size: .9rem; text-align: center; }
+  .mes-insc { margin-top: 2.5rem; } .mes-insc a { color: var(--ocean); font-weight: 700; }
+  @media (max-width: 900px) { .bienvenue, .dossier { grid-template-columns: 1fr; } .recap { position: static; } }
 </style>

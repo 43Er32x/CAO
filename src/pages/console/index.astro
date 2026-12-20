@@ -1,0 +1,152 @@
+---
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import { ACTIVITES } from "../../data/club";
+import { db } from "../../lib/db.mjs";
+import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
+import { STATUTS, euros, placesPrises, importerComiti } from "../../lib/inscriptions.mjs";
+import { lireComitiEnLigne } from "../../lib/comiti.mjs";
+import { saisonCourante } from "../../lib/nageur";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect("/compte?retour=/console");
+if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+const saison = Number(Astro.url.searchParams.get("saison")) || saisonCourante() + (new Date().getMonth() >= 5 && new Date().getMonth() < 8 ? 1 : 0);
+let message = "";
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  const a = String(f.get("action"));
+  if (a === "statut" && Object.keys(STATUTS).includes(String(f.get("statut")))) {
+    const st = String(f.get("statut"));
+    db.prepare("UPDATE inscriptions SET statut = ?, paye_le = CASE WHEN ? = 'payee' THEN COALESCE(paye_le, datetime('now')) ELSE paye_le END, paiement = CASE WHEN ? = 'payee' THEN COALESCE(paiement, 'club') ELSE paiement END WHERE id = ?").run(st, st, st, Number(f.get("id")));
+    message = "Statut mis à jour.";
+  }
+  if (a === "groupe") {
+    db.prepare("UPDATE groupes SET places = ?, tarif = ?, actif = ?, test_requis = ? WHERE id = ?").run(Math.max(0, Number(f.get("places")) || 0), Math.round((Number(String(f.get("tarif")).replace(",", ".")) || 0) * 100), f.get("actif") ? 1 : 0, f.get("test") ? 1 : 0, Number(f.get("id")));
+    message = "Groupe enregistré.";
+  }
+  if (a === "nouveau") {
+    const nom = String(f.get("nom") ?? "").trim(), creneau = String(f.get("creneau") ?? "").trim();
+    if (nom && creneau) { db.prepare("INSERT INTO groupes (activite, nom, creneau, lieu, annee_min, annee_max, places, tarif, test_requis) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(String(f.get("activite")), nom, creneau, String(f.get("lieu") ?? "") || null, Number(f.get("min")) || null, Number(f.get("max")) || null, Number(f.get("places")) || 0, Math.round((Number(String(f.get("tarif")).replace(",", ".")) || 0) * 100), f.get("test") ? 1 : 0); message = "Groupe créé."; }
+  }
+  if (a === "comiti") {
+    try { const g = await lireComitiEnLigne(); importerComiti(g); message = `${g.length} groupe(s) natation repris de Comiti.`; } catch (e) { message = `Comiti injoignable : ${(e as Error).message}`; }
+  }
+  if (a === "promouvoir") {
+    const p = db.prepare("SELECT id FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente' ORDER BY id LIMIT 1").get(Number(f.get("id")), saison) as any;
+    if (p) { db.prepare("UPDATE inscriptions SET statut = 'a_payer' WHERE id = ?").run(p.id); message = "Place proposée au premier de la liste d'attente."; }
+  }
+}
+const filtre = Astro.url.searchParams.get("statut") ?? "";
+const inscr = db.prepare(`SELECT i.*, m.prenom, m.nom, m.naissance, m.sexe, g.nom AS groupe, c.email FROM inscriptions i JOIN membres m ON m.id = i.membre_id
+  JOIN groupes g ON g.id = i.groupe_id JOIN comptes c ON c.id = i.compte_id WHERE i.saison = ? AND (? = '' OR i.statut = ?) ORDER BY i.cree_le DESC`).all(saison, filtre, filtre) as any[];
+const groupes = (db.prepare("SELECT * FROM groupes ORDER BY actif DESC, activite, nom").all() as any[]).map((g) => ({ ...g, pris: placesPrises(g.id, saison), attente: (db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente'").get(g.id, saison) as any).n }));
+const k = db.prepare("SELECT COUNT(*) n, SUM(statut = 'payee') payees, SUM(CASE WHEN statut = 'payee' THEN montant ELSE 0 END) encaisse, SUM(statut = 'attente') attente, SUM(statut = 'a_payer') apayer, SUM(certificat_requis) certifs FROM inscriptions WHERE saison = ? AND statut != 'annulee'").get(saison) as any;
+const ACT = Object.fromEntries(ACTIVITES.map((x) => [x.slug, x]));
+Astro.response.headers.set("Cache-Control", "private, no-store");
+---
+<Base titre="Console du club">
+  <section class="console">
+    <div class="conteneur">
+      <p class="surtitre">Console du club · saison {saison - 1} – {saison}</p>
+      <h1>Inscriptions</h1>
+      {message ? <p class="msg">{message}</p> : null}
+      <div class="kpi">
+        <div><b>{k.n ?? 0}</b>inscriptions</div><div><b>{k.payees ?? 0}</b>validées</div><div><b>{euros(k.encaisse ?? 0)}</b>encaissé</div>
+        <div><b>{k.apayer ?? 0}</b>à payer</div><div><b>{k.attente ?? 0}</b>en attente</div><div><b>{k.certifs ?? 0}</b>certificats à recevoir</div>
+      </div>
+      <div class="barre">
+        <nav>{[["", "Toutes"], ...Object.entries(STATUTS)].map(([s, l]) => <a href={`/console?statut=${s}`} aria-current={filtre === s ? "page" : undefined}>{l}</a>)}</nav>
+        <a class="bouton bouton--lagon" href={`/console/export.csv?saison=${saison}`}>Exporter (CSV)</a>
+      </div>
+      <div class="tableau">
+        <table>
+          <thead><tr><th>Réf.</th><th>Nageur</th><th>Groupe</th><th>Famille</th><th>Dossier</th><th>Montant</th><th>Statut</th></tr></thead>
+          <tbody>
+            {inscr.map((i) => (
+              <tr>
+                <td><code>{i.reference}</code></td>
+                <td><b>{i.prenom} {i.nom}</b><br /><small>{new Date(i.naissance).toLocaleDateString("fr-FR")} · {i.sexe}</small></td>
+                <td>{i.groupe}</td>
+                <td><small>{i.email}<br />Urgence : {i.contact_urgence}</small></td>
+                <td><small>{i.certificat_requis ? "📄 certificat" : "✅ santé"} · {i.droit_image ? "📸 oui" : "📸 non"}{i.autorisation_parentale ? " · ✍️" : ""}</small></td>
+                <td>{euros(i.montant)}<br /><small>{i.paiement ?? ""}</small></td>
+                <td><form method="post"><input type="hidden" name="action" value="statut" /><input type="hidden" name="id" value={i.id} />
+                  <select name="statut" onchange="this.form.submit()" aria-label="Statut">{Object.entries(STATUTS).map(([s, l]) => <option value={s} selected={s === i.statut}>{l}</option>)}</select></form></td>
+              </tr>
+            ))}
+            {inscr.length === 0 ? <tr><td colspan="7" class="vide">Aucune inscription.</td></tr> : null}
+          </tbody>
+        </table>
+      </div>
+      <h2>Groupes & créneaux</h2>
+      <form method="post" class="comiti"><input type="hidden" name="action" value="comiti" /><button class="bouton" type="submit">↻ Reprendre les groupes publiés sur Comiti</button><small>Pour la transition : groupes, créneaux, places et tarifs actuels.</small></form>
+      <div class="groupes">
+        {groupes.map((g) => (
+          <form method="post" class={`g${g.actif ? "" : " g--off"}`}>
+            <input type="hidden" name="id" value={g.id} />
+            <span class="g__act">{ACT[g.activite]?.emoji} {ACT[g.activite]?.nom ?? g.activite}{g.source !== "club" ? <em>{g.source}</em> : null}</span>
+            <strong>{g.nom}</strong>
+            <small>{g.creneau}{g.annee_min ? ` · nés ${g.annee_min}–${g.annee_max}` : ""}</small>
+            <div class="g__jauge"><i style={`width:${g.places ? Math.min(100, (g.pris / g.places) * 100) : 100}%`}></i></div>
+            <small>{g.pris}/{g.places} places · {g.attente} en attente</small>
+            <div class="g__champs">
+              <label>Places<input name="places" type="number" min="0" value={g.places} /></label>
+              <label>Tarif €<input name="tarif" inputmode="decimal" value={(g.tarif / 100).toFixed(2)} /></label>
+            </div>
+            <div class="g__cases"><label><input type="checkbox" name="test" checked={!!g.test_requis} /> test</label><label><input type="checkbox" name="actif" checked={!!g.actif} /> ouvert</label></div>
+            <div class="g__actions"><button class="bouton bouton--abysse" type="submit" name="action" value="groupe">Enregistrer</button>{g.attente > 0 ? <button class="bouton bouton--contour" type="submit" name="action" value="promouvoir">Proposer une place</button> : null}</div>
+          </form>
+        ))}
+        <form method="post" class="g g--nouveau">
+          <input type="hidden" name="action" value="nouveau" />
+          <strong>＋ Nouveau groupe</strong>
+          <label>Activité<select name="activite">{ACTIVITES.map((a) => <option value={a.slug}>{a.nom}</option>)}</select></label>
+          <label>Nom<input name="nom" required /></label>
+          <label>Créneau<input name="creneau" required placeholder="Mercredi 14h – 15h" /></label>
+          <label>Lieu<input name="lieu" /></label>
+          <div class="g__champs"><label>Nés de<input name="min" type="number" /></label><label>à<input name="max" type="number" /></label></div>
+          <div class="g__champs"><label>Places<input name="places" type="number" min="0" value="16" /></label><label>Tarif €<input name="tarif" inputmode="decimal" value="230" /></label></div>
+          <div class="g__cases"><label><input type="checkbox" name="test" /> test de niveau</label></div>
+          <button class="bouton bouton--soleil" type="submit">Créer</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</Base>
+<style>
+  .console { background: #f3f6fb; padding: 9rem 0 5rem; min-height: 100vh; }
+  .console h1 { font-size: clamp(2.6rem, 6vw, 4.5rem); }
+  .surtitre { color: var(--ocean); }
+  .msg { background: #dff8ee; color: #0b6b45; padding: .8rem 1.1rem; border-radius: 12px; font-weight: 600; }
+  .kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .8rem; margin: 1.5rem 0 2.5rem; }
+  .kpi div { background: #fff; border-radius: 18px; padding: 1.1rem 1.2rem; box-shadow: var(--ombre); color: var(--doux); font-size: .85rem; }
+  .kpi b { display: block; font-family: var(--titre); font-size: 2rem; color: var(--abysse); }
+  .barre { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+  .barre nav { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .barre nav a { padding: .45rem .9rem; border-radius: 999px; background: #fff; color: var(--texte); text-decoration: none; font-size: .85rem; font-weight: 600; }
+  .barre nav a[aria-current] { background: var(--abysse); color: #fff; }
+  .tableau { overflow-x: auto; background: #fff; border-radius: 20px; box-shadow: var(--ombre); margin-bottom: 3rem; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th { text-align: left; padding: .9rem 1rem; background: var(--abysse); color: #fff; font-weight: 600; }
+  td { padding: .8rem 1rem; border-top: 1px solid #eef2f8; vertical-align: top; }
+  td small { color: var(--doux); }
+  .vide { text-align: center; color: var(--doux); padding: 2rem; }
+  select, .g input:not([type=checkbox]) { font: inherit; padding: .45rem .6rem; border-radius: 10px; border: 1.5px solid #d3deef; background: #fff; width: 100%; }
+  .comiti { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: 1.2rem; }
+  .comiti .bouton { background: var(--abysse); color: #fff; } .comiti small { color: var(--doux); }
+  .groupes { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 1rem; }
+  .g { display: grid; gap: .5rem; align-content: start; background: #fff; border-radius: 20px; padding: 1.3rem; box-shadow: var(--ombre); }
+  .g--off { opacity: .55; }
+  .g--nouveau { border: 2px dashed #c4d3ea; background: transparent; box-shadow: none; }
+  .g__act { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--doux); }
+  .g__act em { font-style: normal; margin-left: .4rem; background: var(--ecume); padding: .05rem .4rem; border-radius: 6px; text-transform: none; }
+  .g strong { font-family: var(--titre); color: var(--abysse); font-size: 1.1rem; }
+  .g small { color: var(--doux); }
+  .g__jauge { height: 8px; border-radius: 8px; background: #e7eef8; overflow: hidden; }
+  .g__jauge i { display: block; height: 100%; background: linear-gradient(90deg, var(--lagon), var(--ocean)); }
+  .g__champs { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .g label { display: grid; gap: .2rem; font-size: .8rem; font-weight: 600; color: var(--doux); }
+  .g__cases { display: flex; gap: 1rem; } .g__cases label { display: flex; gap: .3rem; align-items: center; }
+  .g__actions { display: flex; gap: .5rem; flex-wrap: wrap; } .g__actions .bouton { padding: .6rem 1rem; font-size: .85rem; }
+</style>

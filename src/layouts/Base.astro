@@ -9,10 +9,11 @@ const NAV = [
   { href: "/activites", libelle: "Activités" },
   { href: "/inscriptions", libelle: "Inscriptions" },
   { href: "/club", libelle: "Le club" },
+  { href: "/nageurs", libelle: "Nageurs" },
   { href: "/competition", libelle: "Compétition" },
   { href: "/actualites", libelle: "Actus" },
-  { href: "/contact", libelle: "Contact" },
 ];
+const NAV_PIED = [...NAV, { href: "/partenaires", libelle: "Partenaires" }, { href: "/contact", libelle: "Contact" }];
 ---
 <!doctype html>
 <html lang="fr">
@@ -54,7 +55,7 @@ const NAV = [
         <div class="pied__grille">
           <div><h3>Nous trouver</h3><p>{CLUB.permanenceLieu}</p><p><strong>Permanence</strong><br />{CLUB.permanence}</p></div>
           <div><h3>Nous écrire</h3><p><a href={`mailto:${CLUB.email}`}>{CLUB.email}</a></p><p class="reseaux">{CLUB.reseaux.map((r) => <a href={r.url} target="_blank" rel="noopener">{r.nom}</a>)}</p></div>
-          <div><h3>Le site</h3><p>{NAV.map((l) => <><a href={l.href}>{l.libelle}</a><br /></>)}</p></div>
+          <div><h3>Le site</h3><p>{NAV_PIED.map((l) => <><a href={l.href}>{l.libelle}</a><br /></>)}</p></div>
         </div>
       </div>
       <p class="pied__mot" aria-hidden="true">CAO NATATION</p>

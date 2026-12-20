@@ -5,7 +5,9 @@ import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, hashMotDePasse, verifierMotDePasse, ouvrirSession, origineValide, tropDEssais, ipDe } from "../../lib/auth.mjs";
 
-if (compteCourant(Astro.cookies)) return Astro.redirect("/compte/nageurs");
+const retourBrut = Astro.url.searchParams.get("retour") ?? "";
+const retour = /^\/[a-z]/.test(retourBrut) ? retourBrut : "/compte/nageurs";
+if (compteCourant(Astro.cookies)) return Astro.redirect(retour);
 let erreur = "", mode = Astro.url.searchParams.get("mode") === "creer" ? "creer" : "connexion";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 if (Astro.request.method === "POST") {
@@ -25,11 +27,11 @@ if (Astro.request.method === "POST") {
     else {
       const r = db.prepare("INSERT INTO comptes (email, prenom, hash) VALUES (?, ?, ?)").run(email, prenom, hashMotDePasse(mdp));
       ouvrirSession(Astro.cookies, Number(r.lastInsertRowid));
-      return Astro.redirect("/compte/nageurs?bienvenue=1", 303);
+      return Astro.redirect(retour === "/compte/nageurs" ? "/compte/nageurs?bienvenue=1" : retour, 303);
     }
   } else {
     const c = db.prepare("SELECT id, hash FROM comptes WHERE email = ?").get(email);
-    if (c && verifierMotDePasse(mdp, c.hash)) { ouvrirSession(Astro.cookies, c.id); return Astro.redirect("/compte/nageurs", 303); }
+    if (c && verifierMotDePasse(mdp, c.hash)) { ouvrirSession(Astro.cookies, c.id); return Astro.redirect(retour, 303); }
     erreur = "Email ou mot de passe incorrect.";
   }
 }
@@ -39,8 +41,8 @@ if (Astro.request.method === "POST") {
   <section class="section section--ecume">
     <div class="conteneur espace">
       <div class="espace__onglets" role="tablist">
-        <a href="/compte" role="tab" aria-selected={mode === "connexion"}>Se connecter</a>
-        <a href="/compte?mode=creer" role="tab" aria-selected={mode === "creer"}>Créer un compte</a>
+        <a href={`/compte${retour !== "/compte/nageurs" ? `?retour=${encodeURIComponent(retour)}` : ""}`} role="tab" aria-selected={mode === "connexion"}>Se connecter</a>
+        <a href={`/compte?mode=creer${retour !== "/compte/nageurs" ? `&retour=${encodeURIComponent(retour)}` : ""}`} role="tab" aria-selected={mode === "creer"}>Créer un compte</a>
       </div>
       <form method="post" class="carte espace__form">
         <input type="hidden" name="mode" value={mode} />

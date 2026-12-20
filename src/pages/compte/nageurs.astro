@@ -29,7 +29,7 @@ if (Astro.request.method === "POST") {
           const existe = db.prepare("SELECT maj_le FROM nageurs WHERE iuf = ? AND maj_le > datetime('now', '-20 hours')").get(iuf);
           if (!existe) enregistrerFiche(iuf, await fiche(iuf));
           db.prepare("INSERT OR IGNORE INTO suivis (compte_id, iuf) VALUES (?, ?)").run(compte.id, iuf);
-          return Astro.redirect(`/compte/nageur/${iuf}`, 303);
+          return Astro.redirect(`/nageurs/${iuf}`, 303);
         } catch { erreur = "Le site de la FFN ne répond pas, réessaie dans un instant."; }
       }
     }
@@ -54,7 +54,7 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
 ---
 <Base titre="Mes nageurs">
   <Tete surtitre={`Mon espace · ${compte.prenom}`} titre="Mes <em>nageurs.</em>">
-    <form method="post" action="/compte/deconnexion" class="deco"><button class="bouton bouton--verre" type="submit">Se déconnecter</button></form>
+    <div class="deco" style="display:flex;gap:.6rem;flex-wrap:wrap"><a class="bouton bouton--soleil" href="/compte/inscriptions">Mes inscriptions</a><form method="post" action="/compte/deconnexion"><button class="bouton bouton--verre" type="submit">Se déconnecter</button></form></div>
   </Tete>
   <section class="section section--ecume">
     <div class="conteneur">
@@ -67,7 +67,7 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
             <ul class="cartes-nageurs">
               {suivis.map((n) => (
                 <li>
-                  <a class="nageur" href={`/compte/nageur/${n.iuf}`}>
+                  <a class="nageur" href={`/nageurs/${n.iuf}`}>
                     <span class={`nageur__avatar nageur__avatar--${n.sexe ?? "x"}`}>{prenomDe(n.nom).slice(0, 1)}</span>
                     <span class="nageur__nom"><strong>{prenomDe(n.nom)}</strong><em>{n.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")} · {n.annee}</em></span>
                     <span class="nageur__stat"><b>{n.nb_mpp}</b> records perso</span>

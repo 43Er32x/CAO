@@ -60,10 +60,12 @@ export function lireFiche(html) {
         date: date ? `${date[3]}-${date[2]}-${date[1]}` : null,
         niveau: (tds[5] ?? "").replace(/[\[\]]/g, "") || null,
         club: tds[7] ?? "",
+        idcpt: (/idcpt=(\d+)/.exec(tr) ?? [])[1] ?? null,
       });
     }
   }
-  return { nom: mi?.[1] ?? ident, annee: mi ? Number(mi[2]) : null, sexe, nbPerfs, perfs };
+  const competitions = [...new Set([...html.matchAll(/idcpt=(\d+)/g)].map((m) => m[1]))];
+  return { nom: mi?.[1] ?? ident, annee: mi ? Number(mi[2]) : null, sexe, nbPerfs, perfs, competitions };
 }
 
 export async function fiche(iuf) {
@@ -93,4 +95,49 @@ export function lireQualifs(html) {
 
 export async function qualifs(saison) {
   return lireQualifs(await lire(`${FFN}/nat_perfs.php?idact=nat&go=clt&idsai=${saison}&idtrt=str&idrch_id=${CLUB_FFN.id}`));
+}
+
+const MOIS = { janvier: 1, février: 2, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, août: 8, aout: 8, septembre: 9, octobre: 10, novembre: 11, décembre: 12, decembre: 12 };
+/** « Du Samedi 10 au Dimanche 11 Octobre 2026 » ou « Le Samedi 10 Octobre 2026 » → date ISO du dernier jour */
+function dateFin(s) {
+  const m = /(\d{1,2}) (\p{L}+) (\d{4})\s*$/u.exec(s.trim());
+  const mois = m ? MOIS[m[2].toLowerCase()] : null;
+  return m && mois ? `${m[3]}-${String(mois).padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
+}
+
+/** Résultats d'une compétition pour le club : titre, lieu, date et courses de chaque nageur du CAO. */
+export function lireResultatsClub(html) {
+  const titres = [...html.matchAll(/<(h[1-5]|p)[^>]*class="[^"]*(?:text-(?:xl|2xl|3xl|lg)|font-bold)[^"]*"[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => texte(m[2])).filter(Boolean);
+  const entete = titres[0] ?? "";
+  const quand = titres.find((t) => /^(Du|Le) /.test(t)) ?? "";
+  const morceaux = entete.split(" - ");
+  const lieu = morceaux.length > 1 ? morceaux.pop().replace(/\s*\(\w{3}\)\s*$/, "").trim() : null;
+  const t = html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " | ").replace(/&(amp|lt|gt|quot|#039|nbsp);/g, (m) => ENTITES[m]).replace(/&egrave;/g, "è");
+  const jetons = t.split("|").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const nageurs = [];
+  let courant = null;
+  for (let i = 0; i < jetons.length; i++) {
+    const j = jetons[i];
+    const n = /^(.+) \((\d{4})\/\d+ ans\)$/.exec(j);
+    if (n) {
+      const iuf = jetons.slice(i + 1, i + 4).map((x) => /^\[(\d+)\]$/.exec(x)?.[1]).find(Boolean);
+      courant = iuf ? { iuf, nom: n[1], annee: Number(n[2]), courses: [] } : null;
+      if (courant) nageurs.push(courant);
+      continue;
+    }
+    const place = /^(\d+)(?:er|e)$/.exec(j);
+    if (courant && place) {
+      const epreuve = jetons[i + 1] ?? "";
+      if (/^4x/.test(epreuve) || !/(Nage Libre|Dos|Brasse|Papillon|4 Nages)/.test(epreuve)) continue;
+      const phase = jetons[i + 2] ?? "";
+      const temps = jetons.slice(i + 3, i + 6).find((x) => /^\d{2}:\d{2}\.\d{2}$/.test(x));
+      const pts = jetons.slice(i + 3, i + 8).map((x) => /^(\d+) pts$/.exec(x)?.[1]).find(Boolean);
+      if (temps) courant.courses.push({ place: Number(place[1]), epreuve, phase, temps, centiemes: centiemes(temps), points: pts ? Number(pts) : null });
+    }
+  }
+  return { titre: morceaux.join(" - ").trim() || entete, lieu, date: dateFin(quand), quand, nageurs };
+}
+
+export async function resultatsClub(idcpt) {
+  return lireResultatsClub(await lire(`${FFN}/resultats.php?idact=nat&idcpt=${encodeURIComponent(idcpt)}&go=res&idclb=${CLUB_FFN.id}`));
 }

@@ -25,6 +25,8 @@ export function fermerSession(cookies) {
   if (j) db.prepare("DELETE FROM sessions WHERE jeton = ?").run(hacher(j));
   cookies.delete(COOKIE, { path: "/" });
 }
+/** Responsables du club : emails listés dans CAO_ADMINS (séparés par des virgules). */
+export const estAdmin = (compte) => !!compte && (process.env.CAO_ADMINS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean).includes(compte.email.toLowerCase());
 export function compteCourant(cookies) {
   const j = cookies.get(COOKIE)?.value;
   if (!j) return null;

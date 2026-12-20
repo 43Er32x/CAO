@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE TABLE IF NOT EXISTS nageurs (
   iuf TEXT PRIMARY KEY, nom TEXT NOT NULL, annee INTEGER, sexe TEXT, club TEXT, actif INTEGER NOT NULL DEFAULT 1,
-  nb_perfs INTEGER, maj_le TEXT, source TEXT NOT NULL DEFAULT 'suivi'
+  nb_perfs INTEGER, maj_le TEXT, source TEXT NOT NULL DEFAULT 'suivi', masque INTEGER NOT NULL DEFAULT 0, vu_le TEXT
 );
 CREATE TABLE IF NOT EXISTS perfs (
   iuf TEXT NOT NULL REFERENCES nageurs(iuf) ON DELETE CASCADE, epreuve TEXT NOT NULL, bassin INTEGER NOT NULL,
@@ -37,8 +37,19 @@ CREATE TABLE IF NOT EXISTS qualifs (
   saison INTEGER NOT NULL, competition TEXT NOT NULL, iuf TEXT NOT NULL, epreuves TEXT NOT NULL,
   PRIMARY KEY (saison, competition, iuf)
 );
+CREATE TABLE IF NOT EXISTS competitions (
+  idcpt TEXT PRIMARY KEY, titre TEXT, lieu TEXT, date TEXT, quand TEXT, lu_le TEXT
+);
+CREATE TABLE IF NOT EXISTS courses (
+  iuf TEXT NOT NULL, idcpt TEXT NOT NULL, epreuve TEXT NOT NULL, phase TEXT NOT NULL, place INTEGER, temps TEXT NOT NULL,
+  centiemes INTEGER, points INTEGER, PRIMARY KEY (iuf, idcpt, epreuve, phase)
+);
+CREATE INDEX IF NOT EXISTS courses_cpt ON courses (idcpt);
 CREATE TABLE IF NOT EXISTS synchros (id INTEGER PRIMARY KEY, debut TEXT NOT NULL, fin TEXT, nageurs INTEGER, erreurs INTEGER, note TEXT);
 `);
+
+// Colonnes ajoutées après la première mise en ligne
+for (const sql of ["ALTER TABLE nageurs ADD COLUMN masque INTEGER NOT NULL DEFAULT 0", "ALTER TABLE nageurs ADD COLUMN vu_le TEXT"]) { try { db.exec(sql); } catch {} }
 
 /** Enregistre la fiche d'un nageur ; renvoie le nombre de records personnels battus depuis la dernière lecture. */
 export function enregistrerFiche(iuf, f, source = "suivi") {
@@ -57,4 +68,19 @@ export function enregistrerFiche(iuf, f, source = "suivi") {
     maj.run(iuf, p.epreuve, p.bassin, p.temps, p.centiemes, p.age, p.points, p.lieu, p.date, p.niveau);
   }
   return battus;
+}
+
+/** Résultats d'une compétition pour le club : compétition, nageurs (créés au besoin) et courses. Renvoie les IUF vus. */
+export function enregistrerCompetition(idcpt, r) {
+  db.prepare(`INSERT INTO competitions (idcpt, titre, lieu, date, quand, lu_le) VALUES (?, ?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(idcpt) DO UPDATE SET titre = excluded.titre, lieu = excluded.lieu, date = excluded.date, quand = excluded.quand, lu_le = excluded.lu_le`)
+    .run(idcpt, r.titre, r.lieu, r.date, r.quand);
+  const nag = db.prepare(`INSERT INTO nageurs (iuf, nom, annee, club, source, vu_le) VALUES (?, ?, ?, 'CA ORSAY', 'club', ?)
+    ON CONFLICT(iuf) DO UPDATE SET vu_le = MAX(COALESCE(vu_le, ''), excluded.vu_le)`);
+  const crs = db.prepare(`INSERT OR REPLACE INTO courses (iuf, idcpt, epreuve, phase, place, temps, centiemes, points) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (const n of r.nageurs) {
+    nag.run(n.iuf, n.nom, n.annee, r.date ?? "");
+    for (const c of n.courses) crs.run(n.iuf, idcpt, c.epreuve, c.phase, c.place, c.temps, c.centiemes, c.points);
+  }
+  return r.nageurs.map((n) => n.iuf);
 }

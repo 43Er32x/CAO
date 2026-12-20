@@ -5,12 +5,12 @@ import { CLUB, CALENDRIER, FAQ } from "../data/club";
 const ETAPES = [
   { t: "Choisis ton activité", d: "Vérifie l'âge, le niveau et le créneau dans le planning de la saison." },
   { t: "Passe le test si besoin", d: "Initiation, pré-compétition, compétition et natation artistique : test de niveau obligatoire en septembre." },
-  { t: "Inscris-toi sur Comiti", d: "Crée ton compte, choisis l'offre, remplis le questionnaire de santé et les autorisations." },
-  { t: "Règle ton adhésion", d: "Carte bancaire en ligne, ou « autre moyen de règlement » puis passage à la permanence." },
+  { t: "Inscris-toi ici, en 5 minutes", d: "Un compte famille, le groupe adapté à l'âge avec les places en direct, le questionnaire de santé et les autorisations." },
+  { t: "Règle ton adhésion", d: "Carte bancaire en une ou trois fois, ou à la permanence (chèque, ANCV, Pass'Sport). -10 % dès la 2e inscription de la famille." },
 ];
 ---
 <Base titre="Inscriptions">
-  <Tete surtitre="Inscriptions 2026 – 2027" titre="S'inscrire,<br/>en <em>4 étapes.</em>" intro="Uniquement en ligne, via Comiti, directement depuis ce site. Les places sont limitées : une fois un groupe complet, la place n'est plus garantie, même pour les anciens adhérents." />
+  <Tete surtitre="Inscriptions 2026 – 2027" titre="S'inscrire,<br/>en <em>4 étapes.</em>" intro="Uniquement en ligne, directement sur ce site, avec liste d'attente automatique. Les places sont limitées : une fois un groupe complet, la place n'est plus garantie, même pour les anciens adhérents." />
   <section class="section">
     <div class="conteneur">
       <ol class="etapes">{ETAPES.map((e, i) => <li class="carte" data-reveler style={`--i:${i}`}><span class="etapes__n">{i + 1}</span><h3>{e.t}</h3><p>{e.d}</p></li>)}</ol>

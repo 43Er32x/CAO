@@ -15,3 +15,13 @@ Maquette de refonte (non officielle) du site www.cao-natation.com, publiée sur 
 
 ## Publier
 `sh scripts/deployer.sh` (service `cao-site`, utilisateur système `cao`, données dans `/srv/cao/data`).
+
+## Inscriptions (sans Comiti)
+
+- `/inscription` : compte famille → membre → groupe (selon l'année de naissance, places en direct) → dossier (questionnaire de santé, urgence, autorisations) → paiement ou liste d'attente. Référence `CAO-AA-XXXXXX`, suivi dans `/compte/inscriptions`, attestation imprimable.
+- `/console` : responsables du club (emails dans `CAO_ADMINS`) : statuts, groupes, places, tarifs, liste d'attente, export CSV, reprise des groupes publiés sur Comiti.
+- Paiement : `CAO_INSCRIPTIONS=demo` (défaut) simule le paiement en ligne ; brancher un prestataire (HelloAsso, Stripe) avant `reel`.
+
+## Fiches nageurs
+
+`/nageurs` et `/nageurs/<IUF>` : tous les nageurs du club vus en compétition FFN (saison en cours et précédente), découverts chaque nuit de proche en proche (fiche → compétitions → résultats du club). Chaque fiche propose « Ne plus apparaître ».
