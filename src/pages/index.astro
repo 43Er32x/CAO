@@ -1,86 +1,108 @@
 ---
 import Base from "../layouts/Base.astro";
-import CarteActivite from "../components/CarteActivite.astro";
+import Eau from "../components/Eau.astro";
 import { ACTIVITES, AGES, ENVIES, CLUB, CALENDRIER, ACTUALITES } from "../data/club";
 const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+const DISCIPLINES = ["Jardin aquatique", "École de natation", "Natation course", "Natation artistique", "Water-polo", "Aquaform", "Natation loisir", "Adultes débutants"];
+const CHIFFRES = [
+  { n: 1968, suffixe: "", libelle: "naissance de la section" },
+  { n: 800, suffixe: "+", libelle: "nageuses et nageurs" },
+  { n: 10, suffixe: "", libelle: "entraîneurs diplômés" },
+  { n: 77, suffixe: " ans", libelle: "d'écart entre le plus jeune et le plus âgé" },
+];
 ---
 <Base>
-  <section class="hero">
-    <div class="hero__eau" aria-hidden="true"><span></span><span></span><span></span></div>
+  <section class="hero grain">
+    <Eau />
     <div class="conteneur hero__corps">
-      <span class="surtitre">Club Athlétique d'Orsay · Section natation</span>
-      <h1>Plonge dans<br /><span class="hero__accent">ta saison.</span></h1>
-      <p class="hero__texte">Du premier plouf au podium : jardin aquatique, école de natation, compétition, natation artistique, aquaform et water-polo. À Orsay, de 3 à 80 ans.</p>
-      <div class="hero__actions">
-        <a class="bouton bouton--soleil" href="#trouver">Trouver mon activité</a>
-        <a class="bouton bouton--contour" href="/inscriptions">Comment s'inscrire</a>
+      <p class="surtitre hero__sur">Club Athlétique d'Orsay · Section natation · Saison 26/27</p>
+      <h1 class="hero__titre">
+        <span class="ligne"><span>Plonge</span></span>
+        <span class="ligne"><span>dans ta</span></span>
+        <span class="ligne"><span class="hero__soleil">saison.</span></span>
+      </h1>
+      <div class="hero__bas">
+        <p class="hero__texte">Du premier plouf au podium. Huit activités, de 3 à 80 ans, dans les bassins d'Orsay.</p>
+        <div class="hero__actions">
+          <a class="bouton bouton--soleil" href="#trouver">Trouver mon activité <span class="fleche">↓</span></a>
+          <a class="bouton bouton--verre" href="/inscription">S'inscrire en ligne</a>
+        </div>
       </div>
-      <dl class="chiffres">
-        {CLUB.chiffres.map((c) => <div><dt>{c.valeur}</dt><dd>{c.libelle}</dd></div>)}
-      </dl>
     </div>
-    <svg class="vague hero__vague" viewBox="0 0 1440 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 35 C 240 70 480 0 720 35 S 1200 70 1440 35 V70 H0Z" fill="#ffffff"/></svg>
+    <a href="#chiffres" class="hero__defiler" aria-label="Défiler"><span></span></a>
   </section>
 
-  <section class="section" id="trouver">
-    <div class="conteneur">
-      <span class="surtitre">Trouver mon activité</span>
-      <h2>Quelle activité pour moi ?</h2>
-      <p class="intro">Deux clics : choisis un âge et une envie, on te montre les groupes faits pour toi.</p>
-      <div class="filtres" role="group" aria-label="Filtrer les activités">
-        <fieldset><legend>Âge</legend>
-          <div class="pastilles">{AGES.map((a) => <button type="button" class="pastille" data-filtre="ages" data-valeur={a.id} aria-pressed="false">{a.libelle}</button>)}</div>
-        </fieldset>
-        <fieldset><legend>Envie</legend>
-          <div class="pastilles">{ENVIES.map((e) => <button type="button" class="pastille" data-filtre="envies" data-valeur={e.id} aria-pressed="false">{e.libelle}</button>)}</div>
-        </fieldset>
-      </div>
-      <p class="resultat" aria-live="polite" id="resultat"></p>
-      <div class="grille grille--3" id="activites">
-        {ACTIVITES.map((a) => <CarteActivite a={a} />)}
-      </div>
+  <div class="bandeau" aria-hidden="true">
+    <div class="bandeau__piste">{[...DISCIPLINES, ...DISCIPLINES].map((d) => <span>{d}<i>✦</i></span>)}</div>
+  </div>
+
+  <section class="section chiffres" id="chiffres">
+    <div class="conteneur chiffres__grille">
+      {CHIFFRES.map((c, i) => <div class="chiffre" data-reveler style={`--i:${i}`}><strong data-compte={c.n} data-suffixe={c.suffixe}>{c.n}{c.suffixe}</strong><span>{c.libelle}</span></div>)}
     </div>
   </section>
 
-  <section class="section section--encre">
+  <section class="section section--abysse bassin grain" id="trouver">
     <div class="conteneur">
-      <span class="surtitre">Saison 2026 – 2027</span>
-      <h2>Les dates à retenir.</h2>
-      <ol class="frise">
-        {CALENDRIER.map((c) => <li><span class="frise__date">{c.date}</span><strong>{c.titre}</strong><p>{c.texte}</p></li>)}
+      <p class="surtitre" data-reveler>Trouver mon activité</p>
+      <h2 data-reveler style="--i:1">Choisis ta <span class="contour">ligne</span> d'eau.</h2>
+      <p class="intro" data-reveler style="--i:2">Un âge, une envie : les lignes qui ne te correspondent pas se retirent.</p>
+      <div class="filtres" role="group" aria-label="Filtrer les activités" data-reveler style="--i:3">
+        <div class="pastilles" aria-label="Âge">{AGES.map((a) => <button type="button" class="pastille" data-filtre="ages" data-valeur={a.id} aria-pressed="false">{a.libelle}</button>)}</div>
+        <div class="pastilles" aria-label="Envie">{ENVIES.map((e) => <button type="button" class="pastille pastille--envie" data-filtre="envies" data-valeur={e.id} aria-pressed="false">{e.libelle}</button>)}</div>
+      </div>
+      <p class="resultat" aria-live="polite" id="resultat">8 lignes ouvertes</p>
+      <ol class="lignes" id="lignes">
+        {ACTIVITES.map((a, i) => (
+          <li class="ligne-eau" data-ages={a.ages.join(" ")} data-envies={a.envies.join(" ")} style={`--accent:${a.couleur}`}>
+            <a href={`/activites/${a.slug}`}>
+              <span class="ligne-eau__n">{String(i + 1).padStart(2, "0")}</span>
+              <span class="ligne-eau__nom">{a.nom}</span>
+              <span class="ligne-eau__public">{a.public}</span>
+              <span class="ligne-eau__emoji" aria-hidden="true">{a.emoji}</span>
+              <span class="ligne-eau__go" aria-hidden="true">→</span>
+            </a>
+            <div class="corde ligne-eau__corde" aria-hidden="true"></div>
+          </li>
+        ))}
       </ol>
-      <a class="bouton bouton--soleil" href={CLUB.comiti} target="_blank" rel="noopener">S'inscrire sur Comiti →</a>
     </div>
   </section>
 
-  <section class="section">
+  <section class="section saison">
     <div class="conteneur">
-      <div class="entete-section">
-        <div><span class="surtitre">Actualités</span><h2>Au bord du bassin.</h2></div>
-        <a href="/actualites" class="bouton bouton--contour">Toutes les actus</a>
+      <div class="saison__tete">
+        <div><p class="surtitre" data-reveler>Saison 2026 – 2027</p><h2 data-reveler style="--i:1">Le <span class="surligne">calendrier</span>.</h2></div>
+        <a class="bouton bouton--abysse" href="/inscription" data-reveler style="--i:2">S'inscrire <span class="fleche">→</span></a>
       </div>
-      <div class="grille grille--3">
-        {ACTUALITES.slice(0, 3).map((n) => <article class="carte actu"><time datetime={n.date}>{fmt(n.date)}</time><h3>{n.titre}</h3><p>{n.texte}</p></article>)}
-      </div>
+      <ol class="frise">
+        {CALENDRIER.map((c, i) => <li data-reveler style={`--i:${i}`}><span class="frise__point"></span><span class="frise__date">{c.date}</span><strong>{c.titre}</strong><p>{c.texte}</p></li>)}
+      </ol>
     </div>
   </section>
 
   <section class="section section--ecume">
-    <div class="conteneur benevoles">
-      <div>
-        <span class="surtitre">Une association, pas une entreprise</span>
-        <h2>800 nageurs. Une dizaine de bénévoles.</h2>
-        <p class="intro">S'inscrire au CAO, c'est adhérer à une association loi 1901, pas acheter un service. Le club vit grâce à celles et ceux qui donnent un peu de leur temps : chronométreurs, officiels, aide aux compétitions, permanences.</p>
-        <div class="hero__actions">
-          <a class="bouton bouton--ocean" href="/club#officiels">Devenir officiel</a>
-          <a class="bouton bouton--contour" href="/partenaires">Soutenir le club</a>
-        </div>
+    <div class="conteneur">
+      <div class="saison__tete">
+        <div><p class="surtitre" data-reveler>Actualités</p><h2 data-reveler style="--i:1">Au bord du bassin.</h2></div>
+        <a href="/actualites" class="bouton bouton--contour" data-reveler style="--i:2">Toutes les actus</a>
       </div>
-      <div class="carte benevoles__carte">
-        <h3>Permanence du club</h3>
-        <p><strong>{CLUB.permanence}</strong></p>
-        <p>{CLUB.permanenceLieu}. Dépôt de chèques, Pass'Sport, attestations CE et CAF.</p>
-        <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a>
+      <div class="actus">
+        {ACTUALITES.slice(0, 3).map((n, i) => <article class={`actu actu--${i}`} data-reveler style={`--i:${i}`}><time datetime={n.date}>{fmt(n.date)}</time><h3>{n.titre}</h3><p>{n.texte}</p></article>)}
+      </div>
+    </div>
+  </section>
+
+  <section class="section asso">
+    <div class="conteneur asso__grille">
+      <blockquote data-reveler>
+        <p>« S'inscrire au CAO, c'est <span class="surligne">adhérer à une association</span>, pas acheter un service. »</p>
+        <footer>800 nageurs, une dizaine de bénévoles, et de la place pour vous.</footer>
+      </blockquote>
+      <div class="asso__cartes">
+        <a class="asso__carte" href="/club#officiels" data-reveler style="--i:1"><span>⏱️</span><strong>Devenir officiel</strong><em>Chrono, virages, arrivée : formé en un week-end.</em></a>
+        <a class="asso__carte" href="/partenaires" data-reveler style="--i:2"><span>🤝</span><strong>Soutenir le club</strong><em>Dons déductibles à 66 %, partenariats.</em></a>
+        <div class="asso__carte asso__carte--soleil" data-reveler style="--i:3"><span>📍</span><strong>Permanence</strong><em>{CLUB.permanence}</em></div>
       </div>
     </div>
   </section>
@@ -88,59 +110,116 @@ const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numer
 
 <script>
   const choix: Record<string, string | null> = { ages: null, envies: null };
-  const cartes = [...document.querySelectorAll<HTMLElement>("#activites [data-ages]")];
+  const lignes = [...document.querySelectorAll<HTMLElement>("#lignes .ligne-eau")];
   const resultat = document.getElementById("resultat")!;
-  document.querySelectorAll<HTMLButtonElement>(".pastille").forEach((b) => {
-    b.addEventListener("click", () => {
-      const f = b.dataset.filtre!;
-      const v = b.dataset.valeur!;
-      choix[f] = choix[f] === v ? null : v;
-      document.querySelectorAll<HTMLButtonElement>(`.pastille[data-filtre="${f}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.valeur === choix[f])));
-      let n = 0;
-      for (const c of cartes) {
-        const ok = (!choix.ages || c.dataset.ages!.split(" ").includes(choix.ages)) && (!choix.envies || c.dataset.envies!.split(" ").includes(choix.envies));
-        c.hidden = !ok;
-        if (ok) n++;
-      }
-      resultat.textContent = choix.ages || choix.envies ? (n ? `${n} activité${n > 1 ? "s" : ""} pour toi` : "Aucune activité ne correspond : essaie une autre envie, ou écris-nous !") : "";
-    });
-  });
+  document.querySelectorAll<HTMLButtonElement>(".pastille").forEach((b) => b.addEventListener("click", () => {
+    const f = b.dataset.filtre!, v = b.dataset.valeur!;
+    choix[f] = choix[f] === v ? null : v;
+    document.querySelectorAll<HTMLButtonElement>(`.pastille[data-filtre="${f}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.valeur === choix[f])));
+    let n = 0;
+    for (const l of lignes) {
+      const ok = (!choix.ages || l.dataset.ages!.split(" ").includes(choix.ages)) && (!choix.envies || l.dataset.envies!.split(" ").includes(choix.envies));
+      l.classList.toggle("ligne-eau--fermee", !ok);
+      l.setAttribute("aria-hidden", String(!ok));
+      if (ok) n++;
+    }
+    resultat.textContent = n === 0 ? "Aucune ligne ouverte : essaie une autre envie, ou écris-nous !" : `${n} ligne${n > 1 ? "s" : ""} ouverte${n > 1 ? "s" : ""}`;
+  }));
+  const compteurs = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    const el = e.target as HTMLElement; compteurs.unobserve(el);
+    const fin = Number(el.dataset.compte), suffixe = el.dataset.suffixe ?? "", debut = fin > 1000 ? 1900 : 0, t0 = performance.now();
+    const pas = (now: number) => { const p = Math.min(1, (now - t0) / 1600), v = Math.round(debut + (fin - debut) * (1 - Math.pow(1 - p, 4))); el.textContent = v + suffixe; if (p < 1) requestAnimationFrame(pas); };
+    requestAnimationFrame(pas);
+  }), { threshold: .6 });
+  document.querySelectorAll("[data-compte]").forEach((el) => compteurs.observe(el));
 </script>
 
 <style>
-  .hero { position: relative; background: radial-gradient(120% 90% at 80% 0%, #1b6fd6 0%, var(--c-ocean) 40%, var(--c-encre) 100%); color: #d8e8ff; overflow: hidden; }
-  .hero__corps { position: relative; padding: clamp(4rem, 10vw, 8rem) 0 clamp(5rem, 10vw, 8rem); }
-  .hero h1 { color: #fff; }
-  .hero__accent { color: var(--c-soleil); }
-  .hero__texte { font-size: clamp(1.1rem, 2vw, 1.35rem); max-width: 40rem; }
-  .hero__actions { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1.8rem 0; }
-  .hero .bouton--contour { color: #fff; }
-  .hero__vague { position: absolute; bottom: -1px; left: 0; }
-  .hero__eau span { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.12); animation: onde 9s ease-out infinite; }
-  .hero__eau span:nth-child(1) { width: 520px; height: 520px; right: -120px; top: -80px; }
-  .hero__eau span:nth-child(2) { width: 820px; height: 820px; right: -270px; top: -230px; animation-delay: 3s; }
-  .hero__eau span:nth-child(3) { width: 1120px; height: 1120px; right: -420px; top: -380px; animation-delay: 6s; }
-  @keyframes onde { 0% { transform: scale(.85); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1.1); opacity: 0; } }
-  .chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin: 2.5rem 0 0; max-width: 760px; }
-  .chiffres div { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-radius: 18px; padding: 1rem 1.2rem; backdrop-filter: blur(6px); }
-  .chiffres dt { font-size: 2rem; font-weight: 900; color: #fff; }
-  .chiffres dd { margin: 0; font-size: .9rem; }
-  .filtres { display: grid; gap: 1rem; margin: 2rem 0 1rem; }
-  fieldset { border: 0; padding: 0; margin: 0; }
-  legend { font-weight: 800; color: var(--c-encre); margin-bottom: .5rem; }
+  .hero { position: relative; min-height: 100svh; display: flex; align-items: flex-end; overflow: hidden; color: #cfe0ff; }
+  .hero__corps { position: relative; z-index: 2; padding: 9rem 0 7rem; }
+  .hero__sur { color: var(--lagon); animation: monte 1s var(--ressort) .1s both; }
+  .hero__titre { color: #fff; font-size: clamp(4.2rem, 15vw, 13.5rem); line-height: .84; letter-spacing: -.06em; margin: 0 0 2.5rem; }
+  .ligne { display: block; overflow: hidden; padding-bottom: .06em; }
+  .ligne > span { display: inline-block; animation: monte 1.2s var(--ressort) both; }
+  .ligne:nth-child(2) > span { animation-delay: .12s; }
+  .ligne:nth-child(3) > span { animation-delay: .24s; }
+  @keyframes monte { from { transform: translateY(110%); opacity: 0; } to { transform: none; opacity: 1; } }
+  .hero__soleil { color: var(--soleil); }
+  .hero__bas { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 2rem; animation: monte 1.2s var(--ressort) .45s both; }
+  .hero__texte { font-size: clamp(1.1rem, 2vw, 1.4rem); max-width: 30rem; margin: 0; color: #d6e5ff; }
+  .hero__actions { display: flex; flex-wrap: wrap; gap: .8rem; }
+  .hero__defiler { position: absolute; z-index: 2; left: 50%; bottom: 1.6rem; width: 26px; height: 42px; border: 2px solid rgba(255,255,255,.5); border-radius: 20px; transform: translateX(-50%); }
+  .hero__defiler span { position: absolute; left: 50%; top: 8px; width: 4px; height: 8px; border-radius: 2px; background: #fff; transform: translateX(-50%); animation: defile 1.8s ease-in-out infinite; }
+  @keyframes defile { 0% { opacity: 0; transform: translate(-50%, 0); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, 14px); } }
+
+  .bandeau { background: var(--soleil); color: var(--abysse); overflow: hidden; padding: 1.1rem 0; transform: rotate(-1.2deg); margin: -1.4rem -1rem 0; position: relative; z-index: 3; box-shadow: 0 20px 40px -20px rgba(2,10,28,.5); }
+  .bandeau__piste { display: flex; width: max-content; animation: defilement 36s linear infinite; }
+  .bandeau span { font-family: var(--titre); font-weight: 800; font-size: clamp(1.4rem, 3vw, 2.2rem); letter-spacing: -.03em; white-space: nowrap; padding-right: 2rem; text-transform: uppercase; }
+  .bandeau i { font-style: normal; margin-left: 2rem; color: var(--corail); }
+  @keyframes defilement { to { transform: translateX(-50%); } }
+
+  .chiffres__grille { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; }
+  .chiffre { border-top: 2px solid var(--abysse); padding-top: 1.2rem; }
+  .chiffre strong { display: block; font-family: var(--titre); font-size: clamp(3rem, 6vw, 5.2rem); font-weight: 800; letter-spacing: -.05em; line-height: 1; color: var(--abysse); font-variant-numeric: tabular-nums; }
+  .chiffre span { color: var(--doux); font-weight: 500; }
+  @media (max-width: 800px) { .chiffres__grille { grid-template-columns: 1fr 1fr; } }
+
+  .bassin { overflow: hidden; background: linear-gradient(180deg, var(--abysse), #03183f 60%, #052a63); }
+  .filtres { display: grid; gap: .8rem; margin: 2.5rem 0 1.2rem; }
   .pastilles { display: flex; flex-wrap: wrap; gap: .5rem; }
-  .pastille { border: 2px solid #d3deef; background: #fff; border-radius: 999px; padding: .6rem 1.1rem; font: inherit; font-weight: 700; color: var(--c-texte); cursor: pointer; transition: all .15s; }
-  .pastille:hover { border-color: var(--c-lagon); }
-  .pastille[aria-pressed="true"] { background: var(--c-encre); border-color: var(--c-encre); color: #fff; }
-  .resultat { min-height: 1.6em; font-weight: 800; color: var(--c-ocean); }
-  .frise { list-style: none; padding: 0; margin: 2.5rem 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; counter-reset: f; }
-  .frise li { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 1.3rem; position: relative; }
-  .frise strong { color: #fff; display: block; margin: .3rem 0; font-size: 1.1rem; }
-  .frise p { margin: 0; font-size: .92rem; }
-  .frise__date { color: var(--c-soleil); font-weight: 800; font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; }
-  .entete-section { display: flex; justify-content: space-between; align-items: end; gap: 1rem; flex-wrap: wrap; margin-bottom: 2rem; }
-  .actu time { font-size: .85rem; font-weight: 700; color: var(--c-lagon); }
-  .benevoles { display: grid; grid-template-columns: 1.4fr 1fr; gap: 3rem; align-items: center; }
-  .benevoles__carte { border-left: 6px solid var(--c-soleil); }
-  @media (max-width: 860px) { .benevoles { grid-template-columns: 1fr; } }
+  .pastille { border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.05); backdrop-filter: blur(8px); border-radius: 999px; padding: .7rem 1.2rem; font: inherit; font-weight: 600; color: #d6e5ff; cursor: pointer; transition: all .3s var(--ressort); }
+  .pastille:hover { border-color: var(--lagon); transform: translateY(-2px); }
+  .pastille[aria-pressed="true"] { background: var(--lagon); border-color: var(--lagon); color: var(--abysse); box-shadow: 0 0 30px rgba(31,216,234,.45); }
+  .pastille--envie[aria-pressed="true"] { background: var(--soleil); border-color: var(--soleil); box-shadow: 0 0 30px rgba(255,210,63,.45); }
+  .resultat { font-family: var(--titre); font-weight: 700; color: var(--lagon); min-height: 1.6em; }
+  .lignes { list-style: none; margin: 1.5rem 0 0; padding: 0; }
+  .ligne-eau { transition: opacity .5s, filter .5s, transform .6s var(--ressort); }
+  .ligne-eau a { display: grid; grid-template-columns: 4.5rem 1fr auto 3rem 3rem; align-items: center; gap: 1rem; padding: 1.5rem .5rem; color: #fff; text-decoration: none; position: relative; }
+  .ligne-eau a::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, transparent), transparent 70%); opacity: 0; transition: opacity .4s; border-radius: 12px; }
+  .ligne-eau a:hover::before { opacity: 1; }
+  .ligne-eau__n { font-family: var(--titre); font-weight: 800; font-size: 1.1rem; color: var(--accent); position: relative; }
+  .ligne-eau__nom { font-family: var(--titre); font-weight: 800; font-size: clamp(1.6rem, 4vw, 3rem); letter-spacing: -.04em; line-height: 1; position: relative; transition: transform .5s var(--ressort); }
+  .ligne-eau a:hover .ligne-eau__nom { transform: translateX(14px); }
+  .ligne-eau__public { color: #93a9d4; font-size: .95rem; position: relative; text-align: right; }
+  .ligne-eau__emoji { font-size: 1.8rem; position: relative; transition: transform .6s var(--ressort); }
+  .ligne-eau a:hover .ligne-eau__emoji { transform: translateX(-12px) rotate(-12deg) scale(1.2); }
+  .ligne-eau__go { font-size: 1.5rem; color: var(--lagon); position: relative; transition: transform .4s var(--ressort); }
+  .ligne-eau a:hover .ligne-eau__go { transform: translateX(6px); }
+  .ligne-eau__corde { height: 8px; opacity: .85; }
+  .ligne-eau--fermee { opacity: .15; filter: grayscale(1) blur(1px); transform: scaleY(.85); pointer-events: none; }
+  @media (max-width: 760px) { .ligne-eau a { grid-template-columns: 2.6rem 1fr 2.4rem; } .ligne-eau__public, .ligne-eau__go { display: none; } }
+
+  .saison__tete { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1.5rem; margin-bottom: 3.5rem; }
+  .frise { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.5rem; position: relative; }
+  .frise::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 4px; background: repeating-linear-gradient(90deg, var(--corail) 0 14px, #e8eef8 14px 28px, var(--ocean) 28px 42px, #e8eef8 42px 56px); }
+  .frise li { position: relative; padding-top: 2.4rem; }
+  .frise__point { position: absolute; top: 0; left: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--soleil); border: 4px solid #fff; box-shadow: 0 0 0 2px var(--abysse); }
+  .frise__date { display: block; font-family: var(--titre); font-weight: 800; color: var(--ocean); text-transform: uppercase; letter-spacing: .06em; font-size: .85rem; }
+  .frise strong { display: block; font-family: var(--titre); font-size: 1.3rem; color: var(--abysse); letter-spacing: -.02em; margin: .3rem 0 .4rem; line-height: 1.15; }
+  .frise p { color: var(--doux); font-size: .95rem; }
+  @media (max-width: 900px) { .frise { grid-template-columns: 1fr; gap: .5rem; } .frise::before { left: 9px; right: auto; top: 0; bottom: 0; width: 4px; height: auto; background: repeating-linear-gradient(180deg, var(--corail) 0 14px, #e8eef8 14px 28px, var(--ocean) 28px 42px, #e8eef8 42px 56px); } .frise li { padding: 0 0 1.5rem 3rem; } }
+
+  .actus { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 1.4rem; }
+  .actu { background: #fff; border-radius: var(--rayon); padding: 2rem; box-shadow: var(--ombre); display: flex; flex-direction: column; transition: transform .5s var(--ressort); }
+  .actu:hover { transform: translateY(-6px); }
+  .actu--0 { background: radial-gradient(120% 120% at 100% 0%, #1658c4, var(--abysse)); color: #c7d8f7; }
+  .actu--0 h3 { color: #fff; font-size: 2rem; }
+  .actu time { font-family: var(--titre); font-size: .85rem; font-weight: 700; color: var(--corail); text-transform: uppercase; letter-spacing: .08em; margin-bottom: .8rem; }
+  .actu--0 time { color: var(--soleil); }
+  @media (max-width: 900px) { .actus { grid-template-columns: 1fr; } }
+
+  .asso__grille { display: grid; grid-template-columns: 1.2fr 1fr; gap: 4rem; align-items: center; }
+  .asso blockquote { margin: 0; }
+  .asso blockquote p { font-family: var(--titre); font-size: clamp(2rem, 4vw, 3.3rem); font-weight: 700; line-height: 1.08; letter-spacing: -.035em; color: var(--abysse); }
+  .asso blockquote footer { color: var(--doux); font-size: 1.1rem; }
+  .asso__cartes { display: grid; gap: 1rem; }
+  .asso__carte { display: grid; grid-template-columns: 3rem 1fr; grid-template-rows: auto auto; column-gap: 1rem; padding: 1.4rem 1.6rem; border-radius: 22px; background: var(--ecume); text-decoration: none; color: var(--texte); transition: transform .45s var(--ressort), background .3s; }
+  .asso__carte:hover { transform: translateX(8px); background: #dff4fa; }
+  .asso__carte span { grid-row: span 2; font-size: 2rem; }
+  .asso__carte strong { font-family: var(--titre); font-size: 1.25rem; color: var(--abysse); }
+  .asso__carte em { font-style: normal; color: var(--doux); }
+  .asso__carte--soleil { background: var(--soleil); }
+  .asso__carte--soleil em { color: var(--abysse); }
+  @media (max-width: 900px) { .asso__grille { grid-template-columns: 1fr; } }
 </style>

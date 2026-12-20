@@ -1,45 +1,40 @@
 ---
 import Base from "../../layouts/Base.astro";
+import Tete from "../../components/Tete.astro";
 import CarteActivite from "../../components/CarteActivite.astro";
-import { ACTIVITES, CLUB } from "../../data/club";
+import { ACTIVITES } from "../../data/club";
 export function getStaticPaths() { return ACTIVITES.map((a) => ({ params: { slug: a.slug } })); }
 const a = ACTIVITES.find((x) => x.slug === Astro.params.slug)!;
 const autres = ACTIVITES.filter((x) => x.slug !== a.slug && x.ages.some((g) => a.ages.includes(g))).slice(0, 3);
 ---
 <Base titre={a.nom} description={`${a.nom} au CA Orsay Natation : ${a.accroche}`}>
-  <section class="tete" style={`--accent: ${a.couleur}`}>
-    <div class="conteneur">
-      <a href="/activites" class="retour">← Toutes les activités</a>
-      <span class="tete__emoji" aria-hidden="true">{a.emoji}</span>
-      <h1>{a.nom}</h1>
-      <p class="intro">{a.accroche}</p>
-      <span class="puce">{a.public}</span>
-    </div>
-  </section>
+  <Tete surtitre={a.public} titre={`${a.nom}<em>.</em>`} intro={a.accroche}>
+    <span class="tete-emoji" aria-hidden="true">{a.emoji}</span>
+  </Tete>
   <section class="section">
     <div class="conteneur detail">
-      <div>{a.texte.map((t) => <p class="detail__texte">{t}</p>)}</div>
-      <aside class="carte">
-        <h3>En bref</h3>
+      <div class="detail__texte">{a.texte.map((t, i) => <p data-reveler style={`--i:${i}`}>{t}</p>)}</div>
+      <aside class="carte detail__carte" data-reveler style="--i:1">
+        <p class="surtitre">En bref</p>
         <ul class="liste-coches">{a.infos.map((i) => <li>{i}</li>)}</ul>
         {a.test ? <p class="test">⚠️ Test de niveau obligatoire avant l'inscription.</p> : null}
-        <a class="bouton bouton--soleil" href={CLUB.comiti} target="_blank" rel="noopener">Voir les créneaux sur Comiti</a>
+        <a class="bouton bouton--soleil" href={`/inscription?activite=${a.slug}`}>S'inscrire <span class="fleche">→</span></a>
       </aside>
     </div>
   </section>
   {autres.length ? (
     <section class="section section--ecume">
-      <div class="conteneur"><h2>À découvrir aussi.</h2><div class="grille grille--3">{autres.map((x) => <CarteActivite a={x} />)}</div></div>
+      <div class="conteneur"><p class="surtitre">À découvrir aussi</p><h2>Dans le bassin d'à côté.</h2><div class="grille grille--3">{autres.map((x, i) => <CarteActivite a={x} i={i} />)}</div></div>
     </section>
   ) : null}
 </Base>
 <style>
-  .tete { background: linear-gradient(180deg, var(--c-ecume), #fff); border-bottom: 6px solid var(--accent); padding: 3rem 0 3.5rem; }
-  .retour { font-weight: 700; text-decoration: none; display: inline-block; margin-bottom: 1.5rem; }
-  .tete__emoji { display: block; font-size: 3.5rem; margin-bottom: .5rem; }
-  .detail { display: grid; grid-template-columns: 1.5fr 1fr; gap: 3rem; align-items: start; }
-  .detail__texte { font-size: 1.15rem; }
-  .detail aside { position: sticky; top: 100px; }
-  .test { font-weight: 700; color: #b3412f; }
-  @media (max-width: 860px) { .detail { grid-template-columns: 1fr; } .detail aside { position: static; } }
+  .tete-emoji { position: absolute; right: 0; top: 50%; transform: translateY(-50%) rotate(-10deg); font-size: clamp(6rem, 18vw, 15rem); filter: drop-shadow(0 30px 60px rgba(0,0,0,.45)); animation: flotte 6s ease-in-out infinite; }
+  @keyframes flotte { 50% { transform: translateY(-56%) rotate(-4deg); } }
+  .detail { display: grid; grid-template-columns: 1.5fr 1fr; gap: 4rem; align-items: start; }
+  .detail__texte p { font-size: clamp(1.15rem, 1.8vw, 1.45rem); line-height: 1.55; color: var(--texte); }
+  .detail__texte p:first-child::first-letter { font-family: var(--titre); font-weight: 800; font-size: 4.2em; float: left; line-height: .8; margin: .08em .12em 0 0; color: var(--ocean); }
+  .detail__carte { position: sticky; top: 120px; }
+  .test { font-weight: 700; color: #c2412f; }
+  @media (max-width: 860px) { .detail { grid-template-columns: 1fr; } .detail__carte { position: static; } .tete-emoji { opacity: .35; } }
 </style>

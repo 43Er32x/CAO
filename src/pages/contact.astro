@@ -1,14 +1,14 @@
 ---
 import Base from "../layouts/Base.astro";
+import Tete from "../components/Tete.astro";
 import { CLUB } from "../data/club";
 const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique", "École de natation", "Natation course", "Natation artistique", "Natation loisir", "Aquaform", "Water-polo", "Partenariat"];
 ---
 <Base titre="Contact">
+  <Tete surtitre="Contact" titre="Une <em>question ?</em>" />
   <section class="section section--ecume">
     <div class="conteneur contact">
       <div>
-        <span class="surtitre">Contact</span>
-        <h1>Une question ?</h1>
         <p class="intro">Le club n'a pas de téléphone : écrivez-nous ou passez à la permanence. Les bénévoles répondent sous 7 jours en période d'inscription. La boîte mail est fermée pendant les vacances scolaires.</p>
         <div class="carte">
           <h3>Permanence</h3>
@@ -38,9 +38,9 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
 <style>
   .contact { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; }
   .formulaire { display: grid; gap: 1rem; }
-  .formulaire label { display: grid; gap: .4rem; font-weight: 700; color: var(--c-encre); }
+  .formulaire label { display: grid; gap: .4rem; font-weight: 700; color: var(--abysse); }
   .formulaire select, .formulaire textarea { font: inherit; padding: .8rem 1rem; border: 2px solid #d3deef; border-radius: 14px; background: #fff; }
-  .formulaire select:focus, .formulaire textarea:focus { border-color: var(--c-lagon); outline: none; }
+  .formulaire select:focus, .formulaire textarea:focus { border-color: var(--ocean); outline: none; }
   .aide { font-size: .85rem; color: #6b7aa0; margin: 0; }
   @media (max-width: 860px) { .contact { grid-template-columns: 1fr; } }
 </style>

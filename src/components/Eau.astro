@@ -1,0 +1,87 @@
+---
+/** Fond animé : lumière sous l'eau (caustiques) en WebGL, avec repli en dégradé CSS. */
+interface Props { intensite?: number }
+const { intensite = 1 } = Astro.props;
+---
+<div class="eau" data-intensite={intensite}>
+  <canvas class="eau__toile" aria-hidden="true"></canvas>
+  <div class="eau__voile" aria-hidden="true"></div>
+  <div class="eau__bulles" aria-hidden="true">
+    {Array.from({ length: 18 }, (_, i) => <span style={`--g:${(i * 37) % 100}%;--d:${8 + (i * 7) % 9}s;--r:${(i * 3) % 7}s;--t:${4 + (i * 5) % 14}px`}></span>)}
+  </div>
+</div>
+<script>
+  const FRAG = `
+precision highp float;
+uniform vec2 r; uniform float t; uniform float k; uniform vec2 m;
+vec2 h(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return -1. + 2. * fract(sin(p) * 43758.5453); }
+float n(vec2 p){
+  vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
+  return mix(mix(dot(h(i), f), dot(h(i + vec2(1, 0)), f - vec2(1, 0)), u.x),
+             mix(dot(h(i + vec2(0, 1)), f - vec2(0, 1)), dot(h(i + vec2(1, 1)), f - vec2(1, 1)), u.x), u.y);
+}
+float crete(vec2 p, float t){
+  float v = 0., a = .55;
+  for (int i = 0; i < 4; i++) { v += a * (1. - abs(n(p + vec2(t * .11 * float(i + 1), -t * .07)))); p = p * 1.9 + vec2(3.1, 7.7); a *= .5; }
+  return v;
+}
+void main(){
+  vec2 uv = gl_FragCoord.xy / r.y;
+  vec2 q = gl_FragCoord.xy / r;
+  vec2 w = vec2(n(uv * 1.3 + t * .04), n(uv * 1.3 - t * .05 + 4.)) + (m - .5) * .15;
+  float c = crete(uv * 2.6 + w * .9, t);
+  float c2 = crete(uv * 2.6 + w * .9 + .012, t);
+  c = pow(c, 7.) * 1.6; c2 = pow(c2, 7.) * 1.6;
+  vec3 abysse = vec3(.008, .04, .11), ocean = vec3(.03, .2, .52), lagon = vec3(.12, .85, .92);
+  vec3 col = mix(abysse, ocean, smoothstep(-.1, 1.15, q.y));
+  float profondeur = .25 + .75 * q.y;
+  col += lagon * c * profondeur * .55 * k + vec3(.6, .9, 1.) * c2 * profondeur * .12 * k;
+  float ray = pow(max(0., sin((q.x * 1.6 - q.y * .55) * 9. + t * .25 + n(vec2(q.x * 3., t * .1)) * 2.) * .5 + .5), 10.);
+  col += vec3(.5, .85, 1.) * ray * q.y * q.y * .22 * k;
+  col *= 1. - .35 * length(q - vec2(.5, .65));
+  gl_FragColor = vec4(col, 1.);
+}`;
+  document.querySelectorAll<HTMLElement>(".eau").forEach((racine) => {
+    const toile = racine.querySelector("canvas")!;
+    const gl = toile.getContext("webgl", { antialias: false, premultipliedAlpha: false });
+    if (!gl) { racine.classList.add("eau--repli"); return; }
+    const sh = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const prog = gl.createProgram()!;
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, "attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }"));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { racine.classList.add("eau--repli"); return; }
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, "p");
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const uR = gl.getUniformLocation(prog, "r"), uT = gl.getUniformLocation(prog, "t"), uK = gl.getUniformLocation(prog, "k"), uM = gl.getUniformLocation(prog, "m");
+    gl.uniform1f(uK, Number(racine.dataset.intensite ?? 1));
+    const souris = { x: .5, y: .5, cx: .5, cy: .5 };
+    addEventListener("pointermove", (e) => { souris.x = e.clientX / innerWidth; souris.y = 1 - e.clientY / innerHeight; }, { passive: true });
+    const taille = () => { const d = Math.min(devicePixelRatio, 1.5) * (innerWidth < 700 ? .6 : .75); toile.width = Math.round(toile.clientWidth * d); toile.height = Math.round(toile.clientHeight * d); gl.viewport(0, 0, toile.width, toile.height); gl.uniform2f(uR, toile.width, toile.height); };
+    taille(); addEventListener("resize", taille);
+    const calme = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let visible = true, id = 0;
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible && !calme) id = requestAnimationFrame(boucle); }).observe(racine);
+    const t0 = performance.now();
+    function boucle(now: number) {
+      souris.cx += (souris.x - souris.cx) * .04; souris.cy += (souris.y - souris.cy) * .04;
+      gl!.uniform2f(uM, souris.cx, souris.cy);
+      gl!.uniform1f(uT, 20 + (now - t0) / 1000);
+      gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+      if (visible && !calme) id = requestAnimationFrame(boucle);
+    }
+    cancelAnimationFrame(id); id = requestAnimationFrame(boucle);
+    racine.classList.add("eau--prete");
+  });
+</script>
+<style>
+  .eau { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(120% 100% at 70% 0%, #1658c4, #0a3b8c 35%, #04163a 70%, #020a1c); }
+  .eau__toile { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.6s ease; }
+  .eau--prete .eau__toile { opacity: 1; }
+  .eau__voile { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(2,10,28,.15) 0%, rgba(2,10,28,0) 35%, rgba(2,10,28,.55) 100%); }
+  .eau__bulles span { position: absolute; bottom: -20px; left: var(--g); width: var(--t); height: var(--t); border-radius: 50%; background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.9), rgba(110,243,255,.25) 45%, rgba(110,243,255,.05) 70%); box-shadow: inset 0 0 4px rgba(255,255,255,.6); animation: bulle var(--d) linear var(--r) infinite; opacity: 0; }
+  @keyframes bulle { 0% { transform: translate(0, 0); opacity: 0; } 10% { opacity: .8; } 50% { transform: translate(18px, -50vh); } 100% { transform: translate(-10px, -105vh); opacity: 0; } }
+</style>

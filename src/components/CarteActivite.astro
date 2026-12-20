@@ -1,22 +1,30 @@
 ---
 import type { Activite } from "../data/club";
-interface Props { a: Activite }
-const { a } = Astro.props;
+interface Props { a: Activite; i?: number }
+const { a, i = 0 } = Astro.props;
 ---
-<a class="ca carte" href={`/activites/${a.slug}`} data-ages={a.ages.join(" ")} data-envies={a.envies.join(" ")} style={`--accent: ${a.couleur}`}>
-  <span class="ca__emoji" aria-hidden="true">{a.emoji}</span>
-  <h3>{a.nom}</h3>
-  <p class="ca__accroche">{a.accroche}</p>
-  <span class="puce">{a.public}</span>
-  <span class="ca__fleche" aria-hidden="true">→</span>
+<a class="ca" href={`/activites/${a.slug}`} data-ages={a.ages.join(" ")} data-envies={a.envies.join(" ")} style={`--accent: ${a.couleur}; --i:${i % 3}`} data-reveler>
+  <span class="ca__art" aria-hidden="true"><span class="ca__emoji">{a.emoji}</span></span>
+  <span class="ca__corps">
+    <span class="puce">{a.public}</span>
+    <h3>{a.nom}</h3>
+    <span class="ca__accroche">{a.accroche}</span>
+  </span>
+  <span class="ca__fleche" aria-hidden="true">↗</span>
 </a>
 <style>
-  .ca { display: flex; flex-direction: column; gap: .4rem; text-decoration: none; color: inherit; border-top: 6px solid var(--accent); transition: transform .2s ease, box-shadow .2s ease; min-height: 250px; }
-  .ca:hover { transform: translateY(-6px); box-shadow: 0 28px 60px -24px rgba(6,26,64,.45); }
-  .ca__emoji { font-size: 2.2rem; }
-  .ca__accroche { color: #41507a; flex: 1; }
+  .ca { position: relative; display: flex; flex-direction: column; text-decoration: none; color: inherit; background: #fff; border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre); transition: transform .5s var(--ressort), box-shadow .5s; min-height: 330px; }
+  .ca:hover { transform: translateY(-10px) rotate(-.4deg); box-shadow: 0 40px 90px -30px rgba(2,10,28,.55); }
+  .ca__art { height: 150px; position: relative; background: radial-gradient(130% 140% at 20% 0%, color-mix(in srgb, var(--accent) 90%, #fff), color-mix(in srgb, var(--accent) 55%, var(--abysse))); overflow: hidden; }
+  .ca__art::before { content: ""; position: absolute; inset: 0; background: repeating-radial-gradient(circle at 80% 120%, rgba(255,255,255,.22) 0 2px, transparent 2px 22px); transition: transform 1.2s ease; }
+  .ca:hover .ca__art::before { transform: scale(1.25); }
+  .ca__emoji { position: absolute; left: 1.6rem; bottom: -.4rem; font-size: 4.2rem; filter: drop-shadow(0 10px 20px rgba(2,10,28,.35)); transition: transform .6s var(--ressort); }
+  .ca:hover .ca__emoji { transform: translateY(-10px) rotate(-8deg) scale(1.08); }
+  .ca__corps { padding: 1.6rem 1.8rem 2rem; display: flex; flex-direction: column; gap: .6rem; flex: 1; }
   .ca .puce { align-self: flex-start; }
-  .ca__fleche { position: absolute; right: 1.5rem; bottom: 1.4rem; font-size: 1.5rem; font-weight: 900; color: var(--c-ocean); transition: transform .2s; }
-  .ca:hover .ca__fleche { transform: translateX(5px); }
+  .ca h3 { margin: .2rem 0 0; font-size: 1.6rem; }
+  .ca__accroche { color: var(--doux); }
+  .ca__fleche { position: absolute; top: 1.1rem; right: 1.1rem; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.9); color: var(--abysse); font-weight: 800; font-size: 1.2rem; transition: transform .5s var(--ressort), background .3s; }
+  .ca:hover .ca__fleche { transform: rotate(45deg) scale(1.1); background: var(--soleil); }
   .ca[hidden] { display: none; }
 </style>

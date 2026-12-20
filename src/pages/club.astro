@@ -1,5 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
+import Tete from "../components/Tete.astro";
 const HISTOIRE = [
   { annee: "1925", texte: "Naissance du Club Athlétique d'Orsay, qui a fêté ses 100 ans en 2025." },
   { annee: "1968", texte: "Création de la section natation, d'abord tournée vers la natation course." },
@@ -18,20 +19,14 @@ const OBJECTIFS = [
 ];
 ---
 <Base titre="Le club">
-  <section class="section section--ecume">
-    <div class="conteneur">
-      <span class="surtitre">Le club</span>
-      <h1>Près de 60 ans<br />dans le bassin.</h1>
-      <p class="intro">Affiliée à la Fédération Française de Natation, la section natation du Club Athlétique d'Orsay est une association reconnue d'utilité publique et agréée par l'État. Elle est gérée par un bureau et un comité de section entièrement bénévoles, avec une dizaine d'entraîneurs salariés.</p>
-    </div>
-  </section>
+  <Tete surtitre="Le club" titre="Près de 60 ans<br/>dans le <em>bassin.</em>" intro="Affiliée à la Fédération Française de Natation, la section natation du Club Athlétique d'Orsay est reconnue d'utilité publique et agréée par l'État. Un bureau et un comité entièrement bénévoles, une dizaine d'entraîneurs salariés." />
   <section class="section">
     <div class="conteneur">
       <h2>Notre histoire.</h2>
       <ol class="histoire">{HISTOIRE.map((h) => <li><span>{h.annee}</span><p>{h.texte}</p></li>)}</ol>
     </div>
   </section>
-  <section class="section section--encre">
+  <section class="section section--abysse">
     <div class="conteneur">
       <h2>Nos objectifs.</h2>
       <ul class="objectifs">{OBJECTIFS.map((o) => <li>{o}</li>)}</ul>
@@ -56,8 +51,8 @@ const OBJECTIFS = [
 <style>
   .histoire { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: 0; position: relative; }
   .histoire li { display: grid; grid-template-columns: 7rem 1fr; gap: 1.5rem; padding: 1.2rem 0; border-bottom: 1px dashed #cfdbee; align-items: baseline; }
-  .histoire span { font-size: 2rem; font-weight: 900; color: var(--c-ocean); }
-  .histoire li:last-child span { color: var(--c-lagon); }
+  .histoire span { font-size: 2rem; font-weight: 900; color: var(--ocean); }
+  .histoire li:last-child span { color: var(--ocean); }
   .histoire p { margin: 0; font-size: 1.1rem; }
   .objectifs { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
   .objectifs li { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 1.2rem 1.3rem; color: #fff; font-weight: 700; }

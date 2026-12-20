@@ -1,0 +1,57 @@
+---
+import Base from "../layouts/Base.astro";
+import { CLUB, ACTIVITES } from "../data/club";
+---
+<Base titre="Inscription en ligne" description="Inscription au CA Orsay Natation, via Comiti, sans quitter le site.">
+  <section class="insc">
+    <div class="insc__fond" aria-hidden="true"></div>
+    <div class="conteneur insc__grille">
+      <aside class="insc__guide">
+        <p class="surtitre">Inscription 2026 – 2027</p>
+        <h1>On s'occupe<br />de <em>tout.</em></h1>
+        <p class="insc__activite" id="activite" hidden></p>
+        <ol class="insc__etapes">
+          <li><strong>Crée ou ouvre ton compte Comiti</strong><span>Un compte par famille suffit.</span></li>
+          <li><strong>Choisis le groupe</strong><span>Âge, niveau, créneau : vérifie le planning.</span></li>
+          <li><strong>Remplis les formulaires</strong><span>Questionnaire de santé, droit à l'image, autorisation parentale.</span></li>
+          <li><strong>Règle l'adhésion</strong><span>En ligne, ou à la permanence pour les chèques CE.</span></li>
+        </ol>
+        <div class="insc__aide">
+          <p>La page ne s'affiche pas, ou la connexion échoue ?</p>
+          <a class="bouton bouton--verre" href={CLUB.comiti} target="_blank" rel="noopener">Ouvrir Comiti dans un nouvel onglet ↗</a>
+        </div>
+      </aside>
+      <div class="insc__ecran">
+        <div class="insc__barre"><span></span><span></span><span></span><em>cao.comiti-sport.fr · inscription sécurisée</em></div>
+        <iframe src={CLUB.comiti} title="Inscription en ligne au CA Orsay Natation (Comiti)" loading="eager" allow="payment" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      </div>
+    </div>
+  </section>
+</Base>
+<script define:vars={{ noms: Object.fromEntries(ACTIVITES.map((a) => [a.slug, a.nom])) }}>
+  const slug = new URLSearchParams(location.search).get("activite");
+  if (slug && noms[slug]) { const el = document.getElementById("activite"); el.textContent = "Activité choisie : " + noms[slug]; el.hidden = false; }
+</script>
+<style>
+  .insc { position: relative; min-height: 100svh; padding: 8.5rem 0 4rem; background: var(--abysse); color: #b8cdf0; overflow: hidden; }
+  .insc__fond { position: absolute; inset: 0; background: radial-gradient(60% 60% at 0% 0%, rgba(31,216,234,.25), transparent 70%), radial-gradient(50% 60% at 100% 100%, rgba(255,210,63,.15), transparent 70%); }
+  .insc__grille { position: relative; display: grid; grid-template-columns: 360px 1fr; gap: 3rem; align-items: start; }
+  .insc__guide { position: sticky; top: 7.5rem; }
+  .insc h1 { color: #fff; font-size: clamp(2.6rem, 5vw, 4rem); }
+  .insc h1 em { font-style: normal; color: var(--soleil); }
+  .insc .surtitre { color: var(--lagon); }
+  .insc__activite { display: inline-block; background: var(--soleil); color: var(--abysse); font-weight: 700; border-radius: 999px; padding: .4rem 1rem; }
+  .insc__etapes { list-style: none; counter-reset: e; padding: 0; margin: 1.5rem 0 2rem; display: grid; gap: 1.1rem; }
+  .insc__etapes li { counter-increment: e; display: grid; grid-template-columns: 2.6rem 1fr; column-gap: .8rem; }
+  .insc__etapes li::before { content: counter(e); grid-row: span 2; width: 2.3rem; height: 2.3rem; border-radius: 12px; display: grid; place-items: center; background: rgba(31,216,234,.15); color: var(--lagon); font-family: var(--titre); font-weight: 800; }
+  .insc__etapes strong { color: #fff; }
+  .insc__etapes span { font-size: .92rem; }
+  .insc__aide p { font-size: .9rem; margin-bottom: .7rem; }
+  .insc__ecran { border-radius: 26px; overflow: hidden; background: #fff; box-shadow: 0 60px 120px -40px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.12), 0 0 80px -20px rgba(31,216,234,.35); }
+  .insc__barre { display: flex; align-items: center; gap: .45rem; padding: .8rem 1.1rem; background: #eef3fa; border-bottom: 1px solid #dde6f2; }
+  .insc__barre span { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+  .insc__barre span:nth-child(2) { background: #febc2e; } .insc__barre span:nth-child(3) { background: #28c840; }
+  .insc__barre em { font-style: normal; margin-left: .8rem; font-size: .8rem; color: #5b6b90; }
+  .insc iframe { display: block; width: 100%; height: min(82vh, 980px); border: 0; background: #fff; }
+  @media (max-width: 960px) { .insc__grille { grid-template-columns: 1fr; } .insc__guide { position: static; } .insc iframe { height: 85vh; } }
+</style>

@@ -1,5 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
+import Tete from "../components/Tete.astro";
 import { CLUB, CALENDRIER, FAQ } from "../data/club";
 const ETAPES = [
   { t: "Choisis ton activité", d: "Vérifie l'âge, le niveau et le créneau dans le planning de la saison." },
@@ -9,16 +10,14 @@ const ETAPES = [
 ];
 ---
 <Base titre="Inscriptions">
-  <section class="section section--ecume">
+  <Tete surtitre="Inscriptions 2026 – 2027" titre="S'inscrire,<br/>en <em>4 étapes.</em>" intro="Uniquement en ligne, via Comiti, directement depuis ce site. Les places sont limitées : une fois un groupe complet, la place n'est plus garantie, même pour les anciens adhérents." />
+  <section class="section">
     <div class="conteneur">
-      <span class="surtitre">Inscriptions 2026 – 2027</span>
-      <h1>S'inscrire, en 4 étapes.</h1>
-      <p class="intro">Les inscriptions se font uniquement en ligne, sur Comiti. Les groupes ont des places limitées : une fois un groupe complet, la place n'est plus garantie, même pour les anciens adhérents.</p>
-      <ol class="etapes">{ETAPES.map((e, i) => <li class="carte"><span class="etapes__n">{i + 1}</span><h3>{e.t}</h3><p>{e.d}</p></li>)}</ol>
-      <a class="bouton bouton--soleil" href={CLUB.comiti} target="_blank" rel="noopener">Ouvrir Comiti →</a>
+      <ol class="etapes">{ETAPES.map((e, i) => <li class="carte" data-reveler style={`--i:${i}`}><span class="etapes__n">{i + 1}</span><h3>{e.t}</h3><p>{e.d}</p></li>)}</ol>
+      <a class="bouton bouton--soleil" href="/inscription">Commencer mon inscription <span class="fleche">→</span></a>
     </div>
   </section>
-  <section class="section">
+  <section class="section section--ecume">
     <div class="conteneur deux">
       <div>
         <span class="surtitre">Calendrier</span>
@@ -34,17 +33,17 @@ const ETAPES = [
   </section>
 </Base>
 <style>
-  .etapes { list-style: none; padding: 0; margin: 2.5rem 0; display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
-  .etapes__n { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--c-soleil); color: var(--c-encre); font-weight: 900; font-size: 1.2rem; margin-bottom: 1rem; }
+  .etapes { list-style: none; padding: 0; margin: 0 0 2.5rem; display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .etapes__n { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: var(--abysse); color: var(--soleil); font-family: var(--titre); font-weight: 800; font-size: 2rem; margin-bottom: 1.2rem; transform: rotate(-6deg); }
   .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; }
   .dates { list-style: none; padding: 0; margin: 0; }
-  .dates li { display: grid; grid-template-columns: 9.5rem 1fr; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid #e3eaf5; }
-  .dates span { font-weight: 800; color: var(--c-lagon); }
-  .dates p { margin: .2rem 0 0; color: #51608a; }
-  .faq details { border-bottom: 1px solid #e3eaf5; padding: .9rem 0; }
-  .faq summary { font-weight: 800; cursor: pointer; color: var(--c-encre); list-style: none; display: flex; justify-content: space-between; gap: 1rem; }
-  .faq summary::after { content: "+"; font-size: 1.4rem; line-height: 1; color: var(--c-lagon); }
+  .dates li { display: grid; grid-template-columns: 9.5rem 1fr; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid #d6e4f2; }
+  .dates span { font-weight: 800; color: var(--ocean); }
+  .dates p { margin: .2rem 0 0; color: var(--doux); }
+  .faq details { border-bottom: 1px solid #d6e4f2; padding: .9rem 0; }
+  .faq summary { font-weight: 800; cursor: pointer; color: var(--abysse); list-style: none; display: flex; justify-content: space-between; gap: 1rem; }
+  .faq summary::after { content: "+"; font-size: 1.4rem; line-height: 1; color: var(--ocean); }
   .faq details[open] summary::after { content: "−"; }
-  .faq p { margin: .6rem 0 0; color: #51608a; }
+  .faq p { margin: .6rem 0 0; color: var(--doux); }
   @media (max-width: 860px) { .deux { grid-template-columns: 1fr; gap: 3rem; } .dates li { grid-template-columns: 1fr; gap: .2rem; } }
 </style>

@@ -1,0 +1,135 @@
+---
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import Tete from "../../components/Tete.astro";
+import { db, enregistrerFiche } from "../../lib/db.mjs";
+import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession } from "../../lib/auth.mjs";
+import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect("/compte");
+let message = Astro.url.searchParams.get("bienvenue") ? `Bienvenue ${compte.prenom} ! Ajoute ton premier nageur ci-dessous.` : "";
+let erreur = "";
+let resultats: Awaited<ReturnType<typeof rechercher>> = [];
+const q = (Astro.url.searchParams.get("q") ?? "").trim();
+
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  const action = String(f.get("action"));
+  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page.";
+  else if (action === "suivre") {
+    const iuf = String(f.get("iuf") ?? "").replace(/\D/g, "");
+    if (tropDEssais(`ffn:${compte.id}`, 20)) erreur = "Trop d'ajouts d'un coup, réessaie plus tard.";
+    else {
+      const trouve = (await rechercher(iuf).catch(() => [])).find((x) => x.iuf === iuf);
+      if (!trouve) erreur = "Nageur introuvable sur le site de la FFN.";
+      else if (trouve.club !== CLUB_FFN.nom) erreur = `${trouve.nom} n'est pas licencié(e) au CA Orsay : seul le CAO est suivi ici.`;
+      else {
+        try {
+          const existe = db.prepare("SELECT maj_le FROM nageurs WHERE iuf = ? AND maj_le > datetime('now', '-20 hours')").get(iuf);
+          if (!existe) enregistrerFiche(iuf, await fiche(iuf));
+          db.prepare("INSERT OR IGNORE INTO suivis (compte_id, iuf) VALUES (?, ?)").run(compte.id, iuf);
+          return Astro.redirect(`/compte/nageur/${iuf}`, 303);
+        } catch { erreur = "Le site de la FFN ne répond pas, réessaie dans un instant."; }
+      }
+    }
+  } else if (action === "retirer") {
+    db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, String(f.get("iuf")));
+    message = "Nageur retiré de ton suivi.";
+  } else if (action === "supprimer-compte") {
+    fermerSession(Astro.cookies);
+    db.prepare("DELETE FROM comptes WHERE id = ?").run(compte.id);
+    return Astro.redirect("/compte?supprime=1", 303);
+  }
+} else if (q.length >= 4) {
+  if (tropDEssais(`rch:${ipDe(Astro.request, Astro.clientAddress)}`, 30)) erreur = "Trop de recherches, réessaie dans quelques minutes.";
+  else resultats = (await rechercher(q).catch(() => [])).filter((r) => r.club === CLUB_FFN.nom).slice(0, 12);
+}
+
+const suivis = db.prepare(`SELECT n.*, (SELECT COUNT(*) FROM perfs p WHERE p.iuf = n.iuf) AS nb_mpp, (SELECT MAX(points) FROM perfs p WHERE p.iuf = n.iuf) AS meilleur
+  FROM suivis s JOIN nageurs n ON n.iuf = s.iuf WHERE s.compte_id = ? ORDER BY n.nom`).all(compte.id) as any[];
+const fil = db.prepare(`SELECT g.*, n.nom FROM progres g JOIN suivis s ON s.iuf = g.iuf AND s.compte_id = ? JOIN nageurs n ON n.iuf = g.iuf ORDER BY g.vu_le DESC, g.date DESC LIMIT 12`).all(compte.id) as any[];
+const prenomDe = (nom: string) => nom.split(" ").filter((m) => m !== m.toUpperCase()).join(" ") || nom;
+const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")} s`;
+---
+<Base titre="Mes nageurs">
+  <Tete surtitre={`Mon espace · ${compte.prenom}`} titre="Mes <em>nageurs.</em>">
+    <form method="post" action="/compte/deconnexion" class="deco"><button class="bouton bouton--verre" type="submit">Se déconnecter</button></form>
+  </Tete>
+  <section class="section section--ecume">
+    <div class="conteneur">
+      {message ? <p class="info">{message}</p> : null}
+      {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+      <div class="mes">
+        <div>
+          <h2>Suivis.</h2>
+          {suivis.length === 0 ? <p class="vide">Aucun nageur suivi pour l'instant. Cherche-le par son nom ou son numéro de licence (IUF).</p> : (
+            <ul class="cartes-nageurs">
+              {suivis.map((n) => (
+                <li>
+                  <a class="nageur" href={`/compte/nageur/${n.iuf}`}>
+                    <span class={`nageur__avatar nageur__avatar--${n.sexe ?? "x"}`}>{prenomDe(n.nom).slice(0, 1)}</span>
+                    <span class="nageur__nom"><strong>{prenomDe(n.nom)}</strong><em>{n.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")} · {n.annee}</em></span>
+                    <span class="nageur__stat"><b>{n.nb_mpp}</b> records perso</span>
+                    <span class="nageur__stat"><b>{n.meilleur ?? "–"}</b> pts max</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form method="get" class="recherche carte">
+            <label for="q"><strong>Ajouter un nageur du CAO</strong><span>Nom et prénom, ou numéro IUF (4 caractères minimum)</span></label>
+            <div class="recherche__ligne"><input id="q" name="q" value={q} minlength="4" placeholder="Ex. DUPONT Léa" /><button class="bouton bouton--soleil" type="submit">Chercher</button></div>
+            {q && resultats.length === 0 && !erreur ? <p class="vide">Aucun nageur du CA Orsay trouvé pour « {q} ».</p> : null}
+          </form>
+          {resultats.length ? (
+            <ul class="resultats">
+              {resultats.map((r) => (
+                <li>
+                  <span><strong>{r.nom}</strong> · {r.annee} · IUF {r.iuf}</span>
+                  <form method="post"><input type="hidden" name="action" value="suivre" /><input type="hidden" name="iuf" value={r.iuf} /><button class="bouton bouton--abysse" type="submit">Suivre</button></form>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <aside>
+          <h2>Progrès.</h2>
+          {fil.length === 0 ? <p class="vide">Les records battus par tes nageurs apparaîtront ici, après chaque compétition.</p> : (
+            <ol class="fil">{fil.map((g) => <li><span class="fil__flamme">🔥</span><div><strong>{prenomDe(g.nom)}</strong> bat son record sur {g.epreuve} ({g.bassin} m)<br /><em>{g.ancien} → <b>{g.nouveau}</b>{g.gain ? ` · −${deTemps(g.gain)}` : ""}</em></div></li>)}</ol>
+          )}
+          <details class="danger"><summary>Supprimer mon compte</summary><form method="post"><input type="hidden" name="action" value="supprimer-compte" /><p>Ton compte et ta liste de suivi seront effacés immédiatement.</p><button class="bouton bouton--contour" type="submit">Supprimer définitivement</button></form></details>
+        </aside>
+      </div>
+    </div>
+  </section>
+</Base>
+<style>
+  .deco { margin-top: 1.5rem; }
+  .info, .erreur { padding: .9rem 1.2rem; border-radius: 16px; font-weight: 600; }
+  .info { background: #dff7e9; color: #13633b; } .erreur { background: #ffe9e6; color: #a5281b; }
+  .mes { display: grid; grid-template-columns: 1.5fr 1fr; gap: 3rem; align-items: start; }
+  .mes h2 { font-size: 2.4rem; }
+  .vide { color: var(--doux); }
+  .cartes-nageurs { list-style: none; padding: 0; margin: 0 0 2rem; display: grid; gap: .8rem; }
+  .nageur { display: grid; grid-template-columns: 3.4rem 1fr auto auto; align-items: center; gap: 1.2rem; padding: 1rem 1.3rem; background: #fff; border-radius: 22px; text-decoration: none; color: inherit; box-shadow: var(--ombre); transition: transform .4s var(--ressort); }
+  .nageur:hover { transform: translateX(6px); }
+  .nageur__avatar { width: 3.4rem; height: 3.4rem; border-radius: 18px; display: grid; place-items: center; font-family: var(--titre); font-weight: 800; font-size: 1.5rem; color: #fff; background: linear-gradient(135deg, var(--lagon), var(--ocean)); }
+  .nageur__avatar--F { background: linear-gradient(135deg, #ff8fb1, var(--corail)); }
+  .nageur__nom strong { display: block; font-family: var(--titre); font-size: 1.3rem; color: var(--abysse); }
+  .nageur__nom em { font-style: normal; color: var(--doux); font-size: .9rem; }
+  .nageur__stat { text-align: right; font-size: .8rem; color: var(--doux); line-height: 1.2; }
+  .nageur__stat b { display: block; font-family: var(--titre); font-size: 1.4rem; color: var(--ocean); }
+  .recherche { display: grid; gap: .8rem; }
+  .recherche label { display: grid; } .recherche label span { color: var(--doux); font-size: .9rem; }
+  .recherche__ligne { display: flex; gap: .6rem; }
+  .recherche input { flex: 1; font: inherit; padding: .9rem 1.1rem; border: 2px solid #d3deef; border-radius: 16px; min-width: 0; }
+  .resultats { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .5rem; }
+  .resultats li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; background: #fff; padding: .7rem .7rem .7rem 1.2rem; border-radius: 18px; }
+  .resultats .bouton { padding: .6rem 1.1rem; }
+  .fil { list-style: none; padding: 0; margin: 0 0 2rem; display: grid; gap: .8rem; }
+  .fil li { display: grid; grid-template-columns: 2rem 1fr; gap: .6rem; background: #fff; padding: 1rem 1.2rem; border-radius: 18px; }
+  .fil em { font-style: normal; color: var(--doux); font-size: .92rem; } .fil b { color: #13863f; }
+  .danger summary { cursor: pointer; color: var(--doux); font-size: .9rem; }
+  @media (max-width: 900px) { .mes { grid-template-columns: 1fr; } .nageur { grid-template-columns: 3rem 1fr auto; } .nageur__stat:last-child { display: none; } }
+</style>

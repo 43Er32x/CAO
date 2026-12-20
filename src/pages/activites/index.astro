@@ -1,15 +1,10 @@
 ---
 import Base from "../../layouts/Base.astro";
+import Tete from "../../components/Tete.astro";
 import CarteActivite from "../../components/CarteActivite.astro";
 import { ACTIVITES } from "../../data/club";
 ---
 <Base titre="Activités">
-  <section class="section section--ecume">
-    <div class="conteneur">
-      <span class="surtitre">Activités</span>
-      <h1>Huit façons de nager.</h1>
-      <p class="intro">Toutes les activités sont encadrées par des éducateurs diplômés. Les groupes d'initiation, de compétition et de natation artistique demandent un test de niveau avant l'inscription.</p>
-      <div class="grille grille--3" style="margin-top:2.5rem">{ACTIVITES.map((a) => <CarteActivite a={a} />)}</div>
-    </div>
-  </section>
+  <Tete surtitre="Activités" titre="Huit façons<br/>de <em>nager.</em>" intro="Toutes encadrées par des éducateurs diplômés. Initiation, compétition et natation artistique demandent un test de niveau avant l'inscription." />
+  <section class="section"><div class="conteneur grille grille--3">{ACTIVITES.map((a, i) => <CarteActivite a={a} i={i} />)}</div></section>
 </Base>

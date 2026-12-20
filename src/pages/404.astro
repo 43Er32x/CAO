@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
+import Tete from "../components/Tete.astro";
 ---
 <Base titre="Page introuvable">
-  <section class="section section--ecume"><div class="conteneur"><h1>Plouf.</h1><p class="intro">Cette page a coulé. Revenez à la surface :</p><a class="bouton bouton--soleil" href="/">Accueil</a></div></section>
+  <Tete surtitre="Erreur 404" titre="<em>Plouf.</em>" intro="Cette page a coulé. Remontez à la surface :"><a class="bouton bouton--soleil" href="/">Retour à l'accueil</a></Tete>
 </Base>

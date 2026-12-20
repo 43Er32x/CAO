@@ -1,0 +1,19 @@
+---
+import Eau from "./Eau.astro";
+interface Props { surtitre: string; titre: string; intro?: string }
+const { surtitre, titre, intro } = Astro.props;
+---
+<section class="tete grain">
+  <Eau intensite={0.7} />
+  <div class="conteneur tete__corps">
+    <p class="surtitre" data-reveler>{surtitre}</p>
+    <h1 data-reveler style="--i:1" set:html={titre} />
+    {intro ? <p class="intro" data-reveler style="--i:2">{intro}</p> : null}
+    <slot />
+  </div>
+  <svg class="vague tete__vague" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50 C 240 90 480 10 720 50 S 1200 90 1440 40 V90 H0Z" fill="var(--fond-suivant, #fff)"/></svg>
+</section>
+<style>
+  .tete__corps { position: relative; z-index: 2; }
+  .tete :global(h1 em) { font-style: normal; color: var(--soleil); }
+</style>
