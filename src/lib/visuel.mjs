@@ -34,7 +34,7 @@ export function svgPortrait(r) {
   const W = 1080, H = 1350;
   const titre = lignes(r.titre.toUpperCase(), 17, 3);
   let y = 250;
-  const tTitre = titre.map((l, i) => `<text x="70" y="${y + i * 112}" font-family="${F}" font-weight="900" font-style="italic" font-size="124" fill="${i === titre.length - 1 ? JAUNE : "#fff"}">${x(l)}</text>`).join("");
+  const tTitre = titre.map((l, i) => `<text x="70" y="${y + i * 112}" font-family="${F}" font-weight="900" font-style="italic" font-size="${l.length > 17 ? Math.floor((124 * 17) / l.length) : 124}" fill="${i === titre.length - 1 ? JAUNE : "#fff"}">${x(l)}</text>`).join("");
   y += (titre.length - 1) * 112 + 70;
   const sous = lignes(r.competition, 48, 2);
   const tSous = sous.map((l, i) => `<text x="70" y="${y + i * 46}" font-family="${F}" font-weight="600" font-size="38" fill="${GRIS}">${x(l)}</text>`).join("");
@@ -72,7 +72,7 @@ export function svgPortrait(r) {
 export function svgApercu(r) {
   const W = 1200, H = 630;
   const titre = lignes(r.titre.toUpperCase(), 20, 3);
-  const tTitre = titre.map((l, i) => `<text x="60" y="${200 + i * 96}" font-family="${F}" font-weight="900" font-style="italic" font-size="104" fill="${i === titre.length - 1 ? JAUNE : "#fff"}">${x(l)}</text>`).join("");
+  const tTitre = titre.map((l, i) => `<text x="60" y="${200 + i * 96}" font-family="${F}" font-weight="900" font-style="italic" font-size="${l.length > 20 ? Math.floor((104 * 20) / l.length) : 104}" fill="${i === titre.length - 1 ? JAUNE : "#fff"}">${x(l)}</text>`).join("");
   const yS = 200 + (titre.length - 1) * 96 + 64;
   const m = r.medailles;
   const cases = [[1, m.o], [2, m.a], [3, m.b]].filter((c) => c[1] > 0);

@@ -2,6 +2,7 @@
 export const prerender = false;
 import { db } from "../lib/db.mjs";
 import { actusAuto } from "../lib/actus.mjs";
+import { postsInstagram, widgetInstagram } from "../lib/instagram.mjs";
 import Base from "../layouts/Base.astro";
 import Eau from "../components/Eau.astro";
 import { ACTIVITES, AGES, ENVIES, CLUB, CALENDRIER, ACTUALITES } from "../data/club";
@@ -30,6 +31,17 @@ const CHIFFRES = stats.nageurs > 0 ? [
   { n: 10, suffixe: "", libelle: "entraîneurs diplômés" },
   { n: 77, suffixe: " ans", libelle: "d'écart entre le plus jeune et le plus âgé" },
 ];
+const insta = await postsInstagram(8);
+const instaWidget = insta.length ? null : widgetInstagram();
+// En attendant le fil Instagram : les derniers visuels de résultats, déjà au format Instagram
+const visuels = insta.length || instaWidget ? [] : actusAuto(6).map((a: any) => ({ url: a.lien, image: `/actualites/resultats/${a.idcpt}/visuel.png`, legende: a.titre }));
+const COMPTE_IG = CLUB.reseaux.find((r) => r.nom === "Instagram")!;
+const pseudoIG = "@" + COMPTE_IG.url.replace(/\/$/, "").split("/").pop();
+const ICONES: Record<string, string> = {
+  Instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.1" fill="currentColor" stroke="none"/>',
+  Facebook: '<path d="M14 8.5V7c0-.8.5-1.2 1.2-1.2H17V2.5h-2.6C11.6 2.5 10.5 4.3 10.5 7v1.5H8v3.3h2.5V21.5H14v-9.7h2.6l.4-3.3z" fill="currentColor" stroke="none"/>',
+  X: '<path d="M4 3.5h4.6l4 5.6 4.8-5.6h2.2l-6 7 6.9 9.9h-4.6l-4.3-6.1-5.3 6.1H4.1l6.5-7.5z" fill="currentColor" stroke="none"/>',
+};
 const ACTUS_ACCUEIL = [...actusAuto(3).map((a: any) => ({ date: a.date, titre: a.titre, texte: a.texte, lien: a.lien, auto: true })), ...ACTUALITES.map((n) => ({ ...n, lien: "/actualites", auto: false }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
 Astro.response.headers.set("Cache-Control", "public, max-age=300");
 // Transition : la toute première version statique (nginx) redirigeait /club vers /club/ avec une adresse interne
@@ -133,6 +145,32 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
     </div>
   </section>
 
+  <section class="section section--abysse suivez" id="suivez-nous">
+    <div class="conteneur suivez__grille">
+      <div class="suivez__texte">
+        <p class="surtitre" data-reveler>Réseaux sociaux</p>
+        <h2 data-reveler style="--i:1">Suivez-<em>nous !</em></h2>
+        <p data-reveler style="--i:2">Podiums, coulisses des compétitions, vie du club : tout passe d'abord par nos réseaux.</p>
+        <div class="suivez__reseaux" data-reveler style="--i:3">
+          {CLUB.reseaux.map((r) => <a href={r.url} target="_blank" rel="noopener" class={`reseau reseau--${r.nom.toLowerCase()}`} aria-label={r.nom} title={r.nom}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" set:html={ICONES[r.nom] ?? ""} /></a>)}
+        </div>
+        <a href={COMPTE_IG.url} target="_blank" rel="noopener" class="bouton bouton--soleil" data-reveler style="--i:4">{pseudoIG} sur Instagram →</a>
+      </div>
+      <div class="suivez__fil" data-reveler style="--i:2">
+        {insta.length ? (
+          <div class="mosaique">{insta.map((p: any) => <a href={p.url} target="_blank" rel="noopener" class="mosaique__case" title={p.legende}><img src={p.image} alt={p.legende || "Publication Instagram du CAO Natation"} loading="lazy" referrerpolicy="no-referrer" />{p.video ? <span class="mosaique__video">▶</span> : null}</a>)}</div>
+        ) : instaWidget ? (
+          <iframe class="suivez__widget" src={instaWidget} title="Publications Instagram du CAO Natation" loading="lazy" scrolling="no"></iframe>
+        ) : visuels.length ? (
+          <>
+            <div class="mosaique mosaique--portrait">{visuels.map((p) => <a href={p.url} class="mosaique__case" title={p.legende}><img src={p.image} alt={p.legende} loading="lazy" /></a>)}</div>
+            <p class="suivez__note">Nos derniers visuels de résultats, à partager depuis chaque page de résultats.</p>
+          </>
+        ) : null}
+      </div>
+    </div>
+  </section>
+
   <section class="section asso">
     <div class="conteneur asso__grille">
       <blockquote data-reveler>
@@ -182,6 +220,33 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
 </script>
 
 <style>
+  .suivez__grille { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 5vw, 5rem); align-items: center; }
+  .suivez h2 { font-size: clamp(3rem, 7vw, 5.5rem); margin: .2rem 0 1rem; }
+  .suivez h2 em { color: var(--soleil); }
+  .suivez__texte > p:not(.surtitre) { color: var(--doux); max-width: 30rem; font-size: 1.05rem; }
+  .suivez__reseaux { display: flex; gap: .7rem; margin: 1.6rem 0 1.8rem; }
+  .reseau { width: 3.4rem; height: 3.4rem; display: grid; place-items: center; background: var(--surface-2); color: var(--texte); clip-path: var(--biais); transition: background .25s, color .25s, transform .3s var(--ressort); }
+  .reseau svg { width: 1.45rem; height: 1.45rem; }
+  .reseau:hover { transform: translateY(-3px); color: var(--abysse); }
+  .reseau--instagram:hover { background: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); color: #fff; }
+  .reseau--facebook:hover { background: #1877f2; color: #fff; }
+  .reseau--x:hover { background: #fff; }
+  .mosaique { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
+  .mosaique--portrait { grid-template-columns: repeat(3, 1fr); }
+  .mosaique__case { position: relative; display: block; aspect-ratio: 1; overflow: hidden; background: var(--surface); }
+  .mosaique--portrait .mosaique__case { aspect-ratio: 4 / 5; }
+  .mosaique__case img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s var(--ressort), filter .3s; }
+  .mosaique__case:hover img { transform: scale(1.06); filter: brightness(1.1); }
+  .mosaique__case::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 0 var(--soleil); transition: box-shadow .25s; }
+  .mosaique__case:hover::after { box-shadow: inset 0 0 0 3px var(--soleil); }
+  .mosaique__video { position: absolute; top: .5rem; right: .6rem; color: #fff; text-shadow: 0 1px 4px #000; }
+  .suivez__widget { width: 100%; min-height: 520px; border: 0; overflow: hidden; }
+  .suivez__note { margin: .8rem 0 0; font-family: var(--chrono); font-size: .75rem; color: var(--doux); }
+  @media (max-width: 900px) {
+    .suivez__grille { grid-template-columns: 1fr; }
+    .mosaique { grid-template-columns: repeat(3, 1fr); }
+    .mosaique--portrait .mosaique__case:nth-child(n+7) { display: none; }
+  }
   .hero { position: relative; min-height: 100svh; display: flex; align-items: flex-end; overflow: hidden; color: #cfe0ff; }
   .hero__corps { position: relative; z-index: 2; padding: 9rem 0 7rem; }
   .hero__sur { color: var(--lagon); animation: monte 1s var(--ressort) .1s both; }
