@@ -14,7 +14,7 @@ const RESEAUX = [
   {!compact ? <img class="partage__visuel" src={visuel} alt={`Visuel à partager : ${titre}`} width="1080" height="1350" loading="lazy" /> : null}
   <div class="partage__actions">
     <button type="button" class="bouton bouton--soleil" data-natif hidden>Partager l'image</button>
-    <a class="bouton bouton--verre" href={visuel + "?telecharger=1"} download>Télécharger le visuel</a>
+    <a class="bouton bouton--verre" href={visuel + (visuel.includes("?") ? "&" : "?") + "telecharger=1"} download>Télécharger le visuel</a>
     {RESEAUX.map(([n, h]) => <a class="partage__reseau" href={h} target="_blank" rel="noopener">{n}</a>)}
     <button type="button" class="partage__reseau" data-copier>Copier le lien</button>
   </div>

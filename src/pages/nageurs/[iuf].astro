@@ -40,6 +40,8 @@ const verifiee = ficheVerifiee(iuf);
 const mineur = (ageDe(n.annee) ?? 99) < 18;
 // Profil public d'une fiche liée : photo (majeurs seulement), Strava, Instagram
 const profil = verifiee ? (profilDe(iuf) as any) : null;
+// Version du visuel de partage : change quand la photo change, pour ne pas servir une image en cache
+const versionVisuel = `${profil?.photo && !mineur ? profil.photo : 0}`;
 const photo = profil?.photo && !mineur ? `/nageurs/photo/${iuf}.webp?v=${profil.photo}` : null;
 if (!n.histo_le) { await assurerHistorique(n); Object.assign(n, db.prepare("SELECT * FROM nageurs WHERE iuf = ?").get(iuf)); }
 const ONGLETS = [
@@ -151,7 +153,7 @@ const placeCls = (p: number) => `place place--${[1, 2, 3].includes(p) ? p : "x"}
 const etoileDefaut = n.sexe === "F" ? "961314" : "1376245";
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
-<Base titre={`${prenom} ${nomDeFamille(n.nom)}`} description={derniere ? `${derniere.titre} · CA Orsay Natation` : `${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation : records personnels, courses et qualifications.`} image={derniere ? `/nageurs/${n.iuf}/visuel.png?format=apercu` : undefined}>
+<Base titre={`${prenom} ${nomDeFamille(n.nom)}`} description={derniere ? `${derniere.titre} · CA Orsay Natation` : `${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation : records personnels, courses et qualifications.`} image={derniere ? `/nageurs/${n.iuf}/visuel.png?format=apercu&v=${versionVisuel}` : undefined}>
   <section class={`profil grain profil--${n.sexe ?? "x"}`}>
     <div class="profil__fond" aria-hidden="true"></div>
     <div class="conteneur profil__grille">
@@ -220,7 +222,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                   <li><span class={l.relais ? "place place--x" : placeCls(l.place)}>{l.place}</span><span>{epreuveCourte(l.epreuve)} <small>{l.phase}</small></span><b>{sansZero(l.temps)}{l.rp ? <i class="rp-b">RP −{ecart(l.rp.gain)}</i> : null}</b></li>
                 ))}</ul>
                 <h3 class="derniere__titre">Partager ses performances</h3>
-                <Partage url={`/nageurs/${n.iuf}`} titre={`${derniere.titre} · CAO Natation`} visuel={`/nageurs/${n.iuf}/visuel.png`} />
+                <Partage url={`/nageurs/${n.iuf}`} titre={`${derniere.titre} · CAO Natation`} visuel={`/nageurs/${n.iuf}/visuel.png?v=${versionVisuel}`} />
               </div>
             ) : <p class="vide">Pas encore de compétition récente avec le CAO.</p>}
             <a class="raccourci" href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`}>
