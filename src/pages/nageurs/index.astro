@@ -18,8 +18,10 @@ const tous = db.prepare(`SELECT n.iuf, n.nom, n.annee, n.sexe, n.club, n.cao_deb
     AND (n.cao_fin IS NOT NULL OR n.histo_le IS NULL) ORDER BY top DESC NULLS LAST, n.nom`).all(saison - 1) as any[];
 const saisonDe = (d: string) => (Number(d.slice(5, 7)) >= 9 ? Number(d.slice(0, 4)) + 1 : Number(d.slice(0, 4)));
 const an = (d: string | null) => (d ? d.slice(0, 4) : "");
-const actifs = tous.filter((n) => n.derniere >= debutSaison);
-const anciens = tous.filter((n) => n.derniere && n.derniere < debutSaison);
+// Licencié ailleurs aujourd'hui = ancien du CAO, même s'il a nagé pour le club cette saison
+const auCAO = (n: any) => !n.club || n.club === "CA ORSAY";
+const actifs = tous.filter((n) => n.derniere >= debutSaison && auCAO(n));
+const anciens = tous.filter((n) => n.derniere && (n.derniere < debutSaison || !auCAO(n)));
 const saisonsAnciens = [...new Set(anciens.map((n) => saisonDe(n.derniere)))].sort((a, b) => b - a);
 const liste = vue === "anciens" ? anciens.slice().sort((a, b) => b.derniere.localeCompare(a.derniere) || (b.top ?? 0) - (a.top ?? 0)) : actifs;
 const dateFrCourte = (d: string) => d ? new Date(d).toLocaleDateString("fr-FR", { month: "long", year: "numeric" }) : "";

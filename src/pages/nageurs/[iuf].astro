@@ -58,8 +58,8 @@ const nbRCabs = recordsDetenus.filter((l) => l.badge === "club").length, nbRCage
 // Badges de profil : fidélité (saisons au CAO), doyen / benjamin de la saison, plus rapide qu'une star au même âge
 const saisonsCAO = new Set((db.prepare("SELECT DISTINCT substr(date, 1, 7) m FROM chronos WHERE iuf = ? AND club = 'CA ORSAY'").all(iuf) as any[]).map((r) => saisonDe(`${r.m}-01`))).size;
 const debutSaisonC = `${saison - 1}-09-01`;
-const extremes = n.sexe && n.annee && (n.cao_fin ?? "") >= debutSaisonC
-  ? (db.prepare("SELECT MIN(annee) vieux, MAX(annee) jeune FROM nageurs WHERE sexe = ? AND etoile IS NULL AND masque = 0 AND annee > 1900 AND cao_fin >= ?").get(n.sexe, debutSaisonC) as any) : null;
+const extremes = n.sexe && n.annee && (n.cao_fin ?? "") >= debutSaisonC && (!n.club || n.club === "CA ORSAY")
+  ? (db.prepare("SELECT MIN(annee) vieux, MAX(annee) jeune FROM nageurs WHERE sexe = ? AND etoile IS NULL AND masque = 0 AND annee > 1900 AND cao_fin >= ? AND (club IS NULL OR club = 'CA ORSAY')").get(n.sexe, debutSaisonC) as any) : null;
 const doyen = extremes && n.annee === extremes.vieux, benjamin = extremes && n.annee === extremes.jeune;
 const ordreEtoiles = (db.prepare("SELECT iuf FROM nageurs WHERE etoile IS NOT NULL").all() as any[]).map((r) => r.iuf);
 const starsBattues = n.sexe ? (db.prepare(`WITH s AS (SELECT h.iuf, h.epreuve, h.bassin, h.age, MIN(h.centiemes) cs FROM chronos h JOIN nageurs e ON e.iuf = h.iuf WHERE e.etoile IS NOT NULL AND e.sexe = ? GROUP BY 1, 2, 3, 4),
@@ -71,7 +71,7 @@ const nomStar = (nom: string) => `${prenomDe(nom)} ${nomDeFamille(nom).charAt(0)
 const sb = statsBadges();
 const rar = (nb: number) => rarete(nb ?? 0, sb.total);
 const resume = db.prepare(`SELECT COUNT(*) nb, MIN(date) premier, COUNT(DISTINCT COALESCE(idcpt, date || lieu)) compets, COUNT(DISTINCT club) clubs FROM chronos WHERE iuf = ?`).get(iuf) as any;
-const ancienNageur = (n.cao_fin ?? "9999") < `${saison - 1}-09-01`;
+const ancienNageur = (n.cao_fin ?? "9999") < `${saison - 1}-09-01` || (!!n.club && n.club !== "CA ORSAY");
 const ailleurs = n.club && n.club !== "CA ORSAY" ? n.club : null;
 const periodeCAO = n.cao_debut ? (new Date(n.cao_debut).getFullYear() === new Date(n.cao_fin ?? n.cao_debut).getFullYear() ? `${new Date(n.cao_debut).getFullYear()}` : `${new Date(n.cao_debut).getFullYear()} – ${ancienNageur ? new Date(n.cao_fin).getFullYear() : "aujourd'hui"}`) : null;
 
