@@ -205,7 +205,8 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
   // Onglets du classement : mixte, filles, garçons
   document.querySelectorAll<HTMLButtonElement>("[data-top]").forEach((b) => b.addEventListener("click", () => {
     document.querySelectorAll<HTMLButtonElement>("[data-top]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-    document.querySelectorAll<HTMLElement>("[data-liste]").forEach((ol) => { ol.hidden = ol.dataset.liste !== b.dataset.top; });
+    // Pas d'animation d'allumage en changeant d'onglet : les lignes s'affichent tout de suite
+    document.querySelectorAll<HTMLElement>("[data-liste]").forEach((ol) => { ol.hidden = ol.dataset.liste !== b.dataset.top; ol.classList.add("sans-anim"); });
   }));
   const chrono = document.getElementById("chrono");
   if (chrono && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -372,6 +373,7 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
   .tableau-aff ol[hidden] { display: none; }
   .tableau-aff ol { list-style: none; margin: 0; padding: .4rem 0; }
   .tableau-aff li { display: grid; grid-template-columns: auto 1fr auto 3.2rem; gap: .9rem; align-items: center; padding: .55rem 1.2rem; border-bottom: 1px solid rgba(255,255,255,.06); animation: allume .5s steps(2) both; animation-delay: calc(.6s + var(--i) * .12s); }
+  .tableau-aff ol.sans-anim li { animation: none; opacity: 1; }
   @keyframes allume { from { opacity: 0; } to { opacity: 1; } }
   .tableau-aff li a, .tableau-aff li > span:nth-child(2) { color: #fff; text-decoration: none; font-family: var(--titre); font-size: 1.25rem; font-weight: 700; text-transform: uppercase; line-height: 1.05; }
   .tableau-aff li b { font-weight: 800; }
