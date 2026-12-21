@@ -4,18 +4,90 @@ import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
 import { ACTUALITES } from "../data/club";
 import { actusAuto } from "../lib/actus.mjs";
+import { actusFFN, calendrierZone, NIVEAUX } from "../lib/relais-ffn.mjs";
+import { aVenir } from "../lib/calendrier.mjs";
 const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const filtre = Astro.url.searchParams.get("type") ?? "tout";
+const ZONES = [["essonne", "Essonne"], ["idf", "Île-de-France"], ["france", "France"]];
+const zoneDemandee = Astro.url.searchParams.get("zone") ?? "idf";
+const zoneCompet = ZONES.some(([z]) => z === zoneDemandee) ? zoneDemandee : "idf";
+const court2 = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+const periode = (c: any) => c.debut === c.fin ? court2(c.debut) : `${court2(c.debut)} → ${court2(c.fin)}`;
+// Relais fédéral : lu sur ffnatation.fr et liveffn.com, avec un délai court ; en cas de panne la section disparaît simplement
+const avecDelai = <T,>(p: Promise<T>, defaut: T) => Promise.race([p.catch(() => defaut), new Promise<T>((r) => setTimeout(() => r(defaut), 6000))]);
+const besoinFFN = filtre === "tout" || filtre === "ffn";
+const besoinCompet = filtre === "tout" || filtre === "competitions";
+const [ffn, compet, nationaux] = await Promise.all([
+  besoinFFN ? avecDelai(actusFFN(), [] as any[]) : [],
+  besoinCompet ? avecDelai(calendrierZone(filtre === "tout" ? "idf" : zoneCompet), [] as any[]) : [],
+  besoinCompet && zoneCompet === "france" && filtre === "competitions" ? avecDelai(aVenir(), [] as any[]) : [],
+]);
+// Onglet France : les championnats du calendrier fédéral, plus les compétitions de niveau national diffusées en direct
+const aujourdhui = new Date().toISOString().slice(0, 10);
+const listeCompet = filtre === "competitions" && zoneCompet === "france"
+  ? [...(compet as any[]).filter((c) => "INZ".includes(c.niveau)), ...(nationaux as any[]).filter((e) => e.fin >= aujourdhui && !(compet as any[]).some((c) => "INZ".includes(c.niveau) && c.debut === e.debut))
+      .map((e) => ({ id: e.titre, niveau: "N", titre: e.nom, ville: e.lieu ?? "lieu à préciser", debut: e.debut, fin: e.fin, live: "/calendrier" }))].sort((a, b) => a.debut.localeCompare(b.debut))
+  : compet as any[];
 const auto = actusAuto(30).map((a: any) => ({ ...a, auto: true }));
-const fil = [...(filtre === "club" ? [] : auto), ...(filtre === "resultats" ? [] : ACTUALITES.map((n) => ({ ...n, auto: false })))].sort((a: any, b: any) => b.date.localeCompare(a.date));
+const fil = filtre === "ffn" || filtre === "competitions" ? [] : [...(filtre === "club" ? [] : auto), ...(filtre === "resultats" ? [] : ACTUALITES.map((n) => ({ ...n, auto: false })))].sort((a: any, b: any) => b.date.localeCompare(a.date));
 Astro.response.headers.set("Cache-Control", "public, max-age=300");
 ---
 <Base titre="Actualités">
   <Tete surtitre="Actualités · résultats FFN en direct" titre="La vie<br/>du <em>club.</em>" intro="Les nouvelles du club, et les résultats de chaque compétition publiés automatiquement dès leur parution sur le site de la FFN." />
   <section class="section section--ecume">
     <div class="conteneur">
-      <nav class="filtres">{[["tout", "Tout"], ["resultats", "🏁 Résultats"], ["club", "📣 Vie du club"]].map(([v, l]) => <a href={v === "tout" ? "/actualites" : `/actualites?type=${v}`} aria-current={filtre === v ? "page" : undefined}>{l}</a>)}</nav>
-      <div class="fil">
+      <nav class="filtres">{[["tout", "Tout"], ["resultats", "🏁 Résultats"], ["club", "📣 Vie du club"], ["ffn", "🏊 Actus FFN"], ["competitions", "📅 Compétitions à venir"]].map(([v, l]) => <a href={v === "tout" ? "/actualites" : `/actualites?type=${v}`} aria-current={filtre === v ? "page" : undefined}>{l}</a>)}</nav>
+      {filtre === "tout" && (ffn.length || compet.length) ? (
+        <div class="relais">
+          {compet.length ? (
+            <div class="relais__bloc">
+              <div class="relais__tete"><h2>Prochaines compétitions <em>en Île-de-France</em></h2><a href="/actualites?type=competitions">Tout le calendrier →</a></div>
+              <ul class="agenda">{(compet as any[]).slice(0, 4).map((c) => <li><a href={c.live} target="_blank" rel="noopener"><time>{periode(c)}</time><span class={`niv niv--${c.niveau}`} title={NIVEAUX[c.niveau as keyof typeof NIVEAUX]}>{c.niveau}</span><b>{c.titre}</b><span class="agenda__ville">{c.ville}</span></a></li>)}</ul>
+            </div>
+          ) : null}
+          {ffn.length ? (
+            <div class="relais__bloc">
+              <div class="relais__tete"><h2>Côté <em>FFN</em></h2><a href="/actualites?type=ffn">Toutes les actus FFN →</a></div>
+              <ul class="breves">{(ffn as any[]).slice(0, 4).map((a) => <li><a href={a.url} target="_blank" rel="noopener"><time>{court2(a.date)}</time><b>{a.titre}</b><span class="breves__disc">{a.discipline}</span></a></li>)}</ul>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {filtre === "ffn" ? (
+        ffn.length ? (
+          <>
+            <p class="source">Les dernières actualités natation, eau libre et vie fédérale publiées sur <a href="https://www.ffnatation.fr/actualites/actu-grand-public" target="_blank" rel="noopener">ffnatation.fr</a>. Chaque article s'ouvre sur le site de la FFN.</p>
+            <div class="fil">{(ffn as any[]).map((a) => (
+              <a class="post post--ffn" href={a.url} target="_blank" rel="noopener">
+                {a.image ? <img class="post__image" src={a.image} alt="" loading="lazy" referrerpolicy="no-referrer" /> : null}
+                <div class="post__tete"><span class="puce puce--ffn">FFN · {a.discipline}</span><time datetime={a.date}>{fmt(a.date)}</time></div>
+                <h2>{a.titre}</h2>
+                <span class="post__suite">Lire sur ffnatation.fr ↗</span>
+              </a>
+            ))}</div>
+          </>
+        ) : <p class="vide">Les actualités de la FFN sont momentanément indisponibles. <a href="https://www.ffnatation.fr/actualites/actu-grand-public" target="_blank" rel="noopener">Les lire sur ffnatation.fr ↗</a></p>
+      ) : null}
+      {filtre === "competitions" ? (
+        <>
+          <nav class="zones">{ZONES.map(([z, l]) => <a href={`/actualites?type=competitions&zone=${z}`} aria-current={zoneCompet === z ? "page" : undefined}>{l}</a>)}</nav>
+          <p class="source">{zoneCompet === "france"
+            ? "Championnats du calendrier fédéral et compétitions de niveau national ou international."
+            : `Toutes les compétitions ${zoneCompet === "essonne" ? "organisées en Essonne" : "organisées en Île-de-France"}, du départemental au national.`} Elles apparaissent quelques semaines avant la date, à l'ouverture du direct sur <a href="https://www.liveffn.com/cgi-bin/calendrier_live.php" target="_blank" rel="noopener">liveffn.com</a>.</p>
+          {listeCompet.length ? (
+            <ul class="agenda agenda--grand">{listeCompet.map((c: any) => (
+              <li><a href={c.live} target={c.live.startsWith("http") ? "_blank" : undefined} rel="noopener">
+                <time>{periode(c)}</time>
+                <span class={`niv niv--${c.niveau}`}>{NIVEAUX[c.niveau as keyof typeof NIVEAUX]}</span>
+                <b>{c.titre}</b>
+                <span class="agenda__ville">{c.ville}</span>
+                <span class="agenda__live">{c.live.startsWith("http") ? (c.debut <= aujourdhui ? "Direct ↗" : "Programme ↗") : "Calendrier →"}</span>
+              </a></li>
+            ))}</ul>
+          ) : <p class="vide">Aucune compétition annoncée {zoneCompet === "essonne" ? "en Essonne" : "dans cette zone"} pour le moment. {zoneCompet === "essonne" ? <a href="/actualites?type=competitions&zone=idf">Voir l'Île-de-France →</a> : null}</p>}
+        </>
+      ) : null}
+      {filtre === "ffn" || filtre === "competitions" ? null : <div class="fil">
         {fil.map((n: any) => n.auto ? (
           <a class="post post--res" href={n.lien}>
             <div class="post__tete"><span class="puce">Résultats FFN</span><time datetime={n.date}>{fmt(n.date)}</time></div>
@@ -37,7 +109,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
         ) : (
           <article class="post"><div class="post__tete"><span class="puce puce--club">Vie du club</span><time datetime={n.date}>{fmt(n.date)}</time></div><h2>{n.titre}</h2><p>{n.texte}</p></article>
         ))}
-      </div>
+      </div>}
     </div>
   </section>
 </Base>
@@ -56,6 +128,45 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   .post--res h2 { color: #fff; }
   .post__compet { margin: 0; font-size: .9rem; color: #8b95a8; }
   .puce--club { background: var(--ocean); color: #fff; }
+  .puce--ffn { background: var(--lagon); color: var(--abysse); }
+  .post--ffn { padding-top: 0; overflow: hidden; }
+  .post--ffn:not(:has(img)) { padding-top: 1.8rem; }
+  .post__image { width: calc(100% + 3.6rem); margin: 0 -1.8rem .4rem; aspect-ratio: 16 / 9; object-fit: cover; background: var(--surface-2); }
+  .post--ffn h2 { font-size: 1.45rem; line-height: 1.15; }
+  .source { color: var(--doux); font-size: .92rem; margin: 1.4rem 0 0; max-width: 60rem; }
+  .source a, .vide a { color: var(--lagon); }
+  .vide { margin-top: 2rem; color: var(--doux); }
+  .zones { display: flex; gap: .3rem; margin-top: 1.6rem; border-bottom: 1px solid var(--trait); }
+  .zones a { padding: .6rem 1rem; color: var(--doux); text-decoration: none; font-family: var(--titre); font-weight: 800; text-transform: uppercase; letter-spacing: .04em; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  .zones a[aria-current] { color: var(--texte); border-bottom-color: var(--soleil); }
+  .relais { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 1.2rem; margin-top: 2rem; }
+  .relais__bloc { background: var(--surface); border-top: 4px solid var(--lagon); padding: 1.4rem 1.6rem; }
+  .relais__tete { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; margin-bottom: .6rem; }
+  .relais__tete h2 { font-size: 1.5rem; margin: 0; }
+  .relais__tete a { color: var(--lagon); font-size: .85rem; font-weight: 700; text-decoration: none; }
+  .agenda, .breves { list-style: none; margin: 0; padding: 0; }
+  .agenda a, .breves a { display: grid; gap: .3rem .8rem; align-items: center; padding: .6rem 0; border-bottom: 1px solid var(--trait); color: inherit; text-decoration: none; }
+  .agenda a { grid-template-columns: 6.5rem auto 1fr auto; }
+  .breves a { grid-template-columns: 4rem 1fr auto; }
+  .agenda a:hover b, .breves a:hover b { color: var(--soleil); }
+  .agenda time, .breves time { font-family: var(--chrono); font-size: .78rem; color: var(--doux); }
+  .agenda b, .breves b { color: var(--texte); font-weight: 600; font-size: .95rem; }
+  .agenda__ville { font-family: var(--chrono); font-size: .72rem; color: var(--doux); text-transform: uppercase; text-align: right; }
+  .breves__disc { font-family: var(--chrono); font-size: .68rem; color: var(--lagon); text-transform: uppercase; }
+  .niv { display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; padding: 0 .4rem; font-family: var(--chrono); font-size: .68rem; font-weight: 700; text-transform: uppercase; clip-path: var(--biais); background: var(--surface-2); color: var(--doux); }
+  .niv--I, .niv--N { background: var(--soleil); color: var(--abysse); }
+  .niv--Z, .niv--R { background: var(--lagon); color: var(--abysse); }
+  .agenda--grand { margin-top: 1.2rem; }
+  .agenda--grand a { grid-template-columns: 8.5rem 8.5rem 1fr auto auto; padding: .9rem .4rem; }
+  .agenda--grand b { font-size: 1.05rem; }
+  .agenda__live { font-family: var(--titre); font-style: italic; font-weight: 800; text-transform: uppercase; color: var(--soleil); font-size: .85rem; }
+  @media (max-width: 700px) {
+    .agenda a, .agenda--grand a { grid-template-columns: auto 1fr; }
+    .agenda b { grid-column: 1 / -1; }
+    .agenda__ville { text-align: left; }
+    .niv { justify-self: start; }
+    .agenda__live { display: none; }
+  }
   .post__medailles { display: flex; gap: .5rem; margin: .4rem 0; }
   .med { display: grid; place-items: center; width: 4rem; padding: .4rem 0; font-family: var(--titre); font-style: italic; font-weight: 900; font-size: 1.8rem; line-height: 1; clip-path: var(--biais); }
   .med small { font-family: var(--chrono); font-style: normal; font-size: .6rem; font-weight: 700; text-transform: uppercase; }
