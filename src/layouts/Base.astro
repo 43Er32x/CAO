@@ -48,6 +48,8 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
       // Le premier rendu est retenu jusqu'à la fin du contenu (#fin-page) puis on se replace avant l'affichage (pagereveal).
       (function () {
         var CLE = "cao-defil", s = null;
+        // Position d'un élément sticky dans la page, comme s'il n'était pas collé
+        var hautNaturel = function (el) { var p = el.style.position; el.style.position = "static"; var h = el.getBoundingClientRect().top + scrollY; el.style.position = p; return h; };
         try { s = JSON.parse(sessionStorage.getItem(CLE) || "null"); sessionStorage.removeItem(CLE); } catch (e) {}
         if (s && s.p === location.pathname && Date.now() - s.t < 15000) {
           if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -57,23 +59,36 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
           // behavior "instant" : sinon html { scroll-behavior: smooth } fait défiler la page sous les yeux
           var aller = function () {
             var cible = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-            if (cible) cible.scrollIntoView({ block: "start", behavior: "instant" });
-            else scrollTo({ top: s.y, left: 0, behavior: "instant" });
+            if (cible) return cible.scrollIntoView({ block: "start", behavior: "instant" });
+            var y = s.y, ancre = s.sel && document.querySelectorAll(s.sel)[s.idx || 0];
+            if (ancre && s.colle) y = hautNaturel(ancre) - (parseFloat(getComputedStyle(ancre).top) || 0); // barre collée : début du nouvel onglet
+            else if (ancre) y = ancre.getBoundingClientRect().top + scrollY - s.haut; // l'onglet ou le menu reste exactement sous le doigt
+            scrollTo({ top: y, left: 0, behavior: "instant" });
           };
           addEventListener("pagereveal", aller, { once: true });
           document.addEventListener("DOMContentLoaded", aller, { once: true });
           addEventListener("load", aller, { once: true });
         }
-        var garder = function () { try { sessionStorage.setItem(CLE, JSON.stringify({ p: location.pathname, y: scrollY, t: Date.now() })); } catch (e) {} };
+        // On mémorise l'élément cliqué (barre d'onglets, formulaire…) et sa hauteur à l'écran, pour le remettre au même endroit
+        var garder = function (el) {
+          var d = { p: location.pathname, y: scrollY, t: Date.now() };
+          var ancre = el && el.closest && el.closest("nav, form, [data-ancre]");
+          if (ancre) {
+            var sel = ancre.id ? "#" + ancre.id : ancre.tagName.toLowerCase() + (ancre.classList[0] ? "." + ancre.classList[0] : "");
+            d.sel = sel; d.idx = Array.prototype.indexOf.call(document.querySelectorAll(sel), ancre); d.haut = ancre.getBoundingClientRect().top;
+            d.colle = getComputedStyle(ancre).position === "sticky" && hautNaturel(ancre) < ancre.getBoundingClientRect().top + scrollY - 2;
+          }
+          try { sessionStorage.setItem(CLE, JSON.stringify(d)); } catch (e) {}
+        };
         // Pour les pages qui rechargent elles-mêmes (location.search = …, form.submit())
-        window.caoGarderDefil = garder;
+        window.caoGarderDefil = function (el) { garder(el || document.activeElement); };
         document.addEventListener("click", function (e) {
           var a = e.target.closest && e.target.closest("a[href]");
           if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || a.target === "_blank") return;
-          if (a.origin === location.origin && a.pathname === location.pathname && a.search !== location.search) garder();
+          if (a.origin === location.origin && a.pathname === location.pathname && a.search !== location.search) garder(a);
         });
         document.addEventListener("submit", function (e) {
-          var f = e.target; if (f && (f.method || "get").toLowerCase() === "get" && new URL(f.action || location.href, location.href).pathname === location.pathname) garder();
+          var f = e.target; if (f && (f.method || "get").toLowerCase() === "get" && new URL(f.action || location.href, location.href).pathname === location.pathname) garder(f);
         });
       })();
     </script>
