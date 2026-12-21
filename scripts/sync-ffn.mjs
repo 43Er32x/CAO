@@ -23,7 +23,11 @@ const synchro = db.prepare("INSERT INTO synchros (debut) VALUES (datetime('now')
 let fiches = 0, compets = 0, erreurs = 0;
 const notes = [];
 
-for (const s of [saison, saison - 1]) {
+// Saison en cours et précédente à chaque passage ; annuaires plus anciens (publiés depuis 2019) une seule fois s'ils manquent
+const dejaLues = new Set(db.prepare("SELECT DISTINCT saison FROM qualifs").all().map((r) => r.saison));
+const anciennes = [];
+for (let s = saison - 2; s >= 2019; s--) if (!dejaLues.has(s)) anciennes.push(s);
+for (const s of [saison, saison - 1, ...anciennes]) {
   try {
     const liste = await appel(() => qualifs(s));
     db.prepare("DELETE FROM qualifs WHERE saison = ?").run(s);

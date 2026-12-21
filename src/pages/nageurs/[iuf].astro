@@ -69,7 +69,8 @@ const starsBattues = n.sexe ? (db.prepare(`WITH s AS (SELECT h.iuf, h.epreuve, h
 const stars = [...new Map(starsBattues.map((s) => [s.iuf, s])).values()];
 const nomStar = (nom: string) => `${prenomDe(nom)} ${nomDeFamille(nom).charAt(0)}${nomDeFamille(nom).slice(1).toLowerCase()}`;
 const sb = statsBadges();
-const qualifRecente = qualifs.length && qualifs[0].saison >= saison - 1 ? qualifs[0].saison : null;
+const qualifRecente = qualifs.length ? qualifs[0].saison : null;
+const saisonsQualif = [...new Set(qualifs.map((q) => q.saison))];
 const champsRecents = qualifRecente ? qualifs.filter((q) => q.saison === qualifRecente) : [];
 const rar = (nb: number) => rarete(nb ?? 0, sb.total);
 const resume = db.prepare(`SELECT COUNT(*) nb, MIN(date) premier, COUNT(DISTINCT COALESCE(idcpt, date || lieu)) compets, COUNT(DISTINCT club) clubs FROM chronos WHERE iuf = ?`).get(iuf) as any;
@@ -141,7 +142,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <h1><span>{prenom}</span><span class="profil__nom">{nomDeFamille(n.nom)}</span></h1>
         {qualifRecente || nbRCabs || saisonsCAO || doyen || benjamin || stars.length ? (
           <p class="profil__rc">
-            {qualifRecente ? <a href="/competition" class="bdg bdg--qualif" title={`Dans l'annuaire des qualifiés FFN ${qualifRecente - 1}-${qualifRecente} : ${champsRecents.map((q) => `${q.competition} (${JSON.parse(q.epreuves).join(", ")})`).join(" ; ")}. ${rar(sb.qualifies[qualifRecente])}`}>🏆 {n.sexe === "F" ? "QUALIFIÉE" : "QUALIFIÉ"} {qualifRecente - 1}-{String(qualifRecente).slice(2)}{champsRecents.length > 1 ? ` · ${champsRecents.length} CHAMPIONNATS` : ` · ${champsRecents[0].competition.toUpperCase()}`}</a> : null}
+            {qualifRecente ? <a href="/competition" class="bdg bdg--qualif" title={`Dans l'annuaire des qualifiés FFN ${qualifRecente - 1}-${qualifRecente} : ${champsRecents.map((q) => `${q.competition} (${JSON.parse(q.epreuves).join(", ")})`).join(" ; ")}. ${saisonsQualif.length > 1 ? `Qualifié${n.sexe === "F" ? "e" : ""} sur ${saisonsQualif.length} saisons : ${saisonsQualif.map((s) => `${s - 1}-${String(s).slice(2)}`).join(" ; ")}. ` : ""}${rar(sb.qualifies[qualifRecente])}`}>🏆 {n.sexe === "F" ? "QUALIFIÉE" : "QUALIFIÉ"} {qualifRecente - 1}-{String(qualifRecente).slice(2)}{champsRecents.length > 1 ? ` · ${champsRecents.length} CHAMPIONNATS` : ` · ${champsRecents[0].competition.toUpperCase()}`}</a> : null}
             {nbRCabs ? <a href={`/competition/records?sexe=${n.sexe}`} class="rc-b" title={rar(sb.records)}>🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO {genreRC.toUpperCase()}</a> : null}
             {saisonsCAO ? <span class={`bdg bdg--fidele niv-${Math.min(saisonsCAO, 7)}`} title={`${saisonsCAO} saison${saisonsCAO > 1 ? "s" : ""} de compétition avec le CAO. ${saisonsCAO} saisons ou plus : ${rar(sb.fidele[saisonsCAO - 1]).replace("Badge détenu par ", "")}`}>💙 {saisonsCAO} SAISON{saisonsCAO > 1 ? "S" : ""} AU CAO</span> : null}
             {doyen ? <span class="bdg bdg--age" title={`${n.sexe === "F" ? "La nageuse la plus âgée" : "Le nageur le plus âgé"} du CAO en compétition cette saison. Badge unique : un${n.sexe === "F" ? "e seule nageuse" : " seul nageur"} (ou ex aequo) sur ${sb.total}`}>🦉 {n.sexe === "F" ? "DOYENNE" : "DOYEN"} DU CAO</span> : null}
