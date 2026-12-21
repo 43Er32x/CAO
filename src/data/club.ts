@@ -182,15 +182,50 @@ export const CALENDRIER = [
   { date: "Lundi 14 septembre", titre: "Reprise des entraînements", texte: "Bonne saison à toutes et à tous !" },
 ];
 
-export const FAQ = [
-  { q: "Comment s'inscrire ?", r: "Uniquement en ligne, sur la page Inscription de ce site : un compte famille, le groupe, le dossier, le paiement. Si le groupe est complet, la liste d'attente est automatique." },
-  { q: "Faut-il un certificat médical ?", r: "Le questionnaire de santé fait partie de l'inscription en ligne. Si une réponse est positive, un certificat médical de moins de 6 mois est nécessaire." },
-  { q: "Quels documents fournir ?", r: "Questionnaire de santé, autorisation de droit à l'image et, pour les mineurs, autorisation parentale : tout se remplit pendant l'inscription en ligne." },
-  { q: "Chèques CE, ANCV, coupons sport ?", r: "Les chèques ANCV et coupons sport ne sont plus acceptés depuis janvier 2024. Pour un chèque CE, choisissez « autre moyen de règlement » et venez à la permanence (chèque de caution du même montant en attendant)." },
-  { q: "J'ai besoin d'une attestation pour mon CE", r: "L'attestation d'adhésion se télécharge depuis « Mes inscriptions », dès le paiement validé." },
-  { q: "Je veux changer de groupe", r: "Vérifiez d'abord les places disponibles sur la page Inscription et l'accord des entraîneurs, puis écrivez au club." },
-  { q: "Pourquoi le club ne répond pas tout de suite ?", r: "Le CAO Natation est une association loi 1901 gérée par une dizaine de bénévoles qui travaillent à côté. La boîte mail est fermée pendant les vacances scolaires : réponse sous 7 jours en période d'inscription." },
+export type QR = { q: string; r: string };
+/** FAQ par thème : page Contact, page Inscriptions (thème « inscriptions ») et serveur MCP. Réponses tirées du site actuel du club. */
+export const FAQ_THEMES: { id: string; titre: string; emoji: string; questions: QR[] }[] = [
+  { id: "inscriptions", titre: "Inscriptions et paiement", emoji: "📝", questions: [
+    { q: "Comment s'inscrire ?", r: "Uniquement en ligne, sur la page Inscription de ce site : un compte famille, le groupe, le dossier, le paiement. Si le groupe est complet, la liste d'attente est automatique." },
+    { q: "Quand ouvrent les inscriptions ?", r: "Réinscriptions des adhérents de la saison précédente à partir du lundi 6 juillet, nouvelles inscriptions ouvertes à tous à partir du lundi 3 août, dans la limite des places. Reprise des entraînements le lundi 14 septembre." },
+    { q: "Ma place est-elle garantie si j'étais déjà au club ?", r: "Non : les places sont limitées. Une fois un groupe complet, la place n'est plus garantie, même pour les anciens adhérents. Inscrivez-vous dès l'ouverture." },
+    { q: "Faut-il passer un test de niveau ?", r: "Oui pour l'Initiation, la Pré-compétition, la compétition et la natation artistique : test obligatoire début septembre." },
+    { q: "Faut-il un certificat médical ?", r: "Le questionnaire de santé fait partie de l'inscription en ligne. Si une réponse est positive, un certificat médical de moins de 6 mois est nécessaire." },
+    { q: "Quels documents fournir ?", r: "Questionnaire de santé, autorisation de droit à l'image et, pour les mineurs, autorisation parentale : tout se remplit pendant l'inscription en ligne." },
+    { q: "Comment payer ?", r: "Par carte bancaire en une ou trois fois pendant l'inscription, ou à la permanence. -10 % dès la 2e inscription de la même famille." },
+    { q: "Chèques CE, ANCV, coupons sport ?", r: "Les chèques ANCV et coupons sport ne sont plus acceptés depuis janvier 2024. Pour un chèque CE, choisissez « autre moyen de règlement » et venez à la permanence (chèque de caution du même montant en attendant)." },
+    { q: "J'ai besoin d'une attestation pour mon CE", r: "L'attestation d'adhésion se télécharge depuis « Mes inscriptions », dès le paiement validé." },
+    { q: "Je veux changer de groupe", r: "Vérifiez d'abord les places disponibles sur la page Inscription et l'accord des entraîneurs, puis écrivez au club." },
+    { q: "Peut-on s'inscrire à la journée des associations ?", r: "Non : on vous répond sur place, mais aucune inscription ni aucun règlement ne se fait ce jour-là." },
+  ] },
+  { id: "activites", titre: "Activités et niveaux", emoji: "🏊", questions: [
+    { q: "À partir de quel âge ?", r: "Dès la petite section avec le jardin aquatique (séances ludiques de 30 ou 45 min, groupes par année de naissance). Le club accueille de 3 à 80 ans." },
+    { q: "Mon enfant ne sait pas nager, quel groupe ?", r: "Avant 6 ans : le jardin aquatique. Ensuite : l'école de natation (groupes Initiation Jaune), qui vise d'abord le Savoir-Nager en Sécurité." },
+    { q: "Comment entrer dans un groupe compétition ?", r: "La natation course accueille les nageurs de 8 ans et plus. L'entrée dans un groupe compétition est décidée par les entraîneurs : assiduité, régularité, investissement et objectifs sportifs. Test de niveau obligatoire en septembre." },
+    { q: "Je suis adulte et je ne sais pas nager", r: "Le groupe Adultes débutants est fait pour vous : le mardi de 18 h 30 à 19 h 15, groupes de 10 personnes, ambiance bienveillante, aquaphobes bienvenus." },
+    { q: "Quel niveau pour la natation loisir adulte ?", r: "Dès 18 ans, il faut savoir nager 50 m dans deux nages. Les séances se font en grand bassin (25 ou 50 m) avec un éducateur qui adapte au niveau de chacun." },
+    { q: "Il y a des activités sans savoir nager vite ?", r: "Oui : l'Aquaform pour les adultes (Aquatonic, ludique et sportif, et Aqua-training en circuit), avec vélo, élastiques, haltères et frites." },
+    { q: "Je suis triathlète, je peux m'entraîner au club ?", r: "Oui, les triathlètes sont bienvenus en natation course, avec un niveau requis (test en septembre)." },
+    { q: "Le club fait-il du water-polo ?", r: "Oui, depuis plus de 30 ans : pour les adultes dès 18 ans, tous niveaux, le mardi et le samedi (entraînements et matchs)." },
+    { q: "Et la natation artistique ?", r: "7 niveaux, de Loisir à Juniors/Séniors, en grand bassin. Elle s'adresse aux enfants passés par l'École de natation ou l'Initiation. Test de niveau en septembre." },
+  ] },
+  { id: "club", titre: "Contacter le club", emoji: "💬", questions: [
+    { q: "Peut-on appeler le club ?", r: "Non, le club n'a pas de téléphone. Écrivez à contact@cao-natation.com ou passez à la permanence." },
+    { q: "Où et quand est la permanence ?", r: "Lundi et vendredi, de 18 h à 20 h (hors vacances scolaires), au local du CAO : 1er étage de la piscine d'Orsay, bureau de la section natation." },
+    { q: "Pourquoi le club ne répond pas tout de suite ?", r: "Le CAO Natation est une association loi 1901 gérée par une dizaine de bénévoles qui travaillent à côté. La boîte mail est fermée pendant les vacances scolaires : réponse sous 7 jours en période d'inscription." },
+  ] },
+  { id: "site", titre: "Le site, ton compte et tes résultats", emoji: "📈", questions: [
+    { q: "D'où viennent les temps et les résultats ?", r: "De l'extranat de la Fédération Française de Natation (données publiques). Ils sont mis à jour automatiquement chaque nuit, vers 6 h." },
+    { q: "Comment lier ma fiche nageur à mon compte ?", r: "Mon espace → Ma fiche : cherche ta fiche, clique sur « C'est moi », puis montre le QR code à ton entraîneur, qui le scanne pour valider." },
+    { q: "Puis-je ajouter une photo, une bio, mon Strava ?", r: "Oui, une fois ta fiche liée : bio courte, liens Strava et Instagram. La photo est réservée aux nageurs majeurs." },
+    { q: "Je ne veux pas que ma fiche apparaisse", r: "Si ta fiche est liée à ton compte, bouton « Masquer cette fiche » sur la fiche. Sinon, « Demander le retrait de cette fiche » en bas de la fiche : le club la masque après vérification. Les données restent publiques sur le site de la FFN." },
+    { q: "Comment recevoir les résultats et les actus ?", r: "Mon espace → Notifications : active les notifications sur ton appareil, et suis les nageurs qui t'intéressent pour recevoir leurs résultats." },
+    { q: "Puis-je poser des questions à une IA sur mes temps ?", r: "Oui : Mon espace → Assistant IA. Crée une clé API et ajoute le serveur MCP du club à ton assistant (Claude, ChatGPT, Le Chat, Cursor…)." },
+    { q: "Ce site est-il le site officiel du club ?", r: "Non : c'est une proposition de refonte non officielle. Le site officiel reste www.cao-natation.com." },
+  ] },
 ];
+/** Thème inscriptions (page Inscriptions) */
+export const FAQ = FAQ_THEMES[0].questions;
 
 export const ACTUALITES = [
   { date: "2026-07-17", titre: "Réinscriptions saison 2026/2027 : c'est parti !", texte: "Réinscriptions dès le 6 juillet, nouvelles inscriptions dès le 3 août, reprise le 14 septembre. Places limitées : inscrivez-vous dès l'ouverture." },

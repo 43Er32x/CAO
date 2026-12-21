@@ -6,6 +6,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "./db.mjs";
+import { CLUB, FAQ_THEMES, CALENDRIER, ACTIVITES } from "../data/club";
 import { epreuveLongue, trierEpreuves, saisonDe, recordsClub, chronosNageur } from "./chronos.mjs";
 
 db.exec(`CREATE TABLE IF NOT EXISTS mcp_jetons (
@@ -74,6 +75,24 @@ const P_BASSIN = { type: "string", enum: ["25", "50"], description: "Bassin en m
 const P_EPREUVE = { type: "string", description: "Épreuve, ex. « 50 papillon », « 100 NL », « 200 4 nages », « 100 dos »." };
 
 export const OUTILS = [
+  { name: "faq_club", description: "Questions fréquentes du CAO Natation (CA Orsay) : inscriptions, paiement, certificat médical, tests de niveau, activités et âges, contact et permanence, fonctionnement du site. Sans recherche : toutes les questions.", inputSchema: { type: "object", properties: { recherche: { type: "string", description: "Mots-clés (ex. « certificat », « paiement », « adulte débutant »). Vide = toute la FAQ." } } },
+    run: (c, a) => {
+      const mots = plat(a.recherche).split(/\s+/).filter((m) => m.length >= 3);
+      const out = [];
+      for (const t of FAQ_THEMES) {
+        const qs = t.questions.map((f) => ({ ...f, score: mots.filter((m) => plat(f.q + " " + f.r).includes(m)).length })).filter((f) => !mots.length || f.score > 0);
+        if (qs.length) out.push(`## ${t.titre}\n` + qs.sort((x, y) => y.score - x.score).map((f) => `Q : ${f.q}\nR : ${f.r}`).join("\n\n"));
+      }
+      return (out.length ? out.join("\n\n") : "Aucune question ne correspond. Toute la FAQ : appelle faq_club sans recherche.") + `\n\nPage : https://cao.getyourunicorn.com/contact#faq · Contact : ${CLUB.email}`;
+    } },
+  { name: "infos_club", description: "Infos pratiques du CAO Natation : contact, permanence, calendrier de la saison (inscriptions, tests, reprise) et liste des activités avec leur public.", inputSchema: { type: "object", properties: {} },
+    run: () => [
+      `${CLUB.nom} · ${CLUB.email} · pas de téléphone`,
+      `Permanence : ${CLUB.permanence}, ${CLUB.permanenceLieu}`,
+      "Calendrier de la saison :", ...CALENDRIER.map((x) => `- ${x.date} : ${x.titre}. ${x.texte}`),
+      "Activités :", ...ACTIVITES.map((x) => `- ${x.nom} (${x.public}) : ${x.accroche} ${x.infos.join(" ; ").replace(/&amp;/g, "&")}`),
+      `Inscriptions en ligne : https://cao.getyourunicorn.com/inscriptions · Site officiel : ${CLUB.siteOfficiel}`,
+    ].join("\n") },
   { name: "mon_profil", description: "Profil de l'utilisateur connecté : sa fiche nageur liée (si elle existe) et les nageurs qu'il suit sur le site du CAO Natation (CA Orsay).", inputSchema: { type: "object", properties: {} },
     run: (c) => {
       const f = ficheDe(c.id);
@@ -144,7 +163,7 @@ export const OUTILS = [
 
 // ---------- JSON-RPC ----------
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const INSTRUCTIONS = "Données FFN (extranat) des nageurs du CAO Natation, CA Orsay (site non officiel). Temps au format m:ss.cc. Sans précision, « je », « moi », « mes temps » désignent le nageur lié au compte (voir mon_profil). Pour un autre nageur, utilise chercher_nageur puis son IUF.";
+const INSTRUCTIONS = "Pour les questions pratiques sur le club (inscriptions, paiement, certificat, horaires, contact), utilise faq_club et infos_club. Données FFN (extranat) des nageurs du CAO Natation, CA Orsay (site non officiel). Temps au format m:ss.cc. Sans précision, « je », « moi », « mes temps » désignent le nageur lié au compte (voir mon_profil). Pour un autre nageur, utilise chercher_nageur puis son IUF.";
 export function repondre(compte, msg) {
   const { id, method, params } = msg ?? {};
   const ok = (result) => ({ jsonrpc: "2.0", id, result });

@@ -1,7 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
-import { CLUB } from "../data/club";
+import { CLUB, FAQ_THEMES } from "../data/club";
 const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique", "École de natation", "Natation course", "Natation artistique", "Natation loisir", "Aquaform", "Water-polo", "Partenariat"];
 ---
 <Base titre="Contact">
@@ -10,6 +10,7 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
     <div class="conteneur contact">
       <div>
         <p class="intro">Le club n'a pas de téléphone : écrivez-nous ou passez à la permanence. Les bénévoles répondent sous 7 jours en période d'inscription. La boîte mail est fermée pendant les vacances scolaires.</p>
+        <p><a class="lien-faq" href="#faq">Voir d'abord les questions fréquentes ↓</a></p>
         <div class="carte">
           <h3>Permanence</h3>
           <p><strong>{CLUB.permanence}</strong><br />{CLUB.permanenceLieu}</p>
@@ -26,6 +27,25 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
       </form>
     </div>
   </section>
+  <section class="section" id="faq">
+    <div class="conteneur">
+      <span class="surtitre">Questions fréquentes</span>
+      <h2 class="faq-titre">Avant d'écrire, <em>la réponse est peut-être ici.</em></h2>
+      <div class="faq-outils">
+        <input type="search" placeholder="Chercher : certificat, paiement, test, horaires…" data-faq-cherche aria-label="Chercher dans la FAQ" />
+        <nav class="faq-themes">{FAQ_THEMES.map((t) => <a href={`#faq-${t.id}`}>{t.emoji} {t.titre}</a>)}</nav>
+      </div>
+      <p class="faq-vide" data-faq-vide hidden>Aucune question ne correspond : écrivez-nous avec le formulaire ci-dessus.</p>
+      <div class="faq-grille">
+        {FAQ_THEMES.map((t) => (
+          <div class="faq-bloc" id={`faq-${t.id}`} data-faq-bloc>
+            <h3>{t.emoji} {t.titre}</h3>
+            {t.questions.map((f) => <details data-faq-q><summary>{f.q}</summary><p>{f.r}</p></details>)}
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
 </Base>
 <script>
   const f = document.getElementById("formulaire") as HTMLFormElement;
@@ -33,6 +53,22 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
     e.preventDefault();
     const d = new FormData(f);
     location.href = `mailto:contact@cao-natation.com?subject=${encodeURIComponent("[" + d.get("sujet") + "] Question")}&body=${encodeURIComponent(String(d.get("message")))}`;
+  });
+  // Recherche dans la FAQ (sans accents)
+  const plat = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+  const champ = document.querySelector<HTMLInputElement>("[data-faq-cherche]");
+  champ?.addEventListener("input", () => {
+    const mots = plat(champ.value).split(/\s+/).filter(Boolean);
+    let total = 0;
+    document.querySelectorAll<HTMLElement>("[data-faq-bloc]").forEach((b) => {
+      let n = 0;
+      b.querySelectorAll<HTMLDetailsElement>("[data-faq-q]").forEach((d) => {
+        const ok = mots.every((m) => plat(d.textContent ?? "").includes(m));
+        d.hidden = !ok; d.open = ok && mots.length > 0; if (ok) n++;
+      });
+      b.hidden = n === 0; total += n;
+    });
+    document.querySelector<HTMLElement>("[data-faq-vide]")!.hidden = total > 0;
   });
 </script>
 <style>
@@ -42,5 +78,22 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
   .formulaire select, .formulaire textarea { font: inherit; padding: .8rem 1rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); }
   .formulaire select:focus, .formulaire textarea:focus { border-color: var(--ocean); outline: none; }
   .aide { font-size: .85rem; color: #6b7aa0; margin: 0; }
-  @media (max-width: 860px) { .contact { grid-template-columns: 1fr; } }
+  .faq-titre em { color: var(--ocean); }
+  .faq-outils { display: grid; gap: 1rem; margin: 1.5rem 0 2rem; }
+  .faq-outils input { font: inherit; padding: .9rem 1.1rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); max-width: 36rem; }
+  .faq-outils input:focus { border-color: var(--ocean); outline: none; }
+  .faq-themes { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .faq-themes a { padding: .45rem .9rem; border: 1px solid var(--trait-hex); border-radius: 99px; text-decoration: none; font-weight: 700; font-size: .9rem; color: var(--fort); }
+  .faq-themes a:hover { border-color: var(--ocean); }
+  .faq-grille { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem 4rem; align-items: start; }
+  .faq-bloc { scroll-margin-top: 7rem; }
+  .faq-bloc h3 { margin: 0 0 .4rem; }
+  .faq-bloc details { border-bottom: 1px solid var(--trait-hex); padding: .9rem 0; }
+  .faq-bloc summary { font-weight: 800; cursor: pointer; color: var(--fort); list-style: none; display: flex; justify-content: space-between; gap: 1rem; }
+  .faq-bloc summary::-webkit-details-marker { display: none; }
+  .faq-bloc summary::after { content: "+"; font-size: 1.4rem; line-height: 1; color: var(--ocean); }
+  .faq-bloc details[open] summary::after { content: "−"; }
+  .faq-bloc p { margin: .6rem 0 0; color: var(--doux); line-height: 1.6; }
+  .faq-vide { color: var(--doux); }
+  @media (max-width: 860px) { .contact { grid-template-columns: 1fr; } .faq-grille { grid-template-columns: 1fr; } }
 </style>
