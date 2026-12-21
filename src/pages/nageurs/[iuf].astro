@@ -7,7 +7,7 @@ import { FFN } from "../../lib/ffn.mjs";
 import Progression from "../../components/Progression.astro";
 import Partage from "../../components/Partage.astro";
 import { derniereCompetitionNageur, epreuveCourte, ecart } from "../../lib/actus.mjs";
-import { chronosNageur, trierEpreuves, saisonDe, NAGES, assurerHistorique, recordsClub, badgeClub } from "../../lib/chronos.mjs";
+import { chronosNageur, trierEpreuves, saisonDe, NAGES, assurerHistorique, recordsClub, badgeClub, statsBadges, rarete } from "../../lib/chronos.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr, categorie, saisonCourante } from "../../lib/nageur";
 
 const iuf = String(Astro.params.iuf).replace(/\D/g, "");
@@ -68,6 +68,8 @@ const starsBattues = n.sexe ? (db.prepare(`WITH s AS (SELECT h.iuf, h.epreuve, h
   WHERE m.cs < s.cs ORDER BY (s.cs - m.cs) * 1.0 / s.cs DESC`).all(n.sexe, iuf) as any[]) : [];
 const stars = [...new Map(starsBattues.map((s) => [s.iuf, s])).values()];
 const nomStar = (nom: string) => `${prenomDe(nom)} ${nomDeFamille(nom).charAt(0)}${nomDeFamille(nom).slice(1).toLowerCase()}`;
+const sb = statsBadges();
+const rar = (nb: number) => rarete(nb ?? 0, sb.total);
 const resume = db.prepare(`SELECT COUNT(*) nb, MIN(date) premier, COUNT(DISTINCT COALESCE(idcpt, date || lieu)) compets, COUNT(DISTINCT club) clubs FROM chronos WHERE iuf = ?`).get(iuf) as any;
 const ancienNageur = (n.cao_fin ?? "9999") < `${saison - 1}-09-01`;
 const ailleurs = n.club && n.club !== "CA ORSAY" ? n.club : null;
@@ -137,11 +139,11 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <h1><span>{prenom}</span><span class="profil__nom">{nomDeFamille(n.nom)}</span></h1>
         {nbRCabs || saisonsCAO || doyen || benjamin || stars.length ? (
           <p class="profil__rc">
-            {nbRCabs ? <a href={`/competition/records?sexe=${n.sexe}`} class="rc-b">🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO {genreRC.toUpperCase()}</a> : null}
-            {saisonsCAO ? <span class={`bdg bdg--fidele niv-${Math.min(saisonsCAO, 7)}`} title={`${saisonsCAO} saison${saisonsCAO > 1 ? "s" : ""} de compétition avec le CAO`}>💙 {saisonsCAO} SAISON{saisonsCAO > 1 ? "S" : ""} AU CAO</span> : null}
-            {doyen ? <span class="bdg bdg--age" title={`${n.sexe === "F" ? "La nageuse la plus âgée" : "Le nageur le plus âgé"} du CAO en compétition cette saison`}>🦉 {n.sexe === "F" ? "DOYENNE" : "DOYEN"} DU CAO</span> : null}
-            {benjamin ? <span class="bdg bdg--age" title={`${n.sexe === "F" ? "La nageuse la plus jeune" : "Le nageur le plus jeune"} du CAO en compétition cette saison`}>🐣 {n.sexe === "F" ? "BENJAMINE" : "BENJAMIN"} DU CAO</span> : null}
-            {stars.length ? <a class="bdg bdg--star" href={`/nageurs/comparer?a=${iuf}&b=${stars[0].iuf}&bassin=${stars[0].bassin}&age=${stars[0].age}`} title={`Plus rapide que ${nomStar(stars[0].nom)} au même âge (${stars[0].epreuve} ${stars[0].bassin} m à ${stars[0].age} ans)`}>⭐ COMME UNE STAR</a> : null}
+            {nbRCabs ? <a href={`/competition/records?sexe=${n.sexe}`} class="rc-b" title={rar(sb.records)}>🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO {genreRC.toUpperCase()}</a> : null}
+            {saisonsCAO ? <span class={`bdg bdg--fidele niv-${Math.min(saisonsCAO, 7)}`} title={`${saisonsCAO} saison${saisonsCAO > 1 ? "s" : ""} de compétition avec le CAO. ${saisonsCAO} saisons ou plus : ${rar(sb.fidele[saisonsCAO - 1]).replace("Badge détenu par ", "")}`}>💙 {saisonsCAO} SAISON{saisonsCAO > 1 ? "S" : ""} AU CAO</span> : null}
+            {doyen ? <span class="bdg bdg--age" title={`${n.sexe === "F" ? "La nageuse la plus âgée" : "Le nageur le plus âgé"} du CAO en compétition cette saison. Badge unique : un${n.sexe === "F" ? "e seule nageuse" : " seul nageur"} (ou ex aequo) sur ${sb.total}`}>🦉 {n.sexe === "F" ? "DOYENNE" : "DOYEN"} DU CAO</span> : null}
+            {benjamin ? <span class="bdg bdg--age" title={`${n.sexe === "F" ? "La nageuse la plus jeune" : "Le nageur le plus jeune"} du CAO en compétition cette saison. Badge unique : un${n.sexe === "F" ? "e seule nageuse" : " seul nageur"} (ou ex aequo) sur ${sb.total}`}>🐣 {n.sexe === "F" ? "BENJAMINE" : "BENJAMIN"} DU CAO</span> : null}
+            {stars.length ? <a class="bdg bdg--star" href={`/nageurs/comparer?a=${iuf}&b=${stars[0].iuf}&bassin=${stars[0].bassin}&age=${stars[0].age}`} title={`Plus rapide que ${nomStar(stars[0].nom)} au même âge (${stars[0].epreuve} ${stars[0].bassin} m à ${stars[0].age} ans). ${rar(sb.star)}`}>⭐ COMME UNE STAR</a> : null}
           </p>
         ) : null}
         {ailleurs ? <p class="profil__ailleurs">Aujourd'hui licencié{n.sexe === "F" ? "e" : ""} à <b>{ailleurs}</b></p> : null}
@@ -209,11 +211,11 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               <div class="carte carte--badges">
                 <h3>🎖 Badges</h3>
                 <p class="bdg-titre">Fidèle au CAO <span>{saisonsCAO} saison{saisonsCAO > 1 ? "s" : ""}</span></p>
-                <ol class="fidele">{[1, 2, 3, 4, 5, 6, 7].map((k) => <li class={k <= saisonsCAO ? "ok" : undefined} title={`${k} saison${k > 1 ? "s" : ""} au CAO`}>{k === 7 && saisonsCAO > 7 ? `${saisonsCAO}` : k}</li>)}</ol>
+                <ol class="fidele">{[1, 2, 3, 4, 5, 6, 7].map((k) => <li class={k <= saisonsCAO ? "ok" : undefined} title={`${k} saison${k > 1 ? "s" : ""} au CAO ou plus. ${rar(sb.fidele[k - 1])}`}>{k === 7 && saisonsCAO > 7 ? `${saisonsCAO}` : k}</li>)}</ol>
                 {doyen ? <p class="bdg-ligne">🦉 <b>{n.sexe === "F" ? "Doyenne" : "Doyen"} du CAO</b> : {n.sexe === "F" ? "la nageuse la plus âgée" : "le nageur le plus âgé"} en compétition cette saison.</p> : null}
                 {benjamin ? <p class="bdg-ligne">🐣 <b>{n.sexe === "F" ? "Benjamine" : "Benjamin"} du CAO</b> : {n.sexe === "F" ? "la nageuse la plus jeune" : "le nageur le plus jeune"} en compétition cette saison.</p> : null}
                 {stars.length ? (
-                  <div class="bdg-ligne">⭐ <b>Comme une star</b> : plus rapide au même âge que
+                  <div class="bdg-ligne">⭐ <b title={rar(sb.star)}>Comme une star</b> : plus rapide au même âge que
                     <ul class="bref">{stars.slice(0, 5).map((s) => <li><a href={`/nageurs/comparer?a=${iuf}&b=${s.iuf}&bassin=${s.bassin}&age=${s.age}`}>{nomStar(s.nom)}</a><b>{s.epreuve} · {s.bassin} m · {s.age} ans</b></li>)}</ul>
                   </div>
                 ) : null}
@@ -268,7 +270,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                     <td class="date">{dateFr(l.date)}</td>
                     <td><b>{l.epreuve}</b></td>
                     <td>{l.bassin} m</td>
-                    <td class="d temps">{l.rc === "club" ? <a class="rc-b" href={urlRC(l.epreuve, l.bassin)} title={`Record du CAO ${genreRC}, toutes catégories : voir tous les records`}>RECORD CAO</a> : l.rc === "age" ? <a class="rc-b rc-b--age" href={urlRC(l.epreuve, l.bassin, l.age)} title={`Record du CAO ${genreRC} à ${l.age} ans : voir tous les records`}>RECORD CAO {l.age} ANS</a> : null}{sansZero(l.temps)}{l.mpp ? <i class="mpp-b" title="Record personnel actuel">★</i> : l.rp && !l.premier ? <i class="rp-b">RP</i> : null}{l.gros ? <i class="bdg-c bdg-c--gros" title={`Grosse progression : record perso amélioré de ${(l.gain * 100).toFixed(1).replace(".", ",")} % d'un coup`}>📈 −{(l.gain * 100).toFixed(0)} %</i> : null}{l.serie ? <i class="bdg-c bdg-c--serie" title={`En série : record perso battu sur ${l.serie} compétitions d'affilée dans cette épreuve`}>🔥 ×{l.serie}</i> : null}</td>
+                    <td class="d temps">{l.rc === "club" ? <a class="rc-b" href={urlRC(l.epreuve, l.bassin)} title={`Record du CAO ${genreRC}, toutes catégories. ${rar(sb.records)}. Voir tous les records`}>RECORD CAO</a> : l.rc === "age" ? <a class="rc-b rc-b--age" href={urlRC(l.epreuve, l.bassin, l.age)} title={`Record du CAO ${genreRC} à ${l.age} ans : voir tous les records`}>RECORD CAO {l.age} ANS</a> : null}{sansZero(l.temps)}{l.mpp ? <i class="mpp-b" title="Record personnel actuel">★</i> : l.rp && !l.premier ? <i class="rp-b">RP</i> : null}{l.gros ? <i class="bdg-c bdg-c--gros" title={`Grosse progression : record perso amélioré de ${(l.gain * 100).toFixed(1).replace(".", ",")} % d'un coup. ${rar(sb.gros)}`}>📈 −{(l.gain * 100).toFixed(0)} %</i> : null}{l.serie ? <i class="bdg-c bdg-c--serie" title={`En série : record perso battu sur ${l.serie} compétitions d'affilée dans cette épreuve. ${rar(sb.serie)}`}>🔥 ×{l.serie}</i> : null}</td>
                     <td class="d">{l.points ?? "–"}</td>
                     <td class="d">{l.age ?? ""}</td>
                     <td>{l.idcpt ? <a href={`${FFN}/resultats.php?idact=nat&idcpt=${l.idcpt}`} target="_blank" rel="noopener">{l.lieu}</a> : l.lieu}</td>

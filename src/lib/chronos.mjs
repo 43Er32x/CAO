@@ -15,7 +15,10 @@ export const saisonDe = (d) => (Number(d.slice(5, 7)) >= 9 ? Number(d.slice(0, 4
 /** Seuils des badges de chrono : grosse progression (gain relatif sur le record perso) et série minimale */
 export const SEUIL_GROS = 0.1, SERIE_MIN = 4;
 export function chronosNageur(iuf) {
-  const lignes = db.prepare("SELECT * FROM chronos WHERE iuf = ? ORDER BY date, centiemes DESC").all(iuf);
+  return marquer(db.prepare("SELECT * FROM chronos WHERE iuf = ? ORDER BY date, centiemes DESC").all(iuf));
+}
+/** Marque les chronos d'un nageur (triés par date) : rp, premier, mpp, gain/gros, serie */
+function marquer(lignes) {
   const meilleur = new Map();
   for (const l of lignes) {
     const k = `${l.epreuve}|${l.bassin}`;
@@ -48,6 +51,49 @@ export function chronosNageur(iuf) {
   function finir(e) { if (e.serie >= SERIE_MIN && e.meilleure) e.meilleure.serie = e.serie; e.meilleure = null; }
   for (const e of parEpreuve.values()) finir(e);
   return lignes;
+}
+
+/**
+ * Rareté des badges : part des nageurs du CAO (hors stars et masqués) qui détiennent chaque badge. Mis en cache 1 heure.
+ * Renvoie { total, records, star, gros, serie, fidele: [nb ≥ 1 saison, ≥ 2, …], doyen, benjamin }.
+ */
+let cacheStats = null;
+export function statsBadges() {
+  if (cacheStats && cacheStats.t > Date.now() - 3_600_000) return cacheStats.v;
+  // Tous les nageurs passés par le CAO, anciens compris
+  const base = "n.etoile IS NULL AND n.masque = 0 AND n.actif = 1 AND n.cao_fin IS NOT NULL";
+  const total = db.prepare(`SELECT COUNT(*) n FROM nageurs n WHERE ${base}`).get().n;
+  const records = db.prepare(`WITH r AS (SELECT n.sexe, h.epreuve, h.bassin, MIN(h.centiemes) cs FROM chronos h JOIN nageurs n ON n.iuf = h.iuf
+      WHERE h.club = 'CA ORSAY' AND n.etoile IS NULL AND n.masque = 0 GROUP BY 1, 2, 3)
+    SELECT COUNT(DISTINCT h.iuf) n FROM chronos h JOIN nageurs n ON n.iuf = h.iuf JOIN r ON r.sexe = n.sexe AND r.epreuve = h.epreuve AND r.bassin = h.bassin AND r.cs = h.centiemes
+    WHERE h.club = 'CA ORSAY' AND ${base}`).get().n;
+  const star = db.prepare(`WITH s AS (SELECT e.sexe, h.epreuve, h.bassin, h.age, MIN(h.centiemes) cs FROM chronos h JOIN nageurs e ON e.iuf = h.iuf WHERE e.etoile IS NOT NULL GROUP BY 1, 2, 3, 4)
+    SELECT COUNT(DISTINCT n.iuf) n FROM chronos h JOIN nageurs n ON n.iuf = h.iuf JOIN s ON s.sexe = n.sexe AND s.epreuve = h.epreuve AND s.bassin = h.bassin AND s.age = h.age
+    WHERE ${base} AND h.centiemes < s.cs`).get().n;
+  // Saisons au CAO
+  const saisons = new Map();
+  for (const r of db.prepare(`SELECT DISTINCT h.iuf, substr(h.date, 1, 7) m FROM chronos h JOIN nageurs n ON n.iuf = h.iuf WHERE h.club = 'CA ORSAY' AND ${base}`).iterate()) {
+    (saisons.get(r.iuf) ?? saisons.set(r.iuf, new Set()).get(r.iuf)).add(saisonDe(`${r.m}-01`));
+  }
+  const fidele = [];
+  for (const s of saisons.values()) for (let k = 1; k <= s.size; k++) fidele[k - 1] = (fidele[k - 1] ?? 0) + 1;
+  // Grosse progression et série : même calcul que sur la fiche, nageur par nageur
+  let gros = 0, serie = 0, cur = null, paquet = [];
+  const finir = () => { if (!paquet.length) return; const m = marquer(paquet); if (m.some((l) => l.gros)) gros++; if (m.some((l) => l.serie)) serie++; paquet = []; };
+  for (const l of db.prepare(`SELECT h.* FROM chronos h JOIN nageurs n ON n.iuf = h.iuf WHERE ${base} ORDER BY h.iuf, h.date, h.centiemes DESC`).iterate()) {
+    if (l.iuf !== cur) { finir(); cur = l.iuf; }
+    paquet.push(l);
+  }
+  finir();
+  const v = { total, records, star, gros, serie, fidele };
+  cacheStats = { t: Date.now(), v };
+  return v;
+}
+/** « 12 % des nageurs du CAO (98 sur 816) » */
+export function rarete(nb, total) {
+  if (!total) return "";
+  const p = (nb / total) * 100;
+  return `Badge détenu par ${p < 1 ? p.toFixed(1).replace(".", ",") : Math.round(p)} % des nageurs passés par le CAO, anciens compris (${nb} sur ${total})`;
 }
 
 /**
