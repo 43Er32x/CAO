@@ -65,6 +65,8 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
           addEventListener("load", aller, { once: true });
         }
         var garder = function () { try { sessionStorage.setItem(CLE, JSON.stringify({ p: location.pathname, y: scrollY, t: Date.now() })); } catch (e) {} };
+        // Pour les pages qui rechargent elles-mêmes (location.search = …, form.submit())
+        window.caoGarderDefil = garder;
         document.addEventListener("click", function (e) {
           var a = e.target.closest && e.target.closest("a[href]");
           if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || a.target === "_blank") return;

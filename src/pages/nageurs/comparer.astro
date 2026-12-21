@@ -159,6 +159,7 @@ Astro.response.headers.set("Cache-Control", A && B ? "public, max-age=300" : "pu
     if ((form.elements.namedItem("a") as HTMLSelectElement).value && (form.elements.namedItem("b") as HTMLSelectElement).value) {
       const q = new URLSearchParams(new FormData(form) as any);
       if (!q.get("age")) q.delete("age");
+      (window as any).caoGarderDefil?.();
       location.search = q.toString();
     }
   });
