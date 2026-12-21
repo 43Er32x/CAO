@@ -114,27 +114,36 @@ export function svgNageur(d, format = "portrait") {
     s += `<text x="${M}" y="${y}" font-family="${F}" font-weight="900" font-style="italic" font-size="${taille}" fill="#fff">${x(nom)}</text>`;
     y += portrait ? 64 : 52;
   }
-  const sous = lignes(`${d.competition}${d.lieu ? " · " + d.lieu : ""}${d.bassin ? ` · bassin ${d.bassin} m` : ""}`, portrait ? 48 : 64, portrait ? 2 : 1);
+  const serre = portrait && d.lignes.length >= 4; // beaucoup de courses : en-tête plus compact
+  const sous = lignes(`${d.competition}${d.lieu ? " · " + d.lieu : ""}${d.bassin ? ` · bassin ${d.bassin} m` : ""}`, portrait ? (serre ? 54 : 48) : 64, portrait && !serre ? 2 : 1);
   s += sous.map((l, i) => `<text x="${M}" y="${y + i * 44}" font-family="${F}" font-weight="600" font-size="${portrait ? 36 : 32}" fill="${GRIS}">${x(l)}</text>`).join("");
-  y += sous.length * 44 + (portrait ? 30 : 20);
+  y += sous.length * 44 + (portrait ? (serre ? 14 : 30) : 20);
   // Pastilles : médailles et records perso
   const m = d.medailles, cases = [[1, m.o, "OR"], [2, m.a, "ARGENT"], [3, m.b, "BRONZE"]].filter((c) => c[1] > 0);
-  const lh = portrait ? 130 : 84, lw = portrait ? 170 : 120;
-  cases.forEach(([p, n, lib], i) => { const xx = M + i * (lw + 18); s += losange(xx, y, lw, lh, MED[p][0]) + `<text x="${xx + lw / 2}" y="${y + lh * 0.62}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${portrait ? 84 : 56}" fill="${MED[p][1]}">${n}</text>` + (portrait ? `<text x="${xx + lw / 2}" y="${y + lh - 16}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="24" letter-spacing="3" fill="${MED[p][1]}">${lib}</text>` : ""); });
-  if (d.records) { const xx = M + cases.length * (lw + 18), w = portrait ? 250 : 190; s += losange(xx, y, w, lh, CYAN) + `<text x="${xx + w / 2}" y="${y + lh * 0.62}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${portrait ? 84 : 52}" fill="${NOIR}">${portrait ? d.records : d.records + " RP"}</text>` + (portrait ? `<text x="${xx + w / 2}" y="${y + lh - 16}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="24" letter-spacing="3" fill="${NOIR}">${d.records > 1 ? "RECORDS PERSOS" : "RECORD PERSO"}</text>` : ""); }
-  if (cases.length || d.records) y += lh + (portrait ? 60 : 0);
+  const lh = portrait ? (serre ? 96 : 130) : 84, lw = portrait ? (serre ? 140 : 170) : 120;
+  cases.forEach(([p, n, lib], i) => { const xx = M + i * (lw + 18); s += losange(xx, y, lw, lh, MED[p][0]) + `<text x="${xx + lw / 2}" y="${y + lh * 0.62}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${portrait ? Math.round(lh * 0.65) : 56}" fill="${MED[p][1]}">${n}</text>` + (portrait ? `<text x="${xx + lw / 2}" y="${y + lh - 14}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="${serre ? 20 : 24}" letter-spacing="3" fill="${MED[p][1]}">${lib}</text>` : ""); });
+  if (d.records) { const xx = M + cases.length * (lw + 18), w = portrait ? (serre ? 220 : 250) : 190; s += losange(xx, y, w, lh, CYAN) + `<text x="${xx + w / 2}" y="${y + lh * 0.62}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${portrait ? Math.round(lh * 0.65) : 52}" fill="${NOIR}">${portrait ? d.records : d.records + " RP"}</text>` + (portrait ? `<text x="${xx + w / 2}" y="${y + lh - 14}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="${serre ? 20 : 24}" letter-spacing="3" fill="${NOIR}">${d.records > 1 ? "RECORDS PERSOS" : "RECORD PERSO"}</text>` : ""); }
+  if (cases.length || d.records) y += lh + (portrait ? (serre ? 34 : 60) : 0);
   if (portrait) {
-    const reste = Math.max(2, Math.floor((H - 170 - y) / 96));
-    const liste = d.lignes.slice(0, reste);
+    const bas = H - 150, n = d.lignes.length;
+    // Hauteur de ligne : 96 px si ça tient, sinon réduite (au moins 5 courses visibles, 6 si possible)
+    let rh = 96;
+    if (n * rh > bas - y) rh = Math.max(62, Math.floor((bas - y - (n > 6 ? 40 : 0)) / Math.min(n, 6)));
+    const k = rh / 96;
+    let reste = Math.floor((bas - y) / rh);
+    if (n > reste) reste = Math.floor((bas - y - 40) / rh);
+    const liste = d.lignes.slice(0, Math.max(2, reste));
+    const fs = (v) => Math.round(v * Math.max(k, 0.72));
     s += liste.map((p, i) => {
-      const yy = y + i * 96, med2 = p.place <= 3 && !p.relais ? MED[p.place] : ["#1b2330", "#fff"];
-      return `<rect x="${M}" y="${yy + 86}" width="${W - 2 * M}" height="2" fill="#fff" opacity=".08"/>` + losange(M, yy + 12, 80, 64, med2[0]) +
-        `<text x="${M + 40}" y="${yy + 58}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="40" fill="${med2[1]}">${p.place}${p.place === 1 ? "re" : "e"}</text>` +
-        `<text x="${M + 104}" y="${yy + 48}" font-family="${F}" font-weight="900" font-style="italic" font-size="44" fill="#fff">${x(epreuveCourte(p.epreuve).toUpperCase())}</text>` +
-        `<text x="${M + 104}" y="${yy + 78}" font-family="${F}" font-weight="600" font-size="27" fill="${p.rp ? CYAN : GRIS}">${x(p.rp ? `RECORD PERSO · −${ecart(p.rp.gain)} (avant ${tempsCourt(p.rp.ancien)})` : `${p.phase ?? ""}${p.points ? ` · ${p.points} pts` : ""}`)}</text>` +
-        `<text x="${W - M}" y="${yy + 62}" text-anchor="end" font-family="${F}" font-weight="700" font-size="58" fill="${JAUNE}">${x(tempsCourt(p.temps))}</text>`;
+      const yy = y + i * rh, med2 = p.place <= 3 && !p.relais ? MED[p.place] : ["#1b2330", "#fff"];
+      const bh = Math.round(64 * k), bw = Math.round(80 * Math.max(k, 0.8));
+      return `<rect x="${M}" y="${yy + rh - 10}" width="${W - 2 * M}" height="2" fill="#fff" opacity=".08"/>` + losange(M, yy + Math.round(12 * k), bw, bh, med2[0]) +
+        `<text x="${M + bw / 2}" y="${yy + Math.round(12 * k) + bh * 0.72}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${fs(40)}" fill="${med2[1]}">${p.place}${p.place === 1 ? "re" : "e"}</text>` +
+        `<text x="${M + bw + 24}" y="${yy + Math.round(48 * k)}" font-family="${F}" font-weight="900" font-style="italic" font-size="${fs(44)}" fill="#fff">${x(epreuveCourte(p.epreuve).toUpperCase())}</text>` +
+        `<text x="${M + bw + 24}" y="${yy + Math.round(78 * k)}" font-family="${F}" font-weight="600" font-size="${fs(27)}" fill="${p.rp ? CYAN : GRIS}">${x(p.rp ? `RECORD PERSO · −${ecart(p.rp.gain)} (avant ${tempsCourt(p.rp.ancien)})` : `${p.phase ?? ""}${p.points ? ` · ${p.points} pts` : ""}`)}</text>` +
+        `<text x="${W - M}" y="${yy + Math.round(62 * k)}" text-anchor="end" font-family="${F}" font-weight="700" font-size="${fs(58)}" fill="${JAUNE}">${x(tempsCourt(p.temps))}</text>`;
     }).join("");
-    if (d.lignes.length > liste.length) s += `<text x="${M}" y="${y + liste.length * 96 + 40}" font-family="${F}" font-weight="600" font-size="28" fill="${GRIS}">+ ${d.lignes.length - liste.length} autre(s) course(s)</text>`;
+    if (n > liste.length) s += `<text x="${M}" y="${y + liste.length * rh + 30}" font-family="${F}" font-weight="600" font-size="28" fill="${GRIS}">+ ${n - liste.length} autre(s) course(s)</text>`;
   } else {
     const best = d.lignes.find((l) => l.rp) ?? d.lignes[0];
     if (best) s += `<text x="${W - M}" y="${H - 175}" text-anchor="end" font-family="${F}" font-weight="700" font-size="30" fill="${GRIS}">${x(epreuveCourte(best.epreuve).toUpperCase())}</text><text x="${W - M}" y="${H - 110}" text-anchor="end" font-family="${F}" font-weight="700" font-size="76" fill="${JAUNE}">${x(tempsCourt(best.temps))}</text>`;
