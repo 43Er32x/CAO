@@ -5,6 +5,7 @@ import Tete from "../../components/Tete.astro";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession } from "../../lib/auth.mjs";
 import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
+import { liaisonsDuCompte, utiliserCode, qrDemande } from "../../lib/liaisons.mjs";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte");
@@ -33,6 +34,9 @@ if (Astro.request.method === "POST") {
         } catch { erreur = "Le site de la FFN ne répond pas, réessaie dans un instant."; }
       }
     }
+  } else if (action === "code") {
+    if (tropDEssais(`code:${compte.id}`, 6)) erreur = "Trop d'essais, réessaie dans un quart d'heure.";
+    else try { return Astro.redirect(`/nageurs/${utiliserCode(compte, String(f.get("code")))}?lie=1`, 303); } catch (e: any) { erreur = e.message; }
   } else if (action === "retirer") {
     db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, String(f.get("iuf")));
     message = "Nageur retiré de ton suivi.";
@@ -46,6 +50,7 @@ if (Astro.request.method === "POST") {
   else resultats = (await rechercher(q).catch(() => [])).filter((r) => r.club === CLUB_FFN.nom).slice(0, 12);
 }
 
+const liees = await Promise.all((liaisonsDuCompte(compte.id) as any[]).map(async (l) => ({ ...l, qr: l.statut === "attente" && l.jeton ? await qrDemande(l.jeton, "https://cao.getyourunicorn.com") : null })));
 const suivis = db.prepare(`SELECT n.*, (SELECT COUNT(*) FROM perfs p WHERE p.iuf = n.iuf) AS nb_mpp, (SELECT MAX(points) FROM perfs p WHERE p.iuf = n.iuf) AS meilleur
   FROM suivis s JOIN nageurs n ON n.iuf = s.iuf WHERE s.compte_id = ? ORDER BY n.nom`).all(compte.id) as any[];
 const fil = db.prepare(`SELECT g.*, n.nom FROM progres g JOIN suivis s ON s.iuf = g.iuf AND s.compte_id = ? JOIN nageurs n ON n.iuf = g.iuf ORDER BY g.vu_le DESC, g.date DESC LIMIT 12`).all(compte.id) as any[];
@@ -60,6 +65,13 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
     <div class="conteneur">
       {message ? <p class="info">{message}</p> : null}
       {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+      <div class="liees">
+        <h2>Fiches liées à mon compte.</h2>
+        {liees.length ? (
+          <ul class="liees__liste">{liees.map((l: any) => <li><a href={`/nageurs/${l.iuf}`}><b>{prenomDe(l.nom)}</b> {l.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</a> <span class={`etat etat--${l.statut}`}>{l.statut === "valide" ? "✓ vérifiée" : l.statut === "attente" ? "⏳ à présenter au club" : "refusée"}</span>{l.qr ? <details class="liees__qr"><summary>Afficher mon QR code</summary><div class="liees__qrimg" set:html={l.qr} /><p>À présenter à un responsable du club : il le scanne et valide après avoir vérifié ton identité.</p></details> : null}</li>)}</ul>
+        ) : <p class="vide">Tu es un nageur du CAO, ou le parent d'un nageur ? Va sur sa fiche et clique sur « Lier cette fiche à ton compte » : le club vérifie chaque demande.</p>}
+        <form method="post" class="liees__code"><input type="hidden" name="action" value="code" /><label>Le club t'a remis un code ?<input name="code" required placeholder="CAO-XXXXX-XXXXX" autocomplete="off" /></label><button class="bouton bouton--contour" type="submit">Valider le code</button></form>
+      </div>
       <div class="mes">
         <div>
           <h2>Suivis.</h2>
@@ -105,6 +117,20 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
   </section>
 </Base>
 <style>
+  .liees { margin-bottom: 2.5rem; padding: 1.3rem 1.4rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid #3ddc84; }
+  .liees h2 { margin-top: 0; }
+  .liees__liste { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .7rem; }
+  .liees__liste li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
+  .liees__liste a { color: var(--fort); text-decoration: none; }
+  .etat { font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .06em; padding: .15rem .5rem; border: 1px solid currentColor; }
+  .etat--valide { color: #3ddc84; } .etat--attente { color: var(--soleil); } .etat--refuse { color: var(--corail); }
+  .liees__qr { flex-basis: 100%; } .liees__qr summary { cursor: pointer; color: var(--lagon); font-size: .9rem; }
+  .liees__qrimg { background: #fff; padding: .6rem; width: min(15rem, 100%); margin: .7rem 0; } .liees__qrimg :global(svg) { display: block; width: 100%; height: auto; }
+  .liees__qr p { color: var(--doux); font-size: .85rem; }
+  .liees__code { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; border-top: 1px solid var(--trait); padding-top: 1rem; }
+  .liees__code label { display: grid; gap: .35rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .liees__code input { font: 400 1rem inherit; padding: .65rem .8rem; border: 1px solid var(--trait); text-transform: none; }
+
   .deco { margin-top: 1.5rem; }
   .info, .erreur { padding: .9rem 1.2rem; border-radius: 4px; font-weight: 600; }
   .info { background: #dff7e9; color: #13633b; } .erreur { background: #ffe9e6; color: #a5281b; }

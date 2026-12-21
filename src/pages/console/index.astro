@@ -57,7 +57,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       </div>
       <div class="barre">
         <nav>{[["", "Toutes"], ...Object.entries(STATUTS)].map(([s, l]) => <a href={`/console?statut=${s}`} aria-current={filtre === s ? "page" : undefined}>{l}</a>)}</nav>
-        <span style="display:flex;gap:.5rem;flex-wrap:wrap"><a class="bouton bouton--soleil" href="/console/boutique">Boutique →</a><a class="bouton bouton--soleil" href="/console/entraineurs">Entraîneurs →</a><a class="bouton bouton--soleil" href="/console/notifications">🔔 Notifications →</a><a class="bouton bouton--lagon" href={`/console/export.csv?saison=${saison}`}>Exporter (CSV)</a></span>
+        <span style="display:flex;gap:.5rem;flex-wrap:wrap"><a class="bouton bouton--soleil" href="/console/boutique">Boutique →</a><a class="bouton bouton--soleil" href="/console/entraineurs">Entraîneurs →</a><a class="bouton bouton--soleil" href="/console/notifications">🔔 Notifications →</a><a class="bouton bouton--soleil" href="/console/liaisons">✓ Fiches liées →</a><a class="bouton bouton--lagon" href={`/console/export.csv?saison=${saison}`}>Exporter (CSV)</a></span>
       </div>
       <div class="tableau">
         <table>

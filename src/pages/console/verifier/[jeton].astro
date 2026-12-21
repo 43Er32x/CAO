@@ -1,0 +1,82 @@
+---
+/** Vérification sur place : un responsable scanne le QR code présenté par le nageur ou son parent, contrôle l'identité et valide. */
+export const prerender = false;
+import Base from "../../../layouts/Base.astro";
+import { compteCourant, estAdmin, origineValide } from "../../../lib/auth.mjs";
+import { liaisonParJeton, traiter, ageDe } from "../../../lib/liaisons.mjs";
+import { prenomDe, nomDeFamille, dateFr, categorie, saisonCourante } from "../../../lib/nageur";
+
+const jeton = String(Astro.params.jeton ?? "");
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect(`/compte?retour=/console/verifier/${encodeURIComponent(jeton)}`);
+if (!estAdmin(compte)) return new Response("Ce QR code doit être scanné par un responsable du club.", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+let l = liaisonParJeton(jeton) as any;
+let fait = "";
+if (l && Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const a = String((await Astro.request.formData()).get("action"));
+  if ((a === "valider" || a === "refuser") && l.statut === "attente") {
+    traiter(l.id, a === "valider" ? "valide" : "refuse", `${compte.email} (QR)`);
+    fait = a === "valider" ? "✓ Liaison validée. La personne voit maintenant la fiche comme vérifiée." : "Demande refusée.";
+    l = liaisonParJeton(jeton);
+  }
+}
+const nomC = l ? `${prenomDe(l.nom)} ${nomDeFamille(l.nom)}` : "";
+const age = l ? ageDe(l.annee) : null;
+const enFace = !l ? "" : l.role === "nageur" ? `${prenomDe(l.nom)} ${l.sexe === "F" ? "elle-même" : "lui-même"}` : `${l.cprenom}, ${l.parente || "parent"} de ${prenomDe(l.nom)}`;
+const anneeOk = l?.naissance && Number(l.naissance.slice(0, 4)) === l.annee;
+---
+<Base titre="Vérifier une demande">
+  <section class="section section--ecume verif">
+    <div class="conteneur">
+      {!l ? (
+        <div class="carte-v carte-v--ko"><h1>QR code inconnu</h1><p>Cette demande n'existe pas ou a été remplacée par une plus récente.</p><a class="bouton bouton--contour" href="/console/liaisons">Toutes les demandes</a></div>
+      ) : (
+        <div class={`carte-v carte-v--${l.statut}`}>
+          <p class="etape">Vérification sur place</p>
+          <h1>{nomC}</h1>
+          <p class="sous">Licence FFN : né{l.sexe === "F" ? "e" : ""} en {l.annee ?? "?"}{age !== null ? ` · ${age} ans · ${categorie(l.annee, l.sexe, saisonCourante())}` : ""} · IUF {l.iuf}</p>
+          {fait ? <p class="fait">{fait}</p> : null}
+          <dl>
+            <dt>La personne en face de vous</dt><dd><b>{enFace}</b></dd>
+            <dt>Compte</dt><dd>{l.cprenom} · {l.email}<br /><small>créé le {dateFr(l.compte_le.slice(0, 10))}</small></dd>
+            <dt>Date de naissance déclarée</dt><dd>{l.naissance ? dateFr(l.naissance) : "—"} {anneeOk ? <span class="ok">✓ conforme à la licence</span> : <span class="ko">✗ ne correspond pas</span>}</dd>
+            {l.preuve === "inscription" ? <><dt>Indice</dt><dd><span class="ok">✓ membre inscrit sur le site par ce compte</span></dd></> : null}
+            {l.deja ? <><dt>Attention</dt><dd><span class="ko">{l.deja} autre(s) compte(s) déjà lié(s)</span></dd></> : null}
+            {l.message ? <><dt>Message</dt><dd>« {l.message} »</dd></> : null}
+          </dl>
+          {l.statut === "attente" ? (
+            <>
+              <ul class="controle">
+                <li>Je reconnais {l.role === "nageur" ? "le nageur" : "le parent et l'enfant"}, ou j'ai vérifié une pièce d'identité</li>
+                <li>La date de naissance correspond au dossier de licence</li>
+                {age !== null && age < 18 ? <li>La personne est bien parent ou tuteur légal (dossier d'inscription)</li> : null}
+              </ul>
+              <div class="actions">
+                <form method="post"><input type="hidden" name="action" value="valider" /><button class="bouton bouton--soleil">✓ Identité vérifiée : valider</button></form>
+                <form method="post"><input type="hidden" name="action" value="refuser" /><button class="bouton bouton--contour" onclick="return confirm('Refuser cette demande ?')">Refuser</button></form>
+              </div>
+            </>
+          ) : <p class={`statut statut--${l.statut}`}>{l.statut === "valide" ? `✓ Déjà validée le ${dateFr((l.traite_le ?? "").slice(0, 10))}` : "Demande refusée"}</p>}
+          <p class="liens"><a href={`/nageurs/${l.iuf}`}>Voir la fiche</a> · <a href="/console/liaisons">Toutes les demandes</a></p>
+        </div>
+      )}
+    </div>
+  </section>
+</Base>
+<style>
+  .verif { padding-top: 7rem; min-height: 80vh; }
+  .carte-v { max-width: 34rem; margin: 0 auto; background: var(--surface); border: 1px solid var(--trait); border-top: 4px solid var(--soleil); padding: 1.5rem 1.4rem; }
+  .carte-v--valide { border-top-color: #3ddc84; } .carte-v--refuse, .carte-v--ko { border-top-color: var(--corail); }
+  .etape { font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .12em; color: var(--lagon); margin: 0; }
+  h1 { font-size: clamp(1.8rem, 7vw, 2.6rem); margin: .3rem 0; }
+  .sous { color: var(--doux); margin: 0 0 1.2rem; font-size: .9rem; }
+  .fait { background: rgba(61, 220, 132, .12); color: #3ddc84; padding: .8rem 1rem; font-weight: 700; }
+  dl { display: grid; gap: .25rem; margin: 0 0 1.2rem; }
+  dt { font: 700 .68rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); margin-top: .7rem; }
+  dd { margin: 0; font-size: 1rem; }
+  .ok { color: #3ddc84; font-weight: 600; } .ko { color: var(--corail); font-weight: 600; }
+  .controle { margin: 0 0 1.2rem; padding-left: 1.1rem; color: var(--doux); font-size: .9rem; display: grid; gap: .35rem; }
+  .actions { display: grid; gap: .7rem; } .actions .bouton { width: 100%; justify-content: center; }
+  .statut { font-weight: 700; font-size: 1.1rem; } .statut--valide { color: #3ddc84; } .statut--refuse { color: var(--corail); }
+  .liens { margin-top: 1.4rem; font-size: .85rem; color: var(--doux); } .liens a { color: var(--lagon); }
+</style>

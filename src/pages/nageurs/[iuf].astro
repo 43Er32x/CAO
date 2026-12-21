@@ -2,7 +2,8 @@
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import { db } from "../../lib/db.mjs";
-import { compteCourant, origineValide } from "../../lib/auth.mjs";
+import { compteCourant, origineValide, estAdmin, tropDEssais, ipDe } from "../../lib/auth.mjs";
+import { lienValide, liaisonDe, ficheVerifiee, demander, utiliserCode, ageDe, qrDemande } from "../../lib/liaisons.mjs";
 import { FFN } from "../../lib/ffn.mjs";
 import Progression from "../../components/Progression.astro";
 import Partage from "../../components/Partage.astro";
@@ -12,16 +13,42 @@ import { prenomDe, nomDeFamille, sansZero, dateFr, categorie, saisonCourante } f
 
 const iuf = String(Astro.params.iuf).replace(/\D/g, "");
 const compte = compteCourant(Astro.cookies);
-let message = "";
+let message = "", erreurLien = "";
+const admin = !!compte && estAdmin(compte);
+// La fiche est lue même masquée : visible seulement pour les comptes liés et le club
+const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND actif = 1 AND etoile IS NULL").get(iuf) as any;
+const proprietaire = !!n && !!compte && lienValide(compte.id, iuf);
+if (!n || (n.masque && !proprietaire && !admin)) return new Response(null, { status: 404 });
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
   if (action === "suivre" && compte) { db.prepare("INSERT OR IGNORE INTO suivis (compte_id, iuf) VALUES (?, ?)").run(compte.id, iuf); message = "Ajouté à ton espace : tu verras ses progrès dans « Mes nageurs »."; }
   if (action === "retirer" && compte) { db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, iuf); message = "Retiré de ton espace."; }
-  if (action === "masquer") { db.prepare("UPDATE nageurs SET masque = 1 WHERE iuf = ?").run(iuf); return Astro.redirect("/nageurs?masque=1", 303); }
+  // Masquer / réafficher : réservé au nageur ou à son parent vérifié, et au club
+  if (action === "masquer" && (proprietaire || admin)) { db.prepare("UPDATE nageurs SET masque = 1 WHERE iuf = ?").run(iuf); n.masque = 1; message = "Fiche masquée : elle n'apparaît plus sur le site (sauf pour toi et le club)."; }
+  if (action === "reafficher" && (proprietaire || admin)) { db.prepare("UPDATE nageurs SET masque = 0 WHERE iuf = ?").run(iuf); n.masque = 0; message = "Fiche de nouveau visible."; }
+  if (action === "lier" && compte) {
+    try { demander(compte, n, { role: String(f.get("role")), naissance: String(f.get("naissance")), parente: String(f.get("parente") ?? ""), message: String(f.get("message") ?? "") }); message = "Demande envoyée au club : tu seras lié(e) à cette fiche dès qu'un responsable l'aura vérifiée."; }
+    catch (e: any) { erreurLien = e.message; }
+  }
+  if (action === "code" && compte) {
+    if (tropDEssais(`code:${compte.id}`, 6)) erreurLien = "Trop d'essais, réessaie dans un quart d'heure.";
+    else try { const cible = utiliserCode(compte, String(f.get("code"))); if (cible !== iuf) return Astro.redirect(`/nageurs/${cible}?lie=1`, 303); message = "✓ Fiche liée à ton compte grâce au code du club."; }
+    catch (e: any) { erreurLien = e.message; }
+  }
+  if (action === "delier" && compte) { db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND iuf = ?").run(compte.id, iuf); message = "Ton compte n'est plus lié à cette fiche."; }
+  // Sans compte vérifié : demande de retrait transmise au club
+  if (action === "retrait") {
+    if (tropDEssais(`retrait:${ipDe(Astro.request)}`, 3)) erreurLien = "Trop de demandes, réessaie plus tard.";
+    else { db.prepare("INSERT INTO demandes_retrait (iuf, compte_id, contact, message) VALUES (?, ?, ?, ?)").run(iuf, compte?.id ?? null, String(f.get("contact") ?? "").slice(0, 120), String(f.get("message") ?? "").slice(0, 400)); message = "Demande de retrait transmise au club, qui la traitera rapidement."; }
+  }
 }
-const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND masque = 0 AND actif = 1 AND etoile IS NULL").get(iuf) as any;
-if (!n) return new Response(null, { status: 404 });
+if (Astro.url.searchParams.get("lie")) message = "✓ Fiche liée à ton compte grâce au code du club.";
+const maLiaison = compte ? (liaisonDe(compte.id, iuf) as any) : null;
+const estProprio = !!maLiaison && maLiaison.statut === "valide";
+const verifiee = ficheVerifiee(iuf);
+const mineur = (ageDe(n.annee) ?? 99) < 18;
+const qr = maLiaison?.statut === "attente" && maLiaison.jeton ? await qrDemande(maLiaison.jeton, "https://cao.getyourunicorn.com") : null;
 if (!n.histo_le) { await assurerHistorique(n); Object.assign(n, db.prepare("SELECT * FROM nageurs WHERE iuf = ?").get(iuf)); }
 const ONGLETS = [
   { id: "apercu", libelle: "Aperçu" },
@@ -140,8 +167,9 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <a href="/nageurs" class="profil__retour">← Tous les nageurs</a>
         <p class="surtitre">{n.annee} · {categorie(n.annee, n.sexe, saison)}{periodeCAO ? ` · CAO ${periodeCAO}` : " · CA Orsay"}</p>
         <h1><span>{prenom}</span><span class="profil__nom">{nomDeFamille(n.nom)}</span></h1>
-        {qualifRecente || nbRCabs || saisonsCAO || doyen || benjamin || stars.length ? (
+        {verifiee || qualifRecente || nbRCabs || saisonsCAO || doyen || benjamin || stars.length ? (
           <p class="profil__rc">
+            {verifiee ? <span class="bdg bdg--verif" title="Fiche liée au compte du nageur ou d'un parent, identité vérifiée par le club">✓ PROFIL VÉRIFIÉ</span> : null}
             {qualifRecente ? <a href="/competition" class="bdg bdg--qualif" title={`Dans l'annuaire des qualifiés FFN ${qualifRecente - 1}-${qualifRecente} : ${champsRecents.map((q) => `${q.competition} (${JSON.parse(q.epreuves).join(", ")})`).join(" ; ")}. ${saisonsQualif.length > 1 ? `Qualifié${n.sexe === "F" ? "e" : ""} sur ${saisonsQualif.length} saisons : ${saisonsQualif.map((s) => `${s - 1}-${String(s).slice(2)}`).join(" ; ")}. ` : ""}${rar(sb.qualifies[qualifRecente])}`}>🏆 {n.sexe === "F" ? "QUALIFIÉE" : "QUALIFIÉ"} {qualifRecente - 1}-{String(qualifRecente).slice(2)}{champsRecents.length > 1 ? ` · ${champsRecents.length} CHAMPIONNATS` : ` · ${champsRecents[0].competition.toUpperCase()}`}</a> : null}
             {nbRCabs ? <a href={`/competition/records?sexe=${n.sexe}`} class="rc-b" title={rar(sb.records)}>🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO {genreRC.toUpperCase()}</a> : null}
             {saisonsCAO ? <span class={`bdg bdg--fidele niv-${Math.min(saisonsCAO, 7)}`} title={`${saisonsCAO} saison${saisonsCAO > 1 ? "s" : ""} de compétition avec le CAO. ${saisonsCAO} saisons ou plus : ${rar(sb.fidele[saisonsCAO - 1]).replace("Badge détenu par ", "")}`}>💙 {saisonsCAO} SAISON{saisonsCAO > 1 ? "S" : ""} AU CAO</span> : null}
@@ -382,7 +410,63 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         </div>
       ) : null}
 
-      <details class="retrait"><summary>Ne plus apparaître sur ce site</summary><form method="post"><input type="hidden" name="action" value="masquer" /><p>Tu es ce nageur, ou son parent ? La fiche disparaît immédiatement de ce site (les données restent publiques sur le site de la FFN).</p><button class="bouton bouton--contour" type="submit">Masquer cette fiche</button></form></details>
+      <div class="lien-fiche" id="lier">
+        {estProprio || admin ? (
+          <div class="lien-fiche__ok">
+            <h3>{estProprio ? "✓ Cette fiche est liée à ton compte" : "Réglages du club"}</h3>
+            <p>{n.masque ? "La fiche est masquée : elle n'apparaît plus sur le site, les classements ni les listes (seuls toi et le club la voient)." : "La fiche est visible par tous. Tu peux la masquer à tout moment ; les données restent publiques sur le site de la FFN."}</p>
+            <div class="lien-fiche__actions">
+              <form method="post"><input type="hidden" name="action" value={n.masque ? "reafficher" : "masquer"} /><button class="bouton bouton--contour" type="submit">{n.masque ? "Réafficher la fiche" : "Masquer cette fiche"}</button></form>
+              {estProprio ? <form method="post" onsubmit="return confirm('Ne plus lier cette fiche à ton compte ?')"><input type="hidden" name="action" value="delier" /><button class="lien-discret" type="submit">Délier mon compte</button></form> : null}
+            </div>
+          </div>
+        ) : (
+          <details open={!!erreurLien || maLiaison?.statut === "attente" || undefined}>
+            <summary>{prenom}, c'est toi ou ton enfant ? Lier cette fiche à ton compte</summary>
+            {erreurLien ? <p class="lien-fiche__err" role="alert">{erreurLien}</p> : null}
+            {!compte ? (
+              <p>Connecte-toi ou crée un compte, puis reviens sur cette page. <a class="bouton bouton--soleil" href={`/compte?retour=/nageurs/${iuf}%23lier`}>Me connecter</a></p>
+            ) : maLiaison?.statut === "attente" ? (
+              <div class="qr-demande">
+                <div class="qr-demande__img" set:html={qr} />
+                <div>
+                  <p class="lien-fiche__attente">⏳ Demande du {dateFr(maLiaison.cree_le.slice(0, 10))} en attente</p>
+                  <p><b>Présente ce QR code à un responsable du club</b> (au bord du bassin, au secrétariat…). Il le scanne avec son téléphone, vérifie ton identité{mineur ? " et ton lien avec " + prenom : ""}, et valide sur place.</p>
+                  <p class="petit">Garde cette page ouverte ou retrouve le QR code dans « Mon espace ». Augmente la luminosité de l'écran pour faciliter le scan.</p>
+                </div>
+              </div>
+            ) : (
+              <form method="post" class="lien-fiche__form">
+                <input type="hidden" name="action" value="lier" />
+                <p>Pour protéger les nageurs, chaque demande est <b>vérifiée par un responsable du club</b> avant d'être acceptée.{mineur ? " Pour un nageur mineur, seul un parent ou tuteur peut lier la fiche." : ""}</p>
+                <fieldset><legend>Tu es…</legend>
+                  {!mineur ? <label class="case"><input type="radio" name="role" value="nageur" required /> {n.sexe === "F" ? "la nageuse" : "le nageur"} ({prenom})</label> : null}
+                  <label class="case"><input type="radio" name="role" value="parent" required checked={mineur || undefined} /> son parent ou tuteur</label>
+                </fieldset>
+                <label>Lien de parenté (si parent)<input name="parente" maxlength="60" placeholder="Mère, père, tuteur…" /></label>
+                <label>Date de naissance complète de {prenom}<input type="date" name="naissance" required min="1920-01-01" /></label>
+                <label>Message pour le club (facultatif)<textarea name="message" rows="2" maxlength="400" placeholder="Groupe d'entraînement, entraîneur, tout ce qui aide le club à te reconnaître…"></textarea></label>
+                <button class="bouton bouton--soleil" type="submit">Envoyer ma demande</button>
+              </form>
+            )}
+            {compte ? (
+              <form method="post" class="lien-fiche__code">
+                <input type="hidden" name="action" value="code" />
+                <label>Le club t'a remis un code ?<input name="code" required placeholder="CAO-XXXXX-XXXXX" autocomplete="off" spellcheck="false" /></label>
+                <button class="bouton bouton--contour" type="submit">Valider le code</button>
+              </form>
+            ) : null}
+            <details class="retrait"><summary>Tu veux juste que cette fiche disparaisse ?</summary>
+              <form method="post"><input type="hidden" name="action" value="retrait" />
+                <p>La demande est transmise au club, qui masquera la fiche après vérification. Les données restent publiques sur le site de la FFN.</p>
+                <label>Comment te joindre (facultatif)<input name="contact" maxlength="120" /></label>
+                <label>Message (facultatif)<textarea name="message" rows="2" maxlength="400"></textarea></label>
+                <button class="bouton bouton--contour" type="submit">Demander le retrait</button>
+              </form>
+            </details>
+          </details>
+        )}
+      </div>
     </div>
   </section>
 </Base>
@@ -552,7 +636,27 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .compet__club { display: block; color: var(--doux); font-size: .75rem; }
   .compet__liens { display: flex; gap: 1.2rem; padding: 0 1.4rem 1rem; margin: 0; font-size: .85rem; }
   .compet__liens a { color: var(--lagon); text-decoration: none; font-weight: 600; }
-  .retrait { margin-top: 3rem; }
+  .retrait { margin-top: 1.5rem; }
+  .bdg--verif { border-color: #3ddc84; color: #3ddc84; }
+  .lien-fiche { margin-top: 3rem; padding: 1.4rem 1.5rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid #3ddc84; }
+  .lien-fiche summary { cursor: pointer; font-weight: 700; color: var(--fort); }
+  .lien-fiche p { color: var(--doux); font-size: .9rem; }
+  .lien-fiche h3 { margin: 0 0 .4rem; color: #3ddc84; }
+  .lien-fiche__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+  .lien-discret { background: none; border: 0; color: var(--doux); text-decoration: underline; cursor: pointer; font: inherit; font-size: .85rem; }
+  .lien-fiche__form, .lien-fiche__code, .retrait form { display: grid; gap: .9rem; max-width: 34rem; margin-top: 1rem; }
+  .lien-fiche__form label, .lien-fiche__code label, .retrait label { display: grid; gap: .35rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .lien-fiche input:not([type="radio"]), .lien-fiche textarea { font: 400 1rem inherit; padding: .7rem .8rem; border: 1px solid var(--trait); text-transform: none; letter-spacing: 0; }
+  .lien-fiche fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .5rem; } .lien-fiche legend { font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); margin-bottom: .4rem; }
+  .lien-fiche .case { display: flex; align-items: center; gap: .5rem; font: 600 .95rem inherit; text-transform: none; letter-spacing: 0; color: var(--fort); }
+  .lien-fiche .bouton { justify-self: start; }
+  .lien-fiche__code { border-top: 1px solid var(--trait); padding-top: 1rem; }
+  .lien-fiche__err { color: var(--corail) !important; font-weight: 600; }
+  .lien-fiche__attente { color: var(--soleil) !important; font-weight: 700; }
+  .qr-demande { display: grid; grid-template-columns: 12rem 1fr; gap: 1.3rem; align-items: start; margin-top: 1rem; }
+  .qr-demande__img { background: #fff; padding: .6rem; } .qr-demande__img :global(svg) { display: block; width: 100%; height: auto; }
+  .qr-demande .petit { font-size: .8rem; }
+  @media (max-width: 640px) { .qr-demande { grid-template-columns: 1fr; } .qr-demande__img { max-width: 15rem; margin: 0 auto; } }
   .collegues h2 { font-size: 2rem; margin-bottom: .2rem; }
   .filtres-c { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
   .filtres-c button { font: 700 .8rem var(--chrono); text-transform: uppercase; letter-spacing: .05em; padding: .6rem 1rem; background: var(--surface); color: var(--doux); border: 1px solid var(--trait); cursor: pointer; }

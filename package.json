@@ -15,6 +15,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
     "astro": "^5.0.0",
+    "qrcode": "^1.5.4",
     "sharp": "^0.35.6",
     "web-push": "^3.6.7"
   }

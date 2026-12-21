@@ -1,0 +1,123 @@
+---
+/** Console : vérification des liaisons fiche ↔ compte, codes à remettre en main propre, demandes de retrait. */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import { db } from "../../lib/db.mjs";
+import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
+import { creerCode, traiter, ageDe } from "../../lib/liaisons.mjs";
+import { prenomDe, nomDeFamille, dateFr } from "../../lib/nageur";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect("/compte?retour=/console/liaisons");
+if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+let message = "", erreur = "", codeCree: { code: string; nom: string; role: string } | null = null;
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  const a = String(f.get("action")), id = Number(f.get("id"));
+  if (a === "valider" && id) { traiter(id, "valide", compte.email); message = "Liaison validée."; }
+  if (a === "refuser" && id) { traiter(id, "refuse", compte.email); message = "Demande refusée."; }
+  if (a === "revoquer" && id) { db.prepare("DELETE FROM liaisons WHERE id = ?").run(id); message = "Liaison supprimée."; }
+  if (a === "code") {
+    const iuf = String(f.get("iuf") ?? "").replace(/\D/g, "");
+    const nag = db.prepare("SELECT iuf, nom FROM nageurs WHERE iuf = ? AND etoile IS NULL").get(iuf) as any;
+    if (!nag) erreur = "Nageur introuvable (indique son numéro IUF).";
+    else { const role = String(f.get("role")) === "nageur" ? "nageur" : "parent"; codeCree = { code: creerCode(iuf, role, compte.email), nom: nag.nom, role }; }
+  }
+  if (a === "masquer-retrait" && id) {
+    const d = db.prepare("SELECT iuf FROM demandes_retrait WHERE id = ?").get(id) as any;
+    if (d) { db.prepare("UPDATE nageurs SET masque = 1 WHERE iuf = ?").run(d.iuf); db.prepare("UPDATE demandes_retrait SET traite_le = datetime('now') WHERE id = ?").run(id); message = "Fiche masquée."; }
+  }
+  if (a === "classer-retrait" && id) { db.prepare("UPDATE demandes_retrait SET traite_le = datetime('now') WHERE id = ?").run(id); message = "Demande classée sans suite."; }
+  if (a === "annuler-code" && id) { db.prepare("UPDATE codes_liaison SET expire_le = datetime('now') WHERE id = ? AND utilise_le IS NULL").run(id); message = "Code annulé."; }
+}
+const attente = db.prepare(`SELECT l.*, n.nom, n.annee, c.prenom cprenom, c.email, c.cree_le compte_le,
+    (SELECT COUNT(*) FROM liaisons x WHERE x.iuf = l.iuf AND x.statut = 'valide') deja
+  FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf JOIN comptes c ON c.id = l.compte_id WHERE l.statut = 'attente' ORDER BY l.cree_le`).all() as any[];
+const valides = db.prepare(`SELECT l.*, n.nom, c.prenom cprenom, c.email FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf JOIN comptes c ON c.id = l.compte_id WHERE l.statut = 'valide' ORDER BY l.traite_le DESC LIMIT 100`).all() as any[];
+const retraits = db.prepare(`SELECT d.*, n.nom, n.masque FROM demandes_retrait d JOIN nageurs n ON n.iuf = d.iuf WHERE d.traite_le IS NULL ORDER BY d.cree_le`).all() as any[];
+const codes = db.prepare(`SELECT k.*, n.nom FROM codes_liaison k JOIN nageurs n ON n.iuf = k.iuf WHERE k.utilise_le IS NULL AND k.expire_le > datetime('now') ORDER BY k.cree_le DESC`).all() as any[];
+const nageurs = db.prepare("SELECT iuf, nom, annee FROM nageurs WHERE etoile IS NULL AND masque = 0 AND cao_fin IS NOT NULL AND nom GLOB '*[A-Za-z]*' ORDER BY nom").all() as any[];
+const nomC = (nom: string) => `${prenomDe(nom)} ${nomDeFamille(nom)}`;
+const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent (${l.parente || "lien non précisé"})`);
+---
+<Base titre="Console · Fiches liées">
+  <section class="section section--ecume" style="padding-top:8rem">
+    <div class="conteneur">
+      <p><a href="/console">← Console</a></p>
+      <h1>Fiches liées aux comptes</h1>
+      <p class="aide">Avant de valider, assurez-vous d'avoir la bonne personne : comparez la date de naissance déclarée à la licence (Extranat), et en cas de doute contactez la famille avec les coordonnées du dossier d'inscription. Le plus sûr : <b>scanner le QR code</b> que la personne présente sur son téléphone (il ouvre la fiche de vérification), ou lui remettre un <b>code en main propre</b>.</p>
+      {message ? <p class="msg ok">{message}</p> : null}
+      {erreur ? <p class="msg ko">{erreur}</p> : null}
+      {codeCree ? (
+        <div class="code-cree">
+          <p>Code pour <b>{nomC(codeCree.nom)}</b> ({codeCree.role === "nageur" ? "le nageur lui-même" : "un parent"}), valable 30 jours, à usage unique :</p>
+          <p class="code">{codeCree.code}</p>
+          <p class="aide">Il ne sera plus affiché : notez-le ou remettez-le maintenant. La personne le saisit sur la fiche du nageur ou dans « Mon espace », une fois connectée.</p>
+        </div>
+      ) : null}
+
+      <h2>À vérifier <span class="nb">{attente.length}</span></h2>
+      {attente.length ? (
+        <div class="demandes">
+          {attente.map((l) => (
+            <article class="demande">
+              <header><a href={`/nageurs/${l.iuf}`}><b>{nomC(l.nom)}</b></a> <span>licence FFN : né(e) en {l.annee ?? "?"}{ageDe(l.annee) !== null ? ` · ${ageDe(l.annee)} ans` : ""} · IUF {l.iuf}</span></header>
+              <dl>
+                <dt>Demandé par</dt><dd>{l.cprenom} · {l.email} <small>(compte créé le {dateFr(l.compte_le.slice(0, 10))})</small></dd>
+                <dt>Se présente comme</dt><dd>{role(l)}</dd>
+                <dt>Date de naissance déclarée</dt><dd>{l.naissance ? dateFr(l.naissance) : "—"} {l.naissance && Number(l.naissance.slice(0, 4)) === l.annee ? <span class="ok">✓ année conforme à la licence</span> : <span class="ko">✗ année différente</span>}</dd>
+                {l.preuve === "inscription" ? <><dt>Indice</dt><dd><span class="ok">✓ Ce compte a inscrit sur le site un membre au même nom et à la même date de naissance</span></dd></> : null}
+                {l.deja ? <><dt>Attention</dt><dd><span class="ko">{l.deja} autre(s) compte(s) déjà lié(s) à cette fiche</span></dd></> : null}
+                {l.message ? <><dt>Message</dt><dd>« {l.message} »</dd></> : null}
+              </dl>
+              <div class="actions">
+                <form method="post"><input type="hidden" name="action" value="valider" /><input type="hidden" name="id" value={l.id} /><button class="bouton bouton--soleil" onclick="return confirm('Identité vérifiée ? Valider la liaison ?')">Valider</button></form>
+                <form method="post"><input type="hidden" name="action" value="refuser" /><input type="hidden" name="id" value={l.id} /><button class="bouton bouton--contour">Refuser</button></form>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : <p class="aide">Aucune demande en attente.</p>}
+
+      <h2>Créer un code à remettre</h2>
+      <form method="post" class="form-code">
+        <input type="hidden" name="action" value="code" />
+        <label>Nageur<input name="iuf" list="liste-nageurs" required placeholder="Nom ou IUF" /></label>
+        <datalist id="liste-nageurs">{nageurs.map((x) => <option value={x.iuf}>{nomC(x.nom)} ({x.annee})</option>)}</datalist>
+        <label>Pour<select name="role"><option value="parent">un parent ou tuteur</option><option value="nageur">le nageur lui-même (majeur)</option></select></label>
+        <button class="bouton bouton--soleil">Générer le code</button>
+      </form>
+      {codes.length ? <ul class="liste">{codes.map((k) => <li>{nomC(k.nom)} · {k.role} · créé le {dateFr(k.cree_le.slice(0, 10))}, expire le {dateFr(k.expire_le.slice(0, 10))}<form method="post"><input type="hidden" name="action" value="annuler-code" /><input type="hidden" name="id" value={k.id} /><button class="lien">annuler</button></form></li>)}</ul> : null}
+
+      <h2>Demandes de retrait <span class="nb">{retraits.length}</span></h2>
+      {retraits.length ? <ul class="liste">{retraits.map((d) => <li><a href={`/nageurs/${d.iuf}`}>{nomC(d.nom)}</a> · {dateFr(d.cree_le.slice(0, 10))}{d.contact ? ` · contact : ${d.contact}` : ""}{d.message ? ` · « ${d.message} »` : ""}
+        <form method="post"><input type="hidden" name="action" value="masquer-retrait" /><input type="hidden" name="id" value={d.id} /><button class="lien">masquer la fiche</button></form>
+        <form method="post"><input type="hidden" name="action" value="classer-retrait" /><input type="hidden" name="id" value={d.id} /><button class="lien">classer</button></form></li>)}</ul> : <p class="aide">Aucune demande.</p>}
+
+      <h2>Fiches liées <span class="nb">{valides.length}</span></h2>
+      {valides.length ? <ul class="liste">{valides.map((l) => <li><a href={`/nageurs/${l.iuf}`}>{nomC(l.nom)}</a> ↔ {l.cprenom} ({l.email}) · {role(l)} · {l.preuve === "code" ? "par code" : `validé par ${l.traite_par}`}<form method="post"><input type="hidden" name="action" value="revoquer" /><input type="hidden" name="id" value={l.id} /><button class="lien" onclick="return confirm('Supprimer cette liaison ?')">révoquer</button></form></li>)}</ul> : <p class="aide">Aucune fiche liée pour l'instant.</p>}
+    </div>
+  </section>
+</Base>
+<style>
+  .aide { color: var(--doux); font-size: .9rem; max-width: 70ch; }
+  .msg { padding: .8rem 1rem; } .msg.ok { background: rgba(212,255,30,.1); color: var(--soleil); } .msg.ko { background: rgba(255,42,61,.12); color: var(--corail); }
+  h2 { margin-top: 2.5rem; } .nb { font: 700 .9rem var(--chrono); color: var(--soleil); vertical-align: middle; }
+  .demandes { display: grid; gap: 1rem; }
+  .demande { background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--soleil); padding: 1.1rem 1.3rem; }
+  .demande header { margin-bottom: .7rem; } .demande header a { color: var(--fort); text-decoration: none; font-size: 1.15rem; } .demande header span { color: var(--doux); font-size: .85rem; margin-left: .4rem; }
+  .demande dl { display: grid; grid-template-columns: 13rem 1fr; gap: .35rem 1rem; margin: 0 0 1rem; font-size: .9rem; }
+  .demande dt { color: var(--doux); } .demande dd { margin: 0; }
+  .ok { color: #3ddc84; } .ko { color: var(--corail); }
+  .actions { display: flex; gap: .7rem; }
+  .code-cree { background: rgba(61, 220, 132, .08); border: 1px solid #3ddc84; padding: 1rem 1.3rem; margin: 1rem 0; }
+  .code { font: 800 1.8rem var(--chrono); letter-spacing: .08em; color: #3ddc84; margin: .3rem 0; user-select: all; }
+  .form-code { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; }
+  .form-code label { display: grid; gap: .35rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .form-code input, .form-code select { font: 400 1rem inherit; padding: .65rem .8rem; border: 1px solid var(--trait); min-width: 16rem; text-transform: none; }
+  .liste { list-style: none; padding: 0; display: grid; gap: .4rem; font-size: .9rem; margin-top: 1rem; }
+  .liste li { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; padding: .5rem 0; border-bottom: 1px solid var(--trait); }
+  .liste a { color: var(--fort); }
+  .lien { background: none; border: 0; color: var(--lagon); text-decoration: underline; cursor: pointer; font: inherit; }
+  @media (max-width: 640px) { .demande dl { grid-template-columns: 1fr; } .demande dt { margin-top: .4rem; } }
+</style>
