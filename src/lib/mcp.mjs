@@ -1,6 +1,6 @@
 /**
  * Serveur MCP du CAO (Model Context Protocol, transport HTTP « streamable », sans état, réponses JSON).
- * Chaque compte crée dans Mon espace un lien personnel (jeton secret) à ajouter comme connecteur dans Claude, ChatGPT, etc.
+ * Adresse unique /mcp ; chaque compte crée dans Mon espace des clés API (cao_…) envoyées en « Authorization: Bearer ».
  * L'IA peut alors lire les temps FFN du nageur lié au compte, de ses nageurs suivis, et comparer avec d'autres nageurs.
  * Lecture seule : données publiques de l'extranat FFN, fiches masquées exclues (sauf la sienne).
  */
@@ -15,7 +15,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS mcp_jetons (
 
 const hacher = (j) => createHash("sha256").update(j).digest("hex");
 export function creerJeton(compteId, nom) {
-  if (db.prepare("SELECT COUNT(*) n FROM mcp_jetons WHERE compte_id = ?").get(compteId).n >= 5) throw new Error("5 liens au maximum : supprime-en un d'abord.");
+  if (db.prepare("SELECT COUNT(*) n FROM mcp_jetons WHERE compte_id = ?").get(compteId).n >= 5) throw new Error("5 clés au maximum : révoque-en une d'abord.");
   const jeton = "cao_" + randomBytes(24).toString("base64url");
   db.prepare("INSERT INTO mcp_jetons (compte_id, hash, nom) VALUES (?, ?, ?)").run(compteId, hacher(jeton), String(nom ?? "").trim().slice(0, 40) || "Mon assistant IA");
   return jeton;
