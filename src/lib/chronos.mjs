@@ -26,6 +26,35 @@ export function chronosNageur(iuf) {
   return lignes;
 }
 
+/**
+ * Records du CAO (chronos nagés sous les couleurs du club), par sexe, épreuve et bassin : absolus et par âge.
+ * Mis en cache 10 minutes. Renvoie { absolu: Map "épreuve|bassin" → centièmes, age: Map "épreuve|bassin|âge" → centièmes }.
+ */
+const cacheRecords = new Map();
+export function recordsClub(sexe) {
+  const c = cacheRecords.get(sexe);
+  if (c && c.t > Date.now() - 600_000) return c.v;
+  const lignes = db.prepare(`SELECT h.epreuve, h.bassin, h.age, MIN(h.centiemes) cs FROM chronos h JOIN nageurs n ON n.iuf = h.iuf
+    WHERE h.club = 'CA ORSAY' AND n.sexe = ? AND n.masque = 0 AND n.etoile IS NULL GROUP BY h.epreuve, h.bassin, h.age`).all(sexe);
+  const absolu = new Map(), age = new Map();
+  for (const l of lignes) {
+    const k = `${l.epreuve}|${l.bassin}`;
+    if (!absolu.has(k) || l.cs < absolu.get(k)) absolu.set(k, l.cs);
+    if (l.age) age.set(`${k}|${l.age}`, l.cs);
+  }
+  const v = { absolu, age };
+  cacheRecords.set(sexe, { t: Date.now(), v });
+  return v;
+}
+/** Badge record du club d'un chrono : "club" (record absolu), "age" (record du club à cet âge) ou null */
+export function badgeClub(l, rec) {
+  if (!rec || l.club !== "CA ORSAY") return null;
+  const k = `${l.epreuve}|${l.bassin}`;
+  if (rec.absolu.get(k) === l.centiemes) return "club";
+  if (l.age && rec.age.get(`${k}|${l.age}`) === l.centiemes) return "age";
+  return null;
+}
+
 /** Meilleur chrono par épreuve (pour un bassin), éventuellement jusqu'à un âge donné : Map épreuve → ligne */
 export function meilleursParEpreuve(iuf, bassin, ageMax = null) {
   const lignes = db.prepare(`SELECT epreuve, MIN(centiemes) centiemes, temps, points, date, lieu, age FROM chronos
