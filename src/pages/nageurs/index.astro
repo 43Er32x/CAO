@@ -94,6 +94,9 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
     for (const li of items) {
       const ok = (!q || li.dataset.nom!.includes(q)) && (!filtres.sexe || li.dataset.sexe === filtres.sexe) && (!filtres.cat || li.dataset.cat === filtres.cat) && (!fin?.value || li.dataset.fin === fin.value);
       li.hidden = !ok; if (ok) n++;
+      // Classement recalculé sur les nageurs visibles
+      const rang = li.querySelector<HTMLElement>(".carte-n__rang");
+      if (rang && ok) rang.textContent = `#${n}`;
     }
     compte.textContent = `${n} nageur${n > 1 ? "s" : ""}`;
   };
