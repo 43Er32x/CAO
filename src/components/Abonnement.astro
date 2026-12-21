@@ -57,7 +57,16 @@ const { pub } = clesVapid();
           const res = await envoyer("POST", { abonnement: sub.toJSON(), themes: themes() });
           if (!res.ok) throw new Error(res.erreur);
           afficher(true); dire("✓ C'est fait ! Vous recevrez les prochaines actus sur cet appareil.", true);
-        } catch (e: any) { dire(`Impossible d'activer les notifications (${e?.message ?? "erreur"}).`); }
+        } catch (e: any) {
+          const msg = String(e?.message ?? "");
+          // « Registration failed - push service error » : le navigateur n'arrive pas à joindre son service push (Brave par défaut, navigation privée, bloqueur, VPN…)
+          if (/push service|AbortError/i.test(msg) || e?.name === "AbortError") {
+            const brave = !!(navigator as any).brave && (await (navigator as any).brave.isBrave().catch(() => false));
+            dire(brave
+              ? "Brave bloque les notifications par défaut : ouvrez brave://settings/privacy, activez « Utiliser les services Google pour la messagerie push », relancez Brave puis réessayez."
+              : "Votre navigateur n'arrive pas à joindre son service de notifications (navigation privée, bloqueur de pubs, VPN ou navigateur sans services Google). Réessayez dans Chrome, Edge, Firefox ou Safari, ou utilisez le flux RSS.");
+          } else dire(`Impossible d'activer les notifications (${msg || "erreur"}).`);
+        }
       };
       b("activer").addEventListener("click", abonner);
       b("maj").addEventListener("click", abonner);
