@@ -12,6 +12,8 @@ export const epreuveLongue = (e) => { const [d, ...r] = e.split(" "); return `${
 export const saisonDe = (d) => (Number(d.slice(5, 7)) >= 9 ? Number(d.slice(0, 4)) + 1 : Number(d.slice(0, 4)));
 
 /** Tous les chronos d'un nageur, du plus ancien au plus récent, avec rp (record personnel battu ce jour-là) et mpp (meilleur actuel). */
+/** Seuils des badges de chrono : grosse progression (gain relatif sur le record perso) et série minimale */
+export const SEUIL_GROS = 0.1, SERIE_MIN = 4;
 export function chronosNageur(iuf) {
   const lignes = db.prepare("SELECT * FROM chronos WHERE iuf = ? ORDER BY date, centiemes DESC").all(iuf);
   const meilleur = new Map();
@@ -20,9 +22,31 @@ export function chronosNageur(iuf) {
     const m = meilleur.get(k);
     l.rp = !m || l.centiemes < m.centiemes;
     l.premier = !m;
+    // Grosse progression : record perso amélioré d'au moins 5 % d'un coup
+    if (l.rp && m) { l.gain = (m.centiemes - l.centiemes) / m.centiemes; l.gros = l.gain >= SEUIL_GROS; }
     if (l.rp) meilleur.set(k, l);
   }
   for (const l of meilleur.values()) l.mpp = true;
+  // En série : record perso battu sur au moins 3 compétitions d'affilée dans la même épreuve (badge sur le meilleur temps de chaque compétition)
+  const parEpreuve = new Map();
+  for (const l of lignes) {
+    const k = `${l.epreuve}|${l.bassin}`, c = l.idcpt ?? l.date;
+    const e = parEpreuve.get(k) ?? parEpreuve.set(k, { compet: null, serie: 0, lignes: [] }).get(k);
+    if (e.compet !== c) {
+      if (e.compet !== null) clore(e);
+      e.compet = c; e.lignes = [];
+    }
+    e.lignes.push(l);
+  }
+  for (const e of parEpreuve.values()) if (e.compet !== null) clore(e);
+  function clore(e) {
+    const rps = e.lignes.filter((l) => l.rp && !l.premier);
+    if (rps.length) { e.serie++; e.meilleure = rps.reduce((a, b) => (b.centiemes < a.centiemes ? b : a)); return; }
+    finir(e); e.serie = 0;
+  }
+  // Le badge n'est posé qu'une fois, sur la dernière compétition de la série
+  function finir(e) { if (e.serie >= SERIE_MIN && e.meilleure) e.meilleure.serie = e.serie; e.meilleure = null; }
+  for (const e of parEpreuve.values()) finir(e);
   return lignes;
 }
 

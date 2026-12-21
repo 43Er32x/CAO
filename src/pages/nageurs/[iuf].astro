@@ -55,6 +55,19 @@ const rcAbs = new Set(recordsDetenus.filter((l) => l.badge === "club").map((l) =
 const genreRC = n.sexe === "F" ? "Dames" : "Messieurs";
 const urlRC = (epreuve: string, bassin: number, age?: number | null) => `/competition/records?sexe=${n.sexe}&bassin=${bassin}${age ? `&age=${age}` : ""}&e=${encodeURIComponent(epreuve)}#e-${epreuve.replace(/\W+/g, "-")}`;
 const nbRCabs = recordsDetenus.filter((l) => l.badge === "club").length, nbRCage = recordsDetenus.length - nbRCabs;
+// Badges de profil : fidélité (saisons au CAO), doyen / benjamin de la saison, plus rapide qu'une star au même âge
+const saisonsCAO = new Set((db.prepare("SELECT DISTINCT substr(date, 1, 7) m FROM chronos WHERE iuf = ? AND club = 'CA ORSAY'").all(iuf) as any[]).map((r) => saisonDe(`${r.m}-01`))).size;
+const debutSaisonC = `${saison - 1}-09-01`;
+const extremes = n.sexe && n.annee && (n.cao_fin ?? "") >= debutSaisonC
+  ? (db.prepare("SELECT MIN(annee) vieux, MAX(annee) jeune FROM nageurs WHERE sexe = ? AND etoile IS NULL AND masque = 0 AND annee > 1900 AND cao_fin >= ?").get(n.sexe, debutSaisonC) as any) : null;
+const doyen = extremes && n.annee === extremes.vieux, benjamin = extremes && n.annee === extremes.jeune;
+const ordreEtoiles = (db.prepare("SELECT iuf FROM nageurs WHERE etoile IS NOT NULL").all() as any[]).map((r) => r.iuf);
+const starsBattues = n.sexe ? (db.prepare(`WITH s AS (SELECT h.iuf, h.epreuve, h.bassin, h.age, MIN(h.centiemes) cs FROM chronos h JOIN nageurs e ON e.iuf = h.iuf WHERE e.etoile IS NOT NULL AND e.sexe = ? GROUP BY 1, 2, 3, 4),
+  m AS (SELECT epreuve, bassin, age, MIN(centiemes) cs FROM chronos WHERE iuf = ? AND age IS NOT NULL GROUP BY 1, 2, 3)
+  SELECT s.iuf, e.nom, e.etoile, m.epreuve, m.bassin, m.age, m.cs, s.cs scs FROM m JOIN s ON s.epreuve = m.epreuve AND s.bassin = m.bassin AND s.age = m.age JOIN nageurs e ON e.iuf = s.iuf
+  WHERE m.cs < s.cs ORDER BY (s.cs - m.cs) * 1.0 / s.cs DESC`).all(n.sexe, iuf) as any[]) : [];
+const stars = [...new Map(starsBattues.map((s) => [s.iuf, s])).values()];
+const nomStar = (nom: string) => `${prenomDe(nom)} ${nomDeFamille(nom).charAt(0)}${nomDeFamille(nom).slice(1).toLowerCase()}`;
 const resume = db.prepare(`SELECT COUNT(*) nb, MIN(date) premier, COUNT(DISTINCT COALESCE(idcpt, date || lieu)) compets, COUNT(DISTINCT club) clubs FROM chronos WHERE iuf = ?`).get(iuf) as any;
 const ancienNageur = (n.cao_fin ?? "9999") < `${saison - 1}-09-01`;
 const ailleurs = n.club && n.club !== "CA ORSAY" ? n.club : null;
@@ -122,7 +135,15 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <a href="/nageurs" class="profil__retour">← Tous les nageurs</a>
         <p class="surtitre">{n.annee} · {categorie(n.annee, n.sexe, saison)}{periodeCAO ? ` · CAO ${periodeCAO}` : " · CA Orsay"}</p>
         <h1><span>{prenom}</span><span class="profil__nom">{nomDeFamille(n.nom)}</span></h1>
-        {nbRCabs ? <p class="profil__rc"><a href={`/competition/records?sexe=${n.sexe}`} class="rc-b">🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO {genreRC.toUpperCase()}</a></p> : null}
+        {nbRCabs || saisonsCAO || doyen || benjamin || stars.length ? (
+          <p class="profil__rc">
+            {nbRCabs ? <a href={`/competition/records?sexe=${n.sexe}`} class="rc-b">🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO {genreRC.toUpperCase()}</a> : null}
+            {saisonsCAO ? <span class={`bdg bdg--fidele niv-${Math.min(saisonsCAO, 7)}`} title={`${saisonsCAO} saison${saisonsCAO > 1 ? "s" : ""} de compétition avec le CAO`}>💙 {saisonsCAO} SAISON{saisonsCAO > 1 ? "S" : ""} AU CAO</span> : null}
+            {doyen ? <span class="bdg bdg--age" title={`${n.sexe === "F" ? "La nageuse la plus âgée" : "Le nageur le plus âgé"} du CAO en compétition cette saison`}>🦉 {n.sexe === "F" ? "DOYENNE" : "DOYEN"} DU CAO</span> : null}
+            {benjamin ? <span class="bdg bdg--age" title={`${n.sexe === "F" ? "La nageuse la plus jeune" : "Le nageur le plus jeune"} du CAO en compétition cette saison`}>🐣 {n.sexe === "F" ? "BENJAMINE" : "BENJAMIN"} DU CAO</span> : null}
+            {stars.length ? <a class="bdg bdg--star" href={`/nageurs/comparer?a=${iuf}&b=${stars[0].iuf}&bassin=${stars[0].bassin}&age=${stars[0].age}`} title={`Plus rapide que ${nomStar(stars[0].nom)} au même âge (${stars[0].epreuve} ${stars[0].bassin} m à ${stars[0].age} ans)`}>⭐ COMME UNE STAR</a> : null}
+          </p>
+        ) : null}
         {ailleurs ? <p class="profil__ailleurs">Aujourd'hui licencié{n.sexe === "F" ? "e" : ""} à <b>{ailleurs}</b></p> : null}
         <div class="profil__actions">
           {compte ? (
@@ -184,6 +205,20 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               </ul>
               <a class="lien-onglet" href="?onglet=progression#contenu">Voir sa progression →</a>
             </div>
+            {saisonsCAO || doyen || benjamin || stars.length ? (
+              <div class="carte carte--badges">
+                <h3>🎖 Badges</h3>
+                <p class="bdg-titre">Fidèle au CAO <span>{saisonsCAO} saison{saisonsCAO > 1 ? "s" : ""}</span></p>
+                <ol class="fidele">{[1, 2, 3, 4, 5, 6, 7].map((k) => <li class={k <= saisonsCAO ? "ok" : undefined} title={`${k} saison${k > 1 ? "s" : ""} au CAO`}>{k === 7 && saisonsCAO > 7 ? `${saisonsCAO}` : k}</li>)}</ol>
+                {doyen ? <p class="bdg-ligne">🦉 <b>{n.sexe === "F" ? "Doyenne" : "Doyen"} du CAO</b> : {n.sexe === "F" ? "la nageuse la plus âgée" : "le nageur le plus âgé"} en compétition cette saison.</p> : null}
+                {benjamin ? <p class="bdg-ligne">🐣 <b>{n.sexe === "F" ? "Benjamine" : "Benjamin"} du CAO</b> : {n.sexe === "F" ? "la nageuse la plus jeune" : "le nageur le plus jeune"} en compétition cette saison.</p> : null}
+                {stars.length ? (
+                  <div class="bdg-ligne">⭐ <b>Comme une star</b> : plus rapide au même âge que
+                    <ul class="bref">{stars.slice(0, 5).map((s) => <li><a href={`/nageurs/comparer?a=${iuf}&b=${s.iuf}&bassin=${s.bassin}&age=${s.age}`}>{nomStar(s.nom)}</a><b>{s.epreuve} · {s.bassin} m · {s.age} ans</b></li>)}</ul>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             {recordsDetenus.length ? (
               <div class="carte carte--rc">
                 <h3>🏅 Records du club</h3>
@@ -215,7 +250,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       {onglet === "chronos" ? (
         <div class="chronos">
           <h2>Tous les chronos</h2>
-          <p class="aide">Chaque course FFN de {prenom}, de la plus récente à la plus ancienne. <i class="rp-b">RP</i> record personnel battu ce jour-là, <i class="mpp-b">★</i> record personnel actuel, <i class="rc-b">RECORD CAO</i> record du club (toutes catégories ou à son âge) toujours en vigueur.</p>
+          <p class="aide">Chaque course FFN de {prenom}, de la plus récente à la plus ancienne. <i class="rp-b">RP</i> record personnel battu ce jour-là, <i class="mpp-b">★</i> record personnel actuel, <i class="rc-b">RECORD CAO</i> record du club (toutes catégories ou à son âge) toujours en vigueur, <i class="bdg-c bdg-c--gros">📈 −12 %</i> grosse progression (record perso amélioré d'au moins 10 % d'un coup), <i class="bdg-c bdg-c--serie">🔥 ×4</i> en série (record perso battu sur 4 compétitions d'affilée ou plus dans l'épreuve, badge posé sur la dernière).</p>
           <div class="filtres" id="filtres">
             <label>Épreuve<select data-f="epreuve"><option value="">Toutes</option>{epreuves.map((e) => <option value={e}>{e}</option>)}</select></label>
             <label>Bassin<select data-f="bassin"><option value="">25 et 50 m</option><option value="25">25 m</option><option value="50">50 m</option></select></label>
@@ -233,7 +268,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                     <td class="date">{dateFr(l.date)}</td>
                     <td><b>{l.epreuve}</b></td>
                     <td>{l.bassin} m</td>
-                    <td class="d temps">{l.rc === "club" ? <a class="rc-b" href={urlRC(l.epreuve, l.bassin)} title={`Record du CAO ${genreRC}, toutes catégories : voir tous les records`}>RECORD CAO</a> : l.rc === "age" ? <a class="rc-b rc-b--age" href={urlRC(l.epreuve, l.bassin, l.age)} title={`Record du CAO ${genreRC} à ${l.age} ans : voir tous les records`}>RECORD CAO {l.age} ANS</a> : null}{sansZero(l.temps)}{l.mpp ? <i class="mpp-b" title="Record personnel actuel">★</i> : l.rp && !l.premier ? <i class="rp-b">RP</i> : null}</td>
+                    <td class="d temps">{l.rc === "club" ? <a class="rc-b" href={urlRC(l.epreuve, l.bassin)} title={`Record du CAO ${genreRC}, toutes catégories : voir tous les records`}>RECORD CAO</a> : l.rc === "age" ? <a class="rc-b rc-b--age" href={urlRC(l.epreuve, l.bassin, l.age)} title={`Record du CAO ${genreRC} à ${l.age} ans : voir tous les records`}>RECORD CAO {l.age} ANS</a> : null}{sansZero(l.temps)}{l.mpp ? <i class="mpp-b" title="Record personnel actuel">★</i> : l.rp && !l.premier ? <i class="rp-b">RP</i> : null}{l.gros ? <i class="bdg-c bdg-c--gros" title={`Grosse progression : record perso amélioré de ${(l.gain * 100).toFixed(1).replace(".", ",")} % d'un coup`}>📈 −{(l.gain * 100).toFixed(0)} %</i> : null}{l.serie ? <i class="bdg-c bdg-c--serie" title={`En série : record perso battu sur ${l.serie} compétitions d'affilée dans cette épreuve`}>🔥 ×{l.serie}</i> : null}</td>
                     <td class="d">{l.points ?? "–"}</td>
                     <td class="d">{l.age ?? ""}</td>
                     <td>{l.idcpt ? <a href={`${FFN}/resultats.php?idact=nat&idcpt=${l.idcpt}`} target="_blank" rel="noopener">{l.lieu}</a> : l.lieu}</td>
@@ -479,7 +514,21 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   a.rc-b { text-decoration: none; display: inline-block; transition: transform .15s, box-shadow .15s; }
   a.rc-b:hover { transform: translateY(-1px); box-shadow: 0 0 0 2px rgba(245,183,0,.35); }
   .rc-b--age { background: transparent; color: #f5c842; border: 1px solid #f5c842; }
-  .profil__rc { margin: -1rem 0 1.4rem; } .profil__rc .rc-b { font-size: .75rem; padding: .3rem .6rem; margin: 0; text-decoration: none; display: inline-block; }
+  .profil__rc { margin: -1rem 0 1.4rem; display: flex; flex-wrap: wrap; gap: .45rem; }
+  .bdg { font: 800 .75rem var(--chrono); letter-spacing: .04em; padding: .3rem .6rem; border: 1px solid var(--trait); background: var(--surface); color: var(--fort); text-decoration: none; white-space: nowrap; }
+  .bdg--fidele { border-color: #3b74ff; color: #9db8ff; } .bdg--fidele.niv-7 { background: #3b74ff; color: #fff; }
+  .bdg--age { border-color: var(--lagon); color: var(--lagon); }
+  .bdg--star { border-color: var(--soleil); color: var(--soleil); } a.bdg--star:hover { background: var(--soleil); color: #06080c; }
+  .bdg-c { font-style: normal; font: 800 .62rem var(--chrono); padding: .12rem .35rem; margin-left: .4rem; vertical-align: middle; white-space: nowrap; }
+  .bdg-c--gros { background: rgba(0, 224, 255, .15); color: var(--lagon); }
+  .bdg-c--serie { background: rgba(255, 110, 60, .18); color: #ff8a5c; }
+  .carte--badges { border-top-color: #3b74ff; }
+  .bdg-titre { display: flex; justify-content: space-between; font-weight: 700; margin: 0 0 .5rem; } .bdg-titre span { color: var(--doux); font-weight: 400; font-size: .85rem; }
+  .fidele { list-style: none; display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; padding: 0; margin: 0 0 1rem; }
+  .fidele li { aspect-ratio: 1; display: grid; place-items: center; font: 800 .85rem var(--chrono); border: 1px dashed var(--trait); color: var(--doux); opacity: .5; }
+  .fidele li.ok { opacity: 1; border: 0; background: linear-gradient(135deg, #3b74ff, var(--lagon)); color: #fff; }
+  .bdg-ligne { font-size: .9rem; color: var(--doux); margin: .6rem 0 0; } .bdg-ligne > b { color: var(--fort); }
+  .bdg-ligne .bref a { color: var(--soleil); text-decoration: none; font-weight: 700; } .profil__rc .rc-b { font-size: .75rem; padding: .3rem .6rem; margin: 0; text-decoration: none; display: inline-block; }
   .carte--rc { border-top-color: #f5b700; }
   .rc-resume { color: var(--doux); font-size: .9rem; margin: -.3rem 0 .6rem; } .rc-resume b { color: #f5c842; font-family: var(--chrono); }
   .mpp__temps { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; line-height: 1.1; }
