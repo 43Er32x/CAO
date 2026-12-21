@@ -1,0 +1,231 @@
+---
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import Tete from "../../components/Tete.astro";
+import { db } from "../../lib/db.mjs";
+import { meilleursParEpreuve, nageursComparables, trierEpreuves, epreuveLongue } from "../../lib/chronos.mjs";
+import { prenomDe, nomDeFamille, sansZero, dateFr, saisonCourante } from "../../lib/nageur";
+
+const p = Astro.url.searchParams;
+const tous = nageursComparables() as any[];
+const parIuf = new Map(tous.map((x) => [x.iuf, x]));
+const A = parIuf.get(String(p.get("a") ?? "")) ?? null;
+const B = parIuf.get(String(p.get("b") ?? "")) ?? null;
+const debutSaison = `${saisonCourante() - 1}-09-01`;
+const etoiles = tous.filter((x) => x.etoile);
+const actuels = tous.filter((x) => !x.etoile && x.cao_fin >= debutSaison);
+const anciens = tous.filter((x) => !x.etoile && x.cao_fin < debutSaison);
+const nomCourt = (x: any) => `${prenomDe(x.nom)} ${nomDeFamille(x.nom)}`;
+
+// Âge : « tous » (meilleurs temps de carrière) ou un âge (meilleur temps jusqu'à cet âge, pour comparer à âge égal)
+const ageMaxDe = (x: any) => (db.prepare("SELECT MAX(age) a FROM chronos WHERE iuf = ?").get(x.iuf) as any)?.a ?? null;
+const agesA = A ? ageMaxDe(A) : null, agesB = B ? ageMaxDe(B) : null;
+const ageParam = p.get("age");
+const ageDefaut = A && B && B.etoile && agesA && agesB && agesA < agesB ? agesA : null;
+const age = ageParam === "tous" ? null : Number(ageParam) || ageDefaut;
+const nbBassin = (x: any, b: number) => (db.prepare("SELECT COUNT(DISTINCT epreuve) n FROM chronos WHERE iuf = ? AND bassin = ?").get(x.iuf, b) as any).n;
+const bassin = p.get("bassin") === "50" ? 50 : p.get("bassin") === "25" ? 25 : A && B && Math.min(nbBassin(A, 50), nbBassin(B, 50)) > Math.min(nbBassin(A, 25), nbBassin(B, 25)) ? 50 : 25;
+
+let lignes: any[] = [], score = { a: 0, b: 0 }, donnees: any = null;
+if (A && B) {
+  const ma = meilleursParEpreuve(A.iuf, bassin, age), mb = meilleursParEpreuve(B.iuf, bassin, age);
+  const epreuves = [...new Set([...ma.keys(), ...mb.keys()])].sort(trierEpreuves);
+  lignes = epreuves.map((e) => {
+    const a = ma.get(e), b = mb.get(e);
+    const ecart = a && b ? a.centiemes - b.centiemes : null;
+    if (ecart !== null && ecart < 0) score.a++;
+    if (ecart !== null && ecart > 0) score.b++;
+    return { e, a, b, ecart, gagneA: ecart !== null && ecart < 0, gagneB: ecart !== null && ecart > 0, pct: a && b ? Math.abs(ecart!) / Math.min(a.centiemes, b.centiemes) * 100 : null };
+  });
+  // Courbes par âge : toutes les courses, x = âge précis (année de naissance seule connue : 1er janvier)
+  const serie = (x: any) => {
+    const g: Record<string, any[]> = {};
+    for (const l of db.prepare("SELECT epreuve, centiemes, temps, date, lieu FROM chronos WHERE iuf = ? AND bassin = ? ORDER BY date").all(x.iuf, bassin) as any[]) {
+      const ageDec = x.annee ? (Date.parse(l.date) - Date.UTC(x.annee, 0, 1)) / (365.25 * 864e5) : 0;
+      (g[l.epreuve] ??= []).push([Math.round(ageDec * 100) / 100, l.centiemes, `${dateFr(l.date)} · ${sansZero(l.temps)} · ${l.lieu}`]);
+    }
+    return g;
+  };
+  const communes = lignes.filter((l) => l.a && l.b).map((l) => l.e);
+  donnees = { a: serie(A), b: serie(B), communes, age, noms: [nomCourt(A), nomCourt(B)] };
+}
+const lien = (o: Record<string, string | number | null>) => { const q = new URLSearchParams({ a: A?.iuf ?? "", b: B?.iuf ?? "", bassin: String(bassin), age: age ? String(age) : "tous" }); for (const [k, v] of Object.entries(o)) q.set(k, String(v ?? "")); return `?${q}`; };
+const optionsAge = Array.from({ length: 23 }, (_, i) => i + 8);
+const fmtEcart = (cs: number) => `${(Math.abs(cs) / 100).toFixed(2).replace(".", ",")} s`;
+const titre = A && B ? `${nomCourt(A)} vs ${nomCourt(B)}` : "Comparer deux nageurs";
+Astro.response.headers.set("Cache-Control", "public, max-age=300");
+---
+<Base titre={titre} description="Compare deux nageurs du CA Orsay entre eux, ou avec les stars de l'équipe de France, au même âge.">
+  <Tete surtitre="Comparateur" titre="Face à <em>face.</em>" intro="Deux nageurs du CAO, ou un nageur du club face aux stars de l'équipe de France. Au même âge, pour voir qui allait le plus vite." />
+  <section class="section section--ecume">
+    <div class="conteneur">
+      <form class="choix" method="get" id="choix">
+        <label class="choix__n choix__n--a">Nageur 1
+          <select name="a" required>
+            <option value="">Choisir…</option>
+            <optgroup label="CAO · cette saison">{actuels.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <optgroup label="Anciens du CAO">{anciens.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <optgroup label="⭐ Équipe de France">{etoiles.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)}</option>)}</optgroup>
+          </select>
+        </label>
+        <span class="choix__vs">VS</span>
+        <label class="choix__n choix__n--b">Nageur 2
+          <select name="b" required>
+            <option value="">Choisir…</option>
+            <optgroup label="⭐ Équipe de France">{etoiles.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)}</option>)}</optgroup>
+            <optgroup label="CAO · cette saison">{actuels.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <optgroup label="Anciens du CAO">{anciens.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+          </select>
+        </label>
+        <label>Bassin
+          <select name="bassin"><option value="25" selected={bassin === 25}>25 m</option><option value="50" selected={bassin === 50}>50 m</option></select>
+        </label>
+        <label>Âge
+          <select name="age">
+            <option value="tous" selected={!age}>Toute la carrière</option>
+            {optionsAge.map((x) => <option value={x} selected={x === age}>Jusqu'à {x} ans</option>)}
+          </select>
+        </label>
+        <noscript><button class="bouton bouton--soleil" type="submit">Comparer</button></noscript>
+      </form>
+
+      {A && B ? (
+        <>
+          <div class="duel">
+            {[A, B].map((x, i) => (
+              <div class={`duel__n duel__n--${i ? "b" : "a"}`}>
+                <p class="duel__meta">{x.etoile ? "⭐ " + x.etoile : `CA Orsay${x.annee ? ` · né${x.sexe === "F" ? "e" : ""} en ${x.annee}` : ""}`}</p>
+                <h2>{x.etoile ? <span>{nomCourt(x)}</span> : <a href={`/nageurs/${x.iuf}`}>{nomCourt(x)}</a>}</h2>
+                <p class="duel__score"><b>{i ? score.b : score.a}</b> épreuve{(i ? score.b : score.a) > 1 ? "s" : ""} devant</p>
+              </div>
+            ))}
+            <p class="duel__cadre">{age ? <>Meilleurs temps <b>jusqu'à {age} ans</b></> : <>Meilleurs temps <b>de carrière</b></>} · bassin de {bassin} m{age && ageDefaut === age ? <small>(l'âge actuel de {prenomDe(A.nom)})</small> : null}</p>
+          </div>
+          <div class="raccourcis">
+            {age ? <a href={lien({ age: "tous" })}>Voir toute la carrière</a> : agesA ? <a href={lien({ age: agesA })}>Comparer à {agesA} ans</a> : null}
+            <a href={lien({ bassin: bassin === 25 ? 50 : 25 })}>Bassin de {bassin === 25 ? 50 : 25} m</a>
+            <a href={lien({ a: B.iuf, b: A.iuf })}>⇄ Inverser</a>
+          </div>
+          {lignes.length ? (
+            <div class="table-defile">
+              <table class="tcomp">
+                <thead><tr><th>Épreuve</th><th class="d a">{prenomDe(A.nom)}</th><th class="d b">{prenomDe(B.nom)}</th><th class="d">Écart</th></tr></thead>
+                <tbody>
+                  {lignes.map((l) => (
+                    <tr>
+                      <td><b>{l.e}</b> <small>{epreuveLongue(l.e)}</small></td>
+                      <td class={`d a ${l.gagneA ? "gagne" : ""}`}>{l.a ? <>{sansZero(l.a.temps)}<small>{l.a.age ? `${l.a.age} ans` : ""}{l.a.points ? ` · ${l.a.points} pts` : ""}</small></> : <span class="rien">–</span>}</td>
+                      <td class={`d b ${l.gagneB ? "gagne" : ""}`}>{l.b ? <>{sansZero(l.b.temps)}<small>{l.b.age ? `${l.b.age} ans` : ""}{l.b.points ? ` · ${l.b.points} pts` : ""}</small></> : <span class="rien">–</span>}</td>
+                      <td class="d ecart">{l.ecart === null ? "" : l.ecart === 0 ? "égalité" : <><span class={l.gagneA ? "a" : "b"}>{l.gagneA ? prenomDe(A.nom) : prenomDe(B.nom)}</span> −{fmtEcart(l.ecart)}<small>{l.pct.toFixed(1).replace(".", ",")} %</small></>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p class="vide">Aucun chrono en bassin de {bassin} m{age ? ` jusqu'à ${age} ans` : ""} pour ces deux nageurs.</p>}
+
+          {donnees.communes.length ? (
+            <div class="courbe">
+              <div class="courbe__entete">
+                <h2>Progression par âge</h2>
+                <label>Épreuve<select id="cmp-epreuve">{donnees.communes.map((e: string) => <option value={e}>{epreuveLongue(e)}</option>)}</select></label>
+              </div>
+              <p class="aide"><span class="pastille a"></span>{donnees.noms[0]} <span class="pastille b"></span>{donnees.noms[1]} · toutes leurs courses selon leur âge le jour de la course. Plus haut = plus rapide.</p>
+              <figure><svg id="cmp-svg" role="img" aria-label="Progression comparée par âge"></svg></figure>
+              <script type="application/json" id="cmp-donnees" set:html={JSON.stringify(donnees)}></script>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <div class="idees">
+          <h2>Des idées de duels</h2>
+          <ul>
+            {etoiles.slice(0, 6).map((x) => <li><a href={`?a=${actuels[0]?.iuf ?? ""}&b=${x.iuf}`}><b>{nomCourt(x)}</b><span>{x.etoile}</span></a></li>)}
+          </ul>
+          <p class="aide">Choisis un nageur du club en premier, puis un adversaire : un coéquipier ou une star de l'équipe de France.</p>
+        </div>
+      )}
+      <p class="note">Données publiques de l'extranat FFN (toutes les courses depuis le premier chrono). L'âge est celui de l'année de la course.</p>
+    </div>
+  </section>
+</Base>
+<script>
+  import { tracer } from "../../scripts/courbe";
+  const form = document.getElementById("choix") as HTMLFormElement | null;
+  form?.addEventListener("change", (e) => {
+    const cible = e.target as HTMLSelectElement;
+    if (cible.name === "a" || cible.name === "b") (form.elements.namedItem("age") as HTMLSelectElement).value = "";
+    if ((form.elements.namedItem("a") as HTMLSelectElement).value && (form.elements.namedItem("b") as HTMLSelectElement).value) {
+      const q = new URLSearchParams(new FormData(form) as any);
+      if (!q.get("age")) q.delete("age");
+      location.search = q.toString();
+    }
+  });
+  const brut = document.getElementById("cmp-donnees");
+  if (brut) {
+    const d = JSON.parse(brut.textContent!);
+    const svg = document.getElementById("cmp-svg") as unknown as SVGSVGElement;
+    const select = document.getElementById("cmp-epreuve") as HTMLSelectElement;
+    const dessiner = () => {
+      const e = select.value;
+      const pa = (d.a[e] ?? []).map(([x, y, info]: any) => ({ x, y, info: `${d.noms[0]} · ${Math.floor(x)} ans · ${info}` }));
+      const pb = (d.b[e] ?? []).map(([x, y, info]: any) => ({ x, y, info: `${d.noms[1]} · ${Math.floor(x)} ans · ${info}` }));
+      const xs = [...pa, ...pb].map((p) => p.x);
+      let xMin = Math.floor(Math.min(...xs)), xMax = Math.ceil(Math.max(...xs));
+      if (d.age) xMax = Math.min(xMax, d.age + 1);
+      const pas: number[] = []; const saut = Math.max(1, Math.ceil((xMax - xMin) / 8));
+      for (let x = xMin; x <= xMax; x += saut) pas.push(x);
+      tracer(svg, [{ nom: d.noms[1], classe: "c-b", points: pb }, { nom: d.noms[0], classe: "c-a", points: pa }], { xMin, xMax, etiquetteX: (x) => `${x} ans`, pasX: pas });
+    };
+    select.addEventListener("change", dessiner);
+    let largeur = innerWidth;
+    addEventListener("resize", () => { if (Math.abs(innerWidth - largeur) > 40) { largeur = innerWidth; dessiner(); } });
+    dessiner();
+  }
+</script>
+<style>
+  .choix { display: grid; grid-template-columns: 1fr auto 1fr auto auto; gap: 1rem; align-items: end; padding: 1.3rem; background: var(--surface); border: 1px solid var(--trait); margin-bottom: 2rem; }
+  .choix label { display: grid; gap: .35rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--doux); }
+  .choix select { font: 600 1rem inherit; padding: .7rem .8rem; border: 1px solid var(--trait); width: 100%; }
+  .choix__n--a select { border-left: 3px solid var(--lagon); } .choix__n--b select { border-left: 3px solid var(--corail); }
+  .choix__vs { font: 900 1.6rem var(--titre); font-style: italic; color: var(--soleil); padding-bottom: .45rem; }
+  .duel { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  .duel__n { padding: 1.5rem 1.6rem; background: var(--surface); border: 1px solid var(--trait); border-top: 4px solid var(--lagon); }
+  .duel__n--b { border-top-color: var(--corail); text-align: right; }
+  .duel__meta { font: 700 .74rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); margin: 0 0 .5rem; }
+  .duel h2 { font-size: clamp(1.8rem, 4vw, 3rem); margin: 0 0 .6rem; }
+  .duel h2 a { color: inherit; text-decoration: none; }
+  .duel__score { margin: 0; color: var(--doux); } .duel__score b { font: 900 2.6rem var(--titre); color: var(--fort); margin-right: .3rem; vertical-align: -.2rem; }
+  .duel__n--a .duel__score b { color: var(--lagon); } .duel__n--b .duel__score b { color: var(--corail); }
+  .duel__cadre { grid-column: 1 / -1; text-align: center; margin: 0; color: var(--doux); } .duel__cadre b { color: var(--soleil); } .duel__cadre small { margin-left: .4rem; }
+  .raccourcis { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; margin-bottom: 1.6rem; }
+  .raccourcis a { font: 700 .8rem var(--chrono); text-transform: uppercase; letter-spacing: .05em; padding: .55rem .9rem; border: 1px solid var(--trait); color: var(--texte); text-decoration: none; background: var(--surface); }
+  .raccourcis a:hover { border-color: var(--soleil); color: var(--soleil); }
+  .table-defile { overflow-x: auto; border: 1px solid var(--trait); background: var(--surface); margin-bottom: 2.5rem; }
+  .tcomp { width: 100%; border-collapse: collapse; }
+  .tcomp th { text-align: left; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); padding: .8rem 1rem; background: var(--surface-2); }
+  .tcomp th.a { color: var(--lagon); } .tcomp th.b { color: var(--corail); }
+  .tcomp td { padding: .7rem 1rem; border-top: 1px solid var(--trait); vertical-align: middle; }
+  .tcomp td small { display: block; color: var(--doux); font-size: .74rem; font-family: inherit; font-weight: 400; }
+  .tcomp td b { font-family: var(--titre); font-size: 1.15rem; color: var(--fort); }
+  .tcomp .d { text-align: right; font-family: var(--chrono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tcomp td.gagne.a { color: var(--lagon); font-weight: 800; } .tcomp td.gagne.b { color: var(--corail); font-weight: 800; }
+  .tcomp td.gagne::before { content: "▶ "; font-size: .7em; }
+  .tcomp .ecart { color: var(--doux); font-size: .85rem; } .tcomp .ecart span.a { color: var(--lagon); } .tcomp .ecart span.b { color: var(--corail); }
+  .rien { color: var(--trait-hex); }
+  .courbe__entete { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem; }
+  .courbe h2 { font-size: 2rem; margin: 0; }
+  .courbe label { display: grid; gap: .3rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--doux); }
+  .courbe select { font: 600 1rem inherit; padding: .6rem .8rem; border: 1px solid var(--trait); min-width: 14rem; }
+  .courbe figure { margin: 0; background: var(--surface); border: 1px solid var(--trait); padding: 1rem; }
+  .courbe svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .aide { color: var(--doux); font-size: .9rem; margin: .6rem 0 1rem; }
+  .pastille { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; vertical-align: middle; margin: 0 .3rem 0 .6rem; } .pastille.a { background: var(--lagon); margin-left: 0; } .pastille.b { background: var(--corail); }
+  .idees ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .8rem; }
+  .idees a { display: block; padding: 1.1rem 1.2rem; background: var(--surface); border: 1px solid var(--trait); border-left: 3px solid var(--corail); text-decoration: none; color: var(--doux); font-size: .85rem; }
+  .idees a b { display: block; color: var(--fort); font: 900 1.25rem var(--titre); text-transform: uppercase; font-style: italic; }
+  .note { color: var(--doux); font-size: .8rem; margin-top: 2rem; }
+  .vide { color: var(--doux); }
+  @media (max-width: 900px) { .choix { grid-template-columns: 1fr 1fr; } .choix__vs { display: none; } .choix__n { grid-column: span 1; } }
+  @media (max-width: 600px) { .duel__n { padding: 1rem; } .duel__score b { font-size: 2rem; } .tcomp td, .tcomp th { padding: .6rem .5rem; } .tcomp td small { font-size: .68rem; } .tcomp td:first-child small { display: none; } }
+</style>

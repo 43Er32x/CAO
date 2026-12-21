@@ -1,75 +1,105 @@
 ---
-/** Courbes de progression d'un nageur : meilleur temps par compétition, une courbe par épreuve et par bassin. Plus haut = plus rapide. */
-import { db } from "../lib/db.mjs";
-import { tempsCourt } from "../lib/actus.mjs";
-interface Props { iuf: string }
-const lignes = db.prepare(`SELECT r.epreuve, c.bassin, c.date, c.titre, MIN(r.centiemes) cs, MIN(r.temps) temps, MAX(r.evolution = 'amelioration') rp
-  FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE r.iuf = ? AND c.date IS NOT NULL GROUP BY r.epreuve, c.bassin, c.idcpt ORDER BY c.date`).all(Astro.props.iuf) as any[];
-const groupes = new Map<string, any[]>();
-for (const l of lignes) { const k = `${l.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")}|${l.bassin ?? ""}`; (groupes.get(k) ?? groupes.set(k, []).get(k)!).push(l); }
-const W = 520, H = 170, G = 46, D = 14, HAUT = 18, BAS = 30;
-const courbes = [...groupes.entries()].filter(([, v]) => v.length >= 2).sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([k, pts]) => {
-  const [epreuve, bassin] = k.split("|");
-  const t0 = +new Date(pts[0].date), t1 = +new Date(pts[pts.length - 1].date) || t0 + 1;
-  const min = Math.min(...pts.map((p) => p.cs)), max = Math.max(...pts.map((p) => p.cs)), marge = Math.max(20, (max - min) * 0.15);
-  const px = (d: string) => G + ((+new Date(d) - t0) / Math.max(1, t1 - t0)) * (W - G - D);
-  const py = (c: number) => HAUT + ((c - (min - marge)) / (max + marge - (min - marge))) * (H - HAUT - BAS);
-  const points = pts.map((p) => ({ ...p, x: px(p.date), y: py(p.cs) }));
-  const gain = pts[0].cs - pts[pts.length - 1].cs;
-  const meilleur = points.reduce((a, b) => (b.cs < a.cs ? b : a));
-  return { epreuve, bassin, points, gain, meilleur, min, max, marge, annees: [new Date(t0).getFullYear(), new Date(t1).getFullYear()] };
-});
-const fmtD = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "2-digit" });
+/**
+ * Progression d'un nageur depuis son tout premier chrono FFN : une courbe par épreuve et bassin, au choix,
+ * sur 1 an, 5 ans ou depuis le début. Points = toutes les courses ; ligne = record personnel à date.
+ */
+import { trierEpreuves, epreuveLongue } from "../lib/chronos.mjs";
+interface Props { lignes: any[] }
+const { lignes } = Astro.props;
+const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+const court = (t: string) => t.replace(/^00:/, "").replace(/^0(\d:)/, "$1");
+const groupes: Record<string, any[]> = {};
+for (const l of lignes) (groupes[`${l.epreuve}|${l.bassin}`] ??= []).push([Date.parse(l.date), l.centiemes, l.rp ? 1 : 0, `${fmt(l.date)} · ${court(l.temps)}${l.rp ? " · record perso" : ""} · ${l.lieu}${l.age ? ` · ${l.age} ans` : ""}`]);
+const unAn = Date.now() - 365 * 864e5;
+const cles = Object.keys(groupes).sort((a, b) => { const [ea, ba] = a.split("|"), [eb, bb] = b.split("|"); return Number(ba) - Number(bb) || trierEpreuves(ea, eb); });
+const recents = (k: string) => groupes[k].filter((p) => p[0] >= unAn).length;
+const defaut = cles.slice().sort((a, b) => recents(b) - recents(a) || groupes[b].length - groupes[a].length)[0];
+const premier = lignes[0]?.date;
+const resume = Object.fromEntries(cles.map((k) => {
+  const pts = groupes[k], best = pts.reduce((a, b) => (b[1] < a[1] ? b : a));
+  return [k, { n: pts.length, premier: pts[0][1], best: best[1], dPremier: pts[0][0], dBest: best[0] }];
+}));
 ---
-{courbes.length ? (
-  <div class="prog" data-reveler>
-    <h2>Progression</h2>
-    <p class="prog__aide">Meilleur temps à chaque compétition. Plus le point est haut, plus c'est rapide. <span class="prog__leg"><i></i> record personnel</span></p>
-    <div class="prog__grille">
-      {courbes.map((c) => (
-        <figure class="prog__c">
-          <figcaption><strong>{c.epreuve}</strong>{c.bassin ? <span>{c.bassin} m</span> : null}<em class={c.gain >= 0 ? "mieux" : "moins"}>{c.gain >= 0 ? "−" : "+"}{(Math.abs(c.gain) / 100).toFixed(2)} s</em></figcaption>
-          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Progression au ${c.epreuve} : de ${tempsCourt(c.points[0].temps)} à ${tempsCourt(c.points[c.points.length - 1].temps)}`}>
-            <line x1={G} x2={W - D} y1={c.meilleur.y} y2={c.meilleur.y} class="prog__ref" />
-            <text x={G - 8} y={c.meilleur.y + 4} text-anchor="end" class="prog__lab">{tempsCourt(c.meilleur.temps)}</text>
-            <line x1={G} x2={W - D} y1={H - BAS + 8} y2={H - BAS + 8} class="prog__axe" />
-            <text x={G} y={H - 6} class="prog__lab">{fmtD(c.points[0].date)}</text>
-            <text x={W - D} y={H - 6} text-anchor="end" class="prog__lab">{fmtD(c.points[c.points.length - 1].date)}</text>
-            <polyline points={c.points.map((p) => `${p.x},${p.y}`).join(" ")} class="prog__ligne" />
-            {c.points.map((p, i) => (
-              <g class="prog__pt">
-                <circle cx={p.x} cy={p.y} r="12" fill="transparent" />
-                <circle cx={p.x} cy={p.y} r={p.rp || i === c.points.length - 1 ? 5.5 : 3.5} class={p.rp ? "rp" : i === c.points.length - 1 ? "der" : ""} />
-                <title>{fmtD(p.date)} · {tempsCourt(p.temps)}{p.rp ? " · record personnel" : ""} · {p.titre}</title>
-              </g>
-            ))}
-            <text x={c.points[c.points.length - 1].x - 8} y={c.points[c.points.length - 1].y - 10} text-anchor="end" class="prog__der">{tempsCourt(c.points[c.points.length - 1].temps)}</text>
-          </svg>
-        </figure>
-      ))}
+{cles.length ? (
+  <div class="prog">
+    <div class="prog__entete">
+      <h2>Progression</h2>
+      <p class="prog__aide">Toutes ses courses FFN depuis {premier ? new Date(premier).getFullYear() : "le début"}. Plus le point est haut, plus c'est rapide. <span class="prog__leg"><i></i> record personnel battu</span></p>
     </div>
+    <div class="prog__outils">
+      <div class="prog__periodes" role="group" aria-label="Période">
+        <button type="button" data-periode="1" aria-pressed="false">1 an</button>
+        <button type="button" data-periode="5" aria-pressed="false">5 ans</button>
+        <button type="button" data-periode="0" aria-pressed="true">Depuis le début</button>
+      </div>
+      <label class="prog__choix">Épreuve
+        <select id="prog-epreuve">
+          {[25, 50].map((b) => cles.some((k) => k.endsWith(`|${b}`)) ? (
+            <optgroup label={`Bassin de ${b} m`}>
+              {cles.filter((k) => k.endsWith(`|${b}`)).map((k) => <option value={k} selected={k === defaut}>{epreuveLongue(k.split("|")[0])} · {b} m ({groupes[k].length})</option>)}
+            </optgroup>
+          ) : null)}
+        </select>
+      </label>
+    </div>
+    <figure class="prog__c">
+      <svg id="prog-svg" role="img" aria-label="Courbe de progression"></svg>
+      <figcaption id="prog-resume"></figcaption>
+    </figure>
+    <script type="application/json" id="prog-donnees" set:html={JSON.stringify({ groupes, resume })}></script>
   </div>
-) : null}
+) : <p class="vide">Pas encore de chrono enregistré : l'historique arrive à la prochaine mise à jour.</p>}
+<script>
+  import { tracer, chrono, pasAnnees } from "../scripts/courbe";
+  const brut = document.getElementById("prog-donnees");
+  if (brut) {
+    const { groupes, resume } = JSON.parse(brut.textContent!);
+    const svg = document.getElementById("prog-svg") as unknown as SVGSVGElement;
+    const select = document.getElementById("prog-epreuve") as HTMLSelectElement;
+    const legende = document.getElementById("prog-resume")!;
+    let annees = 0;
+    const dessiner = () => {
+      const pts = groupes[select.value] as [number, number, number, string][];
+      const xMax = Math.max(Date.now(), pts[pts.length - 1][0]);
+      const xMin = annees ? xMax - annees * 365.25 * 864e5 : pts[0][0] - 30 * 864e5;
+      const pas = pasAnnees(xMin, xMax);
+      const an = (x: number) => new Date(x).toLocaleDateString("fr-FR", pas.length > 1 && pas[1] - pas[0] < 200 * 864e5 ? { month: "short", year: "2-digit" } : { year: "numeric" });
+      tracer(svg, [{ nom: "", classe: "c-a", points: pts.map(([x, y, rp, info]) => ({ x, y, rp: !!rp, info })) }], { xMin, xMax, etiquetteX: an, pasX: pas });
+      const dans = pts.filter((p) => p[0] >= xMin);
+      const r = resume[select.value];
+      const debut = dans[0], best = dans.length ? dans.reduce((a, b) => (b[1] < a[1] ? b : a)) : null;
+      legende.innerHTML = dans.length && best
+        ? `<span><b>${dans.length}</b> course${dans.length > 1 ? "s" : ""}</span><span>${annees ? "Début de période" : "Premier chrono"} <b>${chrono(debut[1])}</b> <small>${new Date(debut[0]).getFullYear()}</small></span><span>Record ${annees ? "de la période" : "personnel"} <b class="best">${chrono(best[1])}</b> <small>${new Date(best[0]).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}</small></span>${debut[1] > best[1] ? `<span class="gain">−${((debut[1] - best[1]) / 100).toFixed(2).replace(".", ",")} s</span>` : ""}${annees && r.best < best[1] ? `<span class="ancien">record perso : ${chrono(r.best)}</span>` : ""}`
+        : "<span>Aucune course sur cette période.</span>";
+    };
+    select.addEventListener("change", dessiner);
+    let largeur = innerWidth;
+    addEventListener("resize", () => { if (Math.abs(innerWidth - largeur) > 40) { largeur = innerWidth; dessiner(); } });
+    document.querySelectorAll<HTMLButtonElement>("[data-periode]").forEach((b) => b.addEventListener("click", () => {
+      annees = Number(b.dataset.periode);
+      document.querySelectorAll("[data-periode]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      dessiner();
+    }));
+    dessiner();
+  }
+</script>
 <style>
-  .prog { margin-bottom: 3.5rem; }
   .prog h2 { font-size: 2rem; margin-bottom: .2rem; }
   .prog__aide { color: var(--doux); font-size: .9rem; }
   .prog__leg { margin-left: .8rem; white-space: nowrap; } .prog__leg i { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--soleil); vertical-align: middle; margin-right: .3rem; }
-  .prog__grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 1rem; }
-  .prog__c { margin: 0; background: var(--surface); border: 1px solid var(--trait); padding: 1rem 1.1rem .6rem; }
-  .prog__c figcaption { display: flex; gap: .6rem; align-items: baseline; }
-  .prog__c strong { font-family: var(--titre); font-size: 1.25rem; text-transform: uppercase; color: var(--fort); font-style: italic; }
-  .prog__c figcaption span { font-family: var(--chrono); font-size: .75rem; color: var(--doux); }
-  .prog__c em { margin-left: auto; font-style: normal; font-family: var(--chrono); font-weight: 700; font-size: .85rem; }
-  .prog__c em.mieux { color: var(--soleil); } .prog__c em.moins { color: var(--corail); }
+  .prog__outils { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: end; justify-content: space-between; margin: 1.2rem 0 1rem; }
+  .prog__periodes { display: flex; gap: .3rem; }
+  .prog__periodes button { font: 700 .8rem var(--chrono); text-transform: uppercase; letter-spacing: .06em; padding: .6rem .9rem; background: var(--surface); color: var(--doux); border: 1px solid var(--trait); cursor: pointer; }
+  .prog__periodes button[aria-pressed="true"] { background: var(--soleil); color: #06080c; border-color: var(--soleil); }
+  .prog__choix { display: grid; gap: .3rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--doux); }
+  .prog__choix select { font: 600 1rem var(--texte-police, inherit); padding: .6rem .8rem; min-width: 16rem; border: 1px solid var(--trait); }
+  .prog__c { margin: 0; background: var(--surface); border: 1px solid var(--trait); padding: 1rem 1.1rem .8rem; }
   .prog__c svg { width: 100%; height: auto; display: block; overflow: visible; }
-  .prog__ligne { fill: none; stroke: var(--lagon); stroke-width: 2.5; stroke-linejoin: round; }
-  .prog__ref { stroke: var(--soleil); stroke-width: 1; stroke-dasharray: 4 5; opacity: .5; }
-  .prog__axe { stroke: rgba(255,255,255,.1); }
-  .prog__lab { fill: var(--doux); font: 11px var(--chrono); }
-  .prog__der { fill: #fff; font: 700 13px var(--chrono); }
-  .prog__pt circle:not([fill]) { fill: var(--lagon); stroke: var(--surface); stroke-width: 2; }
-  .prog__pt circle.rp { fill: var(--soleil); }
-  .prog__pt circle.der { fill: #fff; }
-  .prog__pt:hover circle:not([fill]) { r: 7; }
+  .prog__c figcaption { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; padding-top: .8rem; border-top: 1px solid var(--trait); margin-top: .4rem; color: var(--doux); font-size: .9rem; }
+  .prog__c figcaption :global(b) { font-family: var(--chrono); color: var(--fort); }
+  .prog__c figcaption :global(b.best) { color: var(--soleil); }
+  .prog__c figcaption :global(.gain) { font-family: var(--chrono); font-weight: 800; color: #06080c; background: var(--soleil); padding: 0 .4rem; }
+  .prog__c figcaption :global(.ancien) { font-style: italic; }
+  .vide { color: var(--doux); }
+  @media (max-width: 600px) { .prog__choix, .prog__choix select { width: 100%; min-width: 0; } .prog__periodes { width: 100%; } .prog__periodes button { flex: 1; padding: .6rem .3rem; } }
 </style>

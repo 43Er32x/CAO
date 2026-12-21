@@ -2,12 +2,15 @@
 /**
  * Mise à jour quotidienne depuis l'extranat FFN (timer systemd cao-ffn), pour le CA Orsay (structure 514) :
  * 1. annuaire qualificatif du club (saison en cours et précédente) : premiers nageurs connus ;
- * 2. de proche en proche : fiche de chaque nageur (records, compétitions disputées) puis résultats du club à chacune
- *    de ces compétitions (ce qui fait découvrir les autres nageurs du club) ;
- * une requête toutes les 2,5 s, 600 au plus par nuit ; une compétition lue n'est relue que dans les 10 jours qui suivent.
+ * 2. de proche en proche : historique complet de chaque nageur (toutes ses courses, tous clubs) puis résultats du club
+ *    à chaque compétition qu'il a disputée sous les couleurs du CAO, ce qui fait découvrir les autres nageurs du club,
+ *    y compris ceux des saisons passées ;
+ * 3. nageurs de référence (équipe de France) pour le comparateur, une fois par semaine.
+ * Nageurs récents relus chaque jour, anciens une fois par mois. Une requête toutes les 2,5 s, CAO_MAX_REQUETES (600) au plus.
  */
-import { db, enregistrerFiche, enregistrerCompetition } from "../src/lib/db.mjs";
-import { qualifs, fiche, resultatsClub, CLUB_FFN } from "../src/lib/ffn.mjs";
+import { db, enregistrerHistorique, enregistrerCompetition } from "../src/lib/db.mjs";
+import { qualifs, historique, resultatsClub } from "../src/lib/ffn.mjs";
+import { ETOILES } from "../src/lib/etoiles.mjs";
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAX = Number(process.env.CAO_MAX_REQUETES ?? 600);
@@ -16,7 +19,6 @@ const appel = async (f) => { if (requetes >= MAX) throw new Error("plafond de re
 
 const now = new Date();
 const saison = now.getMonth() >= 8 ? now.getFullYear() + 1 : now.getFullYear();
-const depuis = `${saison - 2}-09-01`; // saison en cours et précédente
 const synchro = db.prepare("INSERT INTO synchros (debut) VALUES (datetime('now'))").run().lastInsertRowid;
 let fiches = 0, compets = 0, erreurs = 0;
 const notes = [];
@@ -32,38 +34,43 @@ for (const s of [saison, saison - 1]) {
   } catch (e) { erreurs++; notes.push(`qualifs ${s}: ${e.message}`); }
 }
 
-const aLire = new Set(db.prepare("SELECT iuf FROM nageurs WHERE actif = 1 AND (maj_le IS NULL OR maj_le < datetime('now', '-20 hours'))").all().map((r) => r.iuf));
-const faites = new Set();
+// File d'attente : nouveaux nageurs, puis les plus récents d'abord (les résultats du week-end passent avant l'histoire)
+const aLire = db.prepare(`SELECT iuf FROM nageurs WHERE masque = 0 AND etoile IS NULL AND (histo_le IS NULL
+    OR ((COALESCE(cao_fin, '') >= date('now', '-18 months') OR iuf IN (SELECT iuf FROM suivis)) AND histo_le < datetime('now', '-20 hours'))
+    OR histo_le < datetime('now', '-30 days'))
+  ORDER BY histo_le IS NOT NULL, cao_fin DESC`).all().map((r) => r.iuf);
+const connus = new Set(aLire);
 const competLue = db.prepare("SELECT 1 FROM competitions WHERE idcpt = ? AND (date IS NULL OR date < date('now', '-10 days') OR lu_le > datetime('now', '-20 hours'))");
+const competsCAO = db.prepare("SELECT DISTINCT idcpt FROM chronos WHERE iuf = ? AND club = 'CA ORSAY' AND idcpt IS NOT NULL ORDER BY date DESC");
+const nouveau = db.prepare("SELECT 1 FROM nageurs WHERE iuf = ? AND histo_le IS NULL AND masque = 0");
 try {
-  while (aLire.size) {
-    const iuf = aLire.values().next().value;
-    aLire.delete(iuf); faites.add(iuf);
-    let f;
-    try { f = await appel(() => fiche(iuf)); } catch (e) { if (/plafond/.test(e.message)) throw e; erreurs++; continue; }
-    const dernier = f.perfs.slice().sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0];
-    if (dernier && dernier.club && dernier.club !== CLUB_FFN.nom && (dernier.date ?? "") >= depuis) {
-      db.prepare("UPDATE nageurs SET club = ?, actif = 0, maj_le = datetime('now') WHERE iuf = ?").run(dernier.club, iuf);
-      continue;
-    }
-    const battus = enregistrerFiche(iuf, f, "club");
+  // Nageurs de référence pour le comparateur
+  const aJour = db.prepare("SELECT 1 FROM nageurs WHERE iuf = ? AND histo_le > datetime('now', '-7 days')");
+  for (const e of ETOILES) {
+    if (aJour.get(e.iuf)) continue;
+    try { enregistrerHistorique(e.iuf, await appel(() => historique(e.iuf, () => { requetes++; return pause(2500); })), { source: "etoile", etoile: e.titre }); }
+    catch (err) { if (/plafond/.test(err.message)) throw err; erreurs++; }
+  }
+  while (aLire.length) {
+    const iuf = aLire.shift();
+    let h;
+    try { h = await appel(() => historique(iuf, () => { requetes++; return pause(2500); })); } catch (e) { if (/plafond/.test(e.message)) throw e; erreurs++; continue; }
+    if (!h.chronos.length && !h.nom) { erreurs++; continue; }
+    const battus = enregistrerHistorique(iuf, h);
     fiches++;
     if (battus) notes.push(`${iuf}: ${battus} record(s)`);
-    // Compétitions récentes de ce nageur, d'après les dates de ses records
-    const recentes = new Set(f.perfs.filter((p) => (p.date ?? "") >= depuis).map((p) => p.idcpt).filter(Boolean));
-    for (const idcpt of recentes) {
+    // Compétitions disputées pour le CAO : résultats du club (découvre les coéquipiers, toutes saisons)
+    for (const { idcpt } of competsCAO.all(iuf)) {
       if (competLue.get(idcpt)) continue;
       try {
         const r = await appel(() => resultatsClub(idcpt));
         compets++;
-        for (const autre of enregistrerCompetition(idcpt, r)) if (!faites.has(autre)) aLire.add(autre);
+        for (const autre of enregistrerCompetition(idcpt, r)) if (!connus.has(autre) && nouveau.get(autre)) { connus.add(autre); aLire.push(autre); }
       } catch (e) { if (/plafond/.test(e.message)) throw e; erreurs++; }
     }
   }
 } catch (e) { notes.push(e.message); }
 
-// Nageurs partis du club depuis plus de 18 mois sans être suivis : effacés
-db.prepare("DELETE FROM nageurs WHERE iuf NOT IN (SELECT iuf FROM suivis) AND ((actif = 0) OR (COALESCE(vu_le, '') < date('now', '-18 months') AND source = 'club' AND maj_le IS NOT NULL AND iuf NOT IN (SELECT iuf FROM perfs WHERE date >= date('now', '-18 months'))))").run();
 db.prepare("DELETE FROM courses WHERE iuf NOT IN (SELECT iuf FROM nageurs)").run();
 db.prepare("DELETE FROM sessions WHERE expire_le < datetime('now')").run();
 db.prepare("UPDATE synchros SET fin = datetime('now'), nageurs = ?, erreurs = ?, note = ? WHERE id = ?").run(fiches, erreurs, `${compets} compétitions, ${requetes} requêtes | ${notes.join(" | ")}`.slice(0, 4000), synchro);

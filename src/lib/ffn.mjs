@@ -68,6 +68,41 @@ export function lireFiche(html) {
   return { nom: mi?.[1] ?? ident, annee: mi ? Number(mi[2]) : null, sexe, nbPerfs, perfs, competitions };
 }
 
+/** Toutes les performances d'un nageur dans un bassin (vue « Performances » de l'extranat) : une ligne par course. */
+export function lirePerformances(html, bassin) {
+  const res = [];
+  for (const tr of html.replace(/data-tippy-content='[^']*'/g, "").match(/<tr[\s\S]*?<\/tr>/g) ?? []) {
+    const th = /<th[^>]*scope="row"[^>]*>([\s\S]*?)<\/th>/.exec(tr);
+    if (!th) continue;
+    const tds = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => texte(m[1]));
+    const temps = (tds[0] ?? "").split(" ").pop() ?? "";
+    const c = centiemes(temps);
+    const date = /(\d{2})\/(\d{2})\/(\d{4})/.exec(tds[4] ?? "");
+    if (!c || !date) continue;
+    res.push({
+      epreuve: texte(th[1]), bassin, temps, centiemes: c,
+      age: Number((/(\d+) ans/.exec(tds[1] ?? "") ?? [])[1]) || null,
+      points: Number((/(\d+) pts/.exec(tds[2] ?? "") ?? [])[1]) || null,
+      lieu: (tds[3] ?? "").replace(/\(\w{3}\)/, "").trim(),
+      date: `${date[3]}-${date[2]}-${date[1]}`,
+      niveau: (tds[5] ?? "").replace(/[\[\]]/g, "") || null,
+      idcpt: (/idcpt=(\d+)/.exec(tr) ?? [])[1] ?? null,
+      club: tds[7] ?? "",
+    });
+  }
+  return res;
+}
+
+/** Historique complet d'un nageur (bassins de 25 et 50 m) : fiche + toutes ses courses. */
+export async function historique(iuf, pause = async () => {}) {
+  const base = `${FFN}/nat_recherche.php?idact=nat&idrch_id=${encodeURIComponent(iuf)}&idopt=prf`;
+  const h25 = await lire(`${base}&idbas=25`);
+  await pause();
+  const h50 = await lire(`${base}&idbas=50`);
+  const id = lireFiche(h25);
+  return { nom: id.nom, annee: id.annee, sexe: id.sexe, nbPerfs: id.nbPerfs, chronos: [...lirePerformances(h25, 25), ...lirePerformances(h50, 50)] };
+}
+
 export async function fiche(iuf) {
   return lireFiche(await lire(`${FFN}/nat_recherche.php?idact=nat&idrch_id=${encodeURIComponent(iuf)}`));
 }

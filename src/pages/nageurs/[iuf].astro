@@ -1,13 +1,13 @@
 ---
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
-import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../lib/auth.mjs";
 import { FFN } from "../../lib/ffn.mjs";
 import Progression from "../../components/Progression.astro";
 import Partage from "../../components/Partage.astro";
 import { derniereCompetitionNageur, epreuveCourte, ecart } from "../../lib/actus.mjs";
+import { chronosNageur, trierEpreuves, saisonDe, NAGES } from "../../lib/chronos.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr, categorie, saisonCourante } from "../../lib/nageur";
 
 const iuf = String(Astro.params.iuf).replace(/\D/g, "");
@@ -20,119 +20,268 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   if (action === "retirer" && compte) { db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, iuf); message = "Retiré de ton espace."; }
   if (action === "masquer") { db.prepare("UPDATE nageurs SET masque = 1 WHERE iuf = ?").run(iuf); return Astro.redirect("/nageurs?masque=1", 303); }
 }
-const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND masque = 0 AND actif = 1").get(iuf) as any;
+const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND masque = 0 AND actif = 1 AND etoile IS NULL").get(iuf) as any;
 if (!n) return new Response(null, { status: 404 });
+const ONGLETS = [
+  { id: "apercu", libelle: "Aperçu" },
+  { id: "progression", libelle: "Progression" },
+  { id: "chronos", libelle: "Tous les chronos" },
+  { id: "records", libelle: "Records" },
+  { id: "competitions", libelle: "Compétitions" },
+];
+const onglet = ONGLETS.find((o) => o.id === Astro.url.searchParams.get("onglet"))?.id ?? "apercu";
 const suivi = compte ? !!db.prepare("SELECT 1 FROM suivis WHERE compte_id = ? AND iuf = ?").get(compte.id, iuf) : false;
-const ORDRE = ["NL", "Dos", "Bra.", "Pap.", "4 N."];
-const NAGES: Record<string, string> = { NL: "Nage libre", Dos: "Dos", "Bra.": "Brasse", "Pap.": "Papillon", "4 N.": "4 nages" };
 const perfs = db.prepare("SELECT * FROM perfs WHERE iuf = ?").all(iuf) as any[];
-const cle = (e: string) => { const [d, ...r] = e.split(" "); return [ORDRE.indexOf(r.join(" ")), Number(d)]; };
-perfs.sort((a, b) => { const [na, da] = cle(a.epreuve), [nb, db2] = cle(b.epreuve); return na - nb || da - db2; });
-const maxPts = Math.max(1, ...perfs.map((p) => p.points ?? 0));
+perfs.sort((a, b) => trierEpreuves(a.epreuve, b.epreuve));
 const top = perfs.slice().sort((a, b) => (b.points ?? 0) - (a.points ?? 0))[0];
-const progres = db.prepare(`SELECT r.epreuve, c.bassin, r.ancien, r.temps AS nouveau, c.date, c.idcpt FROM courses r JOIN competitions c ON c.idcpt = r.idcpt
-  WHERE r.iuf = ? AND r.evolution = 'amelioration' AND r.ancien IS NOT NULL ORDER BY c.date DESC, r.centiemes LIMIT 8`).all(iuf) as any[];
 const qualifs = db.prepare("SELECT * FROM qualifs WHERE iuf = ? ORDER BY saison DESC, competition").all(iuf) as any[];
-const compets = db.prepare(`SELECT c.idcpt, c.titre, c.lieu, c.date, COUNT(*) nb, MIN(r.place) meilleure, MAX(r.points) pts
-  FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE r.iuf = ? GROUP BY c.idcpt ORDER BY c.date DESC LIMIT 8`).all(iuf) as any[];
-const courses = db.prepare("SELECT * FROM courses WHERE iuf = ? AND idcpt = ? ORDER BY place").all.bind(db.prepare("SELECT * FROM courses WHERE iuf = ? AND idcpt = ? ORDER BY place"));
 const saison = saisonCourante();
 const prenom = prenomDe(n.nom);
-const totalPts = perfs.reduce((s, p) => s + (p.points ?? 0), 0);
 const medailles = (db.prepare("SELECT SUM(place = 1) o, SUM(place = 2) a, SUM(place = 3) b FROM courses WHERE iuf = ?").get(iuf) as any) ?? {};
+const podiums = (medailles.o ?? 0) + (medailles.a ?? 0) + (medailles.b ?? 0);
 const derniere = derniereCompetitionNageur(iuf) as any;
+const resume = db.prepare(`SELECT COUNT(*) nb, MIN(date) premier, COUNT(DISTINCT COALESCE(idcpt, date || lieu)) compets, COUNT(DISTINCT club) clubs FROM chronos WHERE iuf = ?`).get(iuf) as any;
+const ancienNageur = (n.cao_fin ?? "9999") < `${saison - 1}-09-01`;
+const ailleurs = n.club && n.club !== "CA ORSAY" ? n.club : null;
+const periodeCAO = n.cao_debut ? (new Date(n.cao_debut).getFullYear() === new Date(n.cao_fin ?? n.cao_debut).getFullYear() ? `${new Date(n.cao_debut).getFullYear()}` : `${new Date(n.cao_debut).getFullYear()} – ${ancienNageur ? new Date(n.cao_fin).getFullYear() : "aujourd'hui"}`) : null;
+
+// Données de l'onglet actif seulement
+let lignes: any[] = [], progres: any[] = [], competitions: any[] = [], epreuves: string[] = [], saisons: number[] = [], clubsMultiples = false;
+if (onglet === "progression" || onglet === "chronos") lignes = chronosNageur(iuf);
+if (onglet === "chronos") {
+  epreuves = [...new Set(lignes.map((l) => l.epreuve))].sort(trierEpreuves);
+  saisons = [...new Set(lignes.map((l) => saisonDe(l.date)))].sort((a, b) => b - a);
+  clubsMultiples = new Set(lignes.map((l) => l.club)).size > 1;
+  lignes = lignes.slice().reverse();
+}
+if (onglet === "apercu" || onglet === "records") progres = db.prepare(`SELECT r.epreuve, c.bassin, r.ancien, r.temps AS nouveau, c.date, c.idcpt FROM courses r JOIN competitions c ON c.idcpt = r.idcpt
+  WHERE r.iuf = ? AND r.evolution = 'amelioration' AND r.ancien IS NOT NULL ORDER BY c.date DESC, r.centiemes LIMIT 8`).all(iuf) as any[];
+if (onglet === "competitions") {
+  const toutes = chronosNageur(iuf);
+  const parCompet = new Map<string, any>();
+  for (const l of toutes) {
+    const k = l.idcpt ?? `${l.date}|${l.lieu}`;
+    const c = parCompet.get(k) ?? parCompet.set(k, { idcpt: l.idcpt, date: l.date, fin: l.date, lieu: l.lieu, niveau: l.niveau, club: l.club, bassin: l.bassin, chronos: [] }).get(k);
+    c.chronos.push(l); if (l.date > c.fin) c.fin = l.date;
+  }
+  const infos = db.prepare("SELECT titre FROM competitions WHERE idcpt = ?");
+  const crs = db.prepare("SELECT * FROM courses WHERE iuf = ? AND idcpt = ? ORDER BY place");
+  competitions = [...parCompet.values()].sort((a, b) => b.fin.localeCompare(a.fin)).map((c) => ({
+    ...c, titre: c.idcpt ? (infos.get(c.idcpt) as any)?.titre : null, courses: c.idcpt ? crs.all(iuf, c.idcpt) : [],
+    rp: c.chronos.filter((x: any) => x.rp && !x.premier).length, pts: Math.max(0, ...c.chronos.map((x: any) => x.points ?? 0)), saison: saisonDe(c.fin),
+  }));
+  if (!competitions.length) competitions = (db.prepare(`SELECT c.idcpt, c.titre, c.lieu, c.date fin, c.bassin FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE r.iuf = ? GROUP BY c.idcpt ORDER BY c.date DESC`).all(iuf) as any[])
+    .map((c) => ({ ...c, fin: c.fin ?? "", chronos: [], courses: crs.all(iuf, c.idcpt), rp: 0, pts: 0, saison: c.fin ? saisonDe(c.fin) : 0 }));
+}
+const maxPts = Math.max(1, ...perfs.map((p) => p.points ?? 0));
+const totalPts = perfs.reduce((s, p) => s + (p.points ?? 0), 0);
+const nomNage = (e: string) => NAGES[e.split(" ").slice(1).join(" ")] ?? "";
+const placeCls = (p: number) => `place place--${[1, 2, 3].includes(p) ? p : "x"}`;
+const etoileDefaut = n.sexe === "F" ? "961314" : "1376245";
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 <Base titre={`${prenom} ${nomDeFamille(n.nom)}`} description={derniere ? `${derniere.titre} · CA Orsay Natation` : `${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation : records personnels, courses et qualifications.`} image={derniere ? `/nageurs/${n.iuf}/visuel.png?format=apercu` : undefined}>
-  <section class={`profil grain profil--${n.sexe ?? "x"}`}>
+  <section class={`profil grain profil--${n.sexe ?? "x"}${onglet === "apercu" ? "" : " profil--compact"}`}>
     <div class="profil__fond" aria-hidden="true"></div>
     <div class="conteneur profil__grille">
       <div>
         <a href="/nageurs" class="profil__retour">← Tous les nageurs</a>
-        <p class="surtitre">{n.annee} · {categorie(n.annee, n.sexe, saison)} · CA Orsay</p>
+        <p class="surtitre">{n.annee} · {categorie(n.annee, n.sexe, saison)}{periodeCAO ? ` · CAO ${periodeCAO}` : " · CA Orsay"}</p>
         <h1><span>{prenom}</span><span class="profil__nom">{nomDeFamille(n.nom)}</span></h1>
+        {ailleurs ? <p class="profil__ailleurs">Aujourd'hui licencié{n.sexe === "F" ? "e" : ""} à <b>{ailleurs}</b></p> : null}
         <div class="profil__actions">
           {compte ? (
             <form method="post"><input type="hidden" name="action" value={suivi ? "retirer" : "suivre"} /><button class={`bouton ${suivi ? "bouton--verre" : "bouton--soleil"}`} type="submit">{suivi ? "✓ Suivi" : "＋ Suivre"}</button></form>
           ) : <a class="bouton bouton--soleil" href="/compte?mode=creer">＋ Suivre ses progrès</a>}
+          <a class="bouton bouton--verre" href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`}>⇄ Comparer</a>
           <a class="bouton bouton--verre" href={`${FFN}/nat_recherche.php?idact=nat&idrch_id=${n.iuf}`} target="_blank" rel="noopener">Fiche FFN ↗</a>
         </div>
         {message ? <p class="profil__msg">{message}</p> : null}
       </div>
       <div class="profil__stats">
         {top ? <div class="stat stat--grand"><span>Meilleure perf</span><b>{sansZero(top.temps)}</b><em>{top.epreuve} · {top.bassin} m · {top.points} pts</em></div> : null}
+        <div class="stat"><b>{resume.nb || n.nb_perfs || "–"}</b><span>courses FFN</span></div>
+        <div class="stat"><b>{resume.premier ? new Date(resume.premier).getFullYear() : "–"}</b><span>premier chrono</span></div>
         <div class="stat"><b>{perfs.length}</b><span>records perso</span></div>
-        <div class="stat"><b>{n.nb_perfs ?? "–"}</b><span>courses FFN</span></div>
-        <div class="stat"><b>{qualifs.length}</b><span>qualifications</span></div>
-        <div class="stat"><b>{(medailles.o ?? 0) + (medailles.a ?? 0) + (medailles.b ?? 0)}</b><span>podiums récents</span></div>
+        <div class="stat"><b>{podiums}</b><span>podiums avec le CAO</span></div>
       </div>
     </div>
-    <svg class="vague profil__vague" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50 C 240 90 480 10 720 50 S 1200 90 1440 40 V90 H0Z" fill="#eef9fc"/></svg>
   </section>
 
-  <section class="section section--ecume">
-    <div class="conteneur fiche">
-      <div>
-        {derniere ? (
-          <div class="bassin-bloc derniere" data-reveler>
-            <h2>Sa dernière compétition</h2>
-            <p class="derniere__compet"><b>{derniere.competition}</b> · {derniere.lieu} · {dateFr(derniere.date)}</p>
-            <ul class="derniere__lignes">{derniere.lignes.map((l: any) => (
-              <li><span class={`place place--${l.place <= 3 && !l.relais ? l.place : "x"}`}>{l.place}</span><span>{epreuveCourte(l.epreuve)} <small>{l.phase}</small></span><b>{sansZero(l.temps)}{l.rp ? <i class="rp-b">RP −{ecart(l.rp.gain)}</i> : null}</b></li>
-            ))}</ul>
-            <h3 class="derniere__titre">Partager ses performances</h3>
-            <Partage url={`/nageurs/${n.iuf}`} titre={`${derniere.titre} · CAO Natation`} visuel={`/nageurs/${n.iuf}/visuel.png`} />
-          </div>
-        ) : null}
-        <Progression iuf={n.iuf} />
-        {[25, 50].map((bassin) => {
-          const liste = perfs.filter((p) => p.bassin === bassin);
-          return liste.length ? (
-            <div class="bassin-bloc" data-reveler>
-              <h2>Records · bassin de {bassin} m</h2>
-              <div class="mpp">
-                {liste.map((p) => (
-                  <div class="mpp__ligne">
-                    <span class="mpp__epreuve"><b>{p.epreuve.split(" ")[0]}</b> {NAGES[p.epreuve.split(" ").slice(1).join(" ")] ?? ""}</span>
-                    <span class="mpp__temps">{sansZero(p.temps)}</span>
-                    <span class="mpp__barre"><i style={`width:${Math.round(((p.points ?? 0) / maxPts) * 100)}%`}></i></span>
-                    <span class="mpp__pts">{p.points ?? "–"} pts</span>
-                    <span class="mpp__ou">{p.lieu} · {dateFr(p.date)} {p.niveau ? <em>{p.niveau}</em> : null}</span>
-                  </div>
-                ))}
+  <nav class="onglets" id="contenu" aria-label="Sections de la fiche">
+    <div class="conteneur onglets__liste">
+      {ONGLETS.map((o) => <a href={`?onglet=${o.id}#contenu`} aria-current={o.id === onglet ? "page" : undefined}>{o.libelle}</a>)}
+      <a href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`} class="onglets__comparer">⇄ Comparer</a>
+    </div>
+  </nav>
+
+  <section class="section section--ecume onglet">
+    <div class="conteneur">
+      {onglet === "apercu" ? (
+        <div class="fiche">
+          <div>
+            {derniere ? (
+              <div class="bassin-bloc derniere">
+                <h2>Sa dernière compétition</h2>
+                <p class="derniere__compet"><b>{derniere.competition}</b> · {derniere.lieu} · {dateFr(derniere.date)}</p>
+                <ul class="derniere__lignes">{derniere.lignes.map((l: any) => (
+                  <li><span class={l.relais ? "place place--x" : placeCls(l.place)}>{l.place}</span><span>{epreuveCourte(l.epreuve)} <small>{l.phase}</small></span><b>{sansZero(l.temps)}{l.rp ? <i class="rp-b">RP −{ecart(l.rp.gain)}</i> : null}</b></li>
+                ))}</ul>
+                <h3 class="derniere__titre">Partager ses performances</h3>
+                <Partage url={`/nageurs/${n.iuf}`} titre={`${derniere.titre} · CAO Natation`} visuel={`/nageurs/${n.iuf}/visuel.png`} />
               </div>
-            </div>
-          ) : null;
-        })}
-        {compets.length ? (
-          <div class="bassin-bloc" data-reveler>
-            <h2>Dernières compétitions</h2>
-            <div class="compets">
-              {compets.map((c) => (
-                <details class="compet">
-                  <summary><span class="compet__date">{dateFr(c.date)}</span><strong>{c.titre}</strong><span class="compet__lieu">{c.lieu}</span><span class="compet__res">{c.nb} course{c.nb > 1 ? "s" : ""} · meilleure place : {c.meilleure}<sup>{c.meilleure === 1 ? "re" : "e"}</sup></span></summary>
-                  <ul>{(courses(iuf, c.idcpt) as any[]).map((r) => <li><span class={`place place--${r.place <= 3 ? r.place : "x"}`}>{r.place}</span><span>{r.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")} <small>{r.phase}</small></span><b>{sansZero(r.temps)}{r.evolution === "amelioration" ? <i class="rp-b">RP</i> : null}</b><em>{r.points ?? "–"} pts</em></li>)}</ul>
-                </details>
-              ))}
-            </div>
+            ) : <p class="vide">Pas encore de compétition récente avec le CAO.</p>}
+            <a class="raccourci" href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`}>
+              <span class="raccourci__icone">⇄</span>
+              <span><b>Et face aux stars ?</b> Compare {prenom} à {n.sexe === "F" ? "Marie Wattel, Béryl Gastaldello" : "Léon Marchand, Florent Manaudou"}… au même âge, ou à un autre nageur du club.</span>
+              <span class="fleche">→</span>
+            </a>
           </div>
-        ) : null}
-      </div>
-      <aside>
-        <div class="carte" data-reveler>
-          <h3>🏆 Qualifications</h3>
-          {qualifs.length ? <ul class="liste-coches">{qualifs.map((q) => <li><strong>{q.competition}</strong> ({q.saison - 1}/{q.saison})<br /><small>{JSON.parse(q.epreuves).join(", ")}</small></li>)}</ul> : <p class="vide">Pas encore de qualification publiée.</p>}
+          <aside>
+            <div class="carte">
+              <h3>📈 En bref</h3>
+              <ul class="bref">
+                <li><span>Premier chrono</span><b>{resume.premier ? dateFr(resume.premier) : "–"}</b></li>
+                <li><span>Compétitions</span><b>{resume.compets || "–"}</b></li>
+                <li><span>Courses</span><b>{resume.nb || "–"}</b></li>
+                {podiums ? <li><span>Podiums CAO</span><b>🥇 {medailles.o ?? 0} · 🥈 {medailles.a ?? 0} · 🥉 {medailles.b ?? 0}</b></li> : null}
+                {resume.clubs > 1 ? <li><span>Clubs</span><b>{resume.clubs}</b></li> : null}
+              </ul>
+              <a class="lien-onglet" href="?onglet=progression#contenu">Voir sa progression →</a>
+            </div>
+            <div class="carte">
+              <h3>🏆 Qualifications</h3>
+              {qualifs.length ? <ul class="liste-coches">{qualifs.map((q) => <li><strong>{q.competition}</strong> ({q.saison - 1}/{q.saison})<br /><small>{JSON.parse(q.epreuves).join(", ")}</small></li>)}</ul> : <p class="vide">Pas de qualification publiée.</p>}
+            </div>
+            <div class="carte">
+              <h3>🔥 Records battus</h3>
+              {progres.length ? <ul class="liste-coches">{progres.slice(0, 5).map((g) => <li><a href={`/actualites/resultats/${g.idcpt}`} style="color:inherit;text-decoration:none">{g.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")}{g.bassin ? ` (${g.bassin} m)` : ""} : {sansZero(g.ancien)} → <b>{sansZero(g.nouveau)}</b><br /><small>{dateFr(g.date)}</small></a></li>)}</ul> : <p class="vide">Les prochains records apparaîtront ici dès leur publication.</p>}
+            </div>
+          </aside>
         </div>
-        <div class="carte" data-reveler style="--i:1">
-          <h3>🔥 Records battus</h3>
-          {progres.length ? <ul class="liste-coches">{progres.map((g) => <li><a href={`/actualites/resultats/${g.idcpt}`} style="color:inherit;text-decoration:none">{g.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")}{g.bassin ? ` (${g.bassin} m)` : ""} : {sansZero(g.ancien)} → <b>{sansZero(g.nouveau)}</b><br /><small>{dateFr(g.date)}</small></a></li>)}</ul> : <p class="vide">Les prochains records apparaîtront ici dès leur publication.</p>}
+      ) : null}
+
+      {onglet === "progression" ? <Progression lignes={lignes} /> : null}
+
+      {onglet === "chronos" ? (
+        <div class="chronos">
+          <h2>Tous les chronos</h2>
+          <p class="aide">Chaque course FFN de {prenom}, de la plus récente à la plus ancienne. <i class="rp-b">RP</i> record personnel battu ce jour-là, <i class="mpp-b">★</i> record personnel actuel.</p>
+          <div class="filtres" id="filtres">
+            <label>Épreuve<select data-f="epreuve"><option value="">Toutes</option>{epreuves.map((e) => <option value={e}>{e}</option>)}</select></label>
+            <label>Bassin<select data-f="bassin"><option value="">25 et 50 m</option><option value="25">25 m</option><option value="50">50 m</option></select></label>
+            <label>Saison<select data-f="saison"><option value="">Toutes</option>{saisons.map((s) => <option value={s}>{s - 1}-{s}</option>)}</select></label>
+            <label class="case"><input type="checkbox" data-f="rp" /> Records seulement</label>
+            <span class="compte" id="nb-chronos">{lignes.length} chronos</span>
+          </div>
+          <div class="table-defile">
+            <table class="tchronos" id="tchronos">
+              <thead><tr><th>Date</th><th>Épreuve</th><th>Bassin</th><th class="d">Temps</th><th class="d">Points</th><th class="d">Âge</th><th>Lieu</th><th>Niveau</th>{clubsMultiples ? <th>Club</th> : null}</tr></thead>
+              <tbody>
+                {lignes.map((l) => (
+                  <tr data-epreuve={l.epreuve} data-bassin={l.bassin} data-saison={saisonDe(l.date)} data-rp={l.rp ? "1" : ""} class={l.mpp ? "mpp-l" : undefined}>
+                    <td class="date">{dateFr(l.date)}</td>
+                    <td><b>{l.epreuve}</b></td>
+                    <td>{l.bassin} m</td>
+                    <td class="d temps">{sansZero(l.temps)}{l.mpp ? <i class="mpp-b" title="Record personnel actuel">★</i> : l.rp && !l.premier ? <i class="rp-b">RP</i> : null}</td>
+                    <td class="d">{l.points ?? "–"}</td>
+                    <td class="d">{l.age ?? ""}</td>
+                    <td>{l.idcpt ? <a href={`${FFN}/resultats.php?idact=nat&idcpt=${l.idcpt}`} target="_blank" rel="noopener">{l.lieu}</a> : l.lieu}</td>
+                    <td><span class={`niv niv-${(l.niveau ?? "").toLowerCase()}`}>{l.niveau}</span></td>
+                    {clubsMultiples ? <td class="club">{l.club}</td> : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {lignes.length ? null : <p class="vide">L'historique complet de {prenom} arrive à la prochaine mise à jour.</p>}
         </div>
-        <div class="carte carte--total" data-reveler style="--i:2"><span>Total des points sur ses records</span><b>{totalPts.toLocaleString("fr-FR")}</b></div>
-        <details class="retrait"><summary>Ne plus apparaître sur ce site</summary><form method="post"><input type="hidden" name="action" value="masquer" /><p>Tu es ce nageur, ou son parent ? La fiche disparaît immédiatement de ce site (les données restent publiques sur le site de la FFN).</p><button class="bouton bouton--contour" type="submit">Masquer cette fiche</button></form></details>
-      </aside>
+      ) : null}
+
+      {onglet === "records" ? (
+        <div class="fiche">
+          <div>
+            {[25, 50].map((bassin) => {
+              const liste = perfs.filter((p) => p.bassin === bassin);
+              return liste.length ? (
+                <div class="bassin-bloc">
+                  <h2>Records · bassin de {bassin} m</h2>
+                  <div class="mpp">
+                    {liste.map((p) => (
+                      <div class="mpp__ligne">
+                        <span class="mpp__epreuve"><b>{p.epreuve.split(" ")[0]}</b> {nomNage(p.epreuve)}</span>
+                        <span class="mpp__temps">{sansZero(p.temps)}</span>
+                        <span class="mpp__barre"><i style={`width:${Math.round(((p.points ?? 0) / maxPts) * 100)}%`}></i></span>
+                        <span class="mpp__pts">{p.points ?? "–"} pts</span>
+                        <span class="mpp__ou">{p.lieu} · {dateFr(p.date)} {p.niveau ? <em>{p.niveau}</em> : null}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null;
+            })}
+            {perfs.length ? null : <p class="vide">Pas encore de record enregistré.</p>}
+          </div>
+          <aside>
+            <div class="carte carte--total"><span>Total des points sur ses records</span><b>{totalPts.toLocaleString("fr-FR")}</b></div>
+            <div class="carte">
+              <h3>🔥 Derniers records battus</h3>
+              {progres.length ? <ul class="liste-coches">{progres.map((g) => <li><a href={`/actualites/resultats/${g.idcpt}`} style="color:inherit;text-decoration:none">{g.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")}{g.bassin ? ` (${g.bassin} m)` : ""} : {sansZero(g.ancien)} → <b>{sansZero(g.nouveau)}</b><br /><small>{dateFr(g.date)}</small></a></li>)}</ul> : <p class="vide">Les prochains records apparaîtront ici dès leur publication.</p>}
+            </div>
+          </aside>
+        </div>
+      ) : null}
+
+      {onglet === "competitions" ? (
+        <div class="bassin-bloc">
+          <h2>Ses compétitions</h2>
+          <p class="aide">{competitions.length} compétition{competitions.length > 1 ? "s" : ""} FFN. Touchez une compétition pour voir ses courses.</p>
+          <div class="compets">
+            {competitions.map((c, i) => (
+              <>
+                {c.saison && (i === 0 || competitions[i - 1].saison !== c.saison) ? <h3 class="saison">Saison {c.saison - 1}-{c.saison}</h3> : null}
+                <details class="compet">
+                  <summary>
+                    <span class="compet__date">{dateFr(c.fin)}</span>
+                    <strong>{c.titre ?? c.lieu}</strong>
+                    <span class="compet__lieu">{c.titre ? c.lieu : ""}{c.bassin ? ` · ${c.bassin} m` : ""}{c.niveau ? <em class="niv">{c.niveau}</em> : null}{c.club && c.club !== "CA ORSAY" ? <small class="compet__club">{c.club}</small> : null}</span>
+                    <span class="compet__res">{c.courses.length || c.chronos.length} course{(c.courses.length || c.chronos.length) > 1 ? "s" : ""}{c.rp ? <i class="rp-b">{c.rp} RP</i> : null}</span>
+                  </summary>
+                  {c.courses.length ? (
+                    <ul>{c.courses.map((r: any) => <li><span class={placeCls(r.place)}>{r.place}</span><span>{r.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")} <small>{r.phase}</small></span><b>{sansZero(r.temps)}{r.evolution === "amelioration" ? <i class="rp-b">RP</i> : null}</b><em>{r.points ?? "–"} pts</em></li>)}</ul>
+                  ) : (
+                    <ul>{c.chronos.map((r: any) => <li><span class="place place--x">·</span><span>{r.epreuve} <small>{dateFr(r.date)}</small></span><b>{sansZero(r.temps)}{r.rp && !r.premier ? <i class="rp-b">RP</i> : null}</b><em>{r.points ?? "–"} pts</em></li>)}</ul>
+                  )}
+                  {c.idcpt ? <p class="compet__liens">{c.courses.length ? <a href={`/actualites/resultats/${c.idcpt}`}>Résultats du CAO →</a> : null}<a href={`${FFN}/resultats.php?idact=nat&idcpt=${c.idcpt}`} target="_blank" rel="noopener">Résultats complets FFN ↗</a></p> : null}
+                </details>
+              </>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <details class="retrait"><summary>Ne plus apparaître sur ce site</summary><form method="post"><input type="hidden" name="action" value="masquer" /><p>Tu es ce nageur, ou son parent ? La fiche disparaît immédiatement de ce site (les données restent publiques sur le site de la FFN).</p><button class="bouton bouton--contour" type="submit">Masquer cette fiche</button></form></details>
     </div>
   </section>
 </Base>
+<script>
+  const filtres = document.getElementById("filtres");
+  if (filtres) {
+    const lignes = [...document.querySelectorAll<HTMLTableRowElement>("#tchronos tbody tr")];
+    const compte = document.getElementById("nb-chronos")!;
+    const maj = () => {
+      const v: Record<string, string> = {};
+      filtres.querySelectorAll<HTMLSelectElement | HTMLInputElement>("[data-f]").forEach((c) => { v[c.dataset.f!] = c instanceof HTMLInputElement ? (c.checked ? "1" : "") : c.value; });
+      let nb = 0;
+      for (const tr of lignes) {
+        const ok = (!v.epreuve || tr.dataset.epreuve === v.epreuve) && (!v.bassin || tr.dataset.bassin === v.bassin) && (!v.saison || tr.dataset.saison === v.saison) && (!v.rp || tr.dataset.rp === "1");
+        tr.hidden = !ok; if (ok) nb++;
+      }
+      compte.textContent = `${nb} chrono${nb > 1 ? "s" : ""}`;
+    };
+    filtres.addEventListener("change", maj);
+  }
+</script>
 <style>
   .derniere__compet { color: var(--doux); margin: -.4rem 0 1rem; }
   .derniere__compet b { color: var(--texte); }
@@ -201,4 +350,49 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .retrait summary { cursor: pointer; color: var(--doux); font-size: .85rem; }
   .retrait p { font-size: .85rem; color: var(--doux); }
   @media (max-width: 900px) { .profil__grille, .fiche { grid-template-columns: 1fr; } .fiche aside { position: static; } .mpp__ligne { grid-template-columns: 1fr auto; } .mpp__barre { grid-column: 1 / -1; } .mpp__pts { display: none; } .compet summary { grid-template-columns: 1fr; } .compet__date, .compet__lieu { grid-row: auto; } .compet li { grid-template-columns: 2.2rem 1fr auto; } .compet li em { display: none; } }
+  .profil__ailleurs { color: #cfe0ff; margin: -1rem 0 1.4rem; } .profil__ailleurs b { color: #fff; }
+  .onglets { position: sticky; top: var(--hauteur-nav, 72px); z-index: 20; background: rgba(6,8,12,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--trait); scroll-margin-top: 72px; }
+  .onglets__liste { display: flex; gap: .2rem; overflow-x: auto; scrollbar-width: none; }
+  .onglets__liste a { flex: none; padding: 1.05rem 1.1rem .95rem; color: var(--doux); text-decoration: none; font: 800 1.05rem var(--titre); text-transform: uppercase; font-style: italic; letter-spacing: .02em; border-bottom: 3px solid transparent; }
+  .onglets__liste a:hover { color: var(--fort); }
+  .onglets__liste a[aria-current="page"] { color: var(--fort); border-bottom-color: var(--soleil); }
+  .onglets__comparer { margin-left: auto; color: var(--lagon) !important; }
+  .profil--compact { padding-bottom: 4rem; }
+  @media (max-width: 900px) { .profil--compact .profil__stats { display: none; } .profil--compact { padding: 7.5rem 0 2.5rem; } .profil--compact h1 { margin-bottom: 1.2rem; } }
+  .onglet { min-height: 50vh; padding-top: clamp(2rem, 4vw, 3.5rem); }
+  .aide { color: var(--doux); font-size: .9rem; margin-bottom: 1.2rem; }
+  .raccourci { display: grid; grid-template-columns: auto 1fr auto; gap: 1rem; align-items: center; padding: 1.2rem 1.4rem; background: var(--surface); border: 1px solid var(--trait); border-left: 3px solid var(--lagon); color: var(--texte); text-decoration: none; margin-bottom: 2rem; }
+  .raccourci:hover { border-color: var(--lagon); }
+  .raccourci__icone { font: 900 1.8rem var(--titre); color: var(--lagon); }
+  .raccourci b { display: block; font: 900 1.3rem var(--titre); text-transform: uppercase; font-style: italic; color: var(--fort); }
+  .bref { list-style: none; padding: 0; margin: 0 0 1rem; }
+  .bref li { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--trait); font-size: .92rem; }
+  .bref span { color: var(--doux); } .bref b { font-family: var(--chrono); color: var(--fort); text-align: right; }
+  .lien-onglet { color: var(--lagon); font-weight: 700; text-decoration: none; font-size: .9rem; }
+  .chronos h2 { font-size: 2rem; margin-bottom: .2rem; }
+  .filtres { display: flex; flex-wrap: wrap; gap: .8rem 1rem; align-items: end; margin-bottom: 1rem; }
+  .filtres label { display: grid; gap: .3rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--doux); }
+  .filtres select { font: 600 .95rem inherit; padding: .55rem .7rem; border: 1px solid var(--trait); min-width: 8rem; }
+  .filtres .case { display: flex; align-items: center; gap: .4rem; padding-bottom: .6rem; text-transform: none; letter-spacing: 0; font-size: .9rem; }
+  .filtres .compte { margin-left: auto; font: 700 .85rem var(--chrono); color: var(--soleil); padding-bottom: .6rem; }
+  .table-defile { overflow-x: auto; border: 1px solid var(--trait); background: var(--surface); }
+  .tchronos { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .tchronos th { position: sticky; top: 0; background: var(--surface-2); text-align: left; font: 700 .7rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); padding: .7rem .8rem; white-space: nowrap; }
+  .tchronos td { padding: .55rem .8rem; border-top: 1px solid var(--trait); white-space: nowrap; }
+  .tchronos .d { text-align: right; font-variant-numeric: tabular-nums; }
+  .tchronos .date { color: var(--doux); font-family: var(--chrono); font-size: .8rem; }
+  .tchronos .temps { font-family: var(--chrono); font-weight: 700; color: var(--fort); }
+  .tchronos a { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--doux); }
+  .tchronos .club { color: var(--doux); font-size: .8rem; }
+  .tchronos tr.mpp-l td { background: rgba(212,255,30,.05); }
+  .mpp-b { font-style: normal; color: var(--soleil); margin-left: .4rem; }
+  .niv { font: 700 .68rem var(--chrono); color: var(--doux); }
+  .niv-nat, .niv-int { color: var(--soleil); } .niv-zon, .niv-reg { color: var(--lagon); }
+  .saison { font-size: 1.3rem; color: var(--lagon); margin: 1.6rem 0 .6rem; }
+  .compet__lieu em { font-style: normal; margin-left: .5rem; }
+  .compet__club { display: block; color: var(--doux); font-size: .75rem; }
+  .compet__liens { display: flex; gap: 1.2rem; padding: 0 1.4rem 1rem; margin: 0; font-size: .85rem; }
+  .compet__liens a { color: var(--lagon); text-decoration: none; font-weight: 600; }
+  .retrait { margin-top: 3rem; }
+  @media (max-width: 700px) { .onglets__comparer { display: none; } .filtres label { flex: 1 1 40%; } .filtres select { width: 100%; min-width: 0; } }
 </style>

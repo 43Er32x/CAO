@@ -135,3 +135,15 @@ hr { border-color: var(--trait); }
 
 /* Eau plus discrète : ambiance noire */
 .tete .eau, .hero .eau { opacity: .45; filter: saturate(.55) brightness(.8); }
+
+/* Courbes de chronos (src/scripts/courbe.ts) */
+.c-grille { stroke: rgba(255,255,255,.07); }
+.c-axe { stroke: rgba(255,255,255,.14); }
+.c-lab { fill: var(--doux); font: 11px var(--chrono); }
+.c-vide { fill: var(--doux); font: 14px var(--chrono); }
+.c-record { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+.c-pt { stroke: var(--surface); stroke-width: 1.5; }
+.c-pt:hover { r: 7; }
+.c-best { font: 700 13px var(--chrono); }
+.c-a .c-record { stroke: var(--lagon); } .c-a .c-pt { fill: var(--lagon); fill-opacity: .55; } .c-a .c-pt--rp { fill: var(--soleil); fill-opacity: 1; } .c-a .c-best { fill: #fff; }
+.c-b .c-record { stroke: var(--corail); } .c-b .c-pt { fill: var(--corail); fill-opacity: .55; } .c-b .c-pt--rp { fill: var(--corail); fill-opacity: 1; } .c-b .c-best { fill: var(--corail); }

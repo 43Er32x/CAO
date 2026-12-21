@@ -45,11 +45,18 @@ CREATE TABLE IF NOT EXISTS courses (
   centiemes INTEGER, points INTEGER, PRIMARY KEY (iuf, idcpt, epreuve, phase)
 );
 CREATE INDEX IF NOT EXISTS courses_cpt ON courses (idcpt);
+CREATE TABLE IF NOT EXISTS chronos (
+  iuf TEXT NOT NULL, epreuve TEXT NOT NULL, bassin INTEGER NOT NULL, temps TEXT NOT NULL, centiemes INTEGER NOT NULL,
+  age INTEGER, points INTEGER, lieu TEXT, date TEXT NOT NULL, niveau TEXT, idcpt TEXT, club TEXT
+);
+CREATE INDEX IF NOT EXISTS chronos_iuf ON chronos (iuf, epreuve, bassin, date);
 CREATE TABLE IF NOT EXISTS synchros (id INTEGER PRIMARY KEY, debut TEXT NOT NULL, fin TEXT, nageurs INTEGER, erreurs INTEGER, note TEXT);
 `);
 
 // Colonnes ajoutées après la première mise en ligne
-for (const sql of ["ALTER TABLE nageurs ADD COLUMN masque INTEGER NOT NULL DEFAULT 0", "ALTER TABLE nageurs ADD COLUMN vu_le TEXT", "ALTER TABLE courses ADD COLUMN evolution TEXT", "ALTER TABLE courses ADD COLUMN ancien TEXT", "ALTER TABLE competitions ADD COLUMN bassin INTEGER"]) { try { db.exec(sql); } catch {} }
+for (const sql of ["ALTER TABLE nageurs ADD COLUMN masque INTEGER NOT NULL DEFAULT 0", "ALTER TABLE nageurs ADD COLUMN vu_le TEXT", "ALTER TABLE courses ADD COLUMN evolution TEXT", "ALTER TABLE courses ADD COLUMN ancien TEXT", "ALTER TABLE competitions ADD COLUMN bassin INTEGER",
+  "ALTER TABLE nageurs ADD COLUMN histo_le TEXT", "ALTER TABLE nageurs ADD COLUMN etoile TEXT", "ALTER TABLE nageurs ADD COLUMN cao_debut TEXT",
+  "ALTER TABLE nageurs ADD COLUMN cao_fin TEXT", "ALTER TABLE nageurs ADD COLUMN derniere TEXT", "ALTER TABLE nageurs ADD COLUMN top INTEGER"]) { try { db.exec(sql); } catch {} }
 
 /** Enregistre la fiche d'un nageur ; renvoie le nombre de records personnels battus depuis la dernière lecture. */
 export function enregistrerFiche(iuf, f, source = "suivi") {
@@ -67,6 +74,41 @@ export function enregistrerFiche(iuf, f, source = "suivi") {
     if (a && p.centiemes < a.centiemes) { progres.run(iuf, p.epreuve, p.bassin, a.temps, p.temps, a.centiemes - p.centiemes, p.date); battus++; }
     maj.run(iuf, p.epreuve, p.bassin, p.temps, p.centiemes, p.age, p.points, p.lieu, p.date, p.niveau);
   }
+  return battus;
+}
+
+/**
+ * Historique complet d'un nageur (toutes ses courses FFN, tous clubs) : remplace ses chronos, recalcule ses records
+ * personnels (et note ceux qui viennent d'être battus) et ses repères (période au CAO, dernière course, meilleurs points).
+ * etoile : texte de présentation pour les nageurs de référence (comparateur), qui n'ont ni records suivis ni fiche club.
+ */
+export function enregistrerHistorique(iuf, h, { source = "club", etoile = null } = {}) {
+  db.exec("BEGIN");
+  try {
+    const parDate = h.chronos.slice().sort((a, b) => b.date.localeCompare(a.date));
+    db.prepare(`INSERT INTO nageurs (iuf, nom, annee, sexe, club, nb_perfs, source, etoile) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(iuf) DO UPDATE SET nom = excluded.nom, annee = COALESCE(excluded.annee, annee), sexe = COALESCE(excluded.sexe, sexe), club = COALESCE(excluded.club, club), nb_perfs = excluded.nb_perfs, etoile = COALESCE(excluded.etoile, etoile)`)
+      .run(iuf, h.nom, h.annee, h.sexe, parDate[0]?.club || null, h.nbPerfs, source, etoile);
+    db.prepare("DELETE FROM chronos WHERE iuf = ?").run(iuf);
+    const ins = db.prepare("INSERT INTO chronos (iuf, epreuve, bassin, temps, centiemes, age, points, lieu, date, niveau, idcpt, club) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    for (const c of h.chronos) ins.run(iuf, c.epreuve, c.bassin, c.temps, c.centiemes, c.age, c.points, c.lieu, c.date, c.niveau, c.idcpt, c.club);
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
+  let battus = 0;
+  if (!etoile) {
+    // Records personnels = meilleur chrono par épreuve et bassin (le plus ancien à égalité)
+    const meilleurs = new Map();
+    for (const c of h.chronos.slice().sort((a, b) => a.date.localeCompare(b.date))) {
+      const k = `${c.epreuve}|${c.bassin}`;
+      if (!meilleurs.has(k) || c.centiemes < meilleurs.get(k).centiemes) meilleurs.set(k, c);
+    }
+    battus = enregistrerFiche(iuf, { nom: h.nom, annee: h.annee, sexe: h.sexe, nbPerfs: h.nbPerfs, perfs: [...meilleurs.values()] }, source);
+  }
+  db.prepare(`UPDATE nageurs SET histo_le = datetime('now'), maj_le = datetime('now'),
+    cao_debut = (SELECT MIN(date) FROM chronos WHERE iuf = ?1 AND club = 'CA ORSAY'),
+    cao_fin = MAX(COALESCE((SELECT MAX(date) FROM chronos WHERE iuf = ?1 AND club = 'CA ORSAY'), ''), COALESCE((SELECT MAX(c.date) FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE r.iuf = ?1), '')),
+    derniere = (SELECT MAX(date) FROM chronos WHERE iuf = ?1), top = (SELECT MAX(points) FROM chronos WHERE iuf = ?1) WHERE iuf = ?1`).run(iuf);
+  db.prepare("UPDATE nageurs SET cao_fin = NULL WHERE iuf = ? AND cao_fin = ''").run(iuf);
   return battus;
 }
 
