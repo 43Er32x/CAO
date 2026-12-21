@@ -51,6 +51,8 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
         try { s = JSON.parse(sessionStorage.getItem(CLE) || "null"); sessionStorage.removeItem(CLE); } catch (e) {}
         if (s && s.p === location.pathname && Date.now() - s.t < 15000) {
           if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+          // Pas d'animation d'apparition quand on change seulement d'onglet : le contenu est déjà à sa place
+          document.documentElement.classList.add("retour-onglet");
           var l = document.createElement("link"); l.rel = "expect"; l.href = "#fin-page"; l.setAttribute("blocking", "render"); document.head.appendChild(l);
           // behavior "instant" : sinon html { scroll-behavior: smooth } fait défiler la page sous les yeux
           var aller = function () {
