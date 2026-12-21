@@ -13,7 +13,7 @@ const max = Math.max(1, ...parCompet.map((c) => c.nageurs));
 Astro.response.headers.set("Cache-Control", "public, max-age=300");
 ---
 <Base titre="En compétition">
-  <Tete surtitre={saison ? `Saison ${saison - 1} – ${saison}` : "Natation course"} titre="Le CAO<br/>en <em>compétition.</em>" intro="Les chiffres du club sur l'extranat de la Fédération Française de Natation, mis à jour automatiquement chaque nuit."><div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.5rem"><a class="bouton bouton--soleil" href="/calendrier">Prochaines échéances →</a><a class="bouton bouton--verre" href="/actualites?type=resultats">Derniers résultats</a></div></Tete>
+  <Tete surtitre={saison ? `Saison ${saison - 1} – ${saison}` : "Natation course"} titre="Le CAO<br/>en <em>compétition.</em>" intro="Les chiffres du club sur l'extranat de la Fédération Française de Natation, mis à jour automatiquement chaque nuit."><div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.5rem"><a class="bouton bouton--soleil" href="/calendrier">Prochaines échéances →</a><a class="bouton bouton--verre" href="/competition/records">🏅 Records du club</a><a class="bouton bouton--verre" href="/actualites?type=resultats">Derniers résultats</a></div></Tete>
   <section class="section">
     <div class="conteneur">
       <div class="kpi">

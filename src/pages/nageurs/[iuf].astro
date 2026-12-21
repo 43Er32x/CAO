@@ -52,6 +52,7 @@ const vusRC = new Set<string>();
 const recordsDetenus = detenus.filter((l) => { const k = `${l.epreuve}|${l.bassin}|${l.badge === "club" ? "" : l.age}`; if (vusRC.has(k)) return false; vusRC.add(k); return true; })
   .sort((a, b) => (a.badge === b.badge ? 0 : a.badge === "club" ? -1 : 1) || a.bassin - b.bassin || trierEpreuves(a.epreuve, b.epreuve));
 const rcAbs = new Set(recordsDetenus.filter((l) => l.badge === "club").map((l) => `${l.epreuve}|${l.bassin}`));
+const genreRC = n.sexe === "F" ? "Dames" : "Messieurs";
 const nbRCabs = recordsDetenus.filter((l) => l.badge === "club").length, nbRCage = recordsDetenus.length - nbRCabs;
 const resume = db.prepare(`SELECT COUNT(*) nb, MIN(date) premier, COUNT(DISTINCT COALESCE(idcpt, date || lieu)) compets, COUNT(DISTINCT club) clubs FROM chronos WHERE iuf = ?`).get(iuf) as any;
 const ancienNageur = (n.cao_fin ?? "9999") < `${saison - 1}-09-01`;
@@ -120,7 +121,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <a href="/nageurs" class="profil__retour">← Tous les nageurs</a>
         <p class="surtitre">{n.annee} · {categorie(n.annee, n.sexe, saison)}{periodeCAO ? ` · CAO ${periodeCAO}` : " · CA Orsay"}</p>
         <h1><span>{prenom}</span><span class="profil__nom">{nomDeFamille(n.nom)}</span></h1>
-        {nbRCabs ? <p class="profil__rc"><i class="rc-b">🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO</i></p> : null}
+        {nbRCabs ? <p class="profil__rc"><a href={`/competition/records?sexe=${n.sexe}`} class="rc-b">🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO {genreRC.toUpperCase()}</a></p> : null}
         {ailleurs ? <p class="profil__ailleurs">Aujourd'hui licencié{n.sexe === "F" ? "e" : ""} à <b>{ailleurs}</b></p> : null}
         <div class="profil__actions">
           {compte ? (
@@ -185,9 +186,9 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             {recordsDetenus.length ? (
               <div class="carte carte--rc">
                 <h3>🏅 Records du club</h3>
-                <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> record{nbRCabs > 1 ? "s" : ""} du CAO toutes catégories</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> record{nbRCage > 1 ? "s" : ""} à son âge</> : null}</p>
+                <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> record{nbRCabs > 1 ? "s" : ""} du CAO {genreRC} toutes catégories</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> record{nbRCage > 1 ? "s" : ""} à son âge</> : null}</p>
                 <ul class="bref">{recordsDetenus.slice(0, 8).map((l) => <li><span>{l.epreuve} · {l.bassin} m{l.badge === "age" ? <small class="groupe-e"> · à {l.age} ans</small> : null}</span><b>{sansZero(l.temps)} {l.badge === "club" ? <i class="rc-b">CAO</i> : null}</b></li>)}</ul>
-                {recordsDetenus.length > 8 ? <a class="lien-onglet" href="?onglet=chronos#contenu">Voir les {recordsDetenus.length} records →</a> : null}
+                <a class="lien-onglet" href={`/competition/records?sexe=${n.sexe}`}>Tous les records du club →</a>
               </div>
             ) : null}
             {entraineurs.length ? (
@@ -231,7 +232,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                     <td class="date">{dateFr(l.date)}</td>
                     <td><b>{l.epreuve}</b></td>
                     <td>{l.bassin} m</td>
-                    <td class="d temps">{l.rc === "club" ? <i class="rc-b" title="Record du CAO toutes catégories">RECORD CAO</i> : l.rc === "age" ? <i class="rc-b rc-b--age" title={`Record du CAO à ${l.age} ans`}>RECORD CAO {l.age} ANS</i> : null}{sansZero(l.temps)}{l.mpp ? <i class="mpp-b" title="Record personnel actuel">★</i> : l.rp && !l.premier ? <i class="rp-b">RP</i> : null}</td>
+                    <td class="d temps">{l.rc === "club" ? <i class="rc-b" title={`Record du CAO ${genreRC}, toutes catégories`}>RECORD CAO</i> : l.rc === "age" ? <i class="rc-b rc-b--age" title={`Record du CAO ${genreRC} à ${l.age} ans`}>RECORD CAO {l.age} ANS</i> : null}{sansZero(l.temps)}{l.mpp ? <i class="mpp-b" title="Record personnel actuel">★</i> : l.rp && !l.premier ? <i class="rp-b">RP</i> : null}</td>
                     <td class="d">{l.points ?? "–"}</td>
                     <td class="d">{l.age ?? ""}</td>
                     <td>{l.idcpt ? <a href={`${FFN}/resultats.php?idact=nat&idcpt=${l.idcpt}`} target="_blank" rel="noopener">{l.lieu}</a> : l.lieu}</td>
@@ -475,7 +476,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .tchronos tr.mpp-l td { background: rgba(212,255,30,.05); }
   .rc-b { font-style: normal; font: 800 .6rem var(--chrono); letter-spacing: .04em; background: linear-gradient(135deg, #ffe680, #f5b700); color: #3a2a00; padding: .12rem .35rem; margin: 0 .45rem; vertical-align: middle; white-space: nowrap; }
   .rc-b--age { background: transparent; color: #f5c842; border: 1px solid #f5c842; }
-  .profil__rc { margin: -1rem 0 1.4rem; } .profil__rc .rc-b { font-size: .75rem; padding: .3rem .6rem; margin: 0; }
+  .profil__rc { margin: -1rem 0 1.4rem; } .profil__rc .rc-b { font-size: .75rem; padding: .3rem .6rem; margin: 0; text-decoration: none; display: inline-block; }
   .carte--rc { border-top-color: #f5b700; }
   .rc-resume { color: var(--doux); font-size: .9rem; margin: -.3rem 0 .6rem; } .rc-resume b { color: #f5c842; font-family: var(--chrono); }
   .mpp-b { font-style: normal; color: var(--soleil); margin-left: .4rem; }

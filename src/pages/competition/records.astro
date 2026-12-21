@@ -1,0 +1,102 @@
+---
+/** Tableau des records du CAO : par sexe, bassin, toutes catégories ou par âge (chronos FFN nagés sous les couleurs du club). */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import Tete from "../../components/Tete.astro";
+import { db } from "../../lib/db.mjs";
+import { trierEpreuves, epreuveLongue } from "../../lib/chronos.mjs";
+import { prenomDe, nomDeFamille, sansZero, dateFr } from "../../lib/nageur";
+
+const p = Astro.url.searchParams;
+const sexe = p.get("sexe") === "M" ? "M" : "F";
+const bassin = p.get("bassin") === "50" ? 50 : 25;
+const age = Number(p.get("age")) || null;
+const lignes = db.prepare(`SELECT * FROM (
+    SELECT h.epreuve, h.temps, h.centiemes, h.date, h.lieu, h.age, h.points, h.iuf, n.nom,
+      ROW_NUMBER() OVER (PARTITION BY h.epreuve ORDER BY h.centiemes, h.date) rang
+    FROM chronos h JOIN nageurs n ON n.iuf = h.iuf
+    WHERE h.club = 'CA ORSAY' AND n.sexe = ? AND h.bassin = ? AND n.masque = 0 AND n.etoile IS NULL AND (? IS NULL OR h.age = ?))
+  WHERE rang = 1`).all(sexe, bassin, age, age) as any[];
+lignes.sort((a, b) => trierEpreuves(a.epreuve, b.epreuve));
+const ages = (db.prepare(`SELECT DISTINCT h.age FROM chronos h JOIN nageurs n ON n.iuf = h.iuf WHERE h.club = 'CA ORSAY' AND n.sexe = ? AND h.age BETWEEN 8 AND 25 ORDER BY h.age`).all(sexe) as any[]).map((r) => r.age);
+const lien = (o: Record<string, string | number | null>) => { const q = new URLSearchParams({ sexe, bassin: String(bassin) }); if (age) q.set("age", String(age)); for (const [k, v] of Object.entries(o)) v === null ? q.delete(k) : q.set(k, String(v)); return `?${q}`; };
+const genre = sexe === "F" ? "Dames" : "Messieurs";
+const anneeCourante = new Date().getFullYear();
+const tient = (d: string) => { const n = anneeCourante - Number(d.slice(0, 4)); return n >= 2 ? `depuis ${n} ans` : null; };
+const maj = (db.prepare("SELECT fin FROM synchros WHERE fin IS NOT NULL ORDER BY id DESC LIMIT 1").get() as any)?.fin;
+Astro.response.headers.set("Cache-Control", "public, max-age=600");
+---
+<Base titre={`Records du club · ${genre} ${bassin} m${age ? ` · ${age} ans` : ""}`} description="Les records du CA Orsay Natation, par épreuve, bassin, sexe et âge, d'après les résultats officiels de la FFN.">
+  <Tete surtitre="Natation course" titre="Les records<br/>du <em>club.</em>" intro="Les meilleurs temps de l'histoire du CAO, nagés sous les couleurs du club, d'après les résultats officiels de la FFN. Mis à jour chaque nuit." />
+  <section class="section section--ecume">
+    <div class="conteneur">
+      <div class="reglages">
+        <nav class="seg" aria-label="Sexe">
+          <a href={lien({ sexe: "F" })} aria-current={sexe === "F" ? "page" : undefined}>Dames</a>
+          <a href={lien({ sexe: "M" })} aria-current={sexe === "M" ? "page" : undefined}>Messieurs</a>
+        </nav>
+        <nav class="seg" aria-label="Bassin">
+          <a href={lien({ bassin: 25 })} aria-current={bassin === 25 ? "page" : undefined}>25 m</a>
+          <a href={lien({ bassin: 50 })} aria-current={bassin === 50 ? "page" : undefined}>50 m</a>
+        </nav>
+        <form method="get" class="age-f">
+          <input type="hidden" name="sexe" value={sexe} /><input type="hidden" name="bassin" value={bassin} />
+          <label>Catégorie
+            <select name="age" onchange="this.form.submit()">
+              <option value="">Toutes catégories</option>
+              {ages.map((a) => <option value={a} selected={a === age}>{a} ans</option>)}
+            </select>
+          </label>
+          <noscript><button type="submit">OK</button></noscript>
+        </form>
+      </div>
+      <h2 class="titre-t">{genre} · bassin de {bassin} m · {age ? `à ${age} ans` : "toutes catégories"}</h2>
+      {lignes.length ? (
+        <div class="table-defile">
+          <table class="trec">
+            <thead><tr><th>Épreuve</th><th class="d">Record</th><th>{sexe === "F" ? "Nageuse" : "Nageur"}</th><th class="d">Âge</th><th>Date</th><th>Lieu</th></tr></thead>
+            <tbody>
+              {lignes.map((l) => (
+                <tr>
+                  <td><b>{l.epreuve}</b><small>{epreuveLongue(l.epreuve)}</small></td>
+                  <td class="d temps">{sansZero(l.temps)}<small>{l.points ? `${l.points} pts` : ""}</small></td>
+                  <td><a href={`/nageurs/${l.iuf}`}>{prenomDe(l.nom)} {nomDeFamille(l.nom)}</a></td>
+                  <td class="d">{l.age ?? ""}</td>
+                  <td class="date">{dateFr(l.date)}{tient(l.date) ? <small>{tient(l.date)}</small> : null}</td>
+                  <td class="lieu">{l.lieu}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p class="vide">Aucun chrono enregistré pour cette sélection.</p>}
+      <p class="note">Seuls les chronos FFN nagés sous les couleurs du CAO comptent ; l'historique en ligne de la FFN commence vers 2000. L'âge est celui de l'année de la course.{maj ? ` Dernière mise à jour : ${dateFr(maj.slice(0, 10))}.` : ""}</p>
+    </div>
+  </section>
+</Base>
+<style>
+  .reglages { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: end; margin-bottom: 1.5rem; }
+  .seg { display: flex; }
+  .seg a { padding: .75rem 1.2rem; background: var(--surface); border: 1px solid var(--trait); color: var(--doux); text-decoration: none; font: 800 1rem var(--titre); text-transform: uppercase; font-style: italic; }
+  .seg a + a { border-left: 0; }
+  .seg a[aria-current] { background: var(--soleil); color: #06080c; border-color: var(--soleil); }
+  .age-f label { display: grid; gap: .3rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--doux); }
+  .age-f select { font: 600 1rem inherit; padding: .65rem .8rem; border: 1px solid var(--trait); min-width: 13rem; }
+  .titre-t { font-size: clamp(1.5rem, 3vw, 2.2rem); }
+  .table-defile { overflow-x: auto; border: 1px solid var(--trait); background: var(--surface); }
+  .trec { width: 100%; border-collapse: collapse; }
+  .trec th { text-align: left; font: 700 .7rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); padding: .8rem 1rem; background: var(--surface-2); white-space: nowrap; }
+  .trec td { padding: .75rem 1rem; border-top: 1px solid var(--trait); vertical-align: middle; }
+  .trec td small { display: block; color: var(--doux); font-size: .74rem; }
+  .trec td b { font-family: var(--titre); font-size: 1.15rem; color: var(--fort); }
+  .trec .d { text-align: right; font-variant-numeric: tabular-nums; }
+  .trec .temps { font: 800 1.1rem var(--chrono); color: #f5c842; white-space: nowrap; }
+  .trec .temps small { font-weight: 400; }
+  .trec a { color: var(--fort); font-weight: 700; text-decoration: none; }
+  .trec a:hover { color: var(--soleil); }
+  .trec .date { font-family: var(--chrono); font-size: .82rem; white-space: nowrap; }
+  .trec .lieu { color: var(--doux); font-size: .85rem; }
+  .note { color: var(--doux); font-size: .8rem; margin-top: 1.5rem; }
+  .vide { color: var(--doux); }
+  @media (max-width: 640px) { .trec .lieu, .trec th:last-child { display: none; } .trec td, .trec th { padding: .6rem .5rem; } .trec td:first-child small { display: none; } }
+</style>
