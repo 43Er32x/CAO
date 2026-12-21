@@ -10,12 +10,14 @@ import { liaisonsDuCompte, qrDemande, demanderMaFiche, profilDe, majProfil, urlS
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
+import { creerJeton, jetonsDuCompte, supprimerJeton } from "../../lib/mcp.mjs";
 const DOSSIER_PHOTOS = join(dirname(process.env.CAO_DB ?? "/srv/cao/data/cao.db"), "photos");
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte");
 let message = Astro.url.searchParams.get("bienvenue") ? `Bienvenue ${compte.prenom} ! Ajoute ton premier nageur ci-dessous.` : "";
 let erreur = "";
+let nouveauLienMcp = "";
 let resultats: Awaited<ReturnType<typeof rechercher>> = [];
 const q = (Astro.url.searchParams.get("q") ?? "").trim();
 
@@ -69,6 +71,12 @@ if (Astro.request.method === "POST") {
   } else if (action === "retirer") {
     db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, String(f.get("iuf")));
     message = "Nageur retiré de ton suivi.";
+  } else if (action === "mcp-creer") {
+    try { nouveauLienMcp = `https://cao.getyourunicorn.com/mcp/${creerJeton(compte.id, f.get("nom"))}`; message = "Lien créé : copie-le maintenant, il ne sera plus affiché."; }
+    catch (e: any) { erreur = e.message; }
+  } else if (action === "mcp-suppr") {
+    supprimerJeton(compte.id, f.get("id"));
+    message = "Lien supprimé : l'assistant IA qui l'utilisait n'a plus accès.";
   } else if (action === "supprimer-compte") {
     fermerSession(Astro.cookies);
     db.prepare("DELETE FROM comptes WHERE id = ?").run(compte.id);
@@ -79,6 +87,7 @@ if (Astro.request.method === "POST") {
   else resultats = (await rechercher(q).catch(() => [])).filter((r) => r.club === CLUB_FFN.nom).slice(0, 12);
 }
 
+const jetonsMcp = jetonsDuCompte(compte.id);
 // Ma fiche : liaison en cours ou validée (une fiche par compte), recherche sinon
 const maFiche = (liaisonsDuCompte(compte.id) as any[]).find((l) => l.statut !== "refuse") ?? null;
 const qrFiche = maFiche?.statut === "attente" && maFiche.jeton ? await qrDemande(maFiche.jeton, "https://cao.getyourunicorn.com") : null;
@@ -105,6 +114,7 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
         <a href="#ma-fiche" data-onglet="ma-fiche"><i>🏊</i> Ma fiche{maFiche?.statut === "attente" ? <span class="pastille">1</span> : null}</a>
         <a href="#suivis" data-onglet="suivis"><i>⭐</i> Suivis{suivis.length ? <span class="nb-o">{suivis.length}</span> : null}</a>
         <a href="#notifications" data-onglet="notifications"><i>🔔</i> Notifications</a>
+        <a href="#assistant" data-onglet="assistant"><i>🤖</i> <span class="l-long">Assistant </span>IA</a>
         <a href="#compte" data-onglet="compte"><i>⚙️</i> Compte</a>
       </nav>
       <div class="ma-fiche panneau" data-panneau="ma-fiche">
@@ -194,6 +204,43 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
         <h2>Mes notifications.</h2>
         <Abonnement compact />
       </div>
+      <div class="panneau ia" data-panneau="assistant">
+        <h2>Mon assistant IA.</h2>
+        <p class="ia__intro">Connecte ton assistant IA (Claude, ChatGPT, Le Chat…) aux données du club : il pourra répondre à tes questions sur tes temps et comparer avec d'autres nageurs. Il fonctionne grâce à un <b>serveur MCP</b> personnel, en lecture seule.</p>
+        <ul class="ia__exemples">
+          <li>« Quels sont mes records perso en petit bassin ? »</li>
+          <li>« Comment a évolué mon 100 nage libre saison après saison ? »</li>
+          <li>« Compare-moi à Léa M. sur le 50 papillon. »</li>
+          <li>« À 15 ans, j'étais plus rapide que lui ? »</li>
+          <li>« Quels records du club sont les plus proches de mes temps ? »</li>
+        </ul>
+        {maFiche?.statut !== "valide" && <p class="ia__note">💡 Lie d'abord ta fiche dans l'onglet <a href="#ma-fiche">Ma fiche</a> : l'assistant saura alors qui est « moi ».</p>}
+        {nouveauLienMcp && (
+          <div class="ia__nouveau">
+            <b>Ton lien personnel :</b>
+            <div class="ia__copie"><input readonly value={nouveauLienMcp} data-lien-mcp /><button type="button" class="bouton bouton--soleil" data-copier-mcp>Copier</button></div>
+            <small>Garde-le secret : quiconque l'a peut interroger les données via ton compte. Il ne sera plus affiché ; en cas de perte, supprime-le et crée-en un autre.</small>
+          </div>
+        )}
+        <form method="post" class="ia__creer"><input type="hidden" name="action" value="mcp-creer" /><input name="nom" maxlength="40" placeholder="Nom (ex. Claude sur mon téléphone)" /><button class="bouton bouton--soleil" type="submit">Créer un lien</button></form>
+        {jetonsMcp.length > 0 && (
+          <ul class="ia__liste">
+            {jetonsMcp.map((j: any) => (
+              <li><span><b>{j.nom}</b><small>Créé le {j.cree_le.slice(0, 10)} · {j.utilise_le ? `utilisé le ${j.utilise_le.slice(0, 10)} (${j.appels} requête${j.appels > 1 ? "s" : ""})` : "jamais utilisé"}</small></span>
+                <form method="post"><input type="hidden" name="action" value="mcp-suppr" /><input type="hidden" name="id" value={j.id} /><button class="bouton bouton--contour" type="submit">Supprimer</button></form></li>
+            ))}
+          </ul>
+        )}
+        <details class="ia__aide" open={nouveauLienMcp ? true : undefined}><summary>Comment l'ajouter à mon assistant ?</summary>
+          <ol>
+            <li><b>Claude</b> (claude.ai, appli ordinateur ou téléphone) : Paramètres → Connecteurs → <i>Ajouter un connecteur personnalisé</i> → colle le lien. Puis active-le dans une conversation (bouton outils).</li>
+            <li><b>ChatGPT</b> : dans les paramètres, section connecteurs (mode développeur, selon ton abonnement) → nouveau connecteur MCP → colle le lien, sans authentification.</li>
+            <li><b>Le Chat (Mistral)</b> : Connecteurs → connecteur MCP personnalisé → colle le lien.</li>
+            <li><b>Claude Code, Cursor…</b> : ajoute un serveur MCP de type HTTP avec ce lien.</li>
+          </ol>
+          <p>Ce que l'assistant peut lire : tes temps et ceux des nageurs du club présents sur le site (données publiques FFN), tes nageurs suivis et les records du club. Il ne peut rien modifier, et n'a accès ni à ton e-mail ni à ton mot de passe.</p>
+        </details>
+      </div>
       <div class="panneau compte-p" data-panneau="compte">
         <h2>Mon compte.</h2>
         <dl class="compte-infos"><dt>Prénom</dt><dd>{compte.prenom}</dd><dt>E-mail</dt><dd>{compte.email}</dd></dl>
@@ -226,12 +273,26 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
   .esp-onglets i { font-style: normal; }
   @media (max-width: 700px) {
     .esp { padding-top: 1.5rem; }
-    .esp-onglets { scroll-margin-top: 5.5rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+    .esp-onglets { scroll-margin-top: 5.5rem; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; }
     .esp-onglets a { flex-direction: column; gap: .2rem; padding: .6rem .2rem .7rem; font-size: .74rem; position: relative; }
     .esp-onglets i { font-size: 1.25rem; }
+    .esp-onglets .l-long { display: none; }
     .esp-onglets .nb-o, .esp-onglets .pastille { position: absolute; top: .3rem; left: calc(50% + .7rem); }
   }
   .reglages :global(.abo) { margin: 0; }
+  .ia { max-width: 46rem; }
+  .ia__intro { color: var(--doux); line-height: 1.6; }
+  .ia__exemples { display: grid; gap: .45rem; margin: 1.2rem 0; padding: 0; list-style: none; }
+  .ia__exemples li { padding: .6rem .9rem; background: var(--surface); border-left: 3px solid var(--soleil); font-style: italic; }
+  .ia__note { padding: .8rem 1rem; border: 1px dashed var(--trait); }
+  .ia__nouveau { display: grid; gap: .6rem; margin: 1.2rem 0; padding: 1.1rem 1.2rem; background: var(--surface); border: 1px solid var(--soleil); }
+  .ia__nouveau small { color: var(--doux); }
+  .ia__copie { display: flex; gap: .5rem; } .ia__copie input { flex: 1; min-width: 0; font: .85rem var(--chrono, monospace); }
+  .ia__creer { display: flex; gap: .6rem; flex-wrap: wrap; margin: 1.2rem 0; } .ia__creer input { flex: 1 1 14rem; }
+  .ia__liste { display: grid; gap: .5rem; margin: 0 0 1.2rem; padding: 0; list-style: none; }
+  .ia__liste li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--trait); }
+  .ia__liste span { display: grid; gap: .2rem; } .ia__liste small { color: var(--doux); }
+  .ia__aide summary { cursor: pointer; font-weight: 700; } .ia__aide ol { display: grid; gap: .5rem; line-height: 1.55; } .ia__aide p { color: var(--doux); font-size: .92rem; }
   .ma-fiche { padding: 1.3rem 1.4rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid #3ddc84; }
   .ma-fiche h2 { margin-top: 0; }
   .mf-cherche { display: flex; flex-wrap: wrap; gap: .7rem; margin: .8rem 0; } .mf-cherche input { flex: 1 1 16rem; font: 400 1rem inherit; padding: .7rem .8rem; border: 1px solid var(--trait); }
@@ -289,7 +350,12 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
   if (zone && cpt) zone.addEventListener("input", () => { const n = [...zone.value].length; cpt.textContent = `${n}/140`; cpt.classList.toggle("plein", n >= 140); });
 </script>
 <script>
-  const ONGLETS = ["ma-fiche", "suivis", "notifications", "compte"];
+  const ONGLETS = ["ma-fiche", "suivis", "notifications", "assistant", "compte"];
+  document.querySelector("[data-copier-mcp]")?.addEventListener("click", async (e) => {
+    const champ = document.querySelector<HTMLInputElement>("[data-lien-mcp]")!, b = e.currentTarget as HTMLButtonElement;
+    try { await navigator.clipboard.writeText(champ.value); } catch { champ.select(); document.execCommand("copy"); }
+    b.textContent = "Copié ✓";
+  });
   const nav = document.getElementById("esp-onglets");
   if (nav) {
     document.documentElement.classList.add("js-esp");

@@ -16,10 +16,9 @@ const RESEAUX = [
     <button type="button" class="bouton bouton--soleil" data-natif hidden>Partager l'image</button>
     <a class="bouton bouton--verre" href={visuel + (visuel.includes("?") ? "&" : "?") + "telecharger=1"} download>Télécharger le visuel</a>
     <button type="button" class="partage__insta" data-insta aria-label="Partager sur Instagram" title="Partager sur Instagram"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.2" fill="currentColor" stroke="none"/></svg></button>
-    <button type="button" class="partage__strava" data-strava aria-label="Partager sur Strava" title="Partager sur Strava"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M15.4 17.9 13.3 13.7h-3.1L15.4 24l5.1-10.3h-3.1zM10.4 0 3.5 13.7h4.1l2.8-5.5 2.8 5.5h4.1z"/></svg></button>
     {RESEAUX.map(([n, h]) => <a class="partage__reseau" href={h} target="_blank" rel="noopener">{n}</a>)}
   </div>
-  <p class="partage__aide" data-aide>Instagram et Strava : sur téléphone, le bouton ouvre le partage de l'image, choisis l'appli. Sur ordinateur, le visuel est téléchargé : publie-le depuis l'appli.</p>
+  <p class="partage__aide" data-aide>Instagram : sur téléphone, le bouton ouvre le partage de l'image, choisis Instagram (publication ou story). Sur ordinateur, le visuel est téléchargé : publie-le depuis l'appli.</p>
 </div>
 <script>
   document.querySelectorAll<HTMLElement>("[data-partage]").forEach((bloc) => {
@@ -27,7 +26,7 @@ const RESEAUX = [
     const natif = bloc.querySelector<HTMLButtonElement>("[data-natif]")!;
     // Instagram n'accepte pas de publication pré-remplie depuis un site : on passe par la feuille de partage du téléphone (image jointe)
     const insta = bloc.querySelector<HTMLButtonElement>("[data-insta]")!;
-    // Instagram et Strava : feuille de partage du téléphone avec l'image (on y choisit l'appli), sinon téléchargement
+    // Instagram : feuille de partage du téléphone avec l'image (on y choisit l'appli), sinon téléchargement
     const partagerVers = (b: HTMLButtonElement, appli: string, conseil: string) => b.addEventListener("click", async () => {
       const aide = bloc.querySelector<HTMLElement>("[data-aide]")!;
       try {
@@ -39,7 +38,6 @@ const RESEAUX = [
       } catch {}
     });
     partagerVers(insta, "Instagram", "publie-le depuis l'appli Instagram (publication ou story).");
-    partagerVers(bloc.querySelector<HTMLButtonElement>("[data-strava]")!, "Strava", "dans Strava : « + » → Publication → ajoute la photo.");
     if (navigator.share) {
       natif.hidden = false;
       natif.addEventListener("click", async () => {
@@ -62,8 +60,6 @@ const RESEAUX = [
   .partage__reseau:hover { background: var(--soleil); color: #06080c; }
   .partage__insta { display: inline-grid; place-items: center; width: 3.1rem; height: 3.1rem; padding: 0; border: 0; border-radius: 14px; cursor: pointer; color: #fff;
     background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%); box-shadow: 0 6px 18px -6px rgba(214, 36, 159, .6); transition: transform .2s, filter .2s; }
-  .partage__strava { display: inline-grid; place-items: center; width: 3.1rem; height: 3.1rem; padding: 0; border: 0; border-radius: 14px; cursor: pointer; color: #fff; background: #fc5200; box-shadow: 0 6px 18px -6px rgba(252, 82, 0, .6); transition: transform .2s, filter .2s; }
-  .partage__strava:hover { transform: translateY(-2px) scale(1.04); filter: brightness(1.08); }
   .partage__insta:hover { transform: translateY(-2px) scale(1.04); filter: brightness(1.08); }
   .partage__aide { grid-column: 2; color: var(--doux); font-size: .85rem; margin: 0; }
   @media (max-width: 760px) { .partage { grid-template-columns: 1fr; } .partage__aide { grid-column: 1; } }
