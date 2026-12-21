@@ -1,0 +1,77 @@
+---
+/** Infobulles soignées pour les badges : remplace l'infobulle native (title) par une bulle stylée, avec jauge de rareté. */
+---
+<div id="infobulle" role="tooltip" hidden></div>
+<script>
+  const SEL = ".bdg[title], .rc-b[title], .bdg-c[title], .fidele li[title], .carte-n__q[title], .rc-resume[title], [data-info]";
+  const bulle = document.getElementById("infobulle")!;
+  let cible: HTMLElement | null = null;
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  // Le title est déplacé dans data-info pour éviter la bulle native du navigateur
+  const preparer = () => document.querySelectorAll<HTMLElement>(SEL).forEach((el) => {
+    if (el.title) { el.dataset.info = el.title; el.removeAttribute("title"); }
+    if (!el.matches("a, button") && !el.hasAttribute("tabindex")) el.tabIndex = 0;
+  });
+  const rendu = (texte: string) => {
+    const m = texte.match(/(\d+(?:,\d+)?) % des nageurs passés par le CAO, anciens compris \((\d+) sur (\d+)\)/);
+    let avant = m ? texte.slice(0, m.index) : texte, apres = m ? texte.slice(m.index! + m[0].length) : "";
+    avant = avant.replace(/(Badge détenu par|\d+ saisons ou plus :)\s*$/, "").trim().replace(/\.$/, "");
+    apres = apres.replace(/^[.\s]+/, "").trim();
+    let corps = "";
+    if (avant.includes(" ; ")) {
+      const i = avant.indexOf(" : ");
+      const tete = i > 0 ? avant.slice(0, i) : "", liste = (i > 0 ? avant.slice(i + 3) : avant).split(" ; ");
+      corps = `${tete ? `<p>${esc(tete)}</p>` : ""}<ul>${liste.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`;
+    } else if (avant) corps = `<p>${esc(avant)}</p>`;
+    if (!m) return corps + (apres ? `<p class="ib-plus">${esc(apres)}</p>` : "");
+    const [, pct, nb, total] = m;
+    const p = parseFloat(pct.replace(",", "."));
+    const niveau = p < 3 ? "Légendaire" : p < 10 ? "Très rare" : p < 25 ? "Rare" : p < 50 ? "Peu commun" : "Commun";
+    return `${corps}<div class="ib-rar ib-${niveau.replace(/\s/g, "-").toLowerCase()}"><div class="ib-haut"><b>${pct} %</b><span>${niveau}</span></div><i style="--p:${Math.max(2, Math.min(100, p))}%"></i><small>${nb} sur ${total} nageurs passés par le CAO, anciens compris</small></div>${apres ? `<p class="ib-plus">${esc(apres)} →</p>` : ""}`;
+  };
+  const placer = () => {
+    if (!cible) return;
+    const r = cible.getBoundingClientRect(), b = bulle.getBoundingClientRect();
+    let x = r.left + r.width / 2 - b.width / 2;
+    x = Math.max(8, Math.min(x, innerWidth - b.width - 8));
+    let y = r.top - b.height - 10, dessous = false;
+    if (y < 8) { y = r.bottom + 10; dessous = true; }
+    bulle.style.left = `${x}px`; bulle.style.top = `${y}px`;
+    bulle.style.setProperty("--fleche", `${r.left + r.width / 2 - x}px`);
+    bulle.classList.toggle("dessous", dessous);
+  };
+  const montrer = (el: HTMLElement) => {
+    cible = el; bulle.innerHTML = rendu(el.dataset.info!); bulle.hidden = false;
+    requestAnimationFrame(() => { placer(); bulle.classList.add("vu"); });
+  };
+  const cacher = () => { cible = null; bulle.classList.remove("vu"); bulle.hidden = true; };
+  document.addEventListener("mouseover", (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>("[data-info]"); if (el && el !== cible) montrer(el); else if (!el && cible) cacher(); });
+  document.addEventListener("focusin", (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>("[data-info]"); if (el) montrer(el); });
+  document.addEventListener("focusout", cacher);
+  // Mobile : un appui sur un badge non cliquable affiche la bulle, un appui ailleurs la ferme
+  document.addEventListener("click", (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>("[data-info]"); if (el && !el.matches("a") ) { el === cible ? cacher() : montrer(el); } else if (!el) cacher(); });
+  addEventListener("scroll", () => cible && placer(), { passive: true });
+  preparer();
+  new MutationObserver(preparer).observe(document.body, { childList: true, subtree: true });
+</script>
+<style is:global>
+  #infobulle { position: fixed; z-index: 1000; max-width: min(22rem, calc(100vw - 16px)); padding: .8rem .95rem; background: rgba(14, 18, 26, .97); border: 1px solid rgba(255, 255, 255, .12); border-top: 2px solid var(--soleil); box-shadow: 0 18px 40px rgba(0, 0, 0, .55); color: var(--texte); font: 400 .84rem/1.45 var(--corps, inherit); pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity .15s, transform .15s; backdrop-filter: blur(8px); }
+  #infobulle.vu { opacity: 1; transform: none; }
+  #infobulle::after { content: ""; position: absolute; left: calc(var(--fleche, 50%) - 6px); bottom: -7px; border: 6px solid transparent; border-top-color: rgba(14, 18, 26, .97); border-bottom: 0; }
+  #infobulle.dessous::after { bottom: auto; top: -8px; border: 6px solid transparent; border-bottom-color: var(--soleil); border-top: 0; }
+  #infobulle p { margin: 0; color: var(--fort); }
+  #infobulle ul { margin: .45rem 0 0; padding: 0; list-style: none; display: grid; gap: .3rem; }
+  #infobulle li { padding-left: .8rem; position: relative; color: var(--doux); font-size: .8rem; }
+  #infobulle li::before { content: ""; position: absolute; left: 0; top: .55em; width: .35rem; height: .35rem; background: #f5c842; }
+  .ib-rar { margin-top: .7rem; padding-top: .65rem; border-top: 1px solid rgba(255, 255, 255, .1); --c: var(--lagon); }
+  .ib-rar:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  .ib-légendaire { --c: #f5c842; } .ib-très-rare { --c: #ff8a5c; } .ib-rare { --c: #b98cff; } .ib-peu-commun { --c: var(--lagon); } .ib-commun { --c: #9aa4b5; }
+  .ib-haut { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+  .ib-haut b { font: 800 1.35rem var(--chrono); color: var(--c); }
+  .ib-haut span { font: 800 .65rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--c); border: 1px solid var(--c); padding: .1rem .4rem; }
+  .ib-rar i { display: block; height: 5px; margin: .4rem 0 .45rem; background: rgba(255, 255, 255, .08); position: relative; overflow: hidden; }
+  .ib-rar i::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p); background: var(--c); }
+  #infobulle .ib-plus { margin-top: .55rem; color: var(--soleil); font-size: .75rem; font-weight: 700; }
+  .ib-rar small { display: block; color: var(--doux); font-size: .72rem; }
+  [data-info] { cursor: help; } a[data-info] { cursor: pointer; }
+</style>
