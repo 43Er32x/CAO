@@ -34,20 +34,23 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
       {vue === "anciens" ? <p class="note-vue">Toutes celles et ceux qui ont nagé en compétition pour le CAO et pas encore cette saison, du plus récent au plus ancien : arrêt, départ dans un autre club, ou simplement pas encore de compétition depuis le 1er septembre.</p> : null}
       <div class="outils">
         <input id="cherche" type="search" placeholder="Chercher un nageur…" aria-label="Chercher un nageur" />
-        <div class="pastilles-c" role="group" aria-label="Filtrer">
-          <button type="button" data-f="tous" aria-pressed="true">Tous</button>
+        <div class="pastilles-c" role="group" aria-label="Filtrer par sexe" data-groupe="sexe">
+          <button type="button" data-f="" aria-pressed="true">Tous</button>
           <button type="button" data-f="F" aria-pressed="false">Nageuses</button>
           <button type="button" data-f="M" aria-pressed="false">Nageurs</button>
-          {vue === "anciens" ? null : CATS.map((c) => <button type="button" data-f={c} aria-pressed="false">{c}</button>)}
         </div>
+        {vue === "anciens" ? null : (
+          <div class="pastilles-c" role="group" aria-label="Filtrer par catégorie" data-groupe="cat">
+            <button type="button" data-f="" aria-pressed="true">Toutes catégories</button>
+            {CATS.map((c) => <button type="button" data-f={c} aria-pressed="false">{c}</button>)}
+          </div>
+        )}
         {vue === "anciens" ? (
           <select id="saison-fin" aria-label="Dernière saison au CAO" class="saison-fin">
             <option value="">Toutes les saisons</option>
             {saisonsAnciens.map((s) => <option value={s}>Partis après {s - 1}-{s}</option>)}
           </select>
         ) : null}
-        <div hidden>
-        </div>
       </div>
       <p class="compte-res" id="compte">{liste.length} nageurs</p>
       <ul class="trombi" id="trombi">
@@ -82,13 +85,14 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   const items = [...document.querySelectorAll<HTMLElement>("#trombi li")];
   const champ = document.getElementById("cherche") as HTMLInputElement;
   const compte = document.getElementById("compte")!;
-  let filtre = "tous";
+  // Sexe ET catégorie : un choix par groupe, les deux s'appliquent ensemble
+  const filtres: Record<string, string> = { sexe: "", cat: "" };
   const fin = document.getElementById("saison-fin") as HTMLSelectElement | null;
   const maj = () => {
     const q = champ.value.trim().toLowerCase();
     let n = 0;
     for (const li of items) {
-      const ok = (!q || li.dataset.nom!.includes(q)) && (filtre === "tous" || li.dataset.sexe === filtre || li.dataset.cat === filtre) && (!fin?.value || li.dataset.fin === fin.value);
+      const ok = (!q || li.dataset.nom!.includes(q)) && (!filtres.sexe || li.dataset.sexe === filtres.sexe) && (!filtres.cat || li.dataset.cat === filtres.cat) && (!fin?.value || li.dataset.fin === fin.value);
       li.hidden = !ok; if (ok) n++;
     }
     compte.textContent = `${n} nageur${n > 1 ? "s" : ""}`;
@@ -96,8 +100,9 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   champ.addEventListener("input", maj);
   fin?.addEventListener("change", maj);
   document.querySelectorAll<HTMLButtonElement>(".pastilles-c button").forEach((b) => b.addEventListener("click", () => {
-    filtre = b.dataset.f!;
-    document.querySelectorAll(".pastilles-c button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    const groupe = b.closest<HTMLElement>("[data-groupe]")!;
+    filtres[groupe.dataset.groupe!] = b.dataset.f!;
+    groupe.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     maj();
   }));
 </script>
@@ -116,7 +121,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   #cherche:focus { outline: none; border-color: var(--lagon); box-shadow: 0 0 0 5px rgba(31,216,234,.18); }
   .pastilles-c { display: flex; flex-wrap: wrap; gap: .5rem; }
   .pastilles-c button { font: inherit; font-weight: 600; padding: .6rem 1.1rem; border-radius: 2px; border: 1px solid var(--trait-hex); background: var(--surface); color: var(--texte); cursor: pointer; transition: all .3s var(--ressort); }
-  .pastilles-c button[aria-pressed="true"] { background: var(--abysse); color: #fff; border-color: var(--abysse); }
+  .pastilles-c button[aria-pressed="true"] { background: var(--soleil); color: #06080c; border-color: var(--soleil); }
   .compte-res { font-family: var(--titre); font-weight: 700; color: var(--ocean); }
   .trombi { list-style: none; padding: 0; margin: 1.5rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1.2rem; }
   .trombi li[hidden] { display: none; }
