@@ -13,7 +13,7 @@ const tous = db.prepare(`SELECT n.iuf, n.nom, n.annee, n.sexe, n.club, n.cao_deb
   (SELECT COUNT(*) FROM chronos h WHERE h.iuf = n.iuf) AS nbc,
   (SELECT COUNT(*) FROM perfs p WHERE p.iuf = n.iuf) AS mpp,
   (SELECT COUNT(DISTINCT idcpt) FROM courses c WHERE c.iuf = n.iuf) AS compets,
-  (SELECT COUNT(*) FROM qualifs q WHERE q.iuf = n.iuf AND q.saison >= ?) AS qualifs
+  (SELECT MAX(q.saison) FROM qualifs q WHERE q.iuf = n.iuf AND q.saison >= ?) AS qualifs
   FROM nageurs n WHERE n.actif = 1 AND n.masque = 0 AND n.etoile IS NULL AND n.maj_le IS NOT NULL AND n.nom GLOB '*[A-Za-z]*'
     AND (n.cao_fin IS NOT NULL OR n.histo_le IS NULL) ORDER BY top DESC NULLS LAST, n.nom`).all(saison - 1) as any[];
 const saisonDe = (d: string) => (Number(d.slice(5, 7)) >= 9 ? Number(d.slice(0, 4)) + 1 : Number(d.slice(0, 4)));
@@ -72,7 +72,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
                   <span><b>{n.compets}</b>compét.</span>
                 </span>
                 {vue === "anciens" ? <span class="carte-n__vu">{n.cao_debut && an(n.cao_debut) !== an(n.derniere) ? `Au CAO de ${an(n.cao_debut)} à ${an(n.derniere)}` : `Au CAO en ${dateFrCourte(n.derniere)}`}{n.club && n.club !== "CA ORSAY" ? <em>Aujourd'hui : {n.club}</em> : null}</span> : null}
-                {n.qualifs ? <span class="carte-n__q">🏆 Qualifié{n.sexe === "F" ? "e" : ""}</span> : null}
+                {n.qualifs ? <span class="carte-n__q" title={`Dans l'annuaire des qualifiés FFN de la saison ${n.qualifs - 1}-${n.qualifs}`}>🏆 Qualifié{n.sexe === "F" ? "e" : ""} {n.qualifs - 1}-{String(n.qualifs).slice(2)}</span> : null}
               </a>
             </li>
           );
