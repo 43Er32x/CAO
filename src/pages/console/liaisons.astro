@@ -45,7 +45,7 @@ const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent 
     <div class="conteneur">
       <p><a href="/console">← Console</a></p>
       <h1>Fiches liées aux comptes</h1>
-      <p class="aide">Avant de valider, assurez-vous d'avoir la bonne personne : comparez la date de naissance déclarée à la licence (Extranat), et en cas de doute contactez la famille avec les coordonnées du dossier d'inscription. Le plus sûr : <b>scanner le QR code</b> que la personne présente sur son téléphone (il ouvre la fiche de vérification), ou lui remettre un <b>code en main propre</b>.</p>
+      <p class="aide">Le plus simple : le nageur montre le <b>QR code</b> affiché dans son espace, son entraîneur le scanne avec l'appareil photo de son téléphone et valide sur place. Pour que les entraîneurs puissent scanner, renseignez l'e-mail de leur compte dans <a href="/console/entraineurs">Entraîneurs</a>. Les demandes peuvent aussi être validées ici, après vérification.</p>
       {message ? <p class="msg ok">{message}</p> : null}
       {erreur ? <p class="msg ko">{erreur}</p> : null}
       {codeCree ? (
@@ -78,16 +78,6 @@ const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent 
           ))}
         </div>
       ) : <p class="aide">Aucune demande en attente.</p>}
-
-      <h2>Créer un code à remettre</h2>
-      <form method="post" class="form-code">
-        <input type="hidden" name="action" value="code" />
-        <label>Nageur<input name="iuf" list="liste-nageurs" required placeholder="Nom ou IUF" /></label>
-        <datalist id="liste-nageurs">{nageurs.map((x) => <option value={x.iuf}>{nomC(x.nom)} ({x.annee})</option>)}</datalist>
-        <label>Pour<select name="role"><option value="parent">un parent ou tuteur</option><option value="nageur">le nageur lui-même (majeur)</option></select></label>
-        <button class="bouton bouton--soleil">Générer le code</button>
-      </form>
-      {codes.length ? <ul class="liste">{codes.map((k) => <li>{nomC(k.nom)} · {k.role} · créé le {dateFr(k.cree_le.slice(0, 10))}, expire le {dateFr(k.expire_le.slice(0, 10))}<form method="post"><input type="hidden" name="action" value="annuler-code" /><input type="hidden" name="id" value={k.id} /><button class="lien">annuler</button></form></li>)}</ul> : null}
 
       <h2>Demandes de retrait <span class="nb">{retraits.length}</span></h2>
       {retraits.length ? <ul class="liste">{retraits.map((d) => <li><a href={`/nageurs/${d.iuf}`}>{nomC(d.nom)}</a> · {dateFr(d.cree_le.slice(0, 10))}{d.contact ? ` · contact : ${d.contact}` : ""}{d.message ? ` · « ${d.message} »` : ""}

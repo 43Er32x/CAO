@@ -7,6 +7,7 @@
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import { db } from "../../lib/db.mjs";
+import "../../lib/liaisons.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import { prenomDe, nomDeFamille } from "../../lib/nageur";
 
@@ -27,7 +28,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
       message = `Entraîneur « ${texte("nom")} » ajouté.`;
     }
     if (a === "modifier" && id && texte("nom")) {
-      db.prepare("UPDATE entraineurs SET nom = ?, visible = ? WHERE id = ?").run(texte("nom"), f.get("visible") ? 1 : 0, id);
+      db.prepare("UPDATE entraineurs SET nom = ?, visible = ?, email = ? WHERE id = ?").run(texte("nom"), f.get("visible") ? 1 : 0, texte("email").toLowerCase() || null, id);
       message = "Entraîneur mis à jour.";
     }
     if (a === "supprimer-entraineur" && id) { db.prepare("DELETE FROM entraineurs WHERE id = ?").run(id); message = "Entraîneur et son historique supprimés."; }
@@ -100,6 +101,7 @@ const anneeCourante = new Date().getFullYear();
                 <form method="post" class="ligne-form">
                   <input type="hidden" name="action" value="modifier" /><input type="hidden" name="id" value={e.id} />
                   <input name="nom" value={e.nom} required maxlength="80" />
+                  <input name="email" type="email" value={e.email ?? ""} placeholder="e-mail de son compte (pour scanner les QR)" maxlength="120" class="email-ent" />
                   <label class="case"><input type="checkbox" name="visible" checked={!!e.visible} /> visible</label>
                   <span class="nb">{e.nb} nageur{e.nb > 1 ? "s" : ""}</span>
                   <button class="bouton bouton--contour" type="submit">Enregistrer</button>

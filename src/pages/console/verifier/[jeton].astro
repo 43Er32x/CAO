@@ -3,13 +3,13 @@
 export const prerender = false;
 import Base from "../../../layouts/Base.astro";
 import { compteCourant, estAdmin, origineValide } from "../../../lib/auth.mjs";
-import { liaisonParJeton, traiter, ageDe } from "../../../lib/liaisons.mjs";
+import { liaisonParJeton, traiter, ageDe, estEntraineur } from "../../../lib/liaisons.mjs";
 import { prenomDe, nomDeFamille, dateFr, categorie, saisonCourante } from "../../../lib/nageur";
 
 const jeton = String(Astro.params.jeton ?? "");
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect(`/compte?retour=/console/verifier/${encodeURIComponent(jeton)}`);
-if (!estAdmin(compte)) return new Response("Ce QR code doit être scanné par un responsable du club.", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+if (!estAdmin(compte) && !estEntraineur(compte)) return new Response("Ce QR code doit être scanné par un entraîneur ou un responsable du club.", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 let l = liaisonParJeton(jeton) as any;
 let fait = "";
 if (l && Astro.request.method === "POST" && origineValide(Astro.request)) {
@@ -39,7 +39,7 @@ const anneeOk = l?.naissance && Number(l.naissance.slice(0, 4)) === l.annee;
           <dl>
             <dt>La personne en face de vous</dt><dd><b>{enFace}</b></dd>
             <dt>Compte</dt><dd>{l.cprenom} · {l.email}<br /><small>créé le {dateFr(l.compte_le.slice(0, 10))}</small></dd>
-            <dt>Date de naissance déclarée</dt><dd>{l.naissance ? dateFr(l.naissance) : "—"} {anneeOk ? <span class="ok">✓ conforme à la licence</span> : <span class="ko">✗ ne correspond pas</span>}</dd>
+            {l.naissance ? <><dt>Date de naissance déclarée</dt><dd>{dateFr(l.naissance)} {anneeOk ? <span class="ok">✓ conforme à la licence</span> : <span class="ko">✗ ne correspond pas</span>}</dd></> : null}
             {l.preuve === "inscription" ? <><dt>Indice</dt><dd><span class="ok">✓ membre inscrit sur le site par ce compte</span></dd></> : null}
             {l.deja ? <><dt>Attention</dt><dd><span class="ko">{l.deja} autre(s) compte(s) déjà lié(s)</span></dd></> : null}
             {l.message ? <><dt>Message</dt><dd>« {l.message} »</dd></> : null}
@@ -47,9 +47,8 @@ const anneeOk = l?.naissance && Number(l.naissance.slice(0, 4)) === l.annee;
           {l.statut === "attente" ? (
             <>
               <ul class="controle">
-                <li>Je reconnais {l.role === "nageur" ? "le nageur" : "le parent et l'enfant"}, ou j'ai vérifié une pièce d'identité</li>
-                <li>La date de naissance correspond au dossier de licence</li>
-                {age !== null && age < 18 ? <li>La personne est bien parent ou tuteur légal (dossier d'inscription)</li> : null}
+                <li>Je reconnais {l.role === "nageur" ? prenomDe(l.nom) : "le parent et l'enfant"} en face de moi, ou j'ai vérifié une pièce d'identité</li>
+                {l.role === "parent" ? <li>La personne est bien parent ou tuteur légal (dossier d'inscription)</li> : null}
               </ul>
               <div class="actions">
                 <form method="post"><input type="hidden" name="action" value="valider" /><button class="bouton bouton--soleil">✓ Identité vérifiée : valider</button></form>

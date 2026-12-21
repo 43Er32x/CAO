@@ -35,6 +35,40 @@ const ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const lienValide = (compteId, iuf) => !!compteId && !!db.prepare("SELECT 1 FROM liaisons WHERE compte_id = ? AND iuf = ? AND statut = 'valide'").get(compteId, iuf);
 export const liaisonDe = (compteId, iuf) => compteId ? db.prepare("SELECT * FROM liaisons WHERE compte_id = ? AND iuf = ?").get(compteId, iuf) : null;
 export const ficheVerifiee = (iuf) => !!db.prepare("SELECT 1 FROM liaisons WHERE iuf = ? AND statut = 'valide'").get(iuf);
+// Profil public facultatif d'une fiche liée : photo (majeurs), Strava, Instagram
+db.exec(`CREATE TABLE IF NOT EXISTS profils (iuf TEXT PRIMARY KEY, photo INTEGER, strava TEXT, instagram TEXT, maj_le TEXT NOT NULL DEFAULT (datetime('now')))`);
+for (const sql of ["ALTER TABLE entraineurs ADD COLUMN email TEXT"]) { try { db.exec(sql); } catch {} }
+export const profilDe = (iuf) => db.prepare("SELECT * FROM profils WHERE iuf = ?").get(iuf) ?? null;
+export function majProfil(iuf, champs) {
+  db.prepare("INSERT INTO profils (iuf) VALUES (?) ON CONFLICT(iuf) DO NOTHING").run(iuf);
+  for (const [k, v] of Object.entries(champs)) if (["photo", "strava", "instagram"].includes(k)) db.prepare(`UPDATE profils SET ${k} = ?, maj_le = datetime('now') WHERE iuf = ?`).run(v, iuf);
+}
+/** Lien Strava : URL de profil athlète (ou simple numéro) → URL propre, sinon null */
+export function urlStrava(v) {
+  const s = String(v ?? "").trim(); if (!s) return null;
+  const m = /^(?:https?:\/\/)?(?:www\.)?strava\.com\/athletes\/([\w-]{1,40})\/?$/i.exec(s) ?? /^(\d{3,15})$/.exec(s);
+  if (!m) throw new Error("Lien Strava invalide : colle l'adresse de ton profil (strava.com/athletes/…).");
+  return `https://www.strava.com/athletes/${m[1]}`;
+}
+/** Compte Instagram : @pseudo ou URL → pseudo, sinon null */
+export function pseudoInstagram(v) {
+  const s = String(v ?? "").trim(); if (!s) return null;
+  const m = /^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([A-Za-z0-9._]{1,30})\/?(?:\?.*)?$/i.exec(s) ?? /^@?([A-Za-z0-9._]{1,30})$/.exec(s);
+  if (!m) throw new Error("Compte Instagram invalide : indique ton @pseudo.");
+  return m[1];
+}
+/** Qui peut scanner et valider : les responsables (CAO_ADMINS) et les entraîneurs dont l'adresse est renseignée dans la console */
+export const estEntraineur = (compte) => !!compte && !!db.prepare("SELECT 1 FROM entraineurs WHERE email = ? COLLATE NOCASE").get(compte.email);
+/** Demande simple depuis « Mon espace » : « c'est ma fiche » ; un compte = une fiche */
+export function demanderMaFiche(compte, nageur) {
+  const autre = db.prepare("SELECT 1 FROM liaisons WHERE iuf = ? AND statut = 'valide' AND compte_id <> ?").get(nageur.iuf, compte.id);
+  if (autre) throw new Error("Cette fiche est déjà liée à un autre compte : parles-en à ton entraîneur.");
+  const deja = db.prepare("SELECT iuf FROM liaisons WHERE compte_id = ? AND statut IN ('attente', 'valide') AND iuf <> ?").get(compte.id, nageur.iuf);
+  if (deja) throw new Error("Ton compte est déjà lié (ou en cours de liaison) à une autre fiche.");
+  db.prepare(`INSERT INTO liaisons (compte_id, iuf, role, jeton) VALUES (?, ?, 'nageur', ?)
+    ON CONFLICT(compte_id, iuf) DO UPDATE SET statut = 'attente', jeton = excluded.jeton, cree_le = datetime('now'), traite_le = NULL, traite_par = NULL`)
+    .run(compte.id, nageur.iuf, randomBytes(24).toString("base64url"));
+}
 export const liaisonsDuCompte = (compteId) => db.prepare(`SELECT l.*, n.nom, n.annee, n.sexe FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf WHERE l.compte_id = ? ORDER BY l.statut = 'valide' DESC, l.cree_le DESC`).all(compteId);
 export const ageDe = (annee) => (annee ? new Date().getFullYear() - annee : null);
 

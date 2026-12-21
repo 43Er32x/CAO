@@ -5,7 +5,11 @@ import Tete from "../../components/Tete.astro";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession } from "../../lib/auth.mjs";
 import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
-import { liaisonsDuCompte, utiliserCode, qrDemande } from "../../lib/liaisons.mjs";
+import { liaisonsDuCompte, qrDemande, demanderMaFiche, profilDe, majProfil, urlStrava, pseudoInstagram, ageDe } from "../../lib/liaisons.mjs";
+import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import sharp from "sharp";
+const DOSSIER_PHOTOS = join(dirname(process.env.CAO_DB ?? "/srv/cao/data/cao.db"), "photos");
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte");
@@ -34,9 +38,33 @@ if (Astro.request.method === "POST") {
         } catch { erreur = "Le site de la FFN ne répond pas, réessaie dans un instant."; }
       }
     }
-  } else if (action === "code") {
-    if (tropDEssais(`code:${compte.id}`, 6)) erreur = "Trop d'essais, réessaie dans un quart d'heure.";
-    else try { return Astro.redirect(`/nageurs/${utiliserCode(compte, String(f.get("code")))}?lie=1`, 303); } catch (e: any) { erreur = e.message; }
+  } else if (action === "ma-fiche") {
+    const nag = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND etoile IS NULL AND cao_fin IS NOT NULL").get(String(f.get("iuf") ?? "").replace(/\D/g, "")) as any;
+    if (!nag) erreur = "Fiche introuvable parmi les nageurs du CAO.";
+    else try { demanderMaFiche(compte, nag); message = "Demande créée : montre le QR code ci-dessous à ton entraîneur."; } catch (e: any) { erreur = e.message; }
+  } else if (action === "annuler-fiche") {
+    db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND statut = 'attente'").run(compte.id);
+    message = "Demande annulée.";
+  } else if (action === "profil" || action === "photo-suppr") {
+    const l = db.prepare("SELECT l.iuf, n.annee FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf WHERE l.compte_id = ? AND l.statut = 'valide' AND l.role = 'nageur'").get(compte.id) as any;
+    if (!l) erreur = "Ta fiche n'est pas encore liée.";
+    else if (action === "photo-suppr") { rmSync(join(DOSSIER_PHOTOS, `${l.iuf}.webp`), { force: true }); majProfil(l.iuf, { photo: null }); message = "Photo supprimée."; }
+    else {
+      try {
+        const champs: Record<string, unknown> = { strava: urlStrava(f.get("strava")), instagram: pseudoInstagram(f.get("instagram")) };
+        const photo = f.get("photo");
+        if (photo instanceof File && photo.size > 0) {
+          if ((ageDe(l.annee) ?? 0) < 18) throw new Error("La photo de profil est réservée aux nageurs majeurs.");
+          if (photo.size > 8_000_000) throw new Error("Photo trop lourde (8 Mo maximum).");
+          // Recadrée en carré, réencodée (supprime les métadonnées, dont la position GPS)
+          const sortie = await sharp(Buffer.from(await photo.arrayBuffer()), { limitInputPixels: 50_000_000 }).rotate().resize(600, 600, { fit: "cover", position: "attention" }).webp({ quality: 82 }).toBuffer().catch(() => { throw new Error("Ce fichier n'est pas une image lisible (JPEG, PNG, WebP, HEIC…)."); });
+          mkdirSync(DOSSIER_PHOTOS, { recursive: true });
+          writeFileSync(join(DOSSIER_PHOTOS, `${l.iuf}.webp`), sortie);
+          champs.photo = Date.now();
+        }
+        majProfil(l.iuf, champs); message = "Profil mis à jour.";
+      } catch (e: any) { erreur = e.message; }
+    }
   } else if (action === "retirer") {
     db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, String(f.get("iuf")));
     message = "Nageur retiré de ton suivi.";
@@ -50,7 +78,16 @@ if (Astro.request.method === "POST") {
   else resultats = (await rechercher(q).catch(() => [])).filter((r) => r.club === CLUB_FFN.nom).slice(0, 12);
 }
 
-const liees = await Promise.all((liaisonsDuCompte(compte.id) as any[]).map(async (l) => ({ ...l, qr: l.statut === "attente" && l.jeton ? await qrDemande(l.jeton, "https://cao.getyourunicorn.com") : null })));
+// Ma fiche : liaison en cours ou validée (une fiche par compte), recherche sinon
+const maFiche = (liaisonsDuCompte(compte.id) as any[]).find((l) => l.statut !== "refuse") ?? null;
+const qrFiche = maFiche?.statut === "attente" && maFiche.jeton ? await qrDemande(maFiche.jeton, "https://cao.getyourunicorn.com") : null;
+const profil = maFiche?.statut === "valide" ? (profilDe(maFiche.iuf) as any) : null;
+const majeur = maFiche ? (ageDe(maFiche.annee) ?? 0) >= 18 : false;
+const qFiche = (Astro.url.searchParams.get("fiche") ?? "").trim();
+const proposition = Astro.url.searchParams.get("iuf")?.replace(/\D/g, "") ?? "";
+const candidats = maFiche ? [] : (proposition
+  ? db.prepare("SELECT iuf, nom, annee, cao_debut, cao_fin FROM nageurs WHERE iuf = ? AND etoile IS NULL AND cao_fin IS NOT NULL").all(proposition)
+  : qFiche.length >= 2 ? db.prepare("SELECT iuf, nom, annee, cao_debut, cao_fin FROM nageurs WHERE etoile IS NULL AND cao_fin IS NOT NULL AND masque = 0 AND (nom LIKE ? OR iuf = ?) ORDER BY cao_fin DESC LIMIT 12").all(`%${qFiche}%`, qFiche) : []) as any[];
 const suivis = db.prepare(`SELECT n.*, (SELECT COUNT(*) FROM perfs p WHERE p.iuf = n.iuf) AS nb_mpp, (SELECT MAX(points) FROM perfs p WHERE p.iuf = n.iuf) AS meilleur
   FROM suivis s JOIN nageurs n ON n.iuf = s.iuf WHERE s.compte_id = ? ORDER BY n.nom`).all(compte.id) as any[];
 const fil = db.prepare(`SELECT g.*, n.nom FROM progres g JOIN suivis s ON s.iuf = g.iuf AND s.compte_id = ? JOIN nageurs n ON n.iuf = g.iuf ORDER BY g.vu_le DESC, g.date DESC LIMIT 12`).all(compte.id) as any[];
@@ -65,12 +102,47 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
     <div class="conteneur">
       {message ? <p class="info">{message}</p> : null}
       {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
-      <div class="liees">
-        <h2>Fiches liées à mon compte.</h2>
-        {liees.length ? (
-          <ul class="liees__liste">{liees.map((l: any) => <li><a href={`/nageurs/${l.iuf}`}><b>{prenomDe(l.nom)}</b> {l.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</a> <span class={`etat etat--${l.statut}`}>{l.statut === "valide" ? "✓ vérifiée" : l.statut === "attente" ? "⏳ à présenter au club" : "refusée"}</span>{l.qr ? <details class="liees__qr"><summary>Afficher mon QR code</summary><div class="liees__qrimg" set:html={l.qr} /><p>À présenter à un responsable du club : il le scanne et valide après avoir vérifié ton identité.</p></details> : null}</li>)}</ul>
-        ) : <p class="vide">Tu es un nageur du CAO, ou le parent d'un nageur ? Va sur sa fiche et clique sur « Lier cette fiche à ton compte » : le club vérifie chaque demande.</p>}
-        <form method="post" class="liees__code"><input type="hidden" name="action" value="code" /><label>Le club t'a remis un code ?<input name="code" required placeholder="CAO-XXXXX-XXXXX" autocomplete="off" /></label><button class="bouton bouton--contour" type="submit">Valider le code</button></form>
+      <div class="ma-fiche" id="ma-fiche">
+        <h2>Ma fiche nageur.</h2>
+        {!maFiche ? (
+          <>
+            <p class="vide">Tu nages (ou as nagé) au CAO ? Retrouve ta fiche FFN et lie-la à ton compte : ton entraîneur valide en scannant un QR code.</p>
+            <form method="get" class="mf-cherche" action="#ma-fiche"><input name="fiche" value={qFiche} placeholder="Ton nom ou ton numéro de licence (IUF)" minlength="2" required /><button class="bouton bouton--soleil" type="submit">Chercher</button></form>
+            {candidats.length ? (
+              <ul class="mf-liste">{candidats.map((c) => (
+                <li><a href={`/nageurs/${c.iuf}`} target="_blank"><b>{prenomDe(c.nom)}</b> {c.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</a><span>né(e) en {c.annee} · CAO {c.cao_debut?.slice(0, 4)}{c.cao_fin && c.cao_fin.slice(0, 4) !== c.cao_debut?.slice(0, 4) ? `–${c.cao_fin.slice(0, 4)}` : ""}</span>
+                  <form method="post"><input type="hidden" name="action" value="ma-fiche" /><input type="hidden" name="iuf" value={c.iuf} /><button class="bouton bouton--contour" type="submit">C'est moi</button></form></li>
+              ))}</ul>
+            ) : qFiche ? <p class="vide">Aucun nageur du CAO trouvé pour « {qFiche} ».</p> : null}
+          </>
+        ) : maFiche.statut === "attente" ? (
+          <div class="mf-qr">
+            <div class="mf-qr__img" set:html={qrFiche} />
+            <div>
+              <p class="mf-etat">⏳ <b>{prenomDe(maFiche.nom)} {maFiche.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</b> · en attente</p>
+              <p><b>Montre ce QR code à ton entraîneur</b> à l'entraînement : il le scanne avec son téléphone et ta fiche FFN est liée à ton compte CAO Natation.</p>
+              <p class="petit">Pense à monter la luminosité de l'écran.</p>
+              <form method="post"><input type="hidden" name="action" value="annuler-fiche" /><button class="lien-discret" type="submit">Annuler la demande</button></form>
+            </div>
+          </div>
+        ) : (
+          <div class="mf-ok">
+            <a class="mf-carte" href={`/nageurs/${maFiche.iuf}`}>
+              {profil?.photo && majeur ? <img src={`/nageurs/photo/${maFiche.iuf}.webp?v=${profil.photo}`} alt="" width="72" height="72" /> : <span class="mf-init">{prenomDe(maFiche.nom).slice(0, 1)}</span>}
+              <span><b>{prenomDe(maFiche.nom)} {maFiche.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</b><em>✓ fiche liée à ton compte · voir ma fiche →</em></span>
+            </a>
+            <form method="post" enctype="multipart/form-data" class="mf-profil">
+              <input type="hidden" name="action" value="profil" />
+              {majeur ? (
+                <label>Photo de profil<input type="file" name="photo" accept="image/*" /><small>Carrée de préférence ; recadrée automatiquement, données de localisation supprimées.</small></label>
+              ) : <p class="petit">📷 La photo de profil sera disponible à tes 18 ans.</p>}
+              <label>Strava<input name="strava" value={profil?.strava ?? ""} placeholder="https://www.strava.com/athletes/…" /></label>
+              <label>Instagram<input name="instagram" value={profil?.instagram ? `@${profil.instagram}` : ""} placeholder="@ton.pseudo" /></label>
+              <button class="bouton bouton--soleil" type="submit">Enregistrer</button>
+            </form>
+            {profil?.photo ? <form method="post"><input type="hidden" name="action" value="photo-suppr" /><button class="lien-discret" type="submit">Supprimer ma photo</button></form> : null}
+          </div>
+        )}
       </div>
       <div class="mes">
         <div>
@@ -117,19 +189,26 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
   </section>
 </Base>
 <style>
-  .liees { margin-bottom: 2.5rem; padding: 1.3rem 1.4rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid #3ddc84; }
-  .liees h2 { margin-top: 0; }
-  .liees__liste { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .7rem; }
-  .liees__liste li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
-  .liees__liste a { color: var(--fort); text-decoration: none; }
-  .etat { font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .06em; padding: .15rem .5rem; border: 1px solid currentColor; }
-  .etat--valide { color: #3ddc84; } .etat--attente { color: var(--soleil); } .etat--refuse { color: var(--corail); }
-  .liees__qr { flex-basis: 100%; } .liees__qr summary { cursor: pointer; color: var(--lagon); font-size: .9rem; }
-  .liees__qrimg { background: #fff; padding: .6rem; width: min(15rem, 100%); margin: .7rem 0; } .liees__qrimg :global(svg) { display: block; width: 100%; height: auto; }
-  .liees__qr p { color: var(--doux); font-size: .85rem; }
-  .liees__code { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; border-top: 1px solid var(--trait); padding-top: 1rem; }
-  .liees__code label { display: grid; gap: .35rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
-  .liees__code input { font: 400 1rem inherit; padding: .65rem .8rem; border: 1px solid var(--trait); text-transform: none; }
+  .ma-fiche { margin-bottom: 2.5rem; padding: 1.3rem 1.4rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid #3ddc84; }
+  .ma-fiche h2 { margin-top: 0; }
+  .mf-cherche { display: flex; flex-wrap: wrap; gap: .7rem; margin: .8rem 0; } .mf-cherche input { flex: 1 1 16rem; font: 400 1rem inherit; padding: .7rem .8rem; border: 1px solid var(--trait); }
+  .mf-liste { list-style: none; padding: 0; display: grid; gap: .5rem; }
+  .mf-liste li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; padding: .6rem 0; border-bottom: 1px solid var(--trait); }
+  .mf-liste a { color: var(--fort); text-decoration: none; } .mf-liste span { color: var(--doux); font-size: .85rem; flex: 1; }
+  .mf-qr { display: grid; grid-template-columns: 13rem 1fr; gap: 1.3rem; align-items: start; }
+  .mf-qr__img { background: #fff; padding: .6rem; } .mf-qr__img :global(svg) { display: block; width: 100%; height: auto; }
+  .mf-etat { color: var(--soleil); } .petit { color: var(--doux); font-size: .82rem; }
+  .lien-discret { background: none; border: 0; color: var(--doux); text-decoration: underline; cursor: pointer; font: inherit; font-size: .85rem; padding: 0; }
+  .mf-carte { display: flex; align-items: center; gap: 1rem; text-decoration: none; color: var(--fort); margin-bottom: 1.2rem; }
+  .mf-carte img, .mf-init { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 2px solid #3ddc84; }
+  .mf-init { display: grid; place-items: center; font: 800 2rem var(--titre); background: var(--surface-2); }
+  .mf-carte em { display: block; font-style: normal; color: #3ddc84; font-size: .85rem; }
+  .mf-profil { display: grid; gap: .9rem; max-width: 30rem; margin-bottom: .6rem; }
+  .mf-profil label { display: grid; gap: .35rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .mf-profil input { font: 400 1rem inherit; padding: .65rem .8rem; border: 1px solid var(--trait); text-transform: none; letter-spacing: 0; }
+  .mf-profil small { font: 400 .78rem inherit; text-transform: none; letter-spacing: 0; }
+  .mf-profil .bouton { justify-self: start; }
+  @media (max-width: 640px) { .mf-qr { grid-template-columns: 1fr; } .mf-qr__img { max-width: 16rem; margin: 0 auto; } }
 
   .deco { margin-top: 1.5rem; }
   .info, .erreur { padding: .9rem 1.2rem; border-radius: 4px; font-weight: 600; }
