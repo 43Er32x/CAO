@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS chronos (
   age INTEGER, points INTEGER, lieu TEXT, date TEXT NOT NULL, niveau TEXT, idcpt TEXT, club TEXT
 );
 CREATE INDEX IF NOT EXISTS chronos_iuf ON chronos (iuf, epreuve, bassin, date);
+CREATE INDEX IF NOT EXISTS chronos_cpt ON chronos (idcpt, club);
 CREATE TABLE IF NOT EXISTS synchros (id INTEGER PRIMARY KEY, debut TEXT NOT NULL, fin TEXT, nageurs INTEGER, erreurs INTEGER, note TEXT);
 `);
 

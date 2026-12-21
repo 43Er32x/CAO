@@ -29,6 +29,7 @@ const ONGLETS = [
   { id: "chronos", libelle: "Tous les chronos" },
   { id: "records", libelle: "Records" },
   { id: "competitions", libelle: "Compétitions" },
+  { id: "collegues", libelle: "Collègues de nage" },
 ];
 const onglet = ONGLETS.find((o) => o.id === Astro.url.searchParams.get("onglet"))?.id ?? "apercu";
 const suivi = compte ? !!db.prepare("SELECT 1 FROM suivis WHERE compte_id = ? AND iuf = ?").get(compte.id, iuf) : false;
@@ -74,6 +75,22 @@ if (onglet === "competitions") {
   if (!competitions.length) competitions = (db.prepare(`SELECT c.idcpt, c.titre, c.lieu, c.date fin, c.bassin FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE r.iuf = ? GROUP BY c.idcpt ORDER BY c.date DESC`).all(iuf) as any[])
     .map((c) => ({ ...c, fin: c.fin ?? "", chronos: [], courses: crs.all(iuf, c.idcpt), rp: 0, pts: 0, saison: c.fin ? saisonDe(c.fin) : 0 }));
 }
+let collegues: any[] = [];
+if (onglet === "collegues") {
+  // Nageurs du CAO présents aux mêmes compétitions (résultats du club + historiques FFN sous les couleurs du CAO)
+  collegues = db.prepare(`WITH presences AS (
+      SELECT iuf, idcpt FROM chronos WHERE club = 'CA ORSAY' AND idcpt IS NOT NULL UNION SELECT iuf, idcpt FROM courses),
+    miennes AS (SELECT idcpt FROM presences WHERE iuf = ?1)
+    SELECT p.iuf, n.nom, n.annee, n.sexe, n.club, COUNT(*) nb,
+      MIN(COALESCE(c.date, (SELECT MIN(date) FROM chronos h WHERE h.idcpt = p.idcpt))) debut,
+      MAX(COALESCE(c.date, (SELECT MAX(date) FROM chronos h WHERE h.idcpt = p.idcpt))) fin
+    FROM presences p JOIN miennes m ON m.idcpt = p.idcpt JOIN nageurs n ON n.iuf = p.iuf LEFT JOIN competitions c ON c.idcpt = p.idcpt
+    WHERE p.iuf <> ?1 AND n.masque = 0 AND n.etoile IS NULL AND n.nom GLOB '*[A-Za-z]*'
+    GROUP BY p.iuf ORDER BY nb DESC, fin DESC`).all(iuf) as any[];
+  const debutSaisonC = `${saison - 1}-09-01`;
+  for (const c of collegues) { c.cetteSaison = (c.fin ?? "") >= debutSaisonC; c.periode = c.debut && c.fin ? (c.debut.slice(0, 4) === c.fin.slice(0, 4) ? c.fin.slice(0, 4) : `${c.debut.slice(0, 4)} – ${c.fin.slice(0, 4)}`) : ""; }
+}
+const nbCollSaison = collegues.filter((c) => c.cetteSaison).length;
 const maxPts = Math.max(1, ...perfs.map((p) => p.points ?? 0));
 const totalPts = perfs.reduce((s, p) => s + (p.points ?? 0), 0);
 const nomNage = (e: string) => NAGES[e.split(" ").slice(1).join(" ")] ?? "";
@@ -261,11 +278,46 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         </div>
       ) : null}
 
+      {onglet === "collegues" ? (
+        <div class="collegues">
+          <h2>Collègues de nage</h2>
+          <p class="aide">Les nageurs du CAO qui étaient aux mêmes compétitions que {prenom}, du plus fidèle au plus occasionnel.</p>
+          {collegues.length ? (
+            <>
+              <div class="filtres-c" role="group" aria-label="Période" id="filtre-coll">
+                <button type="button" data-p="" aria-pressed="true">Toutes saisons <b>{collegues.length}</b></button>
+                <button type="button" data-p="saison" aria-pressed="false">Cette saison <b>{nbCollSaison}</b></button>
+              </div>
+              <ul class="coll" id="coll">
+                {collegues.map((c, i) => (
+                  <li data-saison={c.cetteSaison ? "1" : ""} data-suite={i >= 24 ? "1" : undefined}>
+                    <a href={`/nageurs/${c.iuf}`} class={`coll__carte coll__carte--${c.sexe ?? "x"}`}>
+                      <span class="coll__avatar">{prenomDe(c.nom).slice(0, 1)}{nomDeFamille(c.nom).slice(0, 1)}</span>
+                      <span class="coll__id"><strong>{prenomDe(c.nom)} {nomDeFamille(c.nom)}</strong><small>{c.annee}{c.club && c.club !== "CA ORSAY" ? ` · aujourd'hui ${c.club}` : ""}</small></span>
+                      <span class="coll__nb"><b>{c.nb}</b>compét{c.nb > 1 ? "s" : ""}. ensemble</span>
+                      <span class="coll__periode">{c.periode}</span>
+                    </a>
+                    <a class="coll__cmp" href={`/nageurs/comparer?a=${n.iuf}&b=${c.iuf}&age=tous`} title={`Comparer avec ${prenomDe(c.nom)}`}>⇄</a>
+                  </li>
+                ))}
+              </ul>
+              {collegues.length > 24 ? <button type="button" class="bouton bouton--contour coll__plus" id="coll-plus">Voir les {collegues.length - 24} autres</button> : null}
+            </>
+          ) : <p class="vide">Pas encore de compétition commune enregistrée avec d'autres nageurs du CAO.</p>}
+        </div>
+      ) : null}
+
       <details class="retrait"><summary>Ne plus apparaître sur ce site</summary><form method="post"><input type="hidden" name="action" value="masquer" /><p>Tu es ce nageur, ou son parent ? La fiche disparaît immédiatement de ce site (les données restent publiques sur le site de la FFN).</p><button class="bouton bouton--contour" type="submit">Masquer cette fiche</button></form></details>
     </div>
   </section>
 </Base>
 <script>
+  const fc = document.getElementById("filtre-coll");
+  fc?.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.addEventListener("click", () => {
+    fc.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    document.querySelectorAll<HTMLElement>("#coll li").forEach((li) => { li.hidden = b.dataset.p === "saison" && !li.dataset.saison; });
+  }));
+  document.getElementById("coll-plus")?.addEventListener("click", (e) => { document.getElementById("coll")!.classList.add("coll--tout"); (e.currentTarget as HTMLElement).remove(); });
   const filtres = document.getElementById("filtres");
   if (filtres) {
     const lignes = [...document.querySelectorAll<HTMLTableRowElement>("#tchronos tbody tr")];
@@ -395,5 +447,25 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .compet__liens { display: flex; gap: 1.2rem; padding: 0 1.4rem 1rem; margin: 0; font-size: .85rem; }
   .compet__liens a { color: var(--lagon); text-decoration: none; font-weight: 600; }
   .retrait { margin-top: 3rem; }
+  .collegues h2 { font-size: 2rem; margin-bottom: .2rem; }
+  .filtres-c { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
+  .filtres-c button { font: 700 .8rem var(--chrono); text-transform: uppercase; letter-spacing: .05em; padding: .6rem 1rem; background: var(--surface); color: var(--doux); border: 1px solid var(--trait); cursor: pointer; }
+  .filtres-c button b { color: var(--soleil); margin-left: .3rem; }
+  .filtres-c button[aria-pressed="true"] { background: var(--soleil); color: #06080c; border-color: var(--soleil); } .filtres-c button[aria-pressed="true"] b { color: #06080c; }
+  .coll { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: .7rem; }
+  .coll li { display: grid; grid-template-columns: 1fr auto; }
+  .coll li[hidden], .coll:not(.coll--tout) li[data-suite] { display: none; }
+  .coll__plus { margin-top: 1.2rem; }
+  .coll__carte { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; column-gap: .9rem; align-items: center; padding: .9rem 1rem; background: var(--surface); border: 1px solid var(--trait); border-left: 3px solid var(--lagon); color: var(--texte); text-decoration: none; }
+  .coll__carte--F { border-left-color: var(--corail); }
+  .coll__carte:hover { border-color: var(--soleil); }
+  .coll__avatar { grid-row: span 2; width: 2.6rem; height: 2.6rem; display: grid; place-items: center; border: 2px solid var(--fort); font: 900 1rem var(--titre); color: var(--fort); }
+  .coll__id strong { display: block; font: 900 1.1rem var(--titre); text-transform: uppercase; font-style: italic; color: var(--fort); }
+  .coll__id small { color: var(--doux); font-size: .78rem; }
+  .coll__nb { grid-row: span 2; text-align: right; font-size: .72rem; color: var(--doux); line-height: 1.2; }
+  .coll__nb b { display: block; font: 900 1.7rem var(--titre); color: var(--soleil); }
+  .coll__periode { font: .72rem var(--chrono); color: var(--lagon); }
+  .coll__cmp { display: grid; place-items: center; width: 3rem; background: var(--surface-2); border: 1px solid var(--trait); border-left: 0; color: var(--lagon); text-decoration: none; font: 900 1.2rem var(--titre); }
+  .coll__cmp:hover { background: var(--lagon); color: #06080c; }
   @media (max-width: 700px) { .onglets__comparer { display: none; } .filtres label { flex: 1 1 40%; } .filtres select { width: 100%; min-width: 0; } }
 </style>
