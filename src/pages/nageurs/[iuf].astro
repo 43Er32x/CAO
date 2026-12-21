@@ -41,7 +41,7 @@ const mineur = (ageDe(n.annee) ?? 99) < 18;
 // Profil public d'une fiche liée : photo (majeurs seulement), Strava, Instagram
 const profil = verifiee ? (profilDe(iuf) as any) : null;
 // Version du visuel de partage : change quand la photo change, pour ne pas servir une image en cache
-const versionVisuel = `${profil?.photo && !mineur ? profil.photo : 0}`;
+const versionVisuel = `c${profil?.photo && !mineur ? profil.photo : 0}`;
 const photo = profil?.photo && !mineur ? `/nageurs/photo/${iuf}.webp?v=${profil.photo}` : null;
 if (!n.histo_le) { await assurerHistorique(n); Object.assign(n, db.prepare("SELECT * FROM nageurs WHERE iuf = ?").get(iuf)); }
 const ONGLETS = [
@@ -227,7 +227,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                   <li><span class={l.relais ? "place place--x" : placeCls(l.place)}>{l.place}</span><span>{epreuveCourte(l.epreuve)} <small>{l.phase}</small></span><b>{sansZero(l.temps)}{l.rp ? <i class="rp-b">RP −{ecart(l.rp.gain)}</i> : null}</b></li>
                 ))}</ul>
                 <h3 class="derniere__titre">Partager ses performances</h3>
-                <Partage url={`/nageurs/${n.iuf}`} titre={`${derniere.titre} · CAO Natation`} visuel={`/nageurs/${n.iuf}/visuel.png?v=${versionVisuel}`} />
+                <Partage url={`/nageurs/${n.iuf}`} titre={`${derniere.titre} · CAO Natation`} visuel={`/nageurs/${n.iuf}/visuel.png?v=${versionVisuel}`} carre />
               </div>
             ) : <p class="vide">Pas encore de compétition récente avec le CAO.</p>}
             <a class="raccourci" href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`}>

@@ -1,7 +1,7 @@
 ---
 /** Partage d'un résultat : réseaux, lien, et visuel (téléchargeable ou partagé directement depuis un téléphone). */
-interface Props { url: string; titre: string; visuel: string; compact?: boolean }
-const { url, titre, visuel, compact = false } = Astro.props;
+interface Props { url: string; titre: string; visuel: string; compact?: boolean; carre?: boolean }
+const { url, titre, visuel, compact = false, carre = false } = Astro.props;
 const lien = new URL(url, Astro.site).href;
 const e = encodeURIComponent;
 const RESEAUX = [
@@ -11,7 +11,7 @@ const RESEAUX = [
 ];
 ---
 <div class={`partage${compact ? " partage--compact" : ""}`} data-partage data-url={lien} data-titre={titre} data-visuel={visuel}>
-  {!compact ? <img class="partage__visuel" src={visuel} alt={`Visuel à partager : ${titre}`} width="1080" height="1350" loading="lazy" /> : null}
+  {!compact ? <img class="partage__visuel" src={visuel} alt={`Visuel à partager : ${titre}`} width="1080" height={carre ? 1080 : 1350} loading="lazy" /> : null}
   <div class="partage__actions">
     <button type="button" class="bouton bouton--soleil" data-natif hidden>Partager l'image</button>
     <a class="bouton bouton--verre" href={visuel + (visuel.includes("?") ? "&" : "?") + "telecharger=1"} download>Télécharger le visuel</a>

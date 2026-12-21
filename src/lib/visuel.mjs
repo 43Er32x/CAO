@@ -95,7 +95,8 @@ export function svgApercu(r) {
 /** Visuel « ma dernière compétition » d'un nageur (prénom + initiale du nom seulement). */
 export function svgNageur(d, format = "portrait") {
   const portrait = format !== "apercu";
-  const W = portrait ? 1080 : 1200, H = portrait ? 1350 : 630, M = portrait ? 70 : 60;
+  // Format Instagram carré 1:1 (1080×1080), et format aperçu de lien 1200×630
+  const W = portrait ? 1080 : 1200, H = portrait ? 1080 : 630, M = portrait ? 70 : 60;
   const nom = d.qui.toUpperCase();
   // Avatar (photo de profil vérifiée) : rond à gauche du nom, le nom se réduit pour tenir
   const R = portrait ? 92 : 68, decal = d.avatar ? 2 * R + 34 : 0;
