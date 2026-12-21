@@ -25,7 +25,7 @@ const genre = sexe === "F" ? "Dames" : "Messieurs";
 const anneeCourante = new Date().getFullYear();
 const tient = (d: string) => { const n = anneeCourante - Number(d.slice(0, 4)); return n >= 2 ? `depuis ${n} ans` : null; };
 const maj = (db.prepare("SELECT fin FROM synchros WHERE fin IS NOT NULL ORDER BY id DESC LIMIT 1").get() as any)?.fin;
-Astro.response.headers.set("Cache-Control", "public, max-age=600");
+Astro.response.headers.set("Cache-Control", "no-cache");
 ---
 <Base titre={`Records du club · ${genre} ${bassin} m${age ? ` · ${age} ans` : ""}`} description="Les records du CA Orsay Natation, par épreuve, bassin, sexe et âge, d'après les résultats officiels de la FFN.">
   <Tete surtitre="Natation course" titre="Les records<br/>du <em>club.</em>" intro="Les meilleurs temps de l'histoire du CAO, nagés sous les couleurs du club, d'après les résultats officiels de la FFN. Mis à jour chaque nuit." />

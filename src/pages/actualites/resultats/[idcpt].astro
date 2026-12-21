@@ -11,7 +11,7 @@ if (r.idcpt !== String(Astro.params.idcpt)) return Astro.redirect(`/actualites/r
 const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const parNageur = r.nageurs.map((n: any) => ({ ...n, courses: r.courses.filter((c: any) => c.iuf === n.iuf).sort((a: any, b: any) => a.place - b.place) }))
   .sort((a: any, b: any) => a.courses[0].place - b.courses[0].place || (b.courses[0].points ?? 0) - (a.courses[0].points ?? 0));
-Astro.response.headers.set("Cache-Control", "public, max-age=300");
+Astro.response.headers.set("Cache-Control", "no-cache");
 ---
 <Base titre={r.titre} description={r.texte} image={`/actualites/resultats/${r.idcpt}/visuel.png?format=apercu`}>
   <section class="res vitesse">

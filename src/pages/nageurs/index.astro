@@ -29,7 +29,7 @@ const dateFrCourte = (d: string) => d ? new Date(d).toLocaleDateString("fr-FR", 
 const saisonQ = (db.prepare("SELECT MAX(saison) s FROM qualifs").get() as any)?.s ?? null;
 const nbQ = saisonQ ? actifs.filter((n) => n.qualifs === saisonQ).length : 0;
 const CATS = ["Avenirs", "Jeunes", "Juniors", "Seniors", "Maîtres"];
-Astro.response.headers.set("Cache-Control", "public, max-age=300");
+Astro.response.headers.set("Cache-Control", "no-cache");
 // Photos de profil (fiches liées et vérifiées, nageurs majeurs uniquement)
 import "../../lib/liaisons.mjs";
 const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN nageurs n ON n.iuf = p.iuf

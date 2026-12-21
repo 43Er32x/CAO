@@ -47,7 +47,7 @@ const ICONES: Record<string, string> = {
   X: '<path d="M4 3.5h4.6l4 5.6 4.8-5.6h2.2l-6 7 6.9 9.9h-4.6l-4.3-6.1-5.3 6.1H4.1l6.5-7.5z" fill="currentColor" stroke="none"/>',
 };
 const ACTUS_ACCUEIL = [...actusAuto(3).map((a: any) => ({ date: a.date, titre: a.titre, texte: a.texte, lien: a.lien, auto: true })), ...ACTUALITES.map((n) => ({ ...n, lien: "/actualites", auto: false }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
-Astro.response.headers.set("Cache-Control", "public, max-age=300");
+Astro.response.headers.set("Cache-Control", "no-cache");
 // Transition : la toute première version statique (nginx) redirigeait /club vers /club/ avec une adresse interne
 // (port 3020) que certains navigateurs ont gardée en cache (redirection 301 permanente). On vide le cache du navigateur
 // pour ce site à la visite de l'accueil. À retirer d'ici fin janvier 2027.

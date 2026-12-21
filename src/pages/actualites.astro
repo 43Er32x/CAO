@@ -31,7 +31,7 @@ const listeCompet = filtre === "competitions" && zoneCompet === "france"
   : compet as any[];
 const auto = actusAuto(30).map((a: any) => ({ ...a, auto: true }));
 const fil = filtre === "ffn" || filtre === "competitions" ? [] : [...(filtre === "club" ? [] : auto), ...(filtre === "resultats" ? [] : ACTUALITES.map((n) => ({ ...n, auto: false })))].sort((a: any, b: any) => b.date.localeCompare(a.date));
-Astro.response.headers.set("Cache-Control", "public, max-age=300");
+Astro.response.headers.set("Cache-Control", "no-cache");
 ---
 <Base titre="Actualités">
   <Tete surtitre="Actualités · résultats FFN en direct" titre="La vie<br/>du <em>club.</em>" intro="Les nouvelles du club, et les résultats de chaque compétition publiés automatiquement dès leur parution sur le site de la FFN." />

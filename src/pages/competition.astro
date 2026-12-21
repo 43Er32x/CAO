@@ -10,7 +10,7 @@ const epreuves = saison ? (db.prepare("SELECT SUM(json_array_length(epreuves)) n
 const records = (db.prepare("SELECT COUNT(*) n FROM progres WHERE vu_le > datetime('now', '-30 days')").get() as any).n;
 const maj = (db.prepare("SELECT fin FROM synchros WHERE fin IS NOT NULL ORDER BY id DESC LIMIT 1").get() as any)?.fin;
 const max = Math.max(1, ...parCompet.map((c) => c.nageurs));
-Astro.response.headers.set("Cache-Control", "public, max-age=300");
+Astro.response.headers.set("Cache-Control", "no-cache");
 ---
 <Base titre="En compétition">
   <Tete surtitre={saison ? `Saison ${saison - 1} – ${saison}` : "Natation course"} titre="Le CAO<br/>en <em>compétition.</em>" intro="Les chiffres du club sur l'extranat de la Fédération Française de Natation, mis à jour automatiquement chaque nuit."><div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.5rem"><a class="bouton bouton--soleil" href="/calendrier">Prochaines échéances →</a><a class="bouton bouton--verre" href="/competition/records">🏅 Records du club</a><a class="bouton bouton--verre" href="/actualites?type=resultats">Derniers résultats</a></div></Tete>

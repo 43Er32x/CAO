@@ -54,7 +54,7 @@ const lien = (o: Record<string, string | number | null>) => { const q = new URLS
 const optionsAge = Array.from({ length: 23 }, (_, i) => i + 8);
 const fmtEcart = (cs: number) => `${(Math.abs(cs) / 100).toFixed(2).replace(".", ",")} s`;
 const titre = A && B ? `${nomCourt(A)} vs ${nomCourt(B)}` : "Comparer deux nageurs";
-Astro.response.headers.set("Cache-Control", A && B ? "public, max-age=300" : "public, max-age=60");
+Astro.response.headers.set("Cache-Control", A && B ? "no-cache" : "no-cache");
 ---
 <Base titre={titre} description="Compare deux nageurs du CA Orsay entre eux, ou avec les stars de l'équipe de France, au même âge.">
   <Tete surtitre="Comparateur" titre="Face à <em>face.</em>" intro="Deux nageurs du CAO, ou un nageur du club face aux stars de l'équipe de France. Au même âge, pour voir qui allait le plus vite." />
