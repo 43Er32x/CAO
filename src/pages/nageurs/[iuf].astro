@@ -83,16 +83,18 @@ if (onglet === "collegues") {
   collegues = db.prepare(`WITH presences AS (
       SELECT iuf, idcpt FROM chronos WHERE club = 'CA ORSAY' AND idcpt IS NOT NULL UNION SELECT iuf, idcpt FROM courses),
     miennes AS (SELECT idcpt FROM presences WHERE iuf = ?1)
-    SELECT p.iuf, n.nom, n.annee, n.sexe, n.club, COUNT(*) nb,
+    SELECT p.iuf, n.nom, n.annee, n.sexe, n.club, n.derniere, n.cao_fin, COUNT(*) nb,
       MIN(COALESCE(c.date, (SELECT MIN(date) FROM chronos h WHERE h.idcpt = p.idcpt))) debut,
       MAX(COALESCE(c.date, (SELECT MAX(date) FROM chronos h WHERE h.idcpt = p.idcpt))) fin
     FROM presences p JOIN miennes m ON m.idcpt = p.idcpt JOIN nageurs n ON n.iuf = p.iuf LEFT JOIN competitions c ON c.idcpt = p.idcpt
     WHERE p.iuf <> ?1 AND n.masque = 0 AND n.etoile IS NULL AND n.nom GLOB '*[A-Za-z]*'
     GROUP BY p.iuf ORDER BY nb DESC, fin DESC`).all(iuf) as any[];
   const debutSaisonC = `${saison - 1}-09-01`;
-  for (const c of collegues) { c.cetteSaison = (c.fin ?? "") >= debutSaisonC; c.periode = c.debut && c.fin ? (c.debut.slice(0, 4) === c.fin.slice(0, 4) ? c.fin.slice(0, 4) : `${c.debut.slice(0, 4)} – ${c.fin.slice(0, 4)}`) : ""; }
+  const ilYaUnAn = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  for (const c of collegues) { c.cetteSaison = (c.fin ?? "") >= debutSaisonC; c.actif = [c.derniere, c.cao_fin, c.fin].some((d) => (d ?? "") >= ilYaUnAn); c.periode = c.debut && c.fin ? (c.debut.slice(0, 4) === c.fin.slice(0, 4) ? c.fin.slice(0, 4) : `${c.debut.slice(0, 4)} – ${c.fin.slice(0, 4)}`) : ""; }
 }
 const nbCollSaison = collegues.filter((c) => c.cetteSaison).length;
+const nbCollActifs = collegues.filter((c) => c.actif).length;
 const maxPts = Math.max(1, ...perfs.map((p) => p.points ?? 0));
 const totalPts = perfs.reduce((s, p) => s + (p.points ?? 0), 0);
 const nomNage = (e: string) => NAGES[e.split(" ").slice(1).join(" ")] ?? "";
@@ -294,16 +296,17 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             <>
               <div class="filtres-c" role="group" aria-label="Période" id="filtre-coll">
                 <button type="button" data-p="" aria-pressed="true">Toutes saisons <b>{collegues.length}</b></button>
-                <button type="button" data-p="saison" aria-pressed="false">Cette saison <b>{nbCollSaison}</b></button>
+                <button type="button" data-p="saison" aria-pressed="false">Ensemble cette saison <b>{nbCollSaison}</b></button>
+                <button type="button" data-p="actif" aria-pressed="false" title="Ont nagé une compétition FFN dans les 12 derniers mois, au CAO ou ailleurs">Nagent encore <b>{nbCollActifs}</b></button>
               </div>
               <ul class="coll" id="coll">
                 {collegues.map((c, i) => (
-                  <li data-saison={c.cetteSaison ? "1" : ""} data-suite={i >= 24 ? "1" : undefined}>
+                  <li data-saison={c.cetteSaison ? "1" : ""} data-actif={c.actif ? "1" : ""} data-suite={i >= 24 ? "1" : undefined}>
                     <a href={`/nageurs/${c.iuf}`} class={`coll__carte coll__carte--${c.sexe ?? "x"}`}>
                       <span class="coll__avatar">{prenomDe(c.nom).slice(0, 1)}{nomDeFamille(c.nom).slice(0, 1)}</span>
                       <span class="coll__id"><strong>{prenomDe(c.nom)} {nomDeFamille(c.nom)}</strong><small>{c.annee}{c.club && c.club !== "CA ORSAY" ? ` · aujourd'hui ${c.club}` : ""}</small></span>
                       <span class="coll__nb"><b>{c.nb}</b>compét{c.nb > 1 ? "s" : ""}. ensemble</span>
-                      <span class="coll__periode">{c.periode}</span>
+                      <span class="coll__periode">{c.periode}{c.actif ? <em class="coll__actif"> · nage encore</em> : null}</span>
                     </a>
                     <a class="coll__cmp" href={`/nageurs/comparer?a=${n.iuf}&b=${c.iuf}&age=tous`} title={`Comparer avec ${prenomDe(c.nom)}`}>⇄</a>
                   </li>
@@ -323,7 +326,9 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   const fc = document.getElementById("filtre-coll");
   fc?.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.addEventListener("click", () => {
     fc.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    document.querySelectorAll<HTMLElement>("#coll li").forEach((li) => { li.hidden = b.dataset.p === "saison" && !li.dataset.saison; });
+    // Un filtre montre tous ses résultats, sans la limite des 24 premiers
+    if (b.dataset.p) { document.getElementById("coll")!.classList.add("coll--tout"); document.getElementById("coll-plus")?.remove(); }
+    document.querySelectorAll<HTMLElement>("#coll li").forEach((li) => { li.hidden = (b.dataset.p === "saison" && !li.dataset.saison) || (b.dataset.p === "actif" && !li.dataset.actif); });
   }));
   document.getElementById("coll-plus")?.addEventListener("click", (e) => { document.getElementById("coll")!.classList.add("coll--tout"); (e.currentTarget as HTMLElement).remove(); });
   const filtres = document.getElementById("filtres");
@@ -475,6 +480,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .coll__nb { grid-row: span 2; text-align: right; font-size: .72rem; color: var(--doux); line-height: 1.2; }
   .coll__nb b { display: block; font: 900 1.7rem var(--titre); color: var(--soleil); }
   .coll__periode { font: .72rem var(--chrono); color: var(--lagon); }
+  .coll__actif { font-style: normal; color: var(--soleil); }
   .coll__cmp { display: grid; place-items: center; width: 3rem; background: var(--surface-2); border: 1px solid var(--trait); border-left: 0; color: var(--lagon); text-decoration: none; font: 900 1.2rem var(--titre); }
   .coll__cmp:hover { background: var(--lagon); color: #06080c; }
   @media (max-width: 700px) { .onglets__comparer { display: none; } .filtres label { flex: 1 1 40%; } .filtres select { width: 100%; min-width: 0; } }
