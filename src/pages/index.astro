@@ -16,10 +16,14 @@ const stats = {
   courses: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ?", debutSaison),
   podiums: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ? AND c.place <= 3", debutSaison),
 };
-const top = (db.prepare(`SELECT p.iuf, n.nom, p.epreuve, p.bassin, p.temps, p.points FROM perfs p JOIN nageurs n ON n.iuf = p.iuf
-  WHERE n.actif = 1 AND n.masque = 0 AND p.points = (SELECT MAX(points) FROM perfs WHERE iuf = p.iuf)
-  AND EXISTS (SELECT 1 FROM courses r JOIN competitions k ON k.idcpt = r.idcpt WHERE r.iuf = n.iuf AND k.date >= ?) GROUP BY p.iuf ORDER BY p.points DESC LIMIT 8`).all(debutSaison) as any[])
+// Classement : nageurs encore au CAO (licenciés au club et en compétition cette saison), mixte puis par sexe
+const classement = (sexe: string | null) => (db.prepare(`SELECT p.iuf, n.nom, p.epreuve, p.bassin, p.temps, p.points FROM perfs p JOIN nageurs n ON n.iuf = p.iuf
+  WHERE n.actif = 1 AND n.masque = 0 AND n.etoile IS NULL AND (n.club IS NULL OR n.club = 'CA ORSAY') AND (? IS NULL OR n.sexe = ?)
+  AND p.points = (SELECT MAX(points) FROM perfs WHERE iuf = p.iuf)
+  AND EXISTS (SELECT 1 FROM courses r JOIN competitions k ON k.idcpt = r.idcpt WHERE r.iuf = n.iuf AND k.date >= ?) GROUP BY p.iuf ORDER BY p.points DESC LIMIT 8`).all(sexe, sexe, debutSaison) as any[])
   .map((p) => ({ ...p, prenom: p.nom.split(" ").filter((m: string) => m !== m.toUpperCase()).join(" ") || p.nom, initiale: p.nom.charAt(0) }));
+const top = classement(null);
+const tops = [{ id: "mixte", libelle: "Mixte", l: top }, { id: "F", libelle: "Filles", l: classement("F") }, { id: "M", libelle: "Garçons", l: classement("M") }];
 const CHIFFRES = stats.nageurs > 0 ? [
   { n: stats.nageurs, suffixe: "", libelle: "nageurs en compétition cette saison" },
   { n: stats.compets, suffixe: "", libelle: "compétitions cette saison" },
@@ -69,16 +73,27 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
       </div>
       <div class="tableau-aff" aria-label="Meilleures performances FFN du club">
         <div class="tableau-aff__tete"><span>CAO · Top perfs FFN</span><span class="chrono" id="chrono">00:00.00</span></div>
-        <ol>
-          {top.length ? top.map((p, i) => (
+        {top.length ? (
+          <div class="tableau-aff__onglets" role="tablist" aria-label="Classement">
+            {tops.map((t, k) => <button type="button" role="tab" data-top={t.id} aria-selected={k === 0 ? "true" : "false"}>{t.libelle}</button>)}
+          </div>
+        ) : null}
+        {top.length ? tops.map((t, k) => (
+          <ol data-liste={t.id} hidden={k !== 0}>
+            {t.l.map((p, i) => (
             <li style={`--i:${i}`}>
               <span class="couloir">{i + 1}</span>
               <a href={`/nageurs/${p.iuf}`}><b>{p.prenom}</b> {p.initiale}.<small>{p.epreuve} · {p.bassin} m</small></a>
               <span class="chrono tableau-aff__t">{p.temps.replace(/^00:/, "").replace(/^0(\d:)/, "$1")}</span>
               <span class="tableau-aff__p">{p.points}</span>
             </li>
-          )) : ["50 NL", "100 Dos", "200 4N", "100 Bra.", "50 Pap."].map((e, i) => <li style={`--i:${i}`}><span class="couloir">{i + 1}</span><span>{e}<small>Mise à jour en cours</small></span><span class="chrono tableau-aff__t">--:--.--</span><span class="tableau-aff__p">—</span></li>)}
+            ))}
+          </ol>
+        )) : (
+        <ol>
+          {["50 NL", "100 Dos", "200 4N", "100 Bra.", "50 Pap."].map((e, i) => <li style={`--i:${i}`}><span class="couloir">{i + 1}</span><span>{e}<small>Mise à jour en cours</small></span><span class="chrono tableau-aff__t">--:--.--</span><span class="tableau-aff__p">—</span></li>)}
         </ol>
+        )}
         <a class="tableau-aff__pied" href="/nageurs">Classement complet →</a>
       </div>
     </div>
@@ -187,6 +202,11 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
 </Base>
 
 <script>
+  // Onglets du classement : mixte, filles, garçons
+  document.querySelectorAll<HTMLButtonElement>("[data-top]").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll<HTMLButtonElement>("[data-top]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    document.querySelectorAll<HTMLElement>("[data-liste]").forEach((ol) => { ol.hidden = ol.dataset.liste !== b.dataset.top; });
+  }));
   const chrono = document.getElementById("chrono");
   if (chrono && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     const t0 = performance.now();
@@ -345,6 +365,11 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
   .tableau-aff { background: rgba(6,8,12,.88); border: 1px solid rgba(255,255,255,.12); border-top: 4px solid var(--soleil); box-shadow: 0 40px 80px -30px #000, inset 0 0 60px rgba(0,64,255,.15); animation: monte 1.2s var(--ressort) .3s both; }
   .tableau-aff__tete { display: flex; justify-content: space-between; align-items: center; padding: .9rem 1.2rem; background: #000; font-family: var(--chrono); font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; color: #8b95a8; }
   .tableau-aff__tete .chrono { font-size: 1.3rem; color: var(--corail); text-shadow: 0 0 12px rgba(255,42,61,.7); letter-spacing: 0; }
+  .tableau-aff__onglets { display: flex; background: #000; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .tableau-aff__onglets button { flex: 1; padding: .55rem .5rem; background: none; border: 0; border-bottom: 2px solid transparent; color: #7d879b; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; cursor: pointer; }
+  .tableau-aff__onglets button[aria-selected="true"] { color: var(--soleil); border-bottom-color: var(--soleil); }
+  .tableau-aff__onglets button:hover { color: #fff; }
+  .tableau-aff ol[hidden] { display: none; }
   .tableau-aff ol { list-style: none; margin: 0; padding: .4rem 0; }
   .tableau-aff li { display: grid; grid-template-columns: auto 1fr auto 3.2rem; gap: .9rem; align-items: center; padding: .55rem 1.2rem; border-bottom: 1px solid rgba(255,255,255,.06); animation: allume .5s steps(2) both; animation-delay: calc(.6s + var(--i) * .12s); }
   @keyframes allume { from { opacity: 0; } to { opacity: 1; } }
