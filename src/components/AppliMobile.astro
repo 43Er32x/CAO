@@ -1,0 +1,128 @@
+---
+/** Interface mobile façon application : barre d'onglets en bas + menu en feuille (tuiles), à la place du burger plein écran. */
+interface Props { chemin: string }
+const { chemin } = Astro.props;
+const I: Record<string, string> = {
+  accueil: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.8V20h13V9.8"/><path d="M10 20v-5h4v5"/>',
+  nageurs: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.8-3.3 3.2-5 6-5s5.2 1.7 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14c2.4.2 4 1.7 4.5 4.5"/>',
+  compet: '<path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8.5 20h7"/>',
+  actus: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+  activites: '<path d="M2 16c2 0 2-1.5 4-1.5S8 16 10 16s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><path d="M2 20c2 0 2-1.5 4-1.5S8 20 10 20s2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5"/><circle cx="15" cy="6" r="2"/><path d="m6 12 4-4 3 2 4-1"/>',
+  inscriptions: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  club: '<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/>',
+  records: '<circle cx="12" cy="9" r="5"/><path d="m9 13.5-1.5 7L12 18l4.5 2.5-1.5-7"/>',
+  calendrier: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  boutique: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  partenaires: '<path d="m3 12 4-4 5 3 5-3 4 4-9 7z"/>',
+  contact: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6 8.5 7 8.5-7"/>',
+  compte: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+};
+const ONGLETS = [
+  { href: "/", libelle: "Accueil", i: "accueil" },
+  { href: "/nageurs", libelle: "Nageurs", i: "nageurs" },
+  { href: "/competition", libelle: "Compét.", i: "compet" },
+  { href: "/actualites", libelle: "Actus", i: "actus" },
+];
+const TUILES = [
+  { href: "/activites", libelle: "Activités", i: "activites" },
+  { href: "/inscriptions", libelle: "Inscriptions", i: "inscriptions" },
+  { href: "/club", libelle: "Le club", i: "club" },
+  { href: "/nageurs", libelle: "Nageurs", i: "nageurs" },
+  { href: "/competition", libelle: "Compétition", i: "compet" },
+  { href: "/competition/records", libelle: "Records", i: "records" },
+  { href: "/calendrier", libelle: "Calendrier", i: "calendrier" },
+  { href: "/actualites", libelle: "Actus", i: "actus" },
+  { href: "/boutique", libelle: "Boutique", i: "boutique" },
+  { href: "/partenaires", libelle: "Partenaires", i: "partenaires" },
+  { href: "/contact", libelle: "Contact", i: "contact" },
+  { href: "/compte", libelle: "Mon espace", i: "compte" },
+];
+const actif = (h: string) => (h === "/" ? chemin === "/" : chemin === h || chemin.startsWith(h + "/"));
+const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
+---
+<nav class="appli-barre" aria-label="Navigation rapide">
+  {ONGLETS.map((o) => <a href={o.href} aria-current={actif(o.href) ? "page" : undefined}><Fragment set:html={ico(o.i)} /><span>{o.libelle}</span></a>)}
+  <button type="button" class="appli-barre__menu" aria-expanded="false" aria-controls="appli-feuille"><Fragment set:html={ico("menu")} /><span>Menu</span></button>
+</nav>
+<div class="appli-voile" data-fermer hidden></div>
+<section id="appli-feuille" class="appli-feuille" aria-label="Menu" aria-hidden="true">
+  <div class="appli-feuille__poignee" data-fermer aria-hidden="true"></div>
+  <div class="appli-feuille__tete">
+    <strong>Menu</strong>
+    <button type="button" class="appli-feuille__fermer" data-fermer aria-label="Fermer le menu">✕</button>
+  </div>
+  <div class="appli-tuiles">
+    {TUILES.map((t) => <a href={t.href} aria-current={actif(t.href) ? "page" : undefined}><Fragment set:html={ico(t.i)} /><span>{t.libelle}</span></a>)}
+  </div>
+  <a class="bouton bouton--soleil appli-feuille__cta si-deconnecte" href="/inscription">S'inscrire <span class="fleche">→</span></a>
+  <a class="bouton bouton--soleil appli-feuille__cta si-connecte" href="/compte/nageurs">Mon espace <span class="fleche">→</span></a>
+</section>
+<script>
+  const feuille = document.getElementById("appli-feuille")!;
+  const voile = document.querySelector<HTMLElement>(".appli-voile")!;
+  const bouton = document.querySelector<HTMLButtonElement>(".appli-barre__menu")!;
+  const ouvrir = (o: boolean) => {
+    feuille.classList.toggle("ouverte", o); feuille.setAttribute("aria-hidden", String(!o));
+    bouton.setAttribute("aria-expanded", String(o)); document.documentElement.classList.toggle("feuille-ouverte", o);
+    if (o) { voile.hidden = false; requestAnimationFrame(() => voile.classList.add("vu")); }
+    else { voile.classList.remove("vu"); setTimeout(() => { if (!feuille.classList.contains("ouverte")) voile.hidden = true; }, 300); }
+  };
+  bouton.addEventListener("click", () => ouvrir(!feuille.classList.contains("ouverte")));
+  document.querySelectorAll("[data-fermer]").forEach((e) => e.addEventListener("click", () => ouvrir(false)));
+  addEventListener("keydown", (e) => { if (e.key === "Escape") ouvrir(false); });
+  // Glisser la feuille vers le bas pour la fermer
+  let y0: number | null = null;
+  feuille.addEventListener("touchstart", (e) => { if (feuille.scrollTop <= 0) y0 = e.touches[0].clientY; }, { passive: true });
+  feuille.addEventListener("touchmove", (e) => { if (y0 === null) return; const d = Math.max(0, e.touches[0].clientY - y0); feuille.style.transform = `translateY(${d}px)`; }, { passive: true });
+  feuille.addEventListener("touchend", (e) => { if (y0 === null) return; const d = e.changedTouches[0].clientY - y0; feuille.style.transform = ""; y0 = null; if (d > 90) ouvrir(false); });
+  // Masquer la barre en descendant, la réafficher en remontant
+  let dernier = scrollY;
+  const barre = document.querySelector<HTMLElement>(".appli-barre")!;
+  addEventListener("scroll", () => { const y = scrollY; barre.classList.toggle("cachee", y > dernier + 4 && y > 200); if (y < dernier - 4) barre.classList.remove("cachee"); dernier = y; }, { passive: true });
+</script>
+<style is:global>
+  .appli-barre, .appli-feuille, .appli-voile, .avert-court { display: none; }
+  @media (max-width: 1000px) { .avert-court { display: inline; } }
+  @media (max-width: 1000px) {
+    /* L'ancien menu plein écran laisse place à la barre d'onglets et à la feuille */
+    .entete .burger, .entete .nav { display: none !important; }
+    .entete .entete__barre { height: 58px; }
+    .entete .marque__logo img { width: 32px; height: 32px; }
+    .entete .avertissement { font-size: .72rem; padding: .3rem .8rem; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .avert-long { display: none; }
+    .pied__mentions .pied__legal { display: flex !important; flex-wrap: wrap; gap: .5rem 1.4rem; margin: .9rem 0 0 !important; padding: 0 !important; }
+    .pied__mentions .pied__legal a { margin: 0 !important; padding: 0 !important; }
+    body { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+    .appli-barre { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 80;
+      padding: .35rem .4rem calc(.35rem + env(safe-area-inset-bottom)); background: rgba(6, 9, 16, .92); backdrop-filter: blur(18px) saturate(1.4);
+      border-top: 1px solid rgba(255, 255, 255, .1); transition: transform .3s; }
+    .appli-barre.cachee { transform: translateY(110%); }
+    .appli-barre a, .appli-barre button { display: flex; flex-direction: column; align-items: center; gap: .15rem; padding: .35rem 0; color: #8b95a8; text-decoration: none; background: none; border: 0; font: 600 .66rem/1 var(--corps, inherit); cursor: pointer; position: relative; -webkit-tap-highlight-color: transparent; }
+    .appli-barre [aria-current="page"], .appli-barre button[aria-expanded="true"] { color: var(--soleil); }
+    .appli-barre [aria-current="page"]::before { content: ""; position: absolute; top: -.35rem; left: 30%; right: 30%; height: 2px; background: var(--soleil); box-shadow: 0 0 10px var(--soleil); }
+    .appli-barre a:active, .appli-barre button:active { transform: scale(.92); }
+    .appli-voile { display: block; position: fixed; inset: 0; z-index: 84; background: rgba(0, 0, 0, .55); opacity: 0; transition: opacity .3s; }
+    .appli-voile[hidden] { display: none; }
+    .appli-voile.vu { opacity: 1; }
+    .appli-feuille { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 85; max-height: 86vh; overflow-y: auto; overscroll-behavior: contain;
+      padding: .5rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom)); background: #0d121c; border-top: 2px solid var(--soleil); border-radius: 18px 18px 0 0;
+      box-shadow: 0 -20px 60px rgba(0, 0, 0, .6); transform: translateY(105%); transition: transform .35s cubic-bezier(.2, .9, .25, 1); }
+    .appli-feuille.ouverte { transform: translateY(0); }
+    .appli-feuille__poignee { width: 42px; height: 5px; border-radius: 5px; background: rgba(255, 255, 255, .25); margin: .2rem auto .6rem; }
+    .appli-feuille__tete { display: flex; justify-content: space-between; align-items: center; margin-bottom: .9rem; }
+    .appli-feuille__tete strong { font: 800 1.5rem var(--titre); text-transform: uppercase; font-style: italic; color: #fff; }
+    .appli-feuille__fermer { width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .15); background: rgba(255, 255, 255, .06); color: #fff; font-size: 1rem; cursor: pointer; }
+    .appli-tuiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+    .appli-tuiles a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .45rem; aspect-ratio: 1.15; padding: .5rem; border-radius: 12px;
+      background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); color: #e6ebf3; text-decoration: none; font: 600 .78rem var(--corps, inherit); text-align: center; transition: background .2s, transform .15s; }
+    .appli-tuiles a svg { color: var(--lagon); width: 26px; height: 26px; }
+    .appli-tuiles a:active { transform: scale(.95); background: rgba(255, 255, 255, .1); }
+    .appli-tuiles a[aria-current="page"] { border-color: var(--soleil); background: rgba(212, 255, 30, .08); } .appli-tuiles a[aria-current="page"] svg { color: var(--soleil); }
+    .appli-feuille__cta { display: flex; justify-content: center; margin-top: 1rem; width: 100%; }
+    .connecte .appli-feuille__cta.si-deconnecte, html:not(.connecte) .appli-feuille__cta.si-connecte { display: none; }
+    .feuille-ouverte, .feuille-ouverte body { overflow: hidden; }
+    #infobulle { z-index: 90; }
+  }
+  @media (max-width: 1000px) and (min-width: 600px) { .appli-tuiles { grid-template-columns: repeat(4, 1fr); } .appli-feuille { max-width: 640px; margin: 0 auto; } }
+</style>

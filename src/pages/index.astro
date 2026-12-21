@@ -11,7 +11,7 @@ const DISCIPLINES = ["Jardin aquatique", "École de natation", "Natation course"
 const q1 = (sql: string, ...a: unknown[]) => (db.prepare(sql).get(...a) as any)?.n ?? 0;
 const debutSaison = `${new Date().getMonth() >= 8 ? new Date().getFullYear() : new Date().getFullYear() - 1}-09-01`;
 const stats = {
-  nageurs: q1("SELECT COUNT(DISTINCT r.iuf) n FROM courses r JOIN competitions k ON k.idcpt = r.idcpt JOIN nageurs n ON n.iuf = r.iuf WHERE k.date >= ? AND n.actif = 1 AND n.masque = 0 AND n.maj_le IS NOT NULL", debutSaison),
+  nageurs: q1("SELECT COUNT(DISTINCT r.iuf) n FROM courses r JOIN competitions k ON k.idcpt = r.idcpt JOIN nageurs n ON n.iuf = r.iuf WHERE k.date >= ? AND n.actif = 1 AND n.masque = 0 AND n.maj_le IS NOT NULL AND n.etoile IS NULL AND (n.club IS NULL OR n.club = 'CA ORSAY')", debutSaison),
   compets: q1("SELECT COUNT(*) n FROM competitions WHERE date >= ?", debutSaison),
   courses: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ?", debutSaison),
   podiums: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ? AND c.place <= 3", debutSaison),

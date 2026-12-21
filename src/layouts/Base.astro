@@ -1,6 +1,7 @@
 ---
 import LabelFFN from "../components/LabelFFN.astro";
 import Infobulle from "../components/Infobulle.astro";
+import AppliMobile from "../components/AppliMobile.astro";
 import "../styles/global.css";
 import { CLUB } from "../data/club";
 interface Props { titre?: string; description?: string; image?: string }
@@ -40,7 +41,7 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
   </head>
   <body>
     <header class="entete" data-entete>
-      <div class="avertissement">Proposition de refonte 2027, non officielle · <a href={CLUB.siteOfficiel}>site actuel du club</a></div>
+      <div class="avertissement"><span class="avert-long">Proposition de refonte 2027, non officielle</span><span class="avert-court">Refonte 2027 non officielle</span> · <a href={CLUB.siteOfficiel}>site actuel du club</a></div>
       <div class="conteneur entete__barre">
         <a href="/" class="marque" aria-label="Accueil CA Orsay Natation">
           <span class="marque__logo"><img src="/logo-cao.png" alt="" width="40" height="40" /></span>
@@ -143,6 +144,7 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
       .pied__mentions { font-size: .8rem; padding: 1.4rem 0 2rem; border-top: 1px solid rgba(255,255,255,.08); position: relative; z-index: 1; }
       @media (max-width: 900px) { .pied__haut { grid-template-columns: 1fr; } .pied__grille { grid-template-columns: 1fr 1fr; } }
     </style>
-    <Infobulle />
+    <AppliMobile chemin={chemin} />
+  <Infobulle />
   </body>
 </html>
