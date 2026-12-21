@@ -1,6 +1,8 @@
 /** Visuels de résultats à partager (PNG) : format portrait Instagram 1080×1350 et format aperçu de lien 1200×630. */
 import sharp from "sharp";
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { db } from "./db.mjs";
 import { resultatCompetition, derniereCompetitionNageur, epreuveCourte, tempsCourt, ecart } from "./actus.mjs";
 
 const x = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
@@ -95,10 +97,22 @@ export function svgNageur(d, format = "portrait") {
   const portrait = format !== "apercu";
   const W = portrait ? 1080 : 1200, H = portrait ? 1350 : 630, M = portrait ? 70 : 60;
   const nom = d.qui.toUpperCase();
-  const taille = portrait ? Math.min(150, Math.floor((150 * 11) / Math.max(11, nom.length))) : Math.min(110, Math.floor((110 * 14) / Math.max(14, nom.length)));
-  let y = portrait ? 250 : 185;
-  let s = `<text x="${M}" y="${y}" font-family="${F}" font-weight="900" font-style="italic" font-size="${taille}" fill="#fff">${x(nom)}</text>`;
-  y += portrait ? 64 : 52;
+  // Avatar (photo de profil vérifiée) : rond à gauche du nom, le nom se réduit pour tenir
+  const R = portrait ? 92 : 68, decal = d.avatar ? 2 * R + 34 : 0;
+  const car = portrait ? 11 * (1 - decal / (W - 2 * M)) : 14 * (1 - decal / (W - 2 * M));
+  const taille = portrait ? Math.min(150, Math.floor((150 * car) / Math.max(car, nom.length))) : Math.min(110, Math.floor((110 * car) / Math.max(car, nom.length)));
+  let y = portrait ? 250 : 185, s = "";
+  if (d.avatar) {
+    // Avatar sous le surtitre, nom centré verticalement sur l'avatar
+    const cx = M + R, cy = (portrait ? 160 : 112) + R;
+    s += `<defs><clipPath id="av"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath></defs><image x="${cx - R}" y="${cy - R}" width="${2 * R}" height="${2 * R}" preserveAspectRatio="xMidYMid slice" clip-path="url(#av)" href="${d.avatar}" xlink:href="${d.avatar}"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${JAUNE}" stroke-width="${portrait ? 6 : 5}"/>`;
+    y = Math.round(cy + taille * 0.36);
+    s += `<text x="${M + decal}" y="${y}" font-family="${F}" font-weight="900" font-style="italic" font-size="${taille}" fill="#fff">${x(nom)}</text>`;
+    y = Math.max(y + (portrait ? 64 : 52), cy + R + (portrait ? 58 : 46));
+  } else {
+    s += `<text x="${M}" y="${y}" font-family="${F}" font-weight="900" font-style="italic" font-size="${taille}" fill="#fff">${x(nom)}</text>`;
+    y += portrait ? 64 : 52;
+  }
   const sous = lignes(`${d.competition}${d.lieu ? " · " + d.lieu : ""}${d.bassin ? ` · bassin ${d.bassin} m` : ""}`, portrait ? 48 : 64, portrait ? 2 : 1);
   s += sous.map((l, i) => `<text x="${M}" y="${y + i * 44}" font-family="${F}" font-weight="600" font-size="${portrait ? 36 : 32}" fill="${GRIS}">${x(l)}</text>`).join("");
   y += sous.length * 44 + (portrait ? 30 : 20);
@@ -138,10 +152,24 @@ ${portrait ? `  <text x="${W - M}" y="${H - 52}" text-anchor="end" font-family="
 </svg>`;
 }
 
+/** Photo de profil utilisable sur le visuel : mêmes règles que sur le site (fiche liée et vérifiée, majeur, non masquée) */
+async function avatarDe(iuf) {
+  try {
+    const p = db.prepare(`SELECT p.photo FROM profils p JOIN nageurs n ON n.iuf = p.iuf WHERE p.iuf = ? AND p.photo IS NOT NULL AND n.masque = 0 AND n.annee <= ?
+      AND EXISTS (SELECT 1 FROM liaisons l WHERE l.iuf = p.iuf AND l.statut = 'valide')`).get(iuf, new Date().getFullYear() - 18);
+    if (!p) return null;
+    const fichier = join(dirname(process.env.CAO_DB ?? "/srv/cao/data/cao.db"), "photos", `${iuf}.webp`);
+    const jpg = await sharp(readFileSync(fichier)).resize(320, 320, { fit: "cover" }).jpeg({ quality: 85 }).toBuffer();
+    return { version: p.photo, uri: "data:image/jpeg;base64," + jpg.toString("base64") };
+  } catch { return null; }
+}
+
 export async function visuelNageurPng(iuf, format = "portrait") {
   const d = derniereCompetitionNageur(iuf);
   if (!d) return null;
-  const cle = `n${iuf}|${d.idcpt}|${format}|${d.lignes.length}|${d.records}`;
+  const av = await avatarDe(iuf);
+  d.avatar = av?.uri ?? null;
+  const cle = `n${iuf}|${d.idcpt}|${format}|${d.lignes.length}|${d.records}|${av?.version ?? 0}`;
   if (cache.has(cle)) return cache.get(cle);
   const png = await sharp(Buffer.from(svgNageur(d, format))).png({ compressionLevel: 9 }).toBuffer();
   if (cache.size > 200) cache.clear();
