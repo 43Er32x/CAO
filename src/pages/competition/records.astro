@@ -11,6 +11,7 @@ const p = Astro.url.searchParams;
 const sexe = p.get("sexe") === "M" ? "M" : "F";
 const bassin = p.get("bassin") === "50" ? 50 : 25;
 const age = Number(p.get("age")) || null;
+const cible = p.get("e");
 const lignes = db.prepare(`SELECT * FROM (
     SELECT h.epreuve, h.temps, h.centiemes, h.date, h.lieu, h.age, h.points, h.iuf, n.nom,
       ROW_NUMBER() OVER (PARTITION BY h.epreuve ORDER BY h.centiemes, h.date) rang
@@ -57,7 +58,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=600");
             <thead><tr><th>Épreuve</th><th class="d">Record</th><th>{sexe === "F" ? "Nageuse" : "Nageur"}</th><th class="d">Âge</th><th>Date</th><th>Lieu</th></tr></thead>
             <tbody>
               {lignes.map((l) => (
-                <tr>
+                <tr id={`e-${l.epreuve.replace(/\W+/g, "-")}`} class={l.epreuve === cible ? "cible" : undefined}>
                   <td><b>{l.epreuve}</b><small>{epreuveLongue(l.epreuve)}</small></td>
                   <td class="d temps">{sansZero(l.temps)}<small>{l.points ? `${l.points} pts` : ""}</small></td>
                   <td><a href={`/nageurs/${l.iuf}`}>{prenomDe(l.nom)} {nomDeFamille(l.nom)}</a></td>
@@ -96,6 +97,8 @@ Astro.response.headers.set("Cache-Control", "public, max-age=600");
   .trec a:hover { color: var(--soleil); }
   .trec .date { font-family: var(--chrono); font-size: .82rem; white-space: nowrap; }
   .trec .lieu { color: var(--doux); font-size: .85rem; }
+  .trec tr.cible td { background: rgba(245, 200, 66, .1); } .trec tr.cible td:first-child { box-shadow: inset 4px 0 #f5c842; }
+  .trec tr { scroll-margin-top: 7rem; }
   .note { color: var(--doux); font-size: .8rem; margin-top: 1.5rem; }
   .vide { color: var(--doux); }
   @media (max-width: 640px) { .trec .lieu, .trec th:last-child { display: none; } .trec td, .trec th { padding: .6rem .5rem; } .trec td:first-child small { display: none; } }
