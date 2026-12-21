@@ -115,9 +115,18 @@ export function svgNageur(d, format = "portrait") {
     y += portrait ? 64 : 52;
   }
   const serre = portrait && d.lignes.length >= 4; // beaucoup de courses : en-tête plus compact
-  const sous = lignes(`${d.competition}${d.lieu ? " · " + d.lieu : ""}${d.bassin ? ` · bassin ${d.bassin} m` : ""}`, portrait ? (serre ? 54 : 48) : 64, portrait && !serre ? 2 : 1);
+  // Compétition (1 à 2 lignes), puis le lieu et le bassin sur leur propre ligne, toujours visibles
+  const sous = lignes(d.competition, portrait ? 52 : 64, portrait && !serre ? 2 : 1);
   s += sous.map((l, i) => `<text x="${M}" y="${y + i * 44}" font-family="${F}" font-weight="600" font-size="${portrait ? 36 : 32}" fill="${GRIS}">${x(l)}</text>`).join("");
-  y += sous.length * 44 + (portrait ? (serre ? 14 : 30) : 20);
+  y += sous.length * 44;
+  const ou = [d.lieu, d.bassin ? `bassin ${d.bassin} m` : ""].filter(Boolean).join(" · ");
+  if (ou) {
+    const e = portrait ? 1.45 : 1.3; // repère de lieu dessiné (pas d'emoji : la police du rendu n'en a pas)
+    s += `<path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="${CYAN}" transform="translate(${M - 4} ${y - 31}) scale(${e})"/>` +
+      `<text x="${M + 34}" y="${y}" font-family="${F}" font-weight="700" font-size="${portrait ? 36 : 32}" fill="#fff">${x(ou)}</text>`;
+    y += 44;
+  }
+  y += portrait ? (serre ? 14 : 30) : 20;
   // Pastilles : médailles et records perso
   const m = d.medailles, cases = [[1, m.o, "OR"], [2, m.a, "ARGENT"], [3, m.b, "BRONZE"]].filter((c) => c[1] > 0);
   const lh = portrait ? (serre ? 96 : 130) : 84, lw = portrait ? (serre ? 140 : 170) : 120;
