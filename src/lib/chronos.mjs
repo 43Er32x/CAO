@@ -85,7 +85,8 @@ export function statsBadges() {
     paquet.push(l);
   }
   finir();
-  const v = { total, records, star, gros, serie, fidele };
+  const qualifies = Object.fromEntries(db.prepare(`SELECT q.saison, COUNT(DISTINCT q.iuf) n FROM qualifs q JOIN nageurs n ON n.iuf = q.iuf WHERE ${base} GROUP BY q.saison`).all().map((r) => [r.saison, r.n]));
+  const v = { total, records, star, gros, serie, fidele, qualifies };
   cacheStats = { t: Date.now(), v };
   return v;
 }

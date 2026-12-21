@@ -69,6 +69,8 @@ const starsBattues = n.sexe ? (db.prepare(`WITH s AS (SELECT h.iuf, h.epreuve, h
 const stars = [...new Map(starsBattues.map((s) => [s.iuf, s])).values()];
 const nomStar = (nom: string) => `${prenomDe(nom)} ${nomDeFamille(nom).charAt(0)}${nomDeFamille(nom).slice(1).toLowerCase()}`;
 const sb = statsBadges();
+const qualifRecente = qualifs.length && qualifs[0].saison >= saison - 1 ? qualifs[0].saison : null;
+const champsRecents = qualifRecente ? qualifs.filter((q) => q.saison === qualifRecente) : [];
 const rar = (nb: number) => rarete(nb ?? 0, sb.total);
 const resume = db.prepare(`SELECT COUNT(*) nb, MIN(date) premier, COUNT(DISTINCT COALESCE(idcpt, date || lieu)) compets, COUNT(DISTINCT club) clubs FROM chronos WHERE iuf = ?`).get(iuf) as any;
 const ancienNageur = (n.cao_fin ?? "9999") < `${saison - 1}-09-01` || (!!n.club && n.club !== "CA ORSAY");
@@ -137,8 +139,9 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <a href="/nageurs" class="profil__retour">← Tous les nageurs</a>
         <p class="surtitre">{n.annee} · {categorie(n.annee, n.sexe, saison)}{periodeCAO ? ` · CAO ${periodeCAO}` : " · CA Orsay"}</p>
         <h1><span>{prenom}</span><span class="profil__nom">{nomDeFamille(n.nom)}</span></h1>
-        {nbRCabs || saisonsCAO || doyen || benjamin || stars.length ? (
+        {qualifRecente || nbRCabs || saisonsCAO || doyen || benjamin || stars.length ? (
           <p class="profil__rc">
+            {qualifRecente ? <a href="/competition" class="bdg bdg--qualif" title={`Dans l'annuaire des qualifiés FFN ${qualifRecente - 1}-${qualifRecente} : ${champsRecents.map((q) => `${q.competition} (${JSON.parse(q.epreuves).join(", ")})`).join(" ; ")}. ${rar(sb.qualifies[qualifRecente])}`}>🏆 {n.sexe === "F" ? "QUALIFIÉE" : "QUALIFIÉ"} {qualifRecente - 1}-{String(qualifRecente).slice(2)}{champsRecents.length > 1 ? ` · ${champsRecents.length} CHAMPIONNATS` : ` · ${champsRecents[0].competition.toUpperCase()}`}</a> : null}
             {nbRCabs ? <a href={`/competition/records?sexe=${n.sexe}`} class="rc-b" title={rar(sb.records)}>🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO {genreRC.toUpperCase()}</a> : null}
             {saisonsCAO ? <span class={`bdg bdg--fidele niv-${Math.min(saisonsCAO, 7)}`} title={`${saisonsCAO} saison${saisonsCAO > 1 ? "s" : ""} de compétition avec le CAO. ${saisonsCAO} saisons ou plus : ${rar(sb.fidele[saisonsCAO - 1]).replace("Badge détenu par ", "")}`}>💙 {saisonsCAO} SAISON{saisonsCAO > 1 ? "S" : ""} AU CAO</span> : null}
             {doyen ? <span class="bdg bdg--age" title={`${n.sexe === "F" ? "La nageuse la plus âgée" : "Le nageur le plus âgé"} du CAO en compétition cette saison. Badge unique : un${n.sexe === "F" ? "e seule nageuse" : " seul nageur"} (ou ex aequo) sur ${sb.total}`}>🦉 {n.sexe === "F" ? "DOYENNE" : "DOYEN"} DU CAO</span> : null}
@@ -237,6 +240,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             ) : null}
             <div class="carte">
               <h3>🏆 Qualifications</h3>
+                {qualifRecente ? <p class="rc-resume" title={rar(sb.qualifies[qualifRecente])}>Comme <b>{Math.round(((sb.qualifies[qualifRecente] ?? 0) / sb.total) * 100)} %</b> des nageurs passés par le CAO en {qualifRecente - 1}-{String(qualifRecente).slice(2)}</p> : null}
               {qualifs.length ? <ul class="liste-coches">{qualifs.map((q) => <li><strong>{q.competition}</strong> ({q.saison - 1}/{q.saison})<br /><small>{JSON.parse(q.epreuves).join(", ")}</small></li>)}</ul> : <p class="vide">Pas de qualification publiée.</p>}
             </div>
             <div class="carte">
@@ -519,6 +523,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .profil__rc { margin: -1rem 0 1.4rem; display: flex; flex-wrap: wrap; gap: .45rem; }
   .bdg { font: 800 .75rem var(--chrono); letter-spacing: .04em; padding: .3rem .6rem; border: 1px solid var(--trait); background: var(--surface); color: var(--fort); text-decoration: none; white-space: nowrap; }
   .bdg--fidele { border-color: #3b74ff; color: #9db8ff; } .bdg--fidele.niv-7 { background: #3b74ff; color: #fff; }
+  .profil__rc > * { font-size: .75rem; line-height: 1.25; padding: .32rem .6rem; margin: 0; display: inline-flex; align-items: center; }
+  .bdg--qualif { border-color: #f5c842; color: #f5c842; white-space: normal; } a.bdg--qualif:hover { background: #f5c842; color: #3a2a00; }
   .bdg--age { border-color: var(--lagon); color: var(--lagon); }
   .bdg--star { border-color: var(--soleil); color: var(--soleil); } a.bdg--star:hover { background: var(--soleil); color: #06080c; }
   .bdg-c { font-style: normal; font: 800 .62rem var(--chrono); padding: .12rem .35rem; margin-left: .4rem; vertical-align: middle; white-space: nowrap; }

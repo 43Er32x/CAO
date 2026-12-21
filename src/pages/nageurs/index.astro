@@ -72,7 +72,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
                   <span><b>{n.compets}</b>compét.</span>
                 </span>
                 {vue === "anciens" ? <span class="carte-n__vu">{n.cao_debut && an(n.cao_debut) !== an(n.derniere) ? `Au CAO de ${an(n.cao_debut)} à ${an(n.derniere)}` : `Au CAO en ${dateFrCourte(n.derniere)}`}{n.club && n.club !== "CA ORSAY" ? <em>Aujourd'hui : {n.club}</em> : null}</span> : null}
-                {n.qualifs ? <span class="carte-n__q" title={`Dans l'annuaire des qualifiés FFN de la saison ${n.qualifs - 1}-${n.qualifs}`}>🏆 Qualifié{n.sexe === "F" ? "e" : ""} {n.qualifs - 1}-{String(n.qualifs).slice(2)}</span> : null}
+                {n.qualifs ? <span class="carte-n__q" title={`Dans l'annuaire des qualifiés FFN de la saison ${n.qualifs - 1}-${n.qualifs}`}>🏆 Qualifié{n.sexe === "F" ? "e" : ""}</span> : null}
               </a>
             </li>
           );
