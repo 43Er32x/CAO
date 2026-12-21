@@ -479,6 +479,9 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .profil__rc { margin: -1rem 0 1.4rem; } .profil__rc .rc-b { font-size: .75rem; padding: .3rem .6rem; margin: 0; text-decoration: none; display: inline-block; }
   .carte--rc { border-top-color: #f5b700; }
   .rc-resume { color: var(--doux); font-size: .9rem; margin: -.3rem 0 .6rem; } .rc-resume b { color: #f5c842; font-family: var(--chrono); }
+  .mpp__temps { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; line-height: 1.1; }
+  .mpp__temps .rc-b { margin: 0; font-size: .55rem; }
+  @media (max-width: 900px) { .mpp__temps { align-items: flex-end; } .mpp__temps .rc-b { margin-bottom: .25rem; } }
   .mpp-b { font-style: normal; color: var(--soleil); margin-left: .4rem; }
   .niv { font: 700 .68rem var(--chrono); color: var(--doux); }
   .niv-nat, .niv-int { color: var(--soleil); } .niv-zon, .niv-reg { color: var(--lagon); }
