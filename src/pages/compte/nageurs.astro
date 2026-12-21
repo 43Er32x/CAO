@@ -52,7 +52,7 @@ if (Astro.request.method === "POST") {
     else if (action === "photo-suppr") { rmSync(join(DOSSIER_PHOTOS, `${l.iuf}.webp`), { force: true }); majProfil(l.iuf, { photo: null }); message = "Photo supprimée."; }
     else {
       try {
-        const champs: Record<string, unknown> = { strava: urlStrava(f.get("strava")), instagram: pseudoInstagram(f.get("instagram")) };
+        const champs: Record<string, unknown> = { strava: await urlStrava(f.get("strava")), instagram: pseudoInstagram(f.get("instagram")) };
         const photo = f.get("photo");
         if (photo instanceof File && photo.size > 0) {
           if ((ageDe(l.annee) ?? 0) < 18) throw new Error("La photo de profil est réservée aux nageurs majeurs.");
@@ -137,7 +137,7 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
               {majeur ? (
                 <label>Photo de profil<input type="file" name="photo" accept="image/*" /><small>Carrée de préférence ; recadrée automatiquement, données de localisation supprimées.</small></label>
               ) : <p class="petit">📷 La photo de profil sera disponible à tes 18 ans.</p>}
-              <label>Strava<input name="strava" value={profil?.strava ?? ""} placeholder="https://www.strava.com/athletes/…" /></label>
+              <label>Strava<input name="strava" value={profil?.strava ?? ""} placeholder="strava.app.link/… (Partager mon profil dans l'appli)" /></label>
               <label>Instagram<input name="instagram" value={profil?.instagram ? `@${profil.instagram}` : ""} placeholder="@ton.pseudo" /></label>
               <button class="bouton bouton--soleil" type="submit">Enregistrer</button>
             </form>

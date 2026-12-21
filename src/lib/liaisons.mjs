@@ -36,12 +36,21 @@ export function majProfil(iuf, champs) {
   db.prepare("INSERT INTO profils (iuf) VALUES (?) ON CONFLICT(iuf) DO NOTHING").run(iuf);
   for (const [k, v] of Object.entries(champs)) if (["photo", "strava", "instagram"].includes(k)) db.prepare(`UPDATE profils SET ${k} = ?, maj_le = datetime('now') WHERE iuf = ?`).run(v, iuf);
 }
-/** Lien Strava : URL de profil athlète (ou simple numéro) → URL propre, sinon null */
-export function urlStrava(v) {
+/** Lien Strava : profil athlète (strava.com/athletes/…), numéro seul, ou lien de partage de l'appli (strava.app.link/…) → URL propre */
+export async function urlStrava(v) {
   const s = String(v ?? "").trim(); if (!s) return null;
-  const m = /^(?:https?:\/\/)?(?:www\.)?strava\.com\/athletes\/([\w-]{1,40})\/?$/i.exec(s) ?? /^(\d{3,15})$/.exec(s);
-  if (!m) throw new Error("Lien Strava invalide : colle l'adresse de ton profil (strava.com/athletes/…).");
-  return `https://www.strava.com/athletes/${m[1]}`;
+  const m = /^(?:https?:\/\/)?(?:www\.)?strava\.com\/athletes\/([\w-]{1,40})\/?(?:\?.*)?$/i.exec(s) ?? /^(\d{3,15})$/.exec(s);
+  if (m) return `https://www.strava.com/athletes/${m[1]}`;
+  const lien = /^(?:https?:\/\/)?strava\.app\.link\/([A-Za-z0-9]{4,30})\/?(?:\?.*)?$/i.exec(s);
+  if (!lien) throw new Error("Lien Strava invalide : colle le lien de ton profil (strava.app.link/… ou strava.com/athletes/…).");
+  const court = `https://strava.app.link/${lien[1]}`;
+  // Le lien de partage redirige vers le profil : on essaie de retrouver l'adresse du profil, sinon on garde le lien tel quel
+  try {
+    const r = await fetch(court, { redirect: "follow", signal: AbortSignal.timeout(5000), headers: { "User-Agent": "Mozilla/5.0" } });
+    const trouve = /strava\.com\/athletes\/(\d{1,15})/.exec(r.url) ?? /strava\.com(?:\/|%2F)athletes(?:\/|%2F)(\d{1,15})/i.exec((await r.text()).slice(0, 200_000));
+    if (trouve) return `https://www.strava.com/athletes/${trouve[1]}`;
+  } catch {}
+  return court;
 }
 /** Compte Instagram : @pseudo ou URL → pseudo, sinon null */
 export function pseudoInstagram(v) {
