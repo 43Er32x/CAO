@@ -2,6 +2,7 @@
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
+import Abonnement from "../../components/Abonnement.astro";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession } from "../../lib/auth.mjs";
 import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
@@ -185,10 +186,15 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
           <details class="danger"><summary>Supprimer mon compte</summary><form method="post"><input type="hidden" name="action" value="supprimer-compte" /><p>Ton compte et ta liste de suivi seront effacés immédiatement.</p><button class="bouton bouton--contour" type="submit">Supprimer définitivement</button></form></details>
         </aside>
       </div>
+      <div class="reglages" id="notifications">
+        <h2>Mes notifications.</h2>
+        <Abonnement compact />
+      </div>
     </div>
   </section>
 </Base>
 <style>
+  .reglages { margin-top: 2.5rem; } .reglages :global(.abo) { margin: 0; }
   .ma-fiche { margin-bottom: 2.5rem; padding: 1.3rem 1.4rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid #3ddc84; }
   .ma-fiche h2 { margin-top: 0; }
   .mf-cherche { display: flex; flex-wrap: wrap; gap: .7rem; margin: .8rem 0; } .mf-cherche input { flex: 1 1 16rem; font: 400 1rem inherit; padding: .7rem .8rem; border: 1px solid var(--trait); }

@@ -6,7 +6,6 @@ import { ACTUALITES } from "../data/club";
 import { actusAuto } from "../lib/actus.mjs";
 import { actusFFN, calendrierZone, NIVEAUX } from "../lib/relais-ffn.mjs";
 import { aVenir } from "../lib/calendrier.mjs";
-import Abonnement from "../components/Abonnement.astro";
 const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const filtre = Astro.url.searchParams.get("type") ?? "tout";
 const ZONES = [["essonne", "Essonne"], ["idf", "Île-de-France"], ["france", "France"]];
@@ -16,8 +15,9 @@ const court2 = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "nu
 const periode = (c: any) => c.debut === c.fin ? court2(c.debut) : `${court2(c.debut)} → ${court2(c.fin)}`;
 // Relais fédéral : lu sur ffnatation.fr et liveffn.com, avec un délai court ; en cas de panne la section disparaît simplement
 const avecDelai = <T,>(p: Promise<T>, defaut: T) => Promise.race([p.catch(() => defaut), new Promise<T>((r) => setTimeout(() => r(defaut), 6000))]);
-const besoinFFN = filtre === "tout" || filtre === "ffn";
-const besoinCompet = filtre === "tout" || filtre === "competitions";
+// Les blocs FFN et compétitions n'apparaissent plus que dans leurs onglets
+const besoinFFN = filtre === "ffn";
+const besoinCompet = filtre === "competitions";
 const [ffn, compet, nationaux] = await Promise.all([
   besoinFFN ? avecDelai(actusFFN(), [] as any[]) : [],
   besoinCompet ? avecDelai(calendrierZone(filtre === "tout" ? "idf" : zoneCompet), [] as any[]) : [],
@@ -37,24 +37,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   <Tete surtitre="Actualités · résultats FFN en direct" titre="La vie<br/>du <em>club.</em>" intro="Les nouvelles du club, et les résultats de chaque compétition publiés automatiquement dès leur parution sur le site de la FFN." />
   <section class="section section--ecume">
     <div class="conteneur">
-      <Abonnement />
       <nav class="filtres">{[["tout", "Tout"], ["resultats", "🏁 Résultats"], ["club", "📣 Vie du club"], ["ffn", "🏊 Actus FFN"], ["competitions", "📅 Compétitions à venir"]].map(([v, l]) => <a href={v === "tout" ? "/actualites" : `/actualites?type=${v}`} aria-current={filtre === v ? "page" : undefined}>{l}</a>)}</nav>
-      {filtre === "tout" && (ffn.length || compet.length) ? (
-        <div class="relais">
-          {compet.length ? (
-            <div class="relais__bloc">
-              <div class="relais__tete"><h2>Prochaines compétitions <em>en Île-de-France</em></h2><a href="/actualites?type=competitions">Tout le calendrier →</a></div>
-              <ul class="agenda">{(compet as any[]).slice(0, 4).map((c) => <li><a href={c.live} target="_blank" rel="noopener"><time>{periode(c)}</time><span class={`niv niv--${c.niveau}`} title={NIVEAUX[c.niveau as keyof typeof NIVEAUX]}>{c.niveau}</span><b>{c.titre}</b><span class="agenda__ville">{c.ville}</span></a></li>)}</ul>
-            </div>
-          ) : null}
-          {ffn.length ? (
-            <div class="relais__bloc">
-              <div class="relais__tete"><h2>Côté <em>FFN</em></h2><a href="/actualites?type=ffn">Toutes les actus FFN →</a></div>
-              <ul class="breves">{(ffn as any[]).slice(0, 4).map((a) => <li><a href={a.url} target="_blank" rel="noopener"><time>{court2(a.date)}</time><b>{a.titre}</b><span class="breves__disc">{a.discipline}</span></a></li>)}</ul>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
       {filtre === "ffn" ? (
         ffn.length ? (
           <>

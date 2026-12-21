@@ -38,7 +38,7 @@ const TUILES = [
   { href: "/partenaires", libelle: "Partenaires", i: "partenaires" },
   { href: "/contact", libelle: "Contact", i: "contact" },
   { href: "/compte", libelle: "Mon espace", i: "compte" },
-  { href: "/actualites#abonnement", libelle: "Notifications", i: "cloche" },
+  { href: "/compte/nageurs#notifications", libelle: "Notifications", i: "cloche" },
 ];
 const actif = (h: string) => (h === "/" ? chemin === "/" : chemin === h || chemin.startsWith(h + "/"));
 const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;

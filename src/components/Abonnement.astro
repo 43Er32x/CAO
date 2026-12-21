@@ -9,7 +9,7 @@ const { pub } = clesVapid();
   <div class="abo__icone" aria-hidden="true">🔔</div>
   <div class="abo__corps">
     <h2 class="abo__titre">Ne ratez plus une actu du club</h2>
-    <p class="abo__texte">Recevez une notification sur votre téléphone ou votre ordinateur à chaque nouvelle actu. Sans e-mail, sans compte, désabonnement en un clic.</p>
+    <p class="abo__texte">Recevez une notification sur votre téléphone ou votre ordinateur à chaque nouvelle actu. Sur cet appareil, sans e-mail, désabonnement en un clic.</p>
     <fieldset class="abo__themes">
       <legend class="sr">Thèmes</legend>
       {Object.entries(THEMES).map(([k, l]) => <label class="case"><input type="checkbox" name="theme" value={k} checked /> {k === "resultats" ? "🏊" : "📣"} {l}</label>)}
