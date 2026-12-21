@@ -25,6 +25,9 @@ const anciens = tous.filter((n) => n.derniere && (n.derniere < debutSaison || !a
 const saisonsAnciens = [...new Set(anciens.map((n) => saisonDe(n.derniere)))].sort((a, b) => b - a);
 const liste = vue === "anciens" ? anciens.slice().sort((a, b) => b.derniere.localeCompare(a.derniere) || (b.top ?? 0) - (a.top ?? 0)) : actifs;
 const dateFrCourte = (d: string) => d ? new Date(d).toLocaleDateString("fr-FR", { month: "long", year: "numeric" }) : "";
+// Dernier annuaire des qualifiés publié par la FFN (saison en cours dès sa publication, sinon la précédente)
+const saisonQ = (db.prepare("SELECT MAX(saison) s FROM qualifs").get() as any)?.s ?? null;
+const nbQ = saisonQ ? actifs.filter((n) => n.qualifs === saisonQ).length : 0;
 const CATS = ["Avenirs", "Jeunes", "Juniors", "Seniors", "Maîtres"];
 Astro.response.headers.set("Cache-Control", "public, max-age=300");
 ---
@@ -47,6 +50,12 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
             {CATS.map((c) => <button type="button" data-f={c} aria-pressed="false">{c}</button>)}
           </div>
         )}
+        {vue !== "anciens" && nbQ ? (
+          <div class="pastilles-c" role="group" aria-label="Filtrer les qualifiés" data-groupe="q">
+            <button type="button" data-f="" aria-pressed="true">Qualifiés ou non</button>
+            <button type="button" data-f="1" aria-pressed="false" title={`Nageurs dans l'annuaire des qualifiés FFN ${saisonQ - 1}-${saisonQ}`}>🏆 Qualifiés {saisonQ - 1}-{String(saisonQ).slice(2)} ({nbQ})</button>
+          </div>
+        ) : null}
         {vue === "anciens" ? (
           <select id="saison-fin" aria-label="Dernière saison au CAO" class="saison-fin">
             <option value="">Toutes les saisons</option>
@@ -59,7 +68,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
         {liste.map((n, i) => {
           const cat = categorie(n.annee, n.sexe, saison);
           return (
-            <li data-nom={n.nom.toLowerCase()} data-sexe={n.sexe ?? ""} data-cat={cat} data-fin={n.derniere ? saisonDe(n.derniere) : ""}>
+            <li data-nom={n.nom.toLowerCase()} data-q={n.qualifs && n.qualifs === saisonQ ? "1" : ""} data-sexe={n.sexe ?? ""} data-cat={cat} data-fin={n.derniere ? saisonDe(n.derniere) : ""}>
               <a href={`/nageurs/${n.iuf}`} class={`carte-n carte-n--${n.sexe ?? "x"}`}>
                 <span class="carte-n__rang">#{i + 1}</span>
                 <span class="carte-n__avatar">{prenomDe(n.nom).slice(0, 1)}{nomDeFamille(n.nom).slice(0, 1)}</span>
@@ -88,13 +97,13 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   const champ = document.getElementById("cherche") as HTMLInputElement;
   const compte = document.getElementById("compte")!;
   // Sexe ET catégorie : un choix par groupe, les deux s'appliquent ensemble
-  const filtres: Record<string, string> = { sexe: "", cat: "" };
+  const filtres: Record<string, string> = { sexe: "", cat: "", q: "" };
   const fin = document.getElementById("saison-fin") as HTMLSelectElement | null;
   const maj = () => {
     const q = champ.value.trim().toLowerCase();
     let n = 0;
     for (const li of items) {
-      const ok = (!q || li.dataset.nom!.includes(q)) && (!filtres.sexe || li.dataset.sexe === filtres.sexe) && (!filtres.cat || li.dataset.cat === filtres.cat) && (!fin?.value || li.dataset.fin === fin.value);
+      const ok = (!q || li.dataset.nom!.includes(q)) && (!filtres.sexe || li.dataset.sexe === filtres.sexe) && (!filtres.cat || li.dataset.cat === filtres.cat) && (!filtres.q || li.dataset.q === filtres.q) && (!fin?.value || li.dataset.fin === fin.value);
       li.hidden = !ok; if (ok) n++;
       // Classement recalculé sur les nageurs visibles
       const rang = li.querySelector<HTMLElement>(".carte-n__rang");
