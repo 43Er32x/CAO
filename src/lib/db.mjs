@@ -8,6 +8,7 @@ mkdirSync(dirname(CHEMIN), { recursive: true });
 export const db = new DatabaseSync(CHEMIN);
 db.exec(`
 PRAGMA journal_mode = WAL;
+PRAGMA busy_timeout = 8000;
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS comptes (
   id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, prenom TEXT NOT NULL,

@@ -1,5 +1,6 @@
 /** Historique complet des chronos (table chronos) : tri des épreuves, records successifs, comparaisons. */
-import { db } from "./db.mjs";
+import { db, enregistrerHistorique } from "./db.mjs";
+import { historique } from "./ffn.mjs";
 
 const NAGES_ORDRE = ["NL", "Dos", "Bra.", "Pap.", "4 N."];
 export const NAGES = { NL: "Nage libre", Dos: "Dos", "Bra.": "Brasse", "Pap.": "Papillon", "4 N.": "4 nages" };
@@ -34,6 +35,13 @@ export function meilleursParEpreuve(iuf, bassin, ageMax = null) {
 
 /** Nageurs proposés au comparateur : nageurs du CAO (toutes saisons) et nageurs de référence */
 export function nageursComparables() {
-  return db.prepare(`SELECT iuf, nom, annee, sexe, club, etoile, cao_fin FROM nageurs
-    WHERE masque = 0 AND histo_le IS NOT NULL AND (etoile IS NOT NULL OR cao_fin IS NOT NULL) ORDER BY etoile IS NULL, nom`).all();
+  return db.prepare(`SELECT * FROM (SELECT iuf, nom, annee, sexe, club, etoile, histo_le,
+      CASE WHEN histo_le IS NOT NULL THEN cao_fin ELSE COALESCE((SELECT MAX(c.date) FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE r.iuf = n.iuf), (SELECT MAX(date) FROM perfs p WHERE p.iuf = n.iuf)) END AS cao_fin
+    FROM nageurs n WHERE masque = 0 AND nom GLOB '*[A-Za-z]*') WHERE etoile IS NOT NULL OR cao_fin IS NOT NULL ORDER BY etoile IS NULL, nom`).all();
+}
+
+/** Historique pas encore chargé (nageur découvert récemment) : lecture immédiate sur l'extranat, 2 requêtes. */
+export async function assurerHistorique(x) {
+  if (!x || x.histo_le) return;
+  try { enregistrerHistorique(x.iuf, await historique(x.iuf)); x.histo_le = "maintenant"; } catch {}
 }

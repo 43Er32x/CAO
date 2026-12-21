@@ -7,7 +7,7 @@ import { FFN } from "../../lib/ffn.mjs";
 import Progression from "../../components/Progression.astro";
 import Partage from "../../components/Partage.astro";
 import { derniereCompetitionNageur, epreuveCourte, ecart } from "../../lib/actus.mjs";
-import { chronosNageur, trierEpreuves, saisonDe, NAGES } from "../../lib/chronos.mjs";
+import { chronosNageur, trierEpreuves, saisonDe, NAGES, assurerHistorique } from "../../lib/chronos.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr, categorie, saisonCourante } from "../../lib/nageur";
 
 const iuf = String(Astro.params.iuf).replace(/\D/g, "");
@@ -22,6 +22,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
 }
 const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND masque = 0 AND actif = 1 AND etoile IS NULL").get(iuf) as any;
 if (!n) return new Response(null, { status: 404 });
+if (!n.histo_le) { await assurerHistorique(n); Object.assign(n, db.prepare("SELECT * FROM nageurs WHERE iuf = ?").get(iuf)); }
 const ONGLETS = [
   { id: "apercu", libelle: "Aperçu" },
   { id: "progression", libelle: "Progression" },

@@ -3,7 +3,7 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
-import { meilleursParEpreuve, nageursComparables, trierEpreuves, epreuveLongue } from "../../lib/chronos.mjs";
+import { meilleursParEpreuve, nageursComparables, assurerHistorique, trierEpreuves, epreuveLongue } from "../../lib/chronos.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr, saisonCourante } from "../../lib/nageur";
 
 const p = Astro.url.searchParams;
@@ -11,6 +11,7 @@ const tous = nageursComparables() as any[];
 const parIuf = new Map(tous.map((x) => [x.iuf, x]));
 const A = parIuf.get(String(p.get("a") ?? "")) ?? null;
 const B = parIuf.get(String(p.get("b") ?? "")) ?? null;
+await Promise.all([assurerHistorique(A), assurerHistorique(B)]);
 const debutSaison = `${saisonCourante() - 1}-09-01`;
 const etoiles = tous.filter((x) => x.etoile);
 const actuels = tous.filter((x) => !x.etoile && x.cao_fin >= debutSaison);
@@ -53,7 +54,7 @@ const lien = (o: Record<string, string | number | null>) => { const q = new URLS
 const optionsAge = Array.from({ length: 23 }, (_, i) => i + 8);
 const fmtEcart = (cs: number) => `${(Math.abs(cs) / 100).toFixed(2).replace(".", ",")} s`;
 const titre = A && B ? `${nomCourt(A)} vs ${nomCourt(B)}` : "Comparer deux nageurs";
-Astro.response.headers.set("Cache-Control", "public, max-age=300");
+Astro.response.headers.set("Cache-Control", A && B ? "public, max-age=300" : "public, max-age=60");
 ---
 <Base titre={titre} description="Compare deux nageurs du CA Orsay entre eux, ou avec les stars de l'équipe de France, au même âge.">
   <Tete surtitre="Comparateur" titre="Face à <em>face.</em>" intro="Deux nageurs du CAO, ou un nageur du club face aux stars de l'équipe de France. Au même âge, pour voir qui allait le plus vite." />
@@ -99,7 +100,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
                 <p class="duel__score"><b>{i ? score.b : score.a}</b> épreuve{(i ? score.b : score.a) > 1 ? "s" : ""} devant</p>
               </div>
             ))}
-            <p class="duel__cadre">{age ? <>Meilleurs temps <b>jusqu'à {age} ans</b></> : <>Meilleurs temps <b>de carrière</b></>} · bassin de {bassin} m{age && ageDefaut === age ? <small>(l'âge actuel de {prenomDe(A.nom)})</small> : null}</p>
+            <p class="duel__cadre">{age ? <>Meilleurs temps <b>jusqu'à {age} ans</b></> : <>Meilleurs temps <b>de carrière</b></>} · bassin de {bassin} m{age && ageDefaut === age ? <small>({A.annee && new Date().getFullYear() - A.annee - age > 1 ? `l'âge de ${prenomDe(A.nom)} à sa dernière course` : `l'âge actuel de ${prenomDe(A.nom)}`})</small> : null}</p>
           </div>
           <div class="raccourcis">
             {age ? <a href={lien({ age: "tous" })}>Voir toute la carrière</a> : agesA ? <a href={lien({ age: agesA })}>Comparer à {agesA} ans</a> : null}
