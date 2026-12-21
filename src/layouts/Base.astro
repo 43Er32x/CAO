@@ -44,27 +44,33 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
     <style is:global>@view-transition { navigation: auto; }</style>
       <script is:inline>if (/(?:^|; )cao_connecte=/.test(document.cookie)) document.documentElement.classList.add("connecte");</script>
     <script is:inline>
-      // Onglets et filtres (même page, autre ?paramètre) : on garde la position de défilement au lieu de remonter en haut
+      // Onglets et filtres (même page, autre ?paramètre) : la page se rouvre à la même position, sans saut visible.
+      // Le premier rendu est retenu jusqu'à la fin du contenu (#fin-page) puis on se replace avant l'affichage (pagereveal).
       (function () {
-        var CLE = "cao-defil";
+        var CLE = "cao-defil", s = null;
+        try { s = JSON.parse(sessionStorage.getItem(CLE) || "null"); sessionStorage.removeItem(CLE); } catch (e) {}
+        if (s && s.p === location.pathname && Date.now() - s.t < 15000) {
+          if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+          var l = document.createElement("link"); l.rel = "expect"; l.href = "#fin-page"; l.setAttribute("blocking", "render"); document.head.appendChild(l);
+          // behavior "instant" : sinon html { scroll-behavior: smooth } fait défiler la page sous les yeux
+          var aller = function () {
+            var cible = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+            if (cible) cible.scrollIntoView({ block: "start", behavior: "instant" });
+            else scrollTo({ top: s.y, left: 0, behavior: "instant" });
+          };
+          addEventListener("pagereveal", aller, { once: true });
+          document.addEventListener("DOMContentLoaded", aller, { once: true });
+          addEventListener("load", aller, { once: true });
+        }
         var garder = function () { try { sessionStorage.setItem(CLE, JSON.stringify({ p: location.pathname, y: scrollY, t: Date.now() })); } catch (e) {} };
         document.addEventListener("click", function (e) {
           var a = e.target.closest && e.target.closest("a[href]");
           if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || a.target === "_blank") return;
-          if (a.origin === location.origin && a.pathname === location.pathname && !a.hash) garder();
+          if (a.origin === location.origin && a.pathname === location.pathname && a.search !== location.search) garder();
         });
         document.addEventListener("submit", function (e) {
           var f = e.target; if (f && (f.method || "get").toLowerCase() === "get" && new URL(f.action || location.href, location.href).pathname === location.pathname) garder();
         });
-        try {
-          var s = JSON.parse(sessionStorage.getItem(CLE) || "null");
-          sessionStorage.removeItem(CLE);
-          if (s && s.p === location.pathname && Date.now() - s.t < 15000 && !location.hash) {
-            if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-            var aller = function () { scrollTo(0, s.y); };
-            document.addEventListener("DOMContentLoaded", aller); addEventListener("load", aller);
-          }
-        } catch (e) {}
       })();
     </script>
   </head>
@@ -175,5 +181,6 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
     </style>
     <AppliMobile chemin={chemin} />
   <Infobulle />
+    <div id="fin-page" aria-hidden="true"></div>
   </body>
 </html>

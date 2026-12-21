@@ -37,7 +37,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   <Tete surtitre="Actualités · résultats FFN en direct" titre="La vie<br/>du <em>club.</em>" intro="Les nouvelles du club, et les résultats de chaque compétition publiés automatiquement dès leur parution sur le site de la FFN." />
   <section class="section section--ecume">
     <div class="conteneur">
-      <nav class="filtres" id="onglets">{[["tout", "Tout"], ["resultats", "🏁 Résultats"], ["club", "📣 Vie du club"], ["ffn", "🏊 Actus FFN"], ["competitions", "📅 Compétitions à venir"]].map(([v, l]) => <a href={v === "tout" ? "/actualites#onglets" : `/actualites?type=${v}#onglets`} aria-current={filtre === v ? "page" : undefined}>{l}</a>)}</nav>
+      <nav class="filtres" id="onglets">{[["tout", "Tout"], ["resultats", "🏁 Résultats"], ["club", "📣 Vie du club"], ["ffn", "🏊 Actus FFN"], ["competitions", "📅 Compétitions à venir"]].map(([v, l]) => <a href={v === "tout" ? "/actualites" : `/actualites?type=${v}`} aria-current={filtre === v ? "page" : undefined}>{l}</a>)}</nav>
       {filtre === "ffn" ? (
         ffn.length ? (
           <>
@@ -55,7 +55,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
       ) : null}
       {filtre === "competitions" ? (
         <>
-          <nav class="zones">{ZONES.map(([z, l]) => <a href={`/actualites?type=competitions&zone=${z}#onglets`} aria-current={zoneCompet === z ? "page" : undefined}>{l}</a>)}</nav>
+          <nav class="zones">{ZONES.map(([z, l]) => <a href={`/actualites?type=competitions&zone=${z}`} aria-current={zoneCompet === z ? "page" : undefined}>{l}</a>)}</nav>
           <p class="source">{zoneCompet === "france"
             ? "Championnats du calendrier fédéral et compétitions de niveau national ou international."
             : `Toutes les compétitions ${zoneCompet === "essonne" ? "organisées en Essonne" : "organisées en Île-de-France"}, du départemental au national.`} Elles apparaissent quelques semaines avant la date, à l'ouverture du direct sur <a href="https://www.liveffn.com/cgi-bin/calendrier_live.php" target="_blank" rel="noopener">liveffn.com</a>.</p>
@@ -69,7 +69,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
                 <span class="agenda__live">{c.live.startsWith("http") ? (c.debut <= aujourdhui ? "Direct ↗" : "Programme ↗") : "Calendrier →"}</span>
               </a></li>
             ))}</ul>
-          ) : <p class="vide">Aucune compétition annoncée {zoneCompet === "essonne" ? "en Essonne" : "dans cette zone"} pour le moment. {zoneCompet === "essonne" ? <a href="/actualites?type=competitions&zone=idf#onglets">Voir l'Île-de-France →</a> : null}</p>}
+          ) : <p class="vide">Aucune compétition annoncée {zoneCompet === "essonne" ? "en Essonne" : "dans cette zone"} pour le moment. {zoneCompet === "essonne" ? <a href="/actualites?type=competitions&zone=idf">Voir l'Île-de-France →</a> : null}</p>}
         </>
       ) : null}
       {filtre === "ffn" || filtre === "competitions" ? null : <div class="fil">

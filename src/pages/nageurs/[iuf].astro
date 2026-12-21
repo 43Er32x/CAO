@@ -202,7 +202,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 
   <nav class="onglets" id="contenu" aria-label="Sections de la fiche">
     <div class="conteneur onglets__liste">
-      {ONGLETS.map((o) => <a href={`?onglet=${o.id}#contenu`} aria-current={o.id === onglet ? "page" : undefined}>{o.libelle}</a>)}
+      {ONGLETS.map((o) => <a href={`?onglet=${o.id}`} aria-current={o.id === onglet ? "page" : undefined}>{o.libelle}</a>)}
       <a href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`} class="onglets__comparer">⇄ Comparer</a>
     </div>
   </nav>
@@ -239,7 +239,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                 {podiums ? <li><span>Podiums CAO</span><b>🥇 {medailles.o ?? 0} · 🥈 {medailles.a ?? 0} · 🥉 {medailles.b ?? 0}</b></li> : null}
                 {resume.clubs > 1 ? <li><span>Clubs</span><b>{resume.clubs}</b></li> : null}
               </ul>
-              <a class="lien-onglet" href="?onglet=progression#contenu">Voir sa progression →</a>
+              <a class="lien-onglet" href="?onglet=progression">Voir sa progression →</a>
             </div>
             {saisonsCAO || doyen || benjamin || stars.length ? (
               <div class="carte carte--badges">
