@@ -158,7 +158,13 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
     <div class="profil__fond" aria-hidden="true"></div>
     <div class="conteneur profil__grille">
       <div>
-        <a href="/nageurs" class="profil__retour">← Tous les nageurs</a>
+        <div class="profil__haut">
+          <a href="/nageurs" class="profil__retour">← Tous les nageurs</a>
+          <button type="button" class="profil__partager" data-partager-page data-titre={`${prenom} ${nomDeFamille(n.nom).slice(0, 1)}. · CAO Natation`} aria-label="Partager la page de ce nageur" title="Partager la page de ce nageur">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+            <span>Partager</span>
+          </button>
+        </div>
         <p class="surtitre">{n.annee} · {categorie(n.annee, n.sexe, saison)}{periodeCAO ? ` · CAO ${periodeCAO}` : " · CA Orsay"}</p>
         <div class="profil__id">
           {photo ? <img class="profil__photo" src={photo} alt={`Photo de ${prenom}`} width="120" height="120" /> : null}
@@ -187,7 +193,6 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           {compte ? (
             <form method="post"><input type="hidden" name="action" value={suivi ? "retirer" : "suivre"} /><button class={`bouton ${suivi ? "bouton--verre" : "bouton--soleil"}`} type="submit">{suivi ? "✓ Suivi" : "＋ Suivre"}</button></form>
           ) : <a class="bouton bouton--soleil" href="/compte?mode=creer">＋ Suivre ses progrès</a>}
-          <a class="bouton bouton--verre" href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`}>⇄ Comparer</a>
           <a class="bouton bouton--verre" href={`${FFN}/nat_recherche.php?idact=nat&idrch_id=${n.iuf}`} target="_blank" rel="noopener">Fiche FFN ↗</a>
         </div>
         {message ? <p class="profil__msg">{message}</p> : null}
@@ -205,7 +210,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   <nav class="onglets" id="contenu" aria-label="Sections de la fiche">
     <div class="conteneur onglets__liste">
       {ONGLETS.map((o) => <a href={`?onglet=${o.id}`} aria-current={o.id === onglet ? "page" : undefined}>{o.libelle}</a>)}
-      <a href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`} class="onglets__comparer">⇄ Comparer</a>
+      <a href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`} class="onglets__comparer" title="Comparer avec un autre nageur">⇄<span> Comparer</span></a>
     </div>
   </nav>
 
@@ -487,10 +492,10 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .profil h1 span { display: block; animation: monte 1s var(--ressort) both; }
   .profil__nom { color: transparent; -webkit-text-stroke: 2px rgba(255,255,255,.8); font-size: .62em; letter-spacing: -.02em; animation-delay: .12s !important; }
   @keyframes monte { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
-  .profil__actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; max-width: 40rem; }
+  .profil__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; max-width: 27rem; }
   .profil__actions > form { display: flex; margin: 0; }
   .profil__actions .bouton { width: 100%; height: 100%; min-height: 3.4rem; justify-content: center; text-align: center; white-space: nowrap; padding-inline: .8rem; box-sizing: border-box; }
-  @media (max-width: 560px) { .profil__actions { grid-template-columns: 1fr 1fr; } .profil__actions > :first-child { grid-column: 1 / -1; } }
+
   .profil__msg { margin-top: 1rem; color: var(--soleil); font-weight: 600; }
   .profil__stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: .8rem; }
   .stat { padding: 1.2rem 1.3rem; border-radius: 4px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(12px); }
@@ -629,6 +634,11 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .lien-fiche__code { border-top: 1px solid var(--trait); padding-top: 1rem; }
   .lien-fiche__err { color: var(--corail) !important; font-weight: 600; }
   .lien-fiche__invite { margin: 0; font-weight: 600; color: var(--fort) !important; font-size: 1rem !important; } .lien-fiche__invite a { color: #3ddc84; }
+  .profil__haut { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+  .profil__haut .profil__retour { margin-bottom: 0; }
+  .profil__partager { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .8rem; background: rgba(255,255,255,.06); border: 1px solid var(--trait); color: var(--fort); font: 700 .78rem var(--chrono); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; border-radius: 99px; transition: background .2s, color .2s; }
+  .profil__partager:hover { background: var(--soleil); color: #06080c; }
+  .profil__partager.ok { background: #3ddc84; color: #06080c; }
   .profil__id { display: flex; align-items: center; gap: 1.3rem; }
   .profil__photo { width: clamp(84px, 11vw, 132px); height: clamp(84px, 11vw, 132px); border-radius: 50%; object-fit: cover; border: 3px solid var(--soleil); box-shadow: 0 0 30px rgba(212, 255, 30, .25); flex: none; }
   .profil__bio { margin: -.4rem 0 1rem; max-width: 34rem; font-size: 1.05rem; font-style: italic; color: var(--fort); opacity: .9; }
@@ -661,5 +671,18 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .coll__actif { font-style: normal; color: var(--soleil); }
   .coll__cmp { display: grid; place-items: center; width: 3rem; background: var(--surface-2); border: 1px solid var(--trait); border-left: 0; color: var(--lagon); text-decoration: none; font: 900 1.2rem var(--titre); }
   .coll__cmp:hover { background: var(--lagon); color: #06080c; }
-  @media (max-width: 700px) { .onglets__comparer { display: none; } .filtres label { flex: 1 1 40%; } .filtres select { width: 100%; min-width: 0; } }
+  @media (max-width: 560px) { .profil__actions .bouton { font-size: .82rem; padding-inline: .6rem; } }
+  @media (max-width: 700px) { .onglets__comparer { flex: none; padding-inline: .9rem !important; } .onglets__comparer span { display: none; } .filtres label { flex: 1 1 40%; } .filtres select { width: 100%; min-width: 0; } }
 </style>
+<script>
+  // Petit bouton « Partager » : feuille de partage du téléphone, sinon copie du lien
+  document.querySelectorAll<HTMLButtonElement>("[data-partager-page]").forEach((b) => b.addEventListener("click", async () => {
+    const url = location.origin + location.pathname, titre = b.dataset.titre!;
+    if (navigator.share) { try { await navigator.share({ title: titre, url }); } catch {} return; }
+    try {
+      await navigator.clipboard.writeText(url);
+      const t = b.querySelector("span")!; b.classList.add("ok"); t.textContent = "Lien copié ✓";
+      setTimeout(() => { b.classList.remove("ok"); t.textContent = "Partager"; }, 2000);
+    } catch {}
+  }));
+</script>
