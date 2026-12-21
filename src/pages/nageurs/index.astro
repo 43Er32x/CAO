@@ -30,6 +30,10 @@ const saisonQ = (db.prepare("SELECT MAX(saison) s FROM qualifs").get() as any)?.
 const nbQ = saisonQ ? actifs.filter((n) => n.qualifs === saisonQ).length : 0;
 const CATS = ["Avenirs", "Jeunes", "Juniors", "Seniors", "Maîtres"];
 Astro.response.headers.set("Cache-Control", "public, max-age=300");
+// Photos de profil (fiches liées et vérifiées, nageurs majeurs uniquement)
+import "../../lib/liaisons.mjs";
+const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN nageurs n ON n.iuf = p.iuf
+  WHERE p.photo IS NOT NULL AND n.masque = 0 AND n.annee <= ? AND EXISTS (SELECT 1 FROM liaisons l WHERE l.iuf = p.iuf AND l.statut = 'valide')`).all(new Date().getFullYear() - 18) as any[]).map((p) => [p.iuf, `/nageurs/photo/${p.iuf}.webp?v=${p.photo}`]));
 ---
 <Base titre="Les nageurs" description="Les nageuses et nageurs du CA Orsay en compétition : records personnels, courses, qualifications.">
   <Tete surtitre={`Saison ${saison - 1} – ${saison} · ${actifs.length} nageurs en compétition`} titre="Les <em>nageurs.</em>" intro="Les nageuses et nageurs du CAO qui ont couru en compétition FFN cette saison, avec leurs records, leurs courses et leurs qualifications. Mis à jour chaque nuit." />
@@ -71,7 +75,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
             <li data-nom={n.nom.toLowerCase()} data-q={n.qualifs && n.qualifs === saisonQ ? "1" : ""} data-sexe={n.sexe ?? ""} data-cat={cat} data-fin={n.derniere ? saisonDe(n.derniere) : ""}>
               <a href={`/nageurs/${n.iuf}`} class={`carte-n carte-n--${n.sexe ?? "x"}`}>
                 <span class="carte-n__rang">#{i + 1}</span>
-                <span class="carte-n__avatar">{prenomDe(n.nom).slice(0, 1)}{nomDeFamille(n.nom).slice(0, 1)}</span>
+                <span class="carte-n__avatar">{photos.has(n.iuf) ? <img src={photos.get(n.iuf)} alt="" width="74" height="74" loading="lazy" /> : <>{prenomDe(n.nom).slice(0, 1)}{nomDeFamille(n.nom).slice(0, 1)}</>}</span>
                 <strong>{prenomDe(n.nom)}</strong>
                 <em>{nomDeFamille(n.nom)}</em>
                 <span class="carte-n__meta">{n.annee} · {cat}</span>
@@ -145,6 +149,8 @@ Astro.response.headers.set("Cache-Control", "public, max-age=300");
   .carte-n:hover { transform: translateY(-8px); box-shadow: 0 40px 80px -30px rgba(2,10,28,.5); }
   .carte-n__rang { position: absolute; top: 1rem; right: 1.2rem; font-family: var(--titre); font-weight: 800; color: rgba(255,255,255,.85); }
   .carte-n__avatar { position: relative; width: 74px; height: 74px; border-radius: 4px; display: grid; place-items: center; margin: 1.5rem 0 1rem; background: var(--abysse); color: #fff; font-family: var(--titre); font-weight: 800; font-size: 1.7rem; letter-spacing: -.04em; border: 4px solid #fff; box-shadow: 0 14px 30px -12px rgba(2,10,28,.6); transition: transform .5s var(--ressort); }
+  .carte-n__avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .carte-n__avatar:has(img) { overflow: hidden; }
   .carte-n:hover .carte-n__avatar { transform: rotate(-6deg) scale(1.06); }
   .carte-n strong { font-family: var(--titre); font-size: 1.5rem; line-height: 1.05; color: var(--fort); letter-spacing: -.03em; }
   .carte-n em { font-style: normal; font-weight: 600; color: var(--doux); text-transform: uppercase; letter-spacing: .05em; font-size: .85rem; }
