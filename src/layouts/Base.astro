@@ -43,6 +43,30 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
     {image ? <><meta property="og:image" content={new URL(image, Astro.site).href} /><meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" /><meta name="twitter:card" content="summary_large_image" /></> : null}
     <style is:global>@view-transition { navigation: auto; }</style>
       <script is:inline>if (/(?:^|; )cao_connecte=/.test(document.cookie)) document.documentElement.classList.add("connecte");</script>
+    <script is:inline>
+      // Onglets et filtres (même page, autre ?paramètre) : on garde la position de défilement au lieu de remonter en haut
+      (function () {
+        var CLE = "cao-defil";
+        var garder = function () { try { sessionStorage.setItem(CLE, JSON.stringify({ p: location.pathname, y: scrollY, t: Date.now() })); } catch (e) {} };
+        document.addEventListener("click", function (e) {
+          var a = e.target.closest && e.target.closest("a[href]");
+          if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || a.target === "_blank") return;
+          if (a.origin === location.origin && a.pathname === location.pathname && !a.hash) garder();
+        });
+        document.addEventListener("submit", function (e) {
+          var f = e.target; if (f && (f.method || "get").toLowerCase() === "get" && new URL(f.action || location.href, location.href).pathname === location.pathname) garder();
+        });
+        try {
+          var s = JSON.parse(sessionStorage.getItem(CLE) || "null");
+          sessionStorage.removeItem(CLE);
+          if (s && s.p === location.pathname && Date.now() - s.t < 15000 && !location.hash) {
+            if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+            var aller = function () { scrollTo(0, s.y); };
+            document.addEventListener("DOMContentLoaded", aller); addEventListener("load", aller);
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <header class="entete" data-entete>
