@@ -1,7 +1,7 @@
 ---
 /** Partage d'un résultat : réseaux, lien, et visuel (téléchargeable ou partagé directement depuis un téléphone). */
-interface Props { url: string; titre: string; visuel: string; compact?: boolean; legende?: string }
-const { url, titre, visuel, compact = false, legende = "" } = Astro.props;
+interface Props { url: string; titre: string; visuel: string; compact?: boolean }
+const { url, titre, visuel, compact = false } = Astro.props;
 const lien = new URL(url, Astro.site).href;
 const e = encodeURIComponent;
 const RESEAUX = [
@@ -12,18 +12,11 @@ const RESEAUX = [
 ---
 <div class={`partage${compact ? " partage--compact" : ""}`} data-partage data-url={lien} data-titre={titre} data-visuel={visuel}>
   {!compact ? <img class="partage__visuel" src={visuel} alt={`Visuel à partager : ${titre}`} width="1080" height="1350" loading="lazy" /> : null}
-  <div class="partage__droite">
-  {legende ? (
-    <label class="partage__legende">Légende Instagram <small>modifiable, copiée quand tu cliques sur Instagram</small>
-      <textarea data-legende rows="7" maxlength="2200">{legende}</textarea>
-    </label>
-  ) : null}
   <div class="partage__actions">
     <button type="button" class="bouton bouton--soleil" data-natif hidden>Partager l'image</button>
     <a class="bouton bouton--verre" href={visuel + (visuel.includes("?") ? "&" : "?") + "telecharger=1"} download>Télécharger le visuel</a>
     <button type="button" class="partage__reseau partage__insta" data-insta>Instagram</button>
     {RESEAUX.map(([n, h]) => <a class="partage__reseau" href={h} target="_blank" rel="noopener">{n}</a>)}
-  </div>
   </div>
   <p class="partage__aide" data-aide>Instagram : sur téléphone, le bouton ouvre le partage de l'image, choisis Instagram (publication ou story). Sur ordinateur, le visuel est téléchargé : publie-le depuis l'appli.</p>
 </div>
@@ -33,19 +26,14 @@ const RESEAUX = [
     const natif = bloc.querySelector<HTMLButtonElement>("[data-natif]")!;
     // Instagram n'accepte pas de publication pré-remplie depuis un site : on passe par la feuille de partage du téléphone (image jointe)
     const insta = bloc.querySelector<HTMLButtonElement>("[data-insta]")!;
-    const zone = bloc.querySelector<HTMLTextAreaElement>("[data-legende]");
     insta.addEventListener("click", async () => {
-      // La légende est copiée tout de suite (pendant le clic), à coller dans Instagram
-      let copie = false;
-      if (zone) { try { await navigator.clipboard.writeText(zone.value); copie = true; } catch {} }
       const aide = bloc.querySelector<HTMLElement>("[data-aide]")!;
-      if (copie) aide.textContent = "✓ Légende copiée : dans Instagram, appuie longuement dans la zone de texte puis « Coller ».";
       try {
         const blob = await (await fetch(visuel)).blob();
         const fichier = new File([blob], "cao-natation.png", { type: "image/png" });
         if (navigator.canShare?.({ files: [fichier] })) { await navigator.share({ files: [fichier] }); return; }
         const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "cao-natation.png" }); a.click();
-        aide.textContent = `✓ Visuel téléchargé${copie ? " et légende copiée" : ""} : envoie-le sur ton téléphone puis publie-le depuis l'appli Instagram.`;
+        aide.textContent = "✓ Visuel téléchargé : envoie-le sur ton téléphone puis publie-le depuis l'appli Instagram (publication ou story).";
       } catch {}
     });
     if (navigator.share) {
@@ -70,10 +58,6 @@ const RESEAUX = [
   .partage__reseau:hover { background: var(--soleil); color: #06080c; }
   .partage__insta { background: linear-gradient(45deg, #f9ce34, #ee2a7b 55%, #6228d7); color: #fff; border-color: transparent; }
   .partage__insta:hover { background: linear-gradient(45deg, #f9ce34, #ee2a7b 55%, #6228d7); color: #fff; filter: brightness(1.1); }
-  .partage__droite { display: grid; gap: 1rem; align-content: center; }
-  .partage__legende { display: grid; gap: .4rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
-  .partage__legende small { font: 400 .78rem var(--corps); text-transform: none; letter-spacing: 0; }
-  .partage__legende textarea { font: 400 .92rem/1.45 var(--corps); text-transform: none; letter-spacing: 0; padding: .8rem .9rem; background: var(--surface-2); color: var(--fort); border: 1px solid var(--trait); resize: vertical; }
   .partage__aide { grid-column: 2; color: var(--doux); font-size: .85rem; margin: 0; }
   @media (max-width: 760px) { .partage { grid-template-columns: 1fr; } .partage__aide { grid-column: 1; } }
 </style>

@@ -7,7 +7,7 @@ import { lienValide, liaisonDe, ficheVerifiee, ageDe, profilDe } from "../../lib
 import { FFN } from "../../lib/ffn.mjs";
 import Progression from "../../components/Progression.astro";
 import Partage from "../../components/Partage.astro";
-import { derniereCompetitionNageur, epreuveCourte, ecart, tempsCourt } from "../../lib/actus.mjs";
+import { derniereCompetitionNageur, epreuveCourte, ecart } from "../../lib/actus.mjs";
 import { chronosNageur, trierEpreuves, saisonDe, NAGES, assurerHistorique, recordsClub, badgeClub, statsBadges, rarete } from "../../lib/chronos.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr, categorie, saisonCourante } from "../../lib/nageur";
 
@@ -63,16 +63,6 @@ const prenom = prenomDe(n.nom);
 const medailles = (db.prepare("SELECT SUM(place = 1) o, SUM(place = 2) a, SUM(place = 3) b FROM courses WHERE iuf = ?").get(iuf) as any) ?? {};
 const podiums = (medailles.o ?? 0) + (medailles.a ?? 0) + (medailles.b ?? 0);
 const derniere = derniereCompetitionNageur(iuf) as any;
-// Légende proposée pour Instagram (modifiable avant de partager)
-const legende = derniere ? [
-  `🏊 ${derniere.titre}`,
-  `📍 ${derniere.competition}${derniere.bassin ? ` (bassin ${derniere.bassin} m)` : ""} · ${new Date(derniere.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`,
-  "",
-  ...(derniere.lignes as any[]).slice(0, 8).map((l) => `⏱️ ${epreuveCourte(l.epreuve)} : ${tempsCourt(l.temps)}${l.place ? ` · ${l.place}${l.place === 1 ? "re" : "e"}` : ""}${l.rp ? ` · 🔥 record perso (−${ecart(l.rp.gain)})` : ""}`),
-  "",
-  `👉 Tous mes temps : cao.getyourunicorn.com/nageurs/${iuf}`,
-  "#natation #swimming #CAONatation #CAOrsay #Orsay",
-].join("\n") : "";
 const entraineurs = db.prepare(`SELECT e.nom, x.debut, x.fin, x.groupe FROM encadrements x JOIN entraineurs e ON e.id = x.entraineur_id
   WHERE x.iuf = ? AND e.visible = 1 ORDER BY COALESCE(x.fin, 9999) DESC, x.debut DESC`).all(iuf) as any[];
 const rec = n.sexe ? recordsClub(n.sexe) : null;
@@ -237,7 +227,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                   <li><span class={l.relais ? "place place--x" : placeCls(l.place)}>{l.place}</span><span>{epreuveCourte(l.epreuve)} <small>{l.phase}</small></span><b>{sansZero(l.temps)}{l.rp ? <i class="rp-b">RP −{ecart(l.rp.gain)}</i> : null}</b></li>
                 ))}</ul>
                 <h3 class="derniere__titre">Partager ses performances</h3>
-                <Partage url={`/nageurs/${n.iuf}`} titre={`${derniere.titre} · CAO Natation`} visuel={`/nageurs/${n.iuf}/visuel.png?v=${versionVisuel}`} legende={legende} />
+                <Partage url={`/nageurs/${n.iuf}`} titre={`${derniere.titre} · CAO Natation`} visuel={`/nageurs/${n.iuf}/visuel.png?v=${versionVisuel}`} />
               </div>
             ) : <p class="vide">Pas encore de compétition récente avec le CAO.</p>}
             <a class="raccourci" href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`}>
