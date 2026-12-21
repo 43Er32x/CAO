@@ -42,6 +42,8 @@ const prenom = prenomDe(n.nom);
 const medailles = (db.prepare("SELECT SUM(place = 1) o, SUM(place = 2) a, SUM(place = 3) b FROM courses WHERE iuf = ?").get(iuf) as any) ?? {};
 const podiums = (medailles.o ?? 0) + (medailles.a ?? 0) + (medailles.b ?? 0);
 const derniere = derniereCompetitionNageur(iuf) as any;
+const entraineurs = db.prepare(`SELECT e.nom, x.debut, x.fin, x.groupe FROM encadrements x JOIN entraineurs e ON e.id = x.entraineur_id
+  WHERE x.iuf = ? AND e.visible = 1 ORDER BY COALESCE(x.fin, 9999) DESC, x.debut DESC`).all(iuf) as any[];
 const resume = db.prepare(`SELECT COUNT(*) nb, MIN(date) premier, COUNT(DISTINCT COALESCE(idcpt, date || lieu)) compets, COUNT(DISTINCT club) clubs FROM chronos WHERE iuf = ?`).get(iuf) as any;
 const ancienNageur = (n.cao_fin ?? "9999") < `${saison - 1}-09-01`;
 const ailleurs = n.club && n.club !== "CA ORSAY" ? n.club : null;
@@ -167,6 +169,12 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               </ul>
               <a class="lien-onglet" href="?onglet=progression#contenu">Voir sa progression →</a>
             </div>
+            {entraineurs.length ? (
+              <div class="carte">
+                <h3>🧑‍🏫 Entraîneurs</h3>
+                <ul class="bref">{entraineurs.map((e) => <li><span>{e.fin ? (e.fin === e.debut ? e.debut : `${e.debut} – ${e.fin}`) : `depuis ${e.debut}`}{e.groupe ? <small class="groupe-e"> · {e.groupe}</small> : null}</span><b class="ent-nom">{e.nom}</b></li>)}</ul>
+              </div>
+            ) : null}
             <div class="carte">
               <h3>🏆 Qualifications</h3>
               {qualifs.length ? <ul class="liste-coches">{qualifs.map((q) => <li><strong>{q.competition}</strong> ({q.saison - 1}/{q.saison})<br /><small>{JSON.parse(q.epreuves).join(", ")}</small></li>)}</ul> : <p class="vide">Pas de qualification publiée.</p>}
@@ -421,6 +429,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .bref { list-style: none; padding: 0; margin: 0 0 1rem; }
   .bref li { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--trait); font-size: .92rem; }
   .bref span { color: var(--doux); } .bref b { font-family: var(--chrono); color: var(--fort); text-align: right; }
+  .ent-nom { font-family: inherit !important; font-weight: 700; }
+  .groupe-e { color: var(--doux); }
   .lien-onglet { color: var(--lagon); font-weight: 700; text-decoration: none; font-size: .9rem; }
   .chronos h2 { font-size: 2rem; margin-bottom: .2rem; }
   .filtres { display: flex; flex-wrap: wrap; gap: .8rem 1rem; align-items: end; margin-bottom: 1rem; }

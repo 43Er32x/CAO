@@ -52,6 +52,14 @@ CREATE TABLE IF NOT EXISTS chronos (
 );
 CREATE INDEX IF NOT EXISTS chronos_iuf ON chronos (iuf, epreuve, bassin, date);
 CREATE INDEX IF NOT EXISTS chronos_cpt ON chronos (idcpt, club);
+CREATE TABLE IF NOT EXISTS entraineurs (
+  id INTEGER PRIMARY KEY, nom TEXT NOT NULL UNIQUE COLLATE NOCASE, visible INTEGER NOT NULL DEFAULT 0, cree_le TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS encadrements (
+  id INTEGER PRIMARY KEY, entraineur_id INTEGER NOT NULL REFERENCES entraineurs(id) ON DELETE CASCADE, iuf TEXT NOT NULL,
+  debut INTEGER NOT NULL, fin INTEGER, groupe TEXT NOT NULL DEFAULT '', UNIQUE (entraineur_id, iuf, debut, groupe)
+);
+CREATE INDEX IF NOT EXISTS encadrements_iuf ON encadrements (iuf);
 CREATE TABLE IF NOT EXISTS synchros (id INTEGER PRIMARY KEY, debut TEXT NOT NULL, fin TEXT, nageurs INTEGER, erreurs INTEGER, note TEXT);
 `);
 
