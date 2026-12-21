@@ -30,11 +30,11 @@ export const liaisonDe = (compteId, iuf) => compteId ? db.prepare("SELECT * FROM
 export const ficheVerifiee = (iuf) => !!db.prepare("SELECT 1 FROM liaisons WHERE iuf = ? AND statut = 'valide'").get(iuf);
 // Profil public facultatif d'une fiche liée : photo (majeurs), Strava, Instagram
 db.exec(`CREATE TABLE IF NOT EXISTS profils (iuf TEXT PRIMARY KEY, photo INTEGER, strava TEXT, instagram TEXT, maj_le TEXT NOT NULL DEFAULT (datetime('now')))`);
-for (const sql of ["ALTER TABLE entraineurs ADD COLUMN email TEXT"]) { try { db.exec(sql); } catch {} }
+for (const sql of ["ALTER TABLE entraineurs ADD COLUMN email TEXT", "ALTER TABLE profils ADD COLUMN bio TEXT"]) { try { db.exec(sql); } catch {} }
 export const profilDe = (iuf) => db.prepare("SELECT * FROM profils WHERE iuf = ?").get(iuf) ?? null;
 export function majProfil(iuf, champs) {
   db.prepare("INSERT INTO profils (iuf) VALUES (?) ON CONFLICT(iuf) DO NOTHING").run(iuf);
-  for (const [k, v] of Object.entries(champs)) if (["photo", "strava", "instagram"].includes(k)) db.prepare(`UPDATE profils SET ${k} = ?, maj_le = datetime('now') WHERE iuf = ?`).run(v, iuf);
+  for (const [k, v] of Object.entries(champs)) if (["photo", "strava", "instagram", "bio"].includes(k)) db.prepare(`UPDATE profils SET ${k} = ?, maj_le = datetime('now') WHERE iuf = ?`).run(v, iuf);
 }
 /** Lien Strava : profil athlète (strava.com/athletes/…), numéro seul, ou lien de partage de l'appli (strava.app.link/…) → URL propre */
 export async function urlStrava(v) {
@@ -51,6 +51,14 @@ export async function urlStrava(v) {
     if (trouve) return `https://www.strava.com/athletes/${trouve[1]}`;
   } catch {}
   return court;
+}
+/** Bio courte (140 caractères) : texte simple, sans lien ni coordonnées */
+export function bioPropre(v) {
+  const s = String(v ?? "").replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!s) return null;
+  if ([...s].length > 140) throw new Error("Ta bio dépasse 140 caractères.");
+  if (/https?:|www\.|\.(com|fr|net|org|io|me|ly)\b|@\w+\.\w|(?:\d[\s.-]?){9,}/i.test(s)) throw new Error("Pas de lien, d'adresse e-mail ni de numéro de téléphone dans la bio.");
+  return s;
 }
 /** Compte Instagram : @pseudo ou URL → pseudo, sinon null */
 export function pseudoInstagram(v) {

@@ -6,7 +6,7 @@ import Abonnement from "../../components/Abonnement.astro";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession } from "../../lib/auth.mjs";
 import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
-import { liaisonsDuCompte, qrDemande, demanderMaFiche, profilDe, majProfil, urlStrava, pseudoInstagram, ageDe } from "../../lib/liaisons.mjs";
+import { liaisonsDuCompte, qrDemande, demanderMaFiche, profilDe, majProfil, urlStrava, pseudoInstagram, bioPropre, ageDe } from "../../lib/liaisons.mjs";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
@@ -52,7 +52,7 @@ if (Astro.request.method === "POST") {
     else if (action === "photo-suppr") { rmSync(join(DOSSIER_PHOTOS, `${l.iuf}.webp`), { force: true }); majProfil(l.iuf, { photo: null }); message = "Photo supprimée."; }
     else {
       try {
-        const champs: Record<string, unknown> = { strava: await urlStrava(f.get("strava")), instagram: pseudoInstagram(f.get("instagram")) };
+        const champs: Record<string, unknown> = { bio: bioPropre(f.get("bio")), strava: await urlStrava(f.get("strava")), instagram: pseudoInstagram(f.get("instagram")) };
         const photo = f.get("photo");
         if (photo instanceof File && photo.size > 0) {
           if ((ageDe(l.annee) ?? 0) < 18) throw new Error("La photo de profil est réservée aux nageurs majeurs.");
@@ -137,6 +137,7 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
               {majeur ? (
                 <label>Photo de profil<input type="file" name="photo" accept="image/*" /><small>Carrée de préférence ; recadrée automatiquement, données de localisation supprimées.</small></label>
               ) : <p class="petit">📷 La photo de profil sera disponible à tes 18 ans.</p>}
+              <label>Bio <span class="compteur" data-compteur>{[...(profil?.bio ?? "")].length}/140</span><textarea name="bio" rows="2" maxlength="140" placeholder="Ex. : Brasseur depuis 2009, objectif 50 Bra. sous les 40 s">{profil?.bio ?? ""}</textarea></label>
               <label>Strava<input name="strava" value={profil?.strava ?? ""} placeholder="strava.app.link/… (Partager mon profil dans l'appli)" /></label>
               <label>Instagram<input name="instagram" value={profil?.instagram ? `@${profil.instagram}` : ""} placeholder="@ton.pseudo" /></label>
               <button class="bouton bouton--soleil" type="submit">Enregistrer</button>
@@ -211,6 +212,8 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
   .mf-carte em { display: block; font-style: normal; color: #3ddc84; font-size: .85rem; }
   .mf-profil { display: grid; gap: .9rem; max-width: 30rem; margin-bottom: .6rem; }
   .mf-profil label { display: grid; gap: .35rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .mf-profil textarea { font: 400 1rem inherit; padding: .65rem .8rem; border: 1px solid var(--trait); text-transform: none; letter-spacing: 0; resize: vertical; }
+  .compteur { float: right; font-weight: 400; } .compteur.plein { color: var(--corail); }
   .mf-profil input { font: 400 1rem inherit; padding: .65rem .8rem; border: 1px solid var(--trait); text-transform: none; letter-spacing: 0; }
   .mf-profil small { font: 400 .78rem inherit; text-transform: none; letter-spacing: 0; }
   .mf-profil .bouton { justify-self: start; }
@@ -244,3 +247,8 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
   .danger summary { cursor: pointer; color: var(--doux); font-size: .9rem; }
   @media (max-width: 900px) { .mes { grid-template-columns: 1fr; } .nageur { grid-template-columns: 3rem 1fr auto; } .nageur__stat:last-child { display: none; } }
 </style>
+<script>
+  const zone = document.querySelector<HTMLTextAreaElement>('.mf-profil textarea[name="bio"]');
+  const cpt = document.querySelector<HTMLElement>("[data-compteur]");
+  if (zone && cpt) zone.addEventListener("input", () => { const n = [...zone.value].length; cpt.textContent = `${n}/140`; cpt.classList.toggle("plein", n >= 140); });
+</script>
