@@ -8,7 +8,6 @@ const RESEAUX = [
   ["WhatsApp", `https://wa.me/?text=${e(titre + " " + lien)}`],
   ["Facebook", `https://www.facebook.com/sharer/sharer.php?u=${e(lien)}`],
   ["X", `https://x.com/intent/post?text=${e(titre)}&url=${e(lien)}`],
-  ["LinkedIn", `https://www.linkedin.com/sharing/share-offsite/?url=${e(lien)}`],
 ];
 ---
 <div class={`partage${compact ? " partage--compact" : ""}`} data-partage data-url={lien} data-titre={titre} data-visuel={visuel}>
