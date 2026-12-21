@@ -1,0 +1,23 @@
+{
+  "name": "CAO Natation",
+  "short_name": "CAO Natation",
+  "description": "CA Orsay Natation : actus, résultats et nageurs du club",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#06080c",
+  "theme_color": "#020a1c",
+  "icons": [
+    {
+      "src": "/icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -77,5 +77,7 @@ try {
 
 db.prepare("DELETE FROM courses WHERE iuf NOT IN (SELECT iuf FROM nageurs)").run();
 db.prepare("DELETE FROM sessions WHERE expire_le < datetime('now')").run();
+// Abonnés : une notification par nouvelle actu de résultats
+try { notes.push(await (await import("../src/lib/notifs.mjs")).notifierResultats()); } catch (e) { notes.push(`notifications : ${e.message}`); }
 db.prepare("UPDATE synchros SET fin = datetime('now'), nageurs = ?, erreurs = ?, note = ? WHERE id = ?").run(fiches, erreurs, `${compets} compétitions, ${requetes} requêtes | ${notes.join(" | ")}`.slice(0, 4000), synchro);
 console.log(`FFN : ${fiches} fiche(s), ${compets} compétition(s), ${requetes} requête(s), ${erreurs} erreur(s). ${notes.join(" | ")}`);

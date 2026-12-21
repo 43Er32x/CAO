@@ -30,6 +30,11 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
     <title>{titreComplet}</title>
     <meta name="description" content={description} />
     <link rel="icon" href="/favicon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icone-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="CAO Natation" />
+    <link rel="alternate" type="application/rss+xml" title="Actus du CAO Natation" href="/actualites/flux.xml" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={CLUB.nom} />
     <meta property="og:title" content={titre ?? titreComplet} />

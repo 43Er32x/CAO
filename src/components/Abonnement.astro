@@ -1,0 +1,90 @@
+---
+/** Carte d'abonnement aux actualités : notifications push (thèmes au choix) + flux RSS. */
+import { clesVapid, THEMES, nbAbonnes } from "../lib/notifs.mjs";
+interface Props { compact?: boolean }
+const { compact = false } = Astro.props;
+const { pub } = clesVapid();
+---
+<section class:list={["abo", { "abo--compact": compact }]} id="abonnement" data-cle={pub}>
+  <div class="abo__icone" aria-hidden="true">🔔</div>
+  <div class="abo__corps">
+    <h2 class="abo__titre">Ne ratez plus une actu du club</h2>
+    <p class="abo__texte">Recevez une notification sur votre téléphone ou votre ordinateur à chaque nouvelle actu. Sans e-mail, sans compte, désabonnement en un clic.</p>
+    <fieldset class="abo__themes">
+      <legend class="sr">Thèmes</legend>
+      {Object.entries(THEMES).map(([k, l]) => <label class="case"><input type="checkbox" name="theme" value={k} checked /> {k === "resultats" ? "🏊" : "📣"} {l}</label>)}
+    </fieldset>
+    <div class="abo__actions">
+      <button type="button" class="bouton bouton--soleil" data-abo="activer">🔔 Activer les notifications</button>
+      <button type="button" class="bouton bouton--verre" data-abo="maj" hidden>Enregistrer mes choix</button>
+      <button type="button" class="bouton bouton--contour" data-abo="couper" hidden>Se désabonner</button>
+      <a class="abo__rss" href="/actualites/flux.xml" title="Flux RSS des actualités">◉ Flux RSS</a>
+    </div>
+    <p class="abo__etat" role="status" aria-live="polite"></p>
+  </div>
+</section>
+<script>
+  const boite = document.getElementById("abonnement");
+  if (boite) {
+    const etat = boite.querySelector<HTMLElement>(".abo__etat")!;
+    const b = (k: string) => boite.querySelector<HTMLButtonElement>(`[data-abo="${k}"]`)!;
+    const themes = () => [...boite.querySelectorAll<HTMLInputElement>('input[name="theme"]:checked')].map((i) => i.value);
+    const dire = (t: string, ok = false) => { etat.textContent = t; etat.classList.toggle("ok", ok); };
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent), installee = matchMedia("(display-mode: standalone)").matches || (navigator as any).standalone;
+    const compatible = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    const vers = (s: string) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
+    const envoyer = (m: string, corps: unknown) => fetch("/api/abonnement", { method: m, headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) }).then((r) => r.json());
+    const afficher = (abonne: boolean) => { b("activer").hidden = abonne; b("maj").hidden = !abonne; b("couper").hidden = !abonne; boite.classList.toggle("abo--actif", abonne); };
+    let enr: ServiceWorkerRegistration | null = null;
+    if (!compatible) {
+      b("activer").disabled = true;
+      dire(ios && !installee ? "Sur iPhone : touchez Partager puis « Sur l'écran d'accueil », ouvrez le site depuis l'icône, puis activez les notifications ici." : "Ce navigateur ne gère pas les notifications. Utilisez le flux RSS.");
+    } else {
+      navigator.serviceWorker.register("/sw.js").then(async (r) => {
+        enr = r;
+        const sub = await r.pushManager.getSubscription();
+        if (sub && Notification.permission === "granted") {
+          const { themes: t } = await envoyer("PUT", { endpoint: sub.endpoint }).catch(() => ({ themes: null }));
+          if (t) { boite.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((i) => (i.checked = t.includes(i.value))); afficher(true); dire("✓ Notifications activées sur cet appareil.", true); }
+        } else if (Notification.permission === "denied") dire("Les notifications sont bloquées pour ce site dans les réglages du navigateur.");
+      });
+      const abonner = async () => {
+        if (!themes().length) return dire("Choisissez au moins un thème.");
+        try {
+          if ((await Notification.requestPermission()) !== "granted") return dire("Notifications refusées : vous pouvez les réautoriser dans les réglages du navigateur.");
+          const r = enr ?? (await navigator.serviceWorker.ready);
+          const sub = (await r.pushManager.getSubscription()) ?? (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vers(boite.dataset.cle!) }));
+          const res = await envoyer("POST", { abonnement: sub.toJSON(), themes: themes() });
+          if (!res.ok) throw new Error(res.erreur);
+          afficher(true); dire("✓ C'est fait ! Vous recevrez les prochaines actus sur cet appareil.", true);
+        } catch (e: any) { dire(`Impossible d'activer les notifications (${e?.message ?? "erreur"}).`); }
+      };
+      b("activer").addEventListener("click", abonner);
+      b("maj").addEventListener("click", abonner);
+      b("couper").addEventListener("click", async () => {
+        const r = enr ?? (await navigator.serviceWorker.ready); const sub = await r.pushManager.getSubscription();
+        if (sub) { await envoyer("DELETE", { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+        afficher(false); dire("Désabonné : vous ne recevrez plus de notifications.");
+      });
+    }
+  }
+</script>
+<style>
+  .abo { display: grid; grid-template-columns: auto 1fr; gap: 1.2rem 1.4rem; padding: 1.5rem 1.6rem; background: linear-gradient(135deg, rgba(0, 224, 255, .08), rgba(212, 255, 30, .05)); border: 1px solid var(--trait); border-left: 4px solid var(--lagon); margin-bottom: 2.5rem; }
+  .abo--actif { border-left-color: var(--soleil); }
+  .abo__icone { font-size: 2.2rem; line-height: 1; padding-top: .2rem; }
+  .abo__titre { font-size: clamp(1.3rem, 2.6vw, 1.8rem); margin: 0 0 .4rem; }
+  .abo__texte { color: var(--doux); margin: 0 0 .9rem; max-width: 60ch; }
+  .abo__themes { border: 0; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; }
+  .abo__themes .case { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; cursor: pointer; }
+  .abo__themes input { width: 1.1rem; height: 1.1rem; accent-color: var(--soleil); }
+  .abo__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1rem; }
+  .abo__rss { color: #ff9b3d; font: 700 .8rem var(--chrono); text-decoration: none; text-transform: uppercase; letter-spacing: .06em; }
+  .abo__rss:hover { text-decoration: underline; }
+  .abo__etat { margin: .8rem 0 0; font-size: .88rem; color: var(--doux); min-height: 1.2em; }
+  .abo__etat:empty { display: none; }
+  .abo__etat.ok { color: var(--soleil); font-weight: 600; }
+  .abo [hidden] { display: none !important; }
+  button[disabled] { opacity: .45; cursor: not-allowed; }
+  @media (max-width: 640px) { .abo { grid-template-columns: 1fr; padding: 1.2rem 1.1rem; gap: .6rem; } .abo__icone { font-size: 1.8rem; } .abo__actions .bouton { width: 100%; justify-content: center; } }
+</style>

@@ -1,0 +1,72 @@
+---
+/** Console : abonnés aux notifications et envoi manuel d'une actu du club. */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import { db } from "../../lib/db.mjs";
+import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
+import { envoyer, nbAbonnes, THEMES } from "../../lib/notifs.mjs";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect("/compte?retour=/console/notifications");
+if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+let message = "", erreur = "";
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  const t = (k: string) => String(f.get(k) ?? "").trim();
+  const theme = t("theme") in THEMES ? t("theme") : "club";
+  const lien = t("lien").startsWith("/") ? t("lien") : "/actualites";
+  if (!t("titre")) erreur = "Le titre est obligatoire.";
+  else {
+    try {
+      const r = await envoyer({ theme, titre: t("titre").slice(0, 90), texte: t("texte").slice(0, 240), lien });
+      message = `Notification envoyée à ${r?.reussis ?? 0} appareil(s) sur ${r?.destinataires ?? 0}.`;
+    } catch (e: any) { erreur = `Échec de l'envoi : ${e.message}`; }
+  }
+}
+const nb = nbAbonnes() as any;
+const historique = db.prepare("SELECT * FROM notifications WHERE destinataires > 0 OR cle IS NULL ORDER BY id DESC LIMIT 30").all() as any[];
+const fmt = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+---
+<Base titre="Console · Notifications">
+  <section class="section section--ecume" style="padding-top:8rem">
+    <div class="conteneur">
+      <p><a href="/console">← Console</a></p>
+      <h1>Notifications</h1>
+      <div class="stats">
+        <div><b>{nb.n ?? 0}</b><span>appareils abonnés</span></div>
+        <div><b>{nb.resultats ?? 0}</b><span>🏊 résultats du CAO</span></div>
+        <div><b>{nb.club ?? 0}</b><span>📣 vie du club</span></div>
+      </div>
+      <p class="aide">Les résultats des compétitions partent tout seuls après la synchro FFN de 6 h. Utilisez ce formulaire pour les nouvelles du club (fête, stage, fermeture de bassin…).</p>
+      {message ? <p class="msg ok">{message}</p> : null}
+      {erreur ? <p class="msg ko">{erreur}</p> : null}
+      <form method="post" class="envoi">
+        <label>Thème<select name="theme">{Object.entries(THEMES).map(([k, l]) => <option value={k} selected={k === "club"}>{l}</option>)}</select></label>
+        <label>Titre<input name="titre" maxlength="90" required placeholder="Fête du club vendredi 12 juin" /></label>
+        <label>Texte<textarea name="texte" maxlength="240" rows="3" placeholder="Rendez-vous à 18 h à la piscine…"></textarea></label>
+        <label>Lien (page du site)<input name="lien" value="/actualites" /></label>
+        <button class="bouton bouton--soleil" onclick="return confirm('Envoyer cette notification à tous les abonnés du thème ?')">Envoyer la notification</button>
+      </form>
+      <h2>Derniers envois</h2>
+      {historique.length ? (
+        <table class="hist"><thead><tr><th>Date</th><th>Thème</th><th>Titre</th><th>Reçus</th></tr></thead>
+          <tbody>{historique.map((h) => <tr><td>{fmt(h.envoyee_le)}</td><td>{THEMES[h.theme as keyof typeof THEMES] ?? h.theme}</td><td>{h.titre}</td><td>{h.reussis} / {h.destinataires}</td></tr>)}</tbody></table>
+      ) : <p class="aide">Aucun envoi pour l'instant.</p>}
+    </div>
+  </section>
+</Base>
+<style>
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .8rem; margin: 1.5rem 0; }
+  .stats div { background: var(--surface); border: 1px solid var(--trait); padding: 1rem 1.2rem; }
+  .stats b { display: block; font: 800 2rem var(--titre); color: var(--soleil); }
+  .stats span { color: var(--doux); font-size: .85rem; }
+  .aide { color: var(--doux); font-size: .9rem; }
+  .msg { padding: .8rem 1rem; } .msg.ok { background: rgba(212,255,30,.1); color: var(--soleil); } .msg.ko { background: rgba(255,42,61,.12); color: var(--corail); }
+  .envoi { display: grid; gap: 1rem; max-width: 40rem; margin: 1.5rem 0 3rem; }
+  .envoi label { display: grid; gap: .35rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .envoi input, .envoi select, .envoi textarea { font: 400 1rem inherit; padding: .7rem .8rem; border: 1px solid var(--trait); text-transform: none; letter-spacing: 0; }
+  .envoi .bouton { justify-self: start; }
+  .hist { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .hist th { text-align: left; font: 700 .7rem var(--chrono); text-transform: uppercase; color: var(--doux); padding: .6rem; border-bottom: 1px solid var(--trait); }
+  .hist td { padding: .6rem; border-bottom: 1px solid var(--trait); }
+</style>
