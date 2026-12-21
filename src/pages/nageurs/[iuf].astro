@@ -6,6 +6,8 @@ import { db } from "../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../lib/auth.mjs";
 import { FFN } from "../../lib/ffn.mjs";
 import Progression from "../../components/Progression.astro";
+import Partage from "../../components/Partage.astro";
+import { derniereCompetitionNageur, epreuveCourte, ecart } from "../../lib/actus.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr, categorie, saisonCourante } from "../../lib/nageur";
 
 const iuf = String(Astro.params.iuf).replace(/\D/g, "");
@@ -38,9 +40,10 @@ const saison = saisonCourante();
 const prenom = prenomDe(n.nom);
 const totalPts = perfs.reduce((s, p) => s + (p.points ?? 0), 0);
 const medailles = (db.prepare("SELECT SUM(place = 1) o, SUM(place = 2) a, SUM(place = 3) b FROM courses WHERE iuf = ?").get(iuf) as any) ?? {};
+const derniere = derniereCompetitionNageur(iuf) as any;
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
-<Base titre={`${prenom} ${nomDeFamille(n.nom)}`} description={`${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation : records personnels, courses et qualifications.`}>
+<Base titre={`${prenom} ${nomDeFamille(n.nom)}`} description={derniere ? `${derniere.titre} · CA Orsay Natation` : `${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation : records personnels, courses et qualifications.`} image={derniere ? `/nageurs/${n.iuf}/visuel.png?format=apercu` : undefined}>
   <section class={`profil grain profil--${n.sexe ?? "x"}`}>
     <div class="profil__fond" aria-hidden="true"></div>
     <div class="conteneur profil__grille">
@@ -70,6 +73,17 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   <section class="section section--ecume">
     <div class="conteneur fiche">
       <div>
+        {derniere ? (
+          <div class="bassin-bloc derniere" data-reveler>
+            <h2>Sa dernière compétition</h2>
+            <p class="derniere__compet"><b>{derniere.competition}</b> · {derniere.lieu} · {dateFr(derniere.date)}</p>
+            <ul class="derniere__lignes">{derniere.lignes.map((l: any) => (
+              <li><span class={`place place--${l.place <= 3 && !l.relais ? l.place : "x"}`}>{l.place}</span><span>{epreuveCourte(l.epreuve)} <small>{l.phase}</small></span><b>{sansZero(l.temps)}{l.rp ? <i class="rp-b">RP −{ecart(l.rp.gain)}</i> : null}</b></li>
+            ))}</ul>
+            <h3 class="derniere__titre">Partager ses performances</h3>
+            <Partage url={`/nageurs/${n.iuf}`} titre={`${derniere.titre} · CAO Natation`} visuel={`/nageurs/${n.iuf}/visuel.png`} />
+          </div>
+        ) : null}
         <Progression iuf={n.iuf} />
         {[25, 50].map((bassin) => {
           const liste = perfs.filter((p) => p.bassin === bassin);
@@ -120,6 +134,13 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   </section>
 </Base>
 <style>
+  .derniere__compet { color: var(--doux); margin: -.4rem 0 1rem; }
+  .derniere__compet b { color: var(--texte); }
+  .derniere__lignes { list-style: none; margin: 0 0 2rem; padding: 0; }
+  .derniere__lignes li { display: grid; grid-template-columns: 2rem 1fr auto; gap: .8rem; align-items: center; padding: .55rem 0; border-bottom: 1px solid var(--trait); }
+  .derniere__lignes small { color: var(--doux); margin-left: .3rem; }
+  .derniere__lignes b { font-family: var(--chrono); color: var(--soleil); display: flex; gap: .5rem; align-items: center; }
+  .derniere__titre { font-size: 1.4rem; margin: 0 0 1rem; }
   .profil { position: relative; overflow: hidden; color: #b8cdf0; padding: 9.5rem 0 7rem; background: var(--abysse); }
   .profil__fond { position: absolute; inset: 0; background: linear-gradient(115deg, var(--abysse) 0 50%, #0d1320 50% 66%, var(--lagon) 66% 66.3%, #0d1320 66.3%), repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), rgba(255,255,255,.05) calc(12.5% - 1px) 12.5%); background-blend-mode: normal; }
   .profil--F .profil__fond { background: linear-gradient(115deg, var(--abysse) 0 50%, #0d1320 50% 66%, var(--corail) 66% 66.3%, #0d1320 66.3%); }

@@ -70,6 +70,35 @@ export function resultatCompetition(idcptDemande) {
   return { idcpt, ids, date: c.date, bassin: c.bassin, records, titre, texte, competition: c.titre, lieu, medailles: { o, a, b }, podiums, meilleures, nageurs, courses, court, lien: `/actualites/resultats/${idcpt}` };
 }
 
+/** La dernière compétition d'un nageur : une ligne par épreuve (la finale si elle existe), records perso et podiums. */
+export function derniereCompetitionNageur(iuf) {
+  const der = db.prepare(`SELECT c.idcpt FROM courses r JOIN competitions c ON c.idcpt = r.idcpt JOIN nageurs n ON n.iuf = r.iuf
+    WHERE r.iuf = ? AND n.masque = 0 AND n.actif = 1 AND c.date IS NOT NULL ORDER BY c.date DESC, c.idcpt DESC LIMIT 1`).get(iuf);
+  if (!der) return null;
+  const ids = groupeCompetition(der.idcpt);
+  const c = db.prepare("SELECT * FROM competitions WHERE idcpt = ?").get(ids[0]);
+  const n = db.prepare("SELECT nom, sexe FROM nageurs WHERE iuf = ?").get(iuf);
+  const courses = db.prepare(`SELECT * FROM courses WHERE iuf = ? AND idcpt IN (${ids.map(() => "?").join(",")})`).all(iuf, ...ids);
+  const parEpreuve = new Map();
+  for (const r of courses) (parEpreuve.get(r.epreuve) ?? parEpreuve.set(r.epreuve, []).get(r.epreuve)).push(r);
+  const lignes = [...parEpreuve.values()].map((rs) => {
+    const f = rs.filter((r) => /final/i.test(r.phase));
+    const retenue = (f.length ? f : rs).slice().sort((a, b) => a.place - b.place)[0];
+    // Record perso : le meilleur temps « amélioration » de l'épreuve, toutes phases confondues
+    const rp = rs.filter((r) => r.evolution === "amelioration" && r.ancien && !/^\d+x/i.test(r.epreuve)).sort((a, b) => a.centiemes - b.centiemes)[0];
+    return { ...retenue, relais: /^\d+x/i.test(retenue.epreuve), rp: rp ? { temps: rp.temps, ancien: rp.ancien, gain: centiemesDe(rp.ancien) - rp.centiemes } : null };
+  }).sort((a, b) => (a.place <= 3 ? a.place : 9) - (b.place <= 3 ? b.place : 9) || (b.rp ? 1 : 0) - (a.rp ? 1 : 0) || (b.points ?? 0) - (a.points ?? 0));
+  const individuelles = lignes.filter((l) => !l.relais);
+  const records = individuelles.filter((l) => l.rp).length;
+  const podiums = individuelles.filter((l) => l.place <= 3);
+  const medailles = { o: podiums.filter((l) => l.place === 1).length, a: podiums.filter((l) => l.place === 2).length, b: podiums.filter((l) => l.place === 3).length };
+  const lieu = titreCase(c.lieu);
+  const qui = court(n.nom);
+  const bilan = [podiums.length ? pluriel(podiums.length, "podium") : "", records ? pluriel(records, "record perso", "records persos") : ""].filter(Boolean).join(" et ");
+  const titre = bilan ? `${prenom(n.nom)} : ${bilan} à ${lieu || c.titre}` : `${prenom(n.nom)} en course à ${lieu || c.titre}`;
+  return { iuf, idcpt: c.idcpt, date: c.date, competition: c.titre, lieu, bassin: c.bassin, nom: n.nom, qui, prenom: prenom(n.nom), sexe: n.sexe, lignes, records, medailles, titre };
+}
+
 /** Les dernières compétitions passées, en actus. */
 export function actusAuto(limite = 12) {
   const ids = db.prepare(`SELECT c.idcpt FROM competitions c WHERE c.date IS NOT NULL AND c.date <= date('now')

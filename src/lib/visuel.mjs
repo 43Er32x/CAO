@@ -1,7 +1,7 @@
 /** Visuels de résultats à partager (PNG) : format portrait Instagram 1080×1350 et format aperçu de lien 1200×630. */
 import sharp from "sharp";
 import { readFileSync } from "node:fs";
-import { resultatCompetition, epreuveCourte, tempsCourt } from "./actus.mjs";
+import { resultatCompetition, derniereCompetitionNageur, epreuveCourte, tempsCourt, ecart } from "./actus.mjs";
 
 const x = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
 let logo = "";
@@ -88,6 +88,65 @@ export function svgApercu(r) {
   ${logo ? `<image x="${W - 150}" y="${H - 150}" width="96" height="96" href="${logo}" xlink:href="${logo}"/>` : ""}
   <text x="${W - 170}" y="${H - 90}" text-anchor="end" font-family="${F}" font-weight="900" font-style="italic" font-size="44" fill="#fff">CAO NATATION</text>
 </svg>`;
+}
+
+/** Visuel « ma dernière compétition » d'un nageur (prénom + initiale du nom seulement). */
+export function svgNageur(d, format = "portrait") {
+  const portrait = format !== "apercu";
+  const W = portrait ? 1080 : 1200, H = portrait ? 1350 : 630, M = portrait ? 70 : 60;
+  const nom = d.qui.toUpperCase();
+  const taille = portrait ? Math.min(150, Math.floor((150 * 11) / Math.max(11, nom.length))) : Math.min(110, Math.floor((110 * 14) / Math.max(14, nom.length)));
+  let y = portrait ? 250 : 185;
+  let s = `<text x="${M}" y="${y}" font-family="${F}" font-weight="900" font-style="italic" font-size="${taille}" fill="#fff">${x(nom)}</text>`;
+  y += portrait ? 64 : 52;
+  const sous = lignes(`${d.competition}${d.lieu ? " · " + d.lieu : ""}${d.bassin ? ` · bassin ${d.bassin} m` : ""}`, portrait ? 48 : 64, portrait ? 2 : 1);
+  s += sous.map((l, i) => `<text x="${M}" y="${y + i * 44}" font-family="${F}" font-weight="600" font-size="${portrait ? 36 : 32}" fill="${GRIS}">${x(l)}</text>`).join("");
+  y += sous.length * 44 + (portrait ? 30 : 20);
+  // Pastilles : médailles et records perso
+  const m = d.medailles, cases = [[1, m.o, "OR"], [2, m.a, "ARGENT"], [3, m.b, "BRONZE"]].filter((c) => c[1] > 0);
+  const lh = portrait ? 130 : 84, lw = portrait ? 170 : 120;
+  cases.forEach(([p, n, lib], i) => { const xx = M + i * (lw + 18); s += losange(xx, y, lw, lh, MED[p][0]) + `<text x="${xx + lw / 2}" y="${y + lh * 0.62}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${portrait ? 84 : 56}" fill="${MED[p][1]}">${n}</text>` + (portrait ? `<text x="${xx + lw / 2}" y="${y + lh - 16}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="24" letter-spacing="3" fill="${MED[p][1]}">${lib}</text>` : ""); });
+  if (d.records) { const xx = M + cases.length * (lw + 18), w = portrait ? 250 : 190; s += losange(xx, y, w, lh, CYAN) + `<text x="${xx + w / 2}" y="${y + lh * 0.62}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${portrait ? 84 : 52}" fill="${NOIR}">${portrait ? d.records : d.records + " RP"}</text>` + (portrait ? `<text x="${xx + w / 2}" y="${y + lh - 16}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="24" letter-spacing="3" fill="${NOIR}">${d.records > 1 ? "RECORDS PERSOS" : "RECORD PERSO"}</text>` : ""); }
+  if (cases.length || d.records) y += lh + (portrait ? 60 : 0);
+  if (portrait) {
+    const reste = Math.max(2, Math.floor((H - 170 - y) / 96));
+    const liste = d.lignes.slice(0, reste);
+    s += liste.map((p, i) => {
+      const yy = y + i * 96, med2 = p.place <= 3 && !p.relais ? MED[p.place] : ["#1b2330", "#fff"];
+      return `<rect x="${M}" y="${yy + 86}" width="${W - 2 * M}" height="2" fill="#fff" opacity=".08"/>` + losange(M, yy + 12, 80, 64, med2[0]) +
+        `<text x="${M + 40}" y="${yy + 58}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="40" fill="${med2[1]}">${p.place}${p.place === 1 ? "re" : "e"}</text>` +
+        `<text x="${M + 104}" y="${yy + 48}" font-family="${F}" font-weight="900" font-style="italic" font-size="44" fill="#fff">${x(epreuveCourte(p.epreuve).toUpperCase())}</text>` +
+        `<text x="${M + 104}" y="${yy + 78}" font-family="${F}" font-weight="600" font-size="27" fill="${p.rp ? CYAN : GRIS}">${x(p.rp ? `RECORD PERSO · −${ecart(p.rp.gain)} (avant ${tempsCourt(p.rp.ancien)})` : `${p.phase ?? ""}${p.points ? ` · ${p.points} pts` : ""}`)}</text>` +
+        `<text x="${W - M}" y="${yy + 62}" text-anchor="end" font-family="${F}" font-weight="700" font-size="58" fill="${JAUNE}">${x(tempsCourt(p.temps))}</text>`;
+    }).join("");
+    if (d.lignes.length > liste.length) s += `<text x="${M}" y="${y + liste.length * 96 + 40}" font-family="${F}" font-weight="600" font-size="28" fill="${GRIS}">+ ${d.lignes.length - liste.length} autre(s) course(s)</text>`;
+  } else {
+    const best = d.lignes.find((l) => l.rp) ?? d.lignes[0];
+    if (best) s += `<text x="${W - M}" y="${H - 175}" text-anchor="end" font-family="${F}" font-weight="700" font-size="30" fill="${GRIS}">${x(epreuveCourte(best.epreuve).toUpperCase())}</text><text x="${W - M}" y="${H - 110}" text-anchor="end" font-family="${F}" font-weight="700" font-size="76" fill="${JAUNE}">${x(tempsCourt(best.temps))}</text>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${NOIR}"/>${couloirs(W, H)}
+  <polygon points="${W * 0.62},0 ${W * 0.64},0 ${W * 0.38},${H} ${W * 0.36},${H}" fill="${d.sexe === "F" ? "#ff2a3d" : CYAN}" opacity=".08"/>
+  <rect width="${W}" height="${portrait ? 16 : 12}" fill="${JAUNE}"/>
+  <text x="${M}" y="${portrait ? 112 : 84}" font-family="${F}" font-weight="700" font-size="${portrait ? 32 : 28}" letter-spacing="6" fill="${CYAN}">▶ DERNIÈRE COMPÉTITION · ${x(dateFr(d.date).toUpperCase())}</text>
+  ${s}
+  ${portrait ? `<rect x="0" y="${H - 130}" width="${W}" height="130" fill="#000"/>` : ""}
+  ${logo ? `<image x="${M}" y="${H - (portrait ? 108 : 120)}" width="${portrait ? 86 : 80}" height="${portrait ? 86 : 80}" href="${logo}" xlink:href="${logo}"/>` : ""}
+  <text x="${M + 110}" y="${H - (portrait ? 58 : 70)}" font-family="${F}" font-weight="900" font-style="italic" font-size="${portrait ? 52 : 44}" fill="#fff">CAO NATATION</text>
+  <text x="${M + 110}" y="${H - (portrait ? 24 : 38)}" font-family="${F}" font-weight="600" font-size="26" fill="${GRIS}">CA Orsay · Structure FFN 514</text>
+${portrait ? `  <text x="${W - M}" y="${H - 52}" text-anchor="end" font-family="${F}" font-weight="700" font-size="28" fill="${JAUNE}">${d.lignes.length} COURSE${d.lignes.length > 1 ? "S" : ""}</text>` : ""}
+</svg>`;
+}
+
+export async function visuelNageurPng(iuf, format = "portrait") {
+  const d = derniereCompetitionNageur(iuf);
+  if (!d) return null;
+  const cle = `n${iuf}|${d.idcpt}|${format}|${d.lignes.length}|${d.records}`;
+  if (cache.has(cle)) return cache.get(cle);
+  const png = await sharp(Buffer.from(svgNageur(d, format))).png({ compressionLevel: 9 }).toBuffer();
+  if (cache.size > 200) cache.clear();
+  cache.set(cle, png);
+  return png;
 }
 
 const cache = new Map();
