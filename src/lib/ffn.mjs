@@ -161,6 +161,12 @@ export function lireResultatsClub(html) {
     if (tds.length < 5) continue;
     const place = /^(\d+)(?:er|e)$/.exec(tds[0])?.[1];
     const epreuve = tds[1];
+    // Disqualification, forfait, abandon : « --- » à la place du classement et un code à la place du temps
+    if (tds[0] === "---") {
+      const code = tds.slice(3).find((x) => /^(DSQ|DNS|DNF|ABD|NC|DQ)\b/.test(x));
+      if (code && epreuve) (courant.incidents ??= []).push({ epreuve, phase: tds[2] ?? "", code, relayeur: Number(/(\d+)\s*(?:er|e) Relay/.exec(tds[3] ?? "")?.[1]) || null });
+      continue;
+    }
     // Relais : gardés à part (composition et temps de chaque relayeur lus ensuite sur la page de l'épreuve)
     if (/^\d+x\d+/.test(epreuve)) {
       const t = tds.find((x) => /^\d{2}:\d{2}\.\d{2}$/.test(x)), idepr = /go=epr\S*?idepr=(\d+)/.exec(tr)?.[1];

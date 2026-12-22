@@ -122,6 +122,21 @@ export function enregistrerHistorique(iuf, h, { source = "club", etoile = null }
   return battus;
 }
 
+db.exec(`CREATE TABLE IF NOT EXISTS incidents (
+  iuf TEXT NOT NULL, idcpt TEXT NOT NULL, epreuve TEXT NOT NULL, phase TEXT NOT NULL DEFAULT '', code TEXT NOT NULL, relayeur INTEGER,
+  PRIMARY KEY (iuf, idcpt, epreuve, phase)
+);
+CREATE TABLE IF NOT EXISTS incidents_lus (idcpt TEXT PRIMARY KEY, lu_le TEXT NOT NULL DEFAULT (datetime('now')));`);
+/** Disqualifications, forfaits et abandons d'une compétition (page des résultats du club) */
+export function enregistrerIncidents(idcpt, r) {
+  db.prepare("DELETE FROM incidents WHERE idcpt = ?").run(idcpt);
+  const ins = db.prepare("INSERT OR REPLACE INTO incidents (iuf, idcpt, epreuve, phase, code, relayeur) VALUES (?, ?, ?, ?, ?, ?)");
+  for (const n of r.nageurs) for (const x of n.incidents ?? []) ins.run(n.iuf, idcpt, x.epreuve, x.phase, x.code, x.relayeur);
+  db.prepare("INSERT OR REPLACE INTO incidents_lus (idcpt) VALUES (?)").run(idcpt);
+}
+export const LIBELLES_INCIDENT = { DSQ: "Disqualifié", DQ: "Disqualifié", "DNS dec": "Forfait déclaré", "DNS nd": "Forfait non déclaré", DNS: "Forfait", DNF: "Abandon", ABD: "Abandon", NC: "Non courue" };
+export const libelleIncident = (c) => LIBELLES_INCIDENT[c] ?? LIBELLES_INCIDENT[c.split(" ")[0]] ?? c;
+
 /** Résultats d'une compétition pour le club : compétition, nageurs (créés au besoin) et courses. Renvoie les IUF vus. */
 export function enregistrerCompetition(idcpt, r) {
   db.prepare(`INSERT INTO competitions (idcpt, titre, lieu, date, quand, bassin, lu_le) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
@@ -134,5 +149,6 @@ export function enregistrerCompetition(idcpt, r) {
     nag.run(n.iuf, n.nom, n.annee, r.date ?? "");
     for (const c of n.courses) crs.run(n.iuf, idcpt, c.epreuve, c.phase, c.place, c.temps, c.centiemes, c.points, c.evolution ?? null, c.ancien ?? null);
   }
+  enregistrerIncidents(idcpt, r);
   return r.nageurs.map((n) => n.iuf);
 }
