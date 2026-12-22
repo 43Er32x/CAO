@@ -4,6 +4,7 @@ import Base from "../layouts/Base.astro";
 import { ACTIVITES } from "../data/club";
 import { db } from "../lib/db.mjs";
 import { compteCourant, origineValide } from "../lib/auth.mjs";
+import { importerEnFond } from "../lib/fiches-inscrits.mjs";
 import { MODE_DEMO, placesPrises, nouvelleReference, euros, ageAu } from "../lib/inscriptions.mjs";
 import { saisonCourante } from "../lib/nageur";
 
@@ -32,6 +33,8 @@ if (compte && Astro.request.method === "POST") {
       else if ((db.prepare("SELECT COUNT(*) n FROM membres WHERE compte_id = ?").get(compte.id) as any).n >= 8) erreur = "8 membres au plus par compte.";
       else {
         const r = db.prepare("INSERT INTO membres (compte_id, prenom, nom, naissance, sexe, licence) VALUES (?, ?, ?, ?, ?, ?)").run(compte.id, prenom, nom.toUpperCase(), naissance, sexe, licence || null);
+        // Licence FFN donnée : on récupère tout de suite son historique (fiche hors CAO si besoin) pour la console
+        if (licence) importerEnFond(licence);
         return Astro.redirect(`/inscription?membre=${r.lastInsertRowid}${activiteVoulue ? `&activite=${activiteVoulue}` : ""}`, 303);
       }
     }

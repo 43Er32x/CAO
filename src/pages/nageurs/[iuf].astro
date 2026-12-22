@@ -266,6 +266,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             {retour ? <span class="bdg bdg--fun" title={t(`Revenu${n.sexe === "F" ? "e" : ""} en compétition en ${anneeFr(retour.a)} après ${Math.floor(retour.ans)} ans sans nager (dernière course en ${anneeFr(retour.de)}). ${rar(sb.retour)}`, `Back in competition in ${anneeFr(retour.a)} after ${Math.floor(retour.ans)} years without racing (last race in ${anneeFr(retour.de)}). ${rar(sb.retour)}`)}>{en ? `🔁 THE COMEBACK · ${Math.floor(retour.ans)} YEARS` : <>🔁 LE RETOUR · {Math.floor(retour.ans)} ANS</>}</span> : null}
           </p>
         ) : null}
+        {n.source === "inscription" && !n.cao_debut ? <p class="profil__ailleurs">{t("📝 Fiche FFN d'un futur nageur du CAO (inscription en cours), absente des listes du club.", "📝 FFN profile of a future CAO swimmer (registration in progress), not listed with the club's swimmers.")}</p> : null}
         {ailleurs ? (en ? <p class="profil__ailleurs">Now registered with <b>{ailleurs}</b></p> : <p class="profil__ailleurs">Aujourd'hui licencié{n.sexe === "F" ? "e" : ""} à <b>{ailleurs}</b></p>) : null}
         <div class="profil__actions">
           {compte ? (

@@ -21,7 +21,7 @@ export function peutValider(compte, inscription) {
 
 /** Tests à faire passer : tous pour un responsable, ceux de ses groupes pour un entraîneur */
 export function testsAFaire(compte) {
-  const base = `SELECT i.*, m.prenom, m.nom, m.naissance, m.sexe, g.nom groupe, g.code, g.activite, c.email FROM inscriptions i
+  const base = `SELECT i.*, m.prenom, m.nom, m.naissance, m.sexe, m.licence, g.nom groupe, g.code, g.activite, c.email FROM inscriptions i
     JOIN membres m ON m.id = i.membre_id JOIN groupes g ON g.id = i.groupe_id JOIN comptes c ON c.id = i.compte_id WHERE i.statut = 'test'`;
   if (estAdmin(compte)) return db.prepare(base + " ORDER BY g.ordre, i.cree_le").all();
   const e = entraineurDuCompte(compte);

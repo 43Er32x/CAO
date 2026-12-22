@@ -8,6 +8,7 @@ import { estEntraineur } from "../../lib/liaisons.mjs";
 import { ACTIVITES } from "../../data/club";
 import { euros, ageAu } from "../../lib/inscriptions.mjs";
 import { creneauxDuGroupe, JOURS, heure } from "../../lib/creneaux.mjs";
+import { ficheDe } from "../../lib/fiches-inscrits.mjs";
 import { testsAFaire, validerTest, refuserTest, orienterTest, entraineurDuCompte } from "../../lib/tests-niveau.mjs";
 
 const compte = compteCourant(Astro.cookies);
@@ -46,7 +47,7 @@ const autres = (t: any) => (db.prepare("SELECT id, nom FROM groupes WHERE actif 
           <article class="t">
             <header>
               <span class="t__act">{ACT[t.activite]?.emoji} {t.code ?? ""}</span>
-              <h2>{t.prenom} {t.nom}</h2>
+              <h2>{t.prenom} {t.nom} {(() => { const fi = ficheDe(t) as any; return fi.etat === "cao" || fi.etat === "hors" ? <a class="fiche" href={`/nageurs/${fi.iuf}`} target="_blank">{fi.etat === "cao" ? "🏊 fiche CAO" : "📊 fiche FFN"}</a> : null; })()}</h2>
               <p>{ageAu(t.naissance)} ans (né{t.sexe === "F" ? "e" : ""} en {t.naissance.slice(0, 4)}) · {t.groupe} · {euros(t.montant)} · inscrit le {new Date(t.cree_le + "Z").toLocaleDateString("fr-FR")}</p>
               <p class="t__cr">{cs.map((c) => `${JOURS[c.jour].slice(0, 3)}. ${heure(c.debut)}–${heure(c.fin)}`).join(" · ")}{coachs.length ? <> · <b>{coachs.join(", ")}</b></> : <span class="ko"> · aucun entraîneur attitré</span>}</p>
               {t.note_club ? <p class="t__note">{t.note_club}</p> : null}
@@ -80,6 +81,7 @@ const autres = (t: any) => (db.prepare("SELECT id, nom FROM groupes WHERE actif 
   .t p { margin: .15rem 0; color: var(--doux); font-size: .86rem; }
   .t__act { font: 700 .7rem var(--chrono); color: var(--soleil); letter-spacing: .08em; }
   .t__cr b { color: var(--lagon); }
+  .fiche { font-size: .75rem; color: var(--lagon); text-decoration: none; margin-left: .4rem; vertical-align: middle; }
   .t__note { white-space: pre-line; font-style: italic; }
   .t__actions { display: grid; gap: .5rem; justify-items: end; }
   .t__actions form { display: flex; gap: .4rem; align-items: center; }

@@ -5,6 +5,7 @@ import { ACTIVITES } from "../../data/club";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import { STATUTS, euros, placesPrises, importerComiti } from "../../lib/inscriptions.mjs";
+import { ficheDe, importerFicheFFN } from "../../lib/fiches-inscrits.mjs";
 import { lireComitiEnLigne } from "../../lib/comiti.mjs";
 import { saisonCourante } from "../../lib/nageur";
 import { messagesNonTraites } from "../../lib/contact.mjs";
@@ -32,6 +33,11 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   if (a === "nouveau") {
     const nom = String(f.get("nom") ?? "").trim(), creneau = String(f.get("creneau") ?? "").trim();
     if (nom && creneau) { db.prepare("INSERT INTO groupes (activite, nom, creneau, lieu, annee_min, annee_max, places, tarif, test_requis) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(String(f.get("activite")), nom, creneau, String(f.get("lieu") ?? "") || null, Number(f.get("min")) || null, Number(f.get("max")) || null, Number(f.get("places")) || 0, Math.round((Number(String(f.get("tarif")).replace(",", ".")) || 0) * 100), f.get("test") ? 1 : 0); message = "Groupe créé."; }
+  }
+  // Licence FFN d'un inscrit pas encore en base : lecture précise de son historique et fiche hors CAO
+  if (a === "ffn") {
+    try { const n = await importerFicheFFN(String(f.get("iuf"))); message = `Fiche FFN récupérée (${n} chronos) : elle est consultable mais n'apparaît pas dans les listes du club.`; }
+    catch (e) { message = `FFN : ${(e as Error).message}`; }
   }
   if (a === "comiti") {
     try { const g = await lireComitiEnLigne(); importerComiti(g); message = `${g.length} groupe(s) natation repris de Comiti.`; } catch (e) { message = `Comiti injoignable : ${(e as Error).message}`; }
@@ -70,7 +76,12 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             {inscr.map((i) => (
               <tr>
                 <td><code>{i.reference}</code></td>
-                <td><b>{i.prenom} {i.nom}</b><br /><small>{String(i.naissance).slice(0, 4)} · {i.sexe}{i.licence ? ` · licence ${i.licence}` : ""}</small></td>
+                <td><b>{i.prenom} {i.nom}</b><br /><small>{String(i.naissance).slice(0, 4)} · {i.sexe}{i.licence ? ` · licence ${i.licence}` : ""}</small>
+                  {(() => { const fi = ficheDe(i) as any; return fi.etat === "cao" ? <a class="fiche fiche--cao" href={`/nageurs/${fi.iuf}`} target="_blank">🏊 Fiche CAO</a>
+                    : fi.etat === "hors" ? <a class="fiche fiche--hors" href={`/nageurs/${fi.iuf}`} target="_blank" title="Fiche créée depuis la FFN, absente des listes du club">📊 Fiche FFN (hors CAO)</a>
+                    : fi.etat === "a_lire" ? <form method="post" class="fiche-form"><input type="hidden" name="action" value="ffn" /><input type="hidden" name="iuf" value={fi.iuf} /><button type="submit">↻ Récupérer sa fiche FFN</button></form>
+                    : fi.etat === "en_cours" ? <span class="fiche">⏳ lecture FFN en cours…</span>
+                    : <span class="fiche fiche--non">Nouveau nageur (pas de licence)</span>; })()}</td>
                 <td>{i.groupe}</td>
                 <td><small>{i.email}<br />Urgence : {i.contact_urgence}</small></td>
                 <td><small>{i.certificat_requis ? "📄 certificat" : "✅ santé"} · {i.droit_image ? "📸 oui" : "📸 non"}{i.autorisation_parentale ? " · ✍️" : ""}</small></td>
@@ -123,4 +134,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .g label { display: grid; gap: .2rem; font-size: .8rem; font-weight: 600; color: var(--doux); }
   .g__cases { display: flex; gap: 1rem; } .g__cases label { display: flex; gap: .3rem; align-items: center; }
   .g__actions { display: flex; gap: .5rem; flex-wrap: wrap; } .g__actions .bouton { padding: .6rem 1rem; font-size: .85rem; }
+  .fiche { display: inline-block; margin-top: .3rem; font-size: .78rem; font-weight: 700; text-decoration: none; color: var(--doux); }
+  .fiche--cao { color: var(--lagon); } .fiche--hors { color: var(--soleil); } .fiche--non { font-weight: 500; }
+  .fiche-form button { margin-top: .3rem; background: none; border: 1px solid var(--trait); color: var(--soleil); padding: .25rem .5rem; font-size: .75rem; cursor: pointer; }
 </style>
