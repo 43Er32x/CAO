@@ -1,13 +1,18 @@
 ---
+export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import CarteActivite from "../../components/CarteActivite.astro";
-import { ACTIVITES } from "../../data/club";
-export function getStaticPaths() { return ACTIVITES.map((a) => ({ params: { slug: a.slug } })); }
+import { activitesDe } from "../../data/club";
+import { langueDe, traducteur } from "../../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const ACTIVITES = activitesDe(langue);
 const a = ACTIVITES.find((x) => x.slug === Astro.params.slug)!;
+if (!a) return new Response(null, { status: 404 });
 const autres = ACTIVITES.filter((x) => x.slug !== a.slug && x.ages.some((g) => a.ages.includes(g))).slice(0, 3);
 ---
-<Base titre={a.nom} description={`${a.nom} au CA Orsay Natation : ${a.accroche}`}>
+<Base titre={a.nom} description={langue === "en" ? `${a.nom} at CA Orsay Natation: ${a.accroche}` : `${a.nom} au CA Orsay Natation : ${a.accroche}`}>
   <Tete surtitre={a.public} titre={`${a.nom}<em>.</em>`} intro={a.accroche}>
     <span class="tete-emoji" aria-hidden="true">{a.emoji}</span>
   </Tete>
@@ -15,16 +20,16 @@ const autres = ACTIVITES.filter((x) => x.slug !== a.slug && x.ages.some((g) => a
     <div class="conteneur detail">
       <div class="detail__texte">{a.texte.map((t, i) => <p data-reveler style={`--i:${i}`}>{t}</p>)}</div>
       <aside class="carte detail__carte" data-reveler style="--i:1">
-        <p class="surtitre">En bref</p>
+        <p class="surtitre">{t("En bref", "At a glance")}</p>
         <ul class="liste-coches">{a.infos.map((i) => <li>{i}</li>)}</ul>
-        {a.test ? <p class="test">⚠️ Test de niveau obligatoire avant l'inscription.</p> : null}
-        <a class="bouton bouton--soleil" href={`/inscription?activite=${a.slug}`}>S'inscrire <span class="fleche">→</span></a>
+        {a.test ? <p class="test">{t("⚠️ Test de niveau obligatoire avant l'inscription.", "⚠️ Level test required before registration.")}</p> : null}
+        <a class="bouton bouton--soleil" href={`/inscription?activite=${a.slug}`}>{t("S'inscrire", "Join")} <span class="fleche">→</span></a>
       </aside>
     </div>
   </section>
   {autres.length ? (
     <section class="section section--ecume">
-      <div class="conteneur"><p class="surtitre">À découvrir aussi</p><h2>Dans le bassin d'à côté.</h2><div class="grille grille--3">{autres.map((x, i) => <CarteActivite a={x} i={i} />)}</div></div>
+      <div class="conteneur"><p class="surtitre">{t("À découvrir aussi", "Also worth a look")}</p><h2>{t("Dans le bassin d'à côté.", "In the next pool over.")}</h2><div class="grille grille--3">{autres.map((x, i) => <CarteActivite a={x} i={i} />)}</div></div>
     </section>
   ) : null}
 </Base>

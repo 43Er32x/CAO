@@ -1,15 +1,21 @@
 ---
+export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
-import { PARTENAIRES, PARTENAIRES_OFFICIELS, CLUB } from "../data/club";
+import { CLUB, partenairesDe, partenairesOfficielsDe } from "../data/club";
 import LabelFFN from "../components/LabelFFN.astro";
+import { langueDe, traducteur } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const PARTENAIRES = partenairesDe(langue);
+const PARTENAIRES_OFFICIELS = partenairesOfficielsDe(langue);
 ---
-<Base titre="Partenaires">
-  <Tete surtitre="Partenaires" titre="Ils nagent<br/>avec <em>nous.</em>" intro="Les partenaires du CAO Natation offrent des avantages aux adhérents. Merci à eux !" />
+<Base titre={t("Partenaires", "Partners")}>
+  <Tete surtitre={t("Partenaires", "Partners")} titre={t("Ils nagent<br/>avec <em>nous.</em>", "They swim<br/>with <em>us.</em>")} intro={t("Les partenaires du CAO Natation offrent des avantages aux adhérents. Merci à eux !", "CAO Natation's partners offer perks to our members. Thank you to them!")} />
   <section class="section section--ecume">
     <div class="conteneur">
       <div class="officiels__tete">
-        <h2>Partenaires <em>officiels.</em></h2>
+        {langue === "en" ? <h2>Official <em>partners.</em></h2> : <h2>Partenaires <em>officiels.</em></h2>}
         <LabelFFN taille="grand" />
       </div>
       <div class="officiels">
@@ -20,23 +26,23 @@ import LabelFFN from "../components/LabelFFN.astro";
           </a>
         ))}
       </div>
-      <h2 class="avantages__titre">Avantages <em>adhérents.</em></h2>
+      {langue === "en" ? <h2 class="avantages__titre">Member <em>perks.</em></h2> : <h2 class="avantages__titre">Avantages <em>adhérents.</em></h2>}
       <div class="grille grille--3" style="margin-top:1.2rem">{PARTENAIRES.map((p, i) => <div class="carte" data-reveler style={`--i:${i}`}><h3>{p.nom}</h3><p>{p.texte}</p><span class="puce">{p.avantage}</span></div>)}</div>
     </div>
   </section>
   <section class="section">
     <div class="conteneur grille grille--2">
       <div class="carte">
-        <span class="surtitre">Entreprises</span>
-        <h2>Devenez partenaire.</h2>
-        <p>Associez votre marque à l'histoire et aux valeurs du club : visibilité sur nos supports, nos événements et nos réseaux. Les dépenses de parrainage sont déductibles du résultat imposable (art. 39-1-7° du CGI).</p>
-        <a class="bouton bouton--ocean" href="/contact?sujet=Partenariat#formulaire">Nous contacter</a>
+        <span class="surtitre">{t("Entreprises", "Businesses")}</span>
+        <h2>{t("Devenez partenaire.", "Become a partner.")}</h2>
+        <p>{t("Associez votre marque à l'histoire et aux valeurs du club : visibilité sur nos supports, nos événements et nos réseaux. Les dépenses de parrainage sont déductibles du résultat imposable (art. 39-1-7° du CGI).", "Link your brand to the club's history and values: visibility on our materials, at our events and on our social media. Sponsorship spending is deductible from taxable profit (French General Tax Code, art. 39-1-7°).")}</p>
+        <a class="bouton bouton--ocean" href="/contact?sujet=Partenariat#formulaire">{t("Nous contacter", "Contact us")}</a>
       </div>
       <div class="carte">
-        <span class="surtitre">Particuliers</span>
-        <h2>Faites un don.</h2>
-        <p>Le Club Athlétique d'Orsay est reconnu d'utilité publique : vos dons ouvrent droit à une réduction d'impôt de 66 %, dans la limite de 20 % du revenu imposable.</p>
-        <a class="bouton bouton--soleil" href="/contact?sujet=Don#formulaire">Je veux donner</a>
+        <span class="surtitre">{t("Particuliers", "Individuals")}</span>
+        <h2>{t("Faites un don.", "Make a donation.")}</h2>
+        <p>{t("Le Club Athlétique d'Orsay est reconnu d'utilité publique : vos dons ouvrent droit à une réduction d'impôt de 66 %, dans la limite de 20 % du revenu imposable.", "The Club Athlétique d'Orsay is recognised as a public-interest organisation: your donations qualify for a 66% income tax reduction in France, up to 20% of taxable income.")}</p>
+        <a class="bouton bouton--soleil" href="/contact?sujet=Don#formulaire">{t("Je veux donner", "I want to donate")}</a>
       </div>
     </div>
   </section>

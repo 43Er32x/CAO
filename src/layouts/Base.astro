@@ -4,24 +4,32 @@ import Infobulle from "../components/Infobulle.astro";
 import AppliMobile from "../components/AppliMobile.astro";
 import "../styles/global.css";
 import { CLUB } from "../data/club";
+import { langueDe, traducteur } from "../lib/i18n";
 interface Props { titre?: string; description?: string; image?: string }
-const { titre, image, description = "CA Orsay Natation : jardin aquatique, école de natation, natation course et artistique, loisir, aquaform et water-polo à Orsay, de 3 à 80 ans." } = Astro.props;
-const titreComplet = titre ? `${titre} · ${CLUB.nom}` : `${CLUB.nom} · Nager à Orsay, de 3 à 80 ans`;
-const chemin = Astro.url.pathname.replace(/\/$/, "") || "/";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const { titre, image, description = t("CA Orsay Natation : jardin aquatique, école de natation, natation course et artistique, loisir, aquaform et water-polo à Orsay, de 3 à 80 ans.", "CA Orsay Natation: water discovery, swimming school, competitive and artistic swimming, leisure swimming, aquafitness and water polo in Orsay, from age 3 to 80.") } = Astro.props;
+const titreComplet = titre ? `${titre} · ${CLUB.nom}` : `${CLUB.nom} · ${t("Nager à Orsay, de 3 à 80 ans", "Swimming in Orsay, from age 3 to 80")}`;
+// Chemin sans le préfixe /en (la page anglaise est une réécriture interne de la page française)
+const chemin = Astro.url.pathname.replace(/^\/en(?=\/|$)/, "").replace(/\/$/, "") || "/";
 const NAV = [
-  { href: "/activites", libelle: "Activités" },
-  { href: "/inscriptions", libelle: "Inscriptions" },
-  { href: "/club", libelle: "Le club" },
-  { href: "/nageurs", libelle: "Nageurs" },
-  { href: "/competition", libelle: "Compétition" },
-  { href: "/actualites", libelle: "Actus" },
-  { href: "/boutique", libelle: "Boutique" },
-  { href: "/partenaires", libelle: "Partenaires" },
+  { href: "/activites", libelle: t("Activités", "Activities") },
+  { href: "/inscriptions", libelle: t("Inscriptions", "Registration") },
+  { href: "/club", libelle: t("Le club", "The club") },
+  { href: "/nageurs", libelle: t("Nageurs", "Swimmers") },
+  { href: "/competition", libelle: t("Compétition", "Competition") },
+  { href: "/actualites", libelle: t("Actus", "News") },
+  { href: "/boutique", libelle: t("Boutique", "Shop") },
+  { href: "/partenaires", libelle: t("Partenaires", "Partners") },
 ];
-const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href: "/contact", libelle: "Contact" }];
+const NAV_PIED = [...NAV, { href: "/calendrier", libelle: t("Calendrier", "Calendar") }, { href: "/contact", libelle: "Contact" }];
+// Sélecteur de langue : lien absolu vers la version française (le middleware préfixe les liens relatifs en /en)
+const recherche = Astro.url.search;
+const lienFR = new URL(chemin + recherche, Astro.site).href;
+const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
 ---
 <!doctype html>
-<html lang="fr">
+<html lang={langue}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -34,6 +42,8 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
     <link rel="apple-touch-icon" href="/icone-180.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="CAO Natation" />
+    <link rel="alternate" hreflang="fr" href={lienFR} />
+    <link rel="alternate" hreflang="en" href={new URL(lienEN, Astro.site).href} />
     <link rel="alternate" type="application/rss+xml" title="Actus du CAO Natation" href="/actualites/flux.xml" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={CLUB.nom} />
@@ -95,17 +105,18 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
   </head>
   <body>
     <header class="entete" data-entete>
-      <div class="avertissement"><span class="avert-long">Proposition de refonte 2027, non officielle</span><span class="avert-court">Refonte 2027 non officielle</span> · <a href={CLUB.siteOfficiel}>site actuel du club</a></div>
+      <div class="avertissement"><span class="avert-long">{t("Proposition de refonte 2027, non officielle", "Unofficial 2027 redesign proposal")}</span><span class="avert-court">{t("Refonte 2027 non officielle", "Unofficial 2027 redesign")}</span> · <a href={CLUB.siteOfficiel}>{t("site actuel du club", "current club website")}</a></div>
       <div class="conteneur entete__barre">
-        <a href="/" class="marque" aria-label="Accueil CA Orsay Natation">
+        <a href="/" class="marque" aria-label={t("Accueil CA Orsay Natation", "CA Orsay Natation home")}>
           <span class="marque__logo"><img src="/logo-cao.png" alt="" width="40" height="40" /></span>
           <span class="marque__nom">CAO<em>Natation</em></span>
         </a>
-        <nav id="menu" class="nav" aria-label="Navigation principale">
+        <nav id="menu" class="nav" aria-label={t("Navigation principale", "Main navigation")}>
           {NAV.map((l, i) => <a href={l.href} style={`--i:${i}`} aria-current={chemin.startsWith(l.href) ? "page" : undefined}>{l.libelle}</a>)}
-          <a class="nav__compte si-deconnecte" href="/compte" aria-label="Mon espace" title="Mon espace"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Mon espace</span></a>
-          <a class="bouton bouton--soleil nav__cta si-deconnecte" href="/inscription">S'inscrire <span class="fleche">→</span></a>
-          <a class="bouton bouton--soleil nav__cta si-connecte" href="/compte/nageurs" data-espace>Mon espace <span class="fleche">→</span></a>
+          <a class="nav__compte si-deconnecte" href="/compte" aria-label={t("Mon espace", "My account")} title={t("Mon espace", "My account")}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>{t("Mon espace", "My account")}</span></a>
+          <span class="langues" role="group" aria-label={t("Langue", "Language")}>{langue === "en" ? <a href={lienFR} hreflang="fr" lang="fr" data-langue="fr">FR</a> : <b aria-current="true">FR</b>}{langue === "fr" ? <a href={lienEN} hreflang="en" lang="en" data-langue="en">EN</a> : <b aria-current="true">EN</b>}</span>
+          <a class="bouton bouton--soleil nav__cta si-deconnecte" href="/inscription">{t("S'inscrire", "Join")} <span class="fleche">→</span></a>
+          <a class="bouton bouton--soleil nav__cta si-connecte" href="/compte/nageurs" data-espace>{t("Mon espace", "My account")} <span class="fleche">→</span></a>
         </nav>
         <button class="burger" aria-expanded="false" aria-controls="menu" type="button"><span class="sr">Menu</span><i></i><i></i></button>
       </div>
@@ -115,19 +126,19 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
       <div class="corde corde--anim" aria-hidden="true"></div>
       <div class="conteneur pied__haut">
         <div class="pied__appel">
-          <p class="surtitre">Saison 2026 – 2027</p>
-          <h2>À l'eau ?</h2>
-          <a class="bouton bouton--soleil si-deconnecte" href="/inscription">Je m'inscris <span class="fleche">→</span></a><a class="bouton bouton--soleil si-connecte" href="/compte/inscriptions">Mes inscriptions <span class="fleche">→</span></a>
+          <p class="surtitre">{t("Saison", "Season")} 2026 – 2027</p>
+          <h2>{t("À l'eau ?", "Dive in?")}</h2>
+          <a class="bouton bouton--soleil si-deconnecte" href="/inscription">{t("Je m'inscris", "Sign me up")} <span class="fleche">→</span></a><a class="bouton bouton--soleil si-connecte" href="/compte/inscriptions">{t("Mes inscriptions", "My registrations")} <span class="fleche">→</span></a>
           <div class="pied__label"><LabelFFN /></div>
         </div>
         <div class="pied__grille">
-          <div><h3>Nous trouver</h3><p>{CLUB.permanenceLieu}</p><p><strong>Permanence</strong><br />{CLUB.permanence}</p></div>
-          <div><h3>Nous écrire</h3><p><a href="/contact#formulaire">Formulaire de contact</a></p><p class="reseaux">{CLUB.reseaux.map((r) => <a href={r.url} target="_blank" rel="noopener">{r.nom}</a>)}</p></div>
-          <div><h3>Le site</h3><p>{NAV_PIED.map((l) => <><a href={l.href}>{l.libelle}</a><br /></>)}</p></div>
+          <div><h3>{t("Nous trouver", "Find us")}</h3><p>{t(CLUB.permanenceLieu, (CLUB as any).permanenceLieuEn ?? CLUB.permanenceLieu)}</p><p><strong>{t("Permanence", "Office hours")}</strong><br />{t(CLUB.permanence, (CLUB as any).permanenceEn ?? CLUB.permanence)}</p></div>
+          <div><h3>{t("Nous écrire", "Write to us")}</h3><p><a href="/contact#formulaire">{t("Formulaire de contact", "Contact form")}</a></p><p class="reseaux">{CLUB.reseaux.map((r) => <a href={r.url} target="_blank" rel="noopener">{r.nom}</a>)}</p></div>
+          <div><h3>{t("Le site", "Site")}</h3><p>{NAV_PIED.map((l) => <><a href={l.href}>{l.libelle}</a><br /></>)}</p></div>
         </div>
       </div>
       <p class="pied__mot" aria-hidden="true">CAO NATATION</p>
-      <p class="conteneur pied__mentions">Maquette de refonte proposée pour 2027 · Contenus repris du site officiel du club · N'engage pas le CA Orsay Natation.<span class="pied__legal"><a href="/mentions-legales">Mentions légales</a><a href="/confidentialite">Confidentialité</a><a href="/conditions">Conditions générales</a></span></p>
+      <p class="conteneur pied__mentions">{t("Maquette de refonte proposée pour 2027 · Contenus repris du site officiel du club · N'engage pas le CA Orsay Natation.", "Redesign mock-up proposed for 2027 · Content taken from the club's official website · Not endorsed by CA Orsay Natation.")}<span class="pied__legal"><a href="/mentions-legales">{t("Mentions légales", "Legal notice")}</a><a href="/confidentialite">{t("Confidentialité", "Privacy")}</a><a href="/conditions">{t("Conditions générales", "Terms")}</a></span></p>
     </footer>
     <script>
       const entete = document.querySelector<HTMLElement>("[data-entete]")!;
@@ -141,6 +152,8 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
       });
       const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("vu"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
       document.querySelectorAll("[data-reveler]").forEach((el) => io.observe(el));
+      // Langue choisie mémorisée (une arrivée directe sur une page française redirige vers l'anglais)
+      document.querySelectorAll<HTMLAnchorElement>("[data-langue]").forEach((a) => a.addEventListener("click", () => { document.cookie = `cao_langue=${a.dataset.langue}; path=/; max-age=31536000; samesite=lax`; }));
       document.querySelectorAll<HTMLElement>(".bouton").forEach((b) => b.addEventListener("pointermove", (e) => { const r = b.getBoundingClientRect(); b.style.setProperty("--x", `${e.clientX - r.left}px`); b.style.setProperty("--y", `${e.clientY - r.top}px`); }));
     </script>
     <style is:global>
@@ -166,6 +179,11 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
       .nav a { white-space: nowrap; }
       @media (min-width: 1001px) and (max-width: 1500px) { .nav a:not(.bouton) { padding: .5rem .5rem; font-size: .88rem; } .marque__nom { display: none; } }
       .nav__compte:hover { background: rgba(255,255,255,.12); }
+      .langues { display: inline-flex; align-items: center; margin-left: .4rem; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: .15rem; font: 700 .72rem var(--chrono); letter-spacing: .05em; }
+      .langues a, .langues b { padding: .3rem .5rem !important; border-radius: 999px; font-size: .72rem !important; line-height: 1; }
+      .langues b { background: var(--soleil); color: #06080c; }
+      .nav .langues a { opacity: .8; }
+      @media (max-width: 1000px) { .langues { margin: 1rem 0 0; font-size: 1rem; } .langues a, .langues b { font-size: 1rem !important; padding: .5rem .9rem !important; } .nav .langues a { opacity: 1; transform: none; font-family: var(--chrono); } }
       .nav__compte span { display: none; }
       @media (max-width: 1000px) { .nav__compte { width: auto; height: auto; border: 0; margin: 0; font-family: var(--titre); font-size: clamp(1.7rem, min(7.5vw, 4.6vh), 2.8rem); font-weight: 800; } .nav__compte svg { display: none; } .nav__compte span { display: inline; } }
       .burger { display: none; width: 50px; height: 50px; border-radius: 4px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); backdrop-filter: blur(10px); position: relative; cursor: pointer; z-index: 70; }

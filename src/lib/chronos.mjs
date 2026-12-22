@@ -4,10 +4,12 @@ import { historique } from "./ffn.mjs";
 
 const NAGES_ORDRE = ["NL", "Dos", "Bra.", "Pap.", "4 N."];
 export const NAGES = { NL: "Nage libre", Dos: "Dos", "Bra.": "Brasse", "Pap.": "Papillon", "4 N.": "4 nages" };
+/** Variante anglaise de NAGES */
+export const NAGES_EN = { NL: "Freestyle", Dos: "Backstroke", "Bra.": "Breaststroke", "Pap.": "Butterfly", "4 N.": "Individual medley" };
 /** « 100 Bra. » → [rang de la nage, distance] pour trier les épreuves comme la FFN */
 export const rangEpreuve = (e) => { const [d, ...r] = e.split(" "); return [NAGES_ORDRE.indexOf(r.join(" ")), Number(d)]; };
 export const trierEpreuves = (a, b) => { const [na, da] = rangEpreuve(a), [nb, db2] = rangEpreuve(b); return na - nb || da - db2; };
-export const epreuveLongue = (e) => { const [d, ...r] = e.split(" "); return `${d} m ${(NAGES[r.join(" ")] ?? r.join(" ")).toLowerCase()}`; };
+export const epreuveLongue = (e, langue = "fr") => { const [d, ...r] = e.split(" "); return `${d} m ${((langue === "en" ? NAGES_EN : NAGES)[r.join(" ")] ?? r.join(" ")).toLowerCase()}`; };
 /** Saison FFN (année de fin) d'une date ISO */
 export const saisonDe = (d) => (Number(d.slice(5, 7)) >= 9 ? Number(d.slice(0, 4)) + 1 : Number(d.slice(0, 4)));
 
@@ -109,9 +111,10 @@ export function statsBadges() {
   return v;
 }
 /** « 12 % des nageurs du CAO (98 sur 816) » */
-export function rarete(nb, total) {
+export function rarete(nb, total, langue = "fr") {
   if (!total) return "";
   const p = (nb / total) * 100;
+  if (langue === "en") return `Badge held by ${p < 1 ? p.toFixed(1) : Math.round(p)}% of swimmers who have swum for CAO, former members included (${nb} of ${total})`;
   return `Badge détenu par ${p < 1 ? p.toFixed(1).replace(".", ",") : Math.round(p)} % des nageurs passés par le CAO, anciens compris (${nb} sur ${total})`;
 }
 

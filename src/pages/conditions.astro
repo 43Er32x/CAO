@@ -1,8 +1,47 @@
 ---
+export const prerender = false;
 import Legal from "../layouts/Legal.astro";
 import { CLUB } from "../data/club";
+import { langueDe, traducteur } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const en = langue === "en";
+// Champs anglais parallèles de data/club s'ils existent
+const club: any = CLUB;
+const permanenceEn: string = club.permanenceEn ?? CLUB.permanence;
+const permanenceLieuEn: string = club.permanenceLieuEn ?? CLUB.permanenceLieu;
 ---
-<Legal titre="Conditions générales" surtitre="Inscriptions et boutique" maj="20 décembre 2026">
+<Legal titre={t("Conditions générales", "Terms and conditions")} surtitre={t("Inscriptions et boutique", "Registration and shop")} maj={t("20 décembre 2026", "20 December 2026")}>
+  {en ? (<Fragment>
+  <p><i>This English version is provided for information only. The French version prevails.</i></p>
+  <h2>1. Purpose</h2>
+  <p>These terms govern membership of CA Orsay Natation and purchases from the club shop, made online on this site or during office hours. Confirming a registration or an order means accepting these terms and the club's internal rules (<em class="trou">to be completed</em>).</p>
+
+  <h2>2. Registration</h2>
+  <h3>Membership</h3>
+  <p>Membership is annual (September to June) and includes the club membership fee and the FFN licence. It becomes final once the file is complete (health questionnaire or medical certificate if required, permissions) and payment has been received. Some activities require a level test before registration.</p>
+  <h3>Places and waiting list</h3>
+  <p>Places in each group are limited. When a group is full, the registration goes on the waiting list; the club offers places that become free in order of arrival. A place that is offered but not paid for within 7 days may be reallocated.</p>
+  <h3>Payment</h3>
+  <p>By card online (in one or three instalments), or during office hours by cheque, cash, works council (CE) vouchers or Pass'Sport. ANCV holiday vouchers and sports coupons are no longer accepted.</p>
+  <h3>Refunds</h3>
+  <p>The FFN licence is never refundable. The membership fee may be refunded pro rata, with supporting documents, if you move away or for a medical contraindication; <em class="trou">to be completed</em> (conditions and deadlines set by the committee). Sessions cancelled because the pool is closed, because of competitions or due to force majeure do not give rise to a refund.</p>
+
+  <h2>3. Shop</h2>
+  <h3>Items and prices</h3>
+  <p>Items are shown with their main features and their price in euros, all taxes included. Photos are not contractual. The club may change its prices at any time; the price charged is the one displayed when the order is placed.</p>
+  <h3>Order and payment</h3>
+  <p>Orders are recorded in the family area. They are paid by card online or on collection. An unpaid order may be cancelled by the club after 30 days.</p>
+  <h3>Collection</h3>
+  <p>No delivery: items are to be collected during office hours (<b>{permanenceLieuEn}</b>, {permanenceEn}). The club lets you know when your order is ready.</p>
+  <h3>Withdrawal, exchange</h3>
+  <p>You have 14 days after collection to change your mind: an unworn item in its original condition will be exchanged or refunded. Personalised items (printed with the swimmer's name) can be neither returned nor exchanged. Swimsuits and caps are not exchanged once worn, for hygiene reasons.</p>
+  <h3>Guarantee</h3>
+  <p>Items are covered by the legal guarantee of conformity and the guarantee against hidden defects. If an item is faulty, bring it back during office hours.</p>
+
+  <h2>4. Disputes</h2>
+  <p>If you have a problem, write to the club first (<a href="/contact#formulaire">contact form</a>): we always look for an amicable solution. These terms are governed by French law.</p>
+  </Fragment>) : (<Fragment>
   <h2>1. Objet</h2>
   <p>Ces conditions encadrent l'adhésion au CA Orsay Natation et les achats sur la boutique du club, réalisés en ligne sur ce site ou à la permanence. Valider une inscription ou une commande vaut acceptation de ces conditions et du règlement intérieur du club (<em class="trou">à compléter</em>).</p>
 
@@ -30,4 +69,5 @@ import { CLUB } from "../data/club";
 
   <h2>4. Litiges</h2>
   <p>En cas de difficulté, écrivez d'abord au club (<a href="/contact#formulaire">formulaire de contact</a>) : nous cherchons toujours une solution amiable. Ces conditions sont soumises au droit français.</p>
+  </Fragment>)}
 </Legal>

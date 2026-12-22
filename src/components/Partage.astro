@@ -3,16 +3,19 @@
 interface Props { url: string; titre: string; visuel: string; compact?: boolean; carre?: boolean }
 const { url, titre, visuel, compact = false, carre = false } = Astro.props;
 const lien = new URL(url, Astro.site).href;
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
 ---
 <div class={`partage${compact ? " partage--compact" : ""}`} data-partage data-url={lien} data-titre={titre} data-visuel={visuel}>
-  {!compact ? <img class="partage__visuel" src={visuel} alt={`Visuel à partager : ${titre}`} width="1080" height={carre ? 1080 : 1350} loading="lazy" /> : null}
+  {!compact ? <img class="partage__visuel" src={visuel} alt={t(`Visuel à partager : ${titre}`, `Image to share: ${titre}`)} width="1080" height={carre ? 1080 : 1350} loading="lazy" /> : null}
   <div class="partage__actions">
-    <a class="bouton bouton--soleil" data-natif href={visuel + (visuel.includes("?") ? "&" : "?") + "telecharger=1"} download>Télécharger le visuel</a>
-    <button type="button" class="partage__insta" data-insta aria-label="Partager sur Instagram" title="Partager sur Instagram"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.2" fill="currentColor" stroke="none"/></svg></button>
+    <a class="bouton bouton--soleil" data-natif href={visuel + (visuel.includes("?") ? "&" : "?") + "telecharger=1"} download>{t("Télécharger le visuel", "Download the image")}</a>
+    <button type="button" class="partage__insta" data-insta aria-label={t("Partager sur Instagram", "Share on Instagram")} title={t("Partager sur Instagram", "Share on Instagram")}><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.2" fill="currentColor" stroke="none"/></svg></button>
   </div>
-  <p class="partage__aide" data-aide>Instagram : sur téléphone, le bouton ouvre le partage de l'image, choisis Instagram (publication ou story). Sur ordinateur, le visuel est téléchargé : publie-le depuis l'appli.</p>
+  <p class="partage__aide" data-aide>{t("Instagram : sur téléphone, le bouton ouvre le partage de l'image, choisis Instagram (publication ou story). Sur ordinateur, le visuel est téléchargé : publie-le depuis l'appli.", "Instagram: on a phone, the button opens the share sheet for the image; pick Instagram (post or story). On a computer, the image is downloaded: post it from the app.")}</p>
 </div>
 <script>
+  const en = document.documentElement.lang === "en";
   document.querySelectorAll<HTMLElement>("[data-partage]").forEach((bloc) => {
     const { url, titre, visuel } = bloc.dataset as Record<string, string>;
     // Un seul bouton : « Partager l'image » sur téléphone (feuille de partage), « Télécharger le visuel » ailleurs
@@ -25,14 +28,14 @@ const lien = new URL(url, Astro.site).href;
       try {
         const blob = await (await fetch(visuel)).blob();
         const fichier = new File([blob], "cao-natation.png", { type: "image/png" });
-        if (navigator.canShare?.({ files: [fichier] })) { aide.textContent = `Choisis ${appli} dans la liste des applis.`; await navigator.share({ files: [fichier] }); return; }
+        if (navigator.canShare?.({ files: [fichier] })) { aide.textContent = en ? `Pick ${appli} from the list of apps.` : `Choisis ${appli} dans la liste des applis.`; await navigator.share({ files: [fichier] }); return; }
         const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "cao-natation.png" }); a.click();
-        aide.textContent = `✓ Visuel téléchargé : envoie-le sur ton téléphone puis ${conseil}`;
+        aide.textContent = en ? `✓ Image downloaded: send it to your phone, then ${conseil}` : `✓ Visuel téléchargé : envoie-le sur ton téléphone puis ${conseil}`;
       } catch {}
     });
-    partagerVers(insta, "Instagram", "publie-le depuis l'appli Instagram (publication ou story).");
+    partagerVers(insta, "Instagram", en ? "post it from the Instagram app (post or story)." : "publie-le depuis l'appli Instagram (publication ou story).");
     if (navigator.share && navigator.canShare?.({ files: [new File([""], "t.png", { type: "image/png" })] })) {
-      natif.textContent = "Partager l'image";
+      natif.textContent = en ? "Share the image" : "Partager l'image";
       natif.addEventListener("click", async (ev) => {
         ev.preventDefault();
         try {

@@ -5,11 +5,15 @@ import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
 import { nomDeFamille, saisonCourante } from "../../lib/nageur";
 import { statsBadges, SEUIL_GROS, SERIE_MIN, ANS_RETOUR } from "../../lib/chronos.mjs";
+import { langueDe, traducteur } from "../../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
 
 const saison = saisonCourante();
 const debutSaison = `${saison - 1}-09-01`;
 const sb = statsBadges();
-const pct = (nb: number) => { const p = (nb / sb.total) * 100; return `${p < 1 ? p.toFixed(1).replace(".", ",") : Math.round(p)} %`; };
+const pct = (nb: number) => { const p = (nb / sb.total) * 100; return langue === "en" ? `${p < 1 ? p.toFixed(1) : Math.round(p)}%` : `${p < 1 ? p.toFixed(1).replace(".", ",") : Math.round(p)} %`; };
+const surTotal = (nb: number) => t(`${nb} nageur${nb > 1 ? "s" : ""} sur ${sb.total}`, `${nb} swimmer${nb === 1 ? "" : "s"} out of ${sb.total}`);
 
 // Noms des détenteurs (fiches visibles uniquement)
 const infos = new Map((db.prepare("SELECT iuf, nom, annee, sexe FROM nageurs WHERE masque = 0 AND etoile IS NULL").all() as any[]).map((n) => [n.iuf, n]));
@@ -20,55 +24,55 @@ const qualifies = saisonQ ? liste((db.prepare("SELECT DISTINCT q.iuf FROM qualif
 const verifies = (db.prepare("SELECT COUNT(DISTINCT l.iuf) n FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf WHERE l.statut = 'valide' AND n.masque = 0").get() as any).n;
 
 const profil = [
-  { e: "✓", nom: "Profil vérifié", regle: "Fiche liée au compte du nageur ou d'un parent, identité vérifiée par le club.", nb: verifies, classe: "bdg--verif", libelle: "✓ PROFIL VÉRIFIÉ" },
-  { e: "🏆", nom: saisonQ ? `Qualifié ${saisonQ - 1}-${String(saisonQ).slice(2)}` : "Qualifié", regle: "Dans l'annuaire des qualifiés FFN de la saison (championnats de France, Challenge national, Open d'été…).", nb: qualifies.length, qui: qualifies, classe: "bdg--qualif", libelle: "🏆 QUALIFIÉ" },
-  { e: "🏅", nom: "Record du CAO", regle: "Détient un record absolu du club (toutes catégories, par sexe, épreuve et bassin), nagé sous les couleurs du CAO.", nb: sb.records, qui: liste(sb.qui.records), classe: "rc-b", libelle: "🏅 RECORD DU CAO" },
-  { e: "💙", nom: "Fidèle au CAO", regle: "Une marche par saison de compétition avec le CAO, jusqu'à 7 et au-delà.", fidele: true, classe: "bdg--fidele niv-5", libelle: "💙 5 SAISONS AU CAO" },
-  { e: "🦉", nom: "Doyen / Doyenne du CAO", regle: "Le nageur ou la nageuse la plus âgée du CAO en compétition cette saison (ex aequo possibles).", unique: "doyens", classe: "bdg--age", libelle: "🦉 DOYEN DU CAO" },
-  { e: "🐣", nom: "Benjamin / Benjamine du CAO", regle: "Le nageur ou la nageuse la plus jeune du CAO en compétition cette saison (ex aequo possibles).", unique: "benjamins", classe: "bdg--age", libelle: "🐣 BENJAMIN DU CAO" },
-  { e: "⭐", nom: "Comme une star", regle: "Plus rapide, au même âge et dans la même épreuve, qu'un nageur de haut niveau de référence.", nb: sb.star, classe: "bdg--star", libelle: "⭐ COMME UNE STAR" },
+  { e: "✓", nom: t("Profil vérifié", "Verified profile"), regle: t("Fiche liée au compte du nageur ou d'un parent, identité vérifiée par le club.", "Profile linked to the swimmer's or a parent's account, identity verified by the club."), nb: verifies, classe: "bdg--verif", libelle: t("✓ PROFIL VÉRIFIÉ", "✓ VERIFIED PROFILE") },
+  { e: "🏆", nom: saisonQ ? `${t("Qualifié", "Qualified")} ${saisonQ - 1}-${String(saisonQ).slice(2)}` : t("Qualifié", "Qualified"), regle: t("Dans l'annuaire des qualifiés FFN de la saison (championnats de France, Challenge national, Open d'été…).", "Listed in the season's FFN qualifiers directory (French championships, Challenge national, Open d'été…)."), nb: qualifies.length, qui: qualifies, classe: "bdg--qualif", libelle: t("🏆 QUALIFIÉ", "🏆 QUALIFIED") },
+  { e: "🏅", nom: t("Record du CAO", "CAO record"), regle: t("Détient un record absolu du club (toutes catégories, par sexe, épreuve et bassin), nagé sous les couleurs du CAO.", "Holds an all-time club record (all ages, by sex, event and pool), swum in CAO colours."), nb: sb.records, qui: liste(sb.qui.records), classe: "rc-b", libelle: t("🏅 RECORD DU CAO", "🏅 CAO RECORD") },
+  { e: "💙", nom: t("Fidèle au CAO", "Loyal to CAO"), regle: t("Une marche par saison de compétition avec le CAO, jusqu'à 7 et au-delà.", "One step per competitive season with CAO, up to 7 and beyond."), fidele: true, classe: "bdg--fidele niv-5", libelle: t("💙 5 SAISONS AU CAO", "💙 5 SEASONS AT CAO") },
+  { e: "🦉", nom: t("Doyen / Doyenne du CAO", "CAO's oldest swimmer"), regle: t("Le nageur ou la nageuse la plus âgée du CAO en compétition cette saison (ex aequo possibles).", "The oldest CAO swimmer competing this season (ties possible)."), unique: "doyens", classe: "bdg--age", libelle: t("🦉 DOYEN DU CAO", "🦉 CAO'S OLDEST") },
+  { e: "🐣", nom: t("Benjamin / Benjamine du CAO", "CAO's youngest swimmer"), regle: t("Le nageur ou la nageuse la plus jeune du CAO en compétition cette saison (ex aequo possibles).", "The youngest CAO swimmer competing this season (ties possible)."), unique: "benjamins", classe: "bdg--age", libelle: t("🐣 BENJAMIN DU CAO", "🐣 CAO'S YOUNGEST") },
+  { e: "⭐", nom: t("Comme une star", "Like a star"), regle: t("Plus rapide, au même âge et dans la même épreuve, qu'un nageur de haut niveau de référence.", "Faster than a benchmark elite swimmer at the same age in the same event."), nb: sb.star, classe: "bdg--star", libelle: t("⭐ COMME UNE STAR", "⭐ LIKE A STAR") },
 ];
 const fun = [
-  { e: "🎯", nom: "Pile poil", regle: "Un chrono pile à la minute : 1:00.00, 3:00.00…", nb: sb.pilepoil, qui: liste(sb.qui.pilepoil), libelle: "🎯 PILE POIL" },
-  { e: "🔁", nom: "Le retour", regle: `Revenu en compétition après ${ANS_RETOUR} ans ou plus sans nager.`, nb: sb.retour, qui: liste(sb.qui.retour), libelle: "🔁 LE RETOUR · 12 ANS" },
-  { e: "🎰", nom: "Jackpot", regle: "Un chrono fait d'un seul chiffre répété : 33.33, 1:11.11…", nb: sb.jackpot, qui: liste(sb.qui.jackpot), libelle: "🎰 JACKPOT" },
+  { e: "🎯", nom: t("Pile poil", "Spot on"), regle: t("Un chrono pile à la minute : 1:00.00, 3:00.00…", "A time exactly on the minute: 1:00.00, 3:00.00…"), nb: sb.pilepoil, qui: liste(sb.qui.pilepoil), libelle: t("🎯 PILE POIL", "🎯 SPOT ON") },
+  { e: "🔁", nom: t("Le retour", "The comeback"), regle: t(`Revenu en compétition après ${ANS_RETOUR} ans ou plus sans nager.`, `Back in competition after ${ANS_RETOUR} years or more without racing.`), nb: sb.retour, qui: liste(sb.qui.retour), libelle: t("🔁 LE RETOUR · 12 ANS", "🔁 THE COMEBACK · 12 YEARS") },
+  { e: "🎰", nom: "Jackpot", regle: t("Un chrono fait d'un seul chiffre répété : 33.33, 1:11.11…", "A time made of a single repeated digit: 33.33, 1:11.11…"), nb: sb.jackpot, qui: liste(sb.qui.jackpot), libelle: "🎰 JACKPOT" },
 ].sort((a, b) => a.nb - b.nb);
 const chronos = [
-  { libelle: "RP", classe: "rp-b", nom: "Record personnel", regle: "Record personnel battu ce jour-là dans l'épreuve et le bassin." },
-  { libelle: "★", classe: "mpp-b", nom: "Meilleur temps actuel", regle: "Le record personnel toujours en vigueur." },
-  { libelle: "RECORD CAO", classe: "rc-b", nom: "Record du club", regle: "Record du CAO toutes catégories, ou à son âge, toujours en vigueur." },
-  { libelle: "📈 −12 %", classe: "bdg-c bdg-c--gros", nom: "Grosse progression", regle: `Record perso amélioré d'au moins ${Math.round(SEUIL_GROS * 100)} % d'un coup.`, nb: sb.gros },
-  { libelle: `🔥 ×${SERIE_MIN}`, classe: "bdg-c bdg-c--serie", nom: "En série", regle: `Record perso battu sur ${SERIE_MIN} compétitions d'affilée ou plus dans la même épreuve.`, nb: sb.serie },
+  { libelle: t("RP", "PB"), classe: "rp-b", nom: t("Record personnel", "Personal best"), regle: t("Record personnel battu ce jour-là dans l'épreuve et le bassin.", "Personal best set that day in the event and pool.") },
+  { libelle: "★", classe: "mpp-b", nom: t("Meilleur temps actuel", "Current best time"), regle: t("Le record personnel toujours en vigueur.", "The personal best that still stands.") },
+  { libelle: t("RECORD CAO", "CAO RECORD"), classe: "rc-b", nom: t("Record du club", "Club record"), regle: t("Record du CAO toutes catégories, ou à son âge, toujours en vigueur.", "CAO record, all ages or for the swimmer's age, that still stands.") },
+  { libelle: t("📈 −12 %", "📈 −12%"), classe: "bdg-c bdg-c--gros", nom: t("Grosse progression", "Big improvement"), regle: t(`Record perso amélioré d'au moins ${Math.round(SEUIL_GROS * 100)} % d'un coup.`, `Personal best improved by at least ${Math.round(SEUIL_GROS * 100)}% in one go.`), nb: sb.gros },
+  { libelle: `🔥 ×${SERIE_MIN}`, classe: "bdg-c bdg-c--serie", nom: t("En série", "On a streak"), regle: t(`Record perso battu sur ${SERIE_MIN} compétitions d'affilée ou plus dans la même épreuve.`, `Personal best broken at ${SERIE_MIN} or more competitions in a row in the same event.`), nb: sb.serie },
 ];
 ---
-<Base titre="Les badges" description="Tous les badges des fiches nageurs du CAO : règles, rareté et détenteurs.">
-  <Tete surtitre="Fiches nageurs" titre="Les <em>badges.</em>" intro={`Tous les badges qu'on peut gagner sur sa fiche, avec leur règle et leur rareté parmi les ${sb.total} nageurs passés par le CAO, anciens compris. Qui les a ? À vous de les découvrir sur les fiches !`} />
+<Base titre={t("Les badges", "Badges")} description={t("Tous les badges des fiches nageurs du CAO : règles, rareté et détenteurs.", "All the badges on CAO swimmer profiles: rules, rarity and holders.")}>
+  <Tete surtitre={t("Fiches nageurs", "Swimmer profiles")} titre={t("Les <em>badges.</em>", "The <em>badges.</em>")} intro={t(`Tous les badges qu'on peut gagner sur sa fiche, avec leur règle et leur rareté parmi les ${sb.total} nageurs passés par le CAO, anciens compris. Qui les a ? À vous de les découvrir sur les fiches !`, `Every badge you can earn on your profile, with its rule and how rare it is among the ${sb.total} swimmers who have competed for CAO, past members included. Who has them? Find out on the profiles!`)} />
   <section class="section section--ecume">
     <div class="conteneur">
-      <nav class="vues"><a href="/nageurs">← Les nageurs</a></nav>
+      <nav class="vues"><a href="/nageurs">{t("← Les nageurs", "← Swimmers")}</a></nav>
 
-      <h2 class="bd-h">Les plus rares</h2>
-      <p class="bd-aide">Des badges pour le plaisir, dus (presque) au hasard du chrono.</p>
+      <h2 class="bd-h">{t("Les plus rares", "The rarest")}</h2>
+      <p class="bd-aide">{t("Des badges pour le plaisir, dus (presque) au hasard du chrono.", "Badges just for fun, down (almost) to the luck of the clock.")}</p>
       <div class="bd-grille">
         {fun.map((b) => (
           <article class="bd">
             <header><span class="bdg bdg--fun">{b.libelle}</span><b class="bd-rar">{pct(b.nb)}</b></header>
             <h3>{b.e} {b.nom}</h3>
             <p>{b.regle}</p>
-            <p class="bd-nb">{b.nb} nageur{b.nb > 1 ? "s" : ""} sur {sb.total}</p>
+            <p class="bd-nb">{surTotal(b.nb)}</p>
           </article>
         ))}
       </div>
 
-      <h2 class="bd-h">Badges de profil</h2>
-      <p class="bd-aide">Affichés en haut de la fiche et dans la carte « Badges ».</p>
+      <h2 class="bd-h">{t("Badges de profil", "Profile badges")}</h2>
+      <p class="bd-aide">{t("Affichés en haut de la fiche et dans la carte « Badges ».", "Shown at the top of the profile and in the “Badges” card.")}</p>
       <div class="bd-grille">
         {profil.map((b: any) => (
           <article class="bd">
             <header><span class={`bdg ${b.classe}`}>{b.libelle}</span>{b.nb !== undefined ? <b class="bd-rar">{pct(b.nb)}</b> : null}</header>
             <h3>{b.e} {b.nom}</h3>
             <p>{b.regle}</p>
-            {b.nb !== undefined ? <p class="bd-nb">{b.nb} nageur{b.nb > 1 ? "s" : ""} sur {sb.total}</p> : null}
+            {b.nb !== undefined ? <p class="bd-nb">{surTotal(b.nb)}</p> : null}
             {b.fidele ? (
               <ol class="bd-fidele">{sb.fidele.slice(0, 10).map((nb: number, k: number) => <li><span>{k + 1}{k === 9 ? "+" : ""}</span><i style={`width:${Math.max(2, (nb / sb.total) * 100)}%`}></i><b>{nb}</b></li>)}</ol>
             ) : null}
@@ -76,10 +80,10 @@ const chronos = [
         ))}
       </div>
 
-      <h2 class="bd-h">Badges de chrono</h2>
-      <p class="bd-aide">Posés sur les courses, dans les onglets « Tous les chronos » et « Compétitions ».</p>
+      <h2 class="bd-h">{t("Badges de chrono", "Time badges")}</h2>
+      <p class="bd-aide">{t("Posés sur les courses, dans les onglets « Tous les chronos » et « Compétitions ».", "Shown on races, in the “All times” and “Competitions” tabs.")}</p>
       <ul class="bd-chronos">
-        {chronos.map((b) => <li><i class={b.classe}>{b.libelle}</i><div><strong>{b.nom}</strong><span>{b.regle}{b.nb !== undefined ? ` Au moins une fois pour ${pct(b.nb)} des nageurs (${b.nb}).` : ""}</span></div></li>)}
+        {chronos.map((b) => <li><i class={b.classe}>{b.libelle}</i><div><strong>{b.nom}</strong><span>{b.regle}{b.nb !== undefined ? t(` Au moins une fois pour ${pct(b.nb)} des nageurs (${b.nb}).`, ` At least once for ${pct(b.nb)} of swimmers (${b.nb}).`) : ""}</span></div></li>)}
       </ul>
     </div>
   </section>

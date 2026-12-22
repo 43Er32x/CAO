@@ -3,8 +3,31 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
-import { meilleursParEpreuve, nageursComparables, assurerHistorique, trierEpreuves, epreuveLongue } from "../../lib/chronos.mjs";
+import { meilleursParEpreuve, nageursComparables, assurerHistorique, trierEpreuves, epreuveLongue, NAGES } from "../../lib/chronos.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr, saisonCourante } from "../../lib/nageur";
+import { langueDe, traducteur, localeDe, traduireEpreuve, traduireNage } from "../../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const en = langue === "en";
+// Libellés en anglais (les données sources restent en français : chronos.mjs, nageur.ts, etoiles.mjs)
+const epreuveL = (e: string) => { if (!en) return epreuveLongue(e); const [d, ...r] = e.split(" "); const nage = (NAGES as Record<string, string>)[r.join(" ")]; return `${d} m ${nage ? traduireNage(langue, nage).toLowerCase() : traduireEpreuve(langue, r.join(" "))}`; };
+const dateL = (d: string) => (en ? new Date(d).toLocaleDateString(localeDe(langue), { day: "numeric", month: "short", year: "numeric" }) : dateFr(d));
+const ETOILES_EN: Record<string, string> = {
+  "Quadruple champion olympique à Paris 2024": "Four-time Olympic champion at Paris 2024",
+  "Champion olympique du 50 m NL à Londres 2012": "Olympic 50 m freestyle champion at London 2012",
+  "Championne olympique du 400 m NL à Athènes 2004": "Olympic 400 m freestyle champion at Athens 2004",
+  "Champion olympique du 200 m NL à Londres 2012": "Olympic 200 m freestyle champion at London 2012",
+  "Champion olympique du 100 m NL à Pékin 2008": "Olympic 100 m freestyle champion at Beijing 2008",
+  "Champion du monde de dos": "World backstroke champion",
+  "Équipe de France · sprint et papillon": "French national team · sprint and butterfly",
+  "Équipe de France · dos": "French national team · backstroke",
+  "Équipe de France · nage libre": "French national team · freestyle",
+  "Équipe de France · papillon": "French national team · butterfly",
+  "Équipe de France · sprint": "French national team · sprint",
+};
+const etoileL = (s: string) => (en ? ETOILES_EN[s] ?? s.replace("Équipe de France", "French national team") : s);
+const virgule = (s: string) => (en ? s : s.replace(".", ","));
+const ansL = (n: number) => (en ? `age ${n}` : `${n} ans`);
 
 const p = Astro.url.searchParams;
 const tous = nageursComparables() as any[];
@@ -43,7 +66,7 @@ if (A && B) {
     const g: Record<string, any[]> = {};
     for (const l of db.prepare("SELECT epreuve, centiemes, temps, date, lieu FROM chronos WHERE iuf = ? AND bassin = ? ORDER BY date").all(x.iuf, bassin) as any[]) {
       const ageDec = x.annee ? (Date.parse(l.date) - Date.UTC(x.annee, 0, 1)) / (365.25 * 864e5) : 0;
-      (g[l.epreuve] ??= []).push([Math.round(ageDec * 100) / 100, l.centiemes, `${dateFr(l.date)} · ${sansZero(l.temps)} · ${l.lieu}`]);
+      (g[l.epreuve] ??= []).push([Math.round(ageDec * 100) / 100, l.centiemes, `${dateL(l.date)} · ${sansZero(l.temps)} · ${l.lieu}`]);
     }
     return g;
   };
@@ -52,42 +75,47 @@ if (A && B) {
 }
 const lien = (o: Record<string, string | number | null>) => { const q = new URLSearchParams({ a: A?.iuf ?? "", b: B?.iuf ?? "", bassin: String(bassin), age: age ? String(age) : "tous" }); for (const [k, v] of Object.entries(o)) q.set(k, String(v ?? "")); return `?${q}`; };
 const optionsAge = Array.from({ length: 23 }, (_, i) => i + 8);
-const fmtEcart = (cs: number) => `${(Math.abs(cs) / 100).toFixed(2).replace(".", ",")} s`;
-const titre = A && B ? `${nomCourt(A)} vs ${nomCourt(B)}` : "Comparer deux nageurs";
+const fmtEcart = (cs: number) => `${virgule((Math.abs(cs) / 100).toFixed(2))} s`;
+const titre = A && B ? `${nomCourt(A)} vs ${nomCourt(B)}` : t("Comparer deux nageurs", "Compare two swimmers");
+// Textes calculés ici (pas de < dans les expressions du template)
+const metaDe = (x: any) => (x.etoile ? "⭐ " + etoileL(x.etoile) : `CA Orsay${x.annee ? (en ? ` · born in ${x.annee}` : ` · né${x.sexe === "F" ? "e" : ""} en ${x.annee}`) : ""}`);
+const devant = (n: number) => (en ? `${n === 1 ? "event" : "events"} ahead` : `épreuve${n > 1 ? "s" : ""} devant`);
+const precisionAge = A && age && ageDefaut === age ? (A.annee && new Date().getFullYear() - A.annee - age > 1 ? t(`l'âge de ${prenomDe(A.nom)} à sa dernière course`, `${prenomDe(A.nom)}'s age at their last race`) : t(`l'âge actuel de ${prenomDe(A.nom)}`, `${prenomDe(A.nom)}'s current age`)) : null;
+const tempsDetail = (r: any) => `${r.age ? ansL(r.age) : ""}${r.points ? ` · ${r.points} pts` : ""}`;
 Astro.response.headers.set("Cache-Control", A && B ? "no-cache" : "no-cache");
 ---
-<Base titre={titre} description="Compare deux nageurs du CA Orsay entre eux, ou avec les stars de l'équipe de France, au même âge.">
-  <Tete surtitre="Comparateur" titre="Face à <em>face.</em>" intro="Deux nageurs du CAO, ou un nageur du club face aux stars de l'équipe de France. Au même âge, pour voir qui allait le plus vite." />
+<Base titre={titre} description={t("Compare deux nageurs du CA Orsay entre eux, ou avec les stars de l'équipe de France, au même âge.", "Compare two CA Orsay swimmers with each other, or with French national team stars, at the same age.")}>
+  <Tete surtitre={t("Comparateur", "Comparison")} titre={t("Face à <em>face.</em>", "Head to <em>head.</em>")} intro={t("Deux nageurs du CAO, ou un nageur du club face aux stars de l'équipe de France. Au même âge, pour voir qui allait le plus vite.", "Two CAO swimmers, or a club swimmer against French national team stars. At the same age, to see who was faster.")} />
   <section class="section section--ecume">
     <div class="conteneur">
       <form class="choix" method="get" id="choix">
-        <label class="choix__n choix__n--a">Nageur 1
+        <label class="choix__n choix__n--a">{t("Nageur 1", "Swimmer 1")}
           <select name="a" required>
-            <option value="">Choisir…</option>
-            <optgroup label="CAO · cette saison">{actuels.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
-            <optgroup label="Anciens du CAO">{anciens.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
-            <optgroup label="⭐ Équipe de France">{etoiles.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)}</option>)}</optgroup>
+            <option value="">{t("Choisir…", "Choose…")}</option>
+            <optgroup label={t("CAO · cette saison", "CAO · this season")}>{actuels.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <optgroup label={t("Anciens du CAO", "Former CAO swimmers")}>{anciens.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <optgroup label={t("⭐ Équipe de France", "⭐ French national team")}>{etoiles.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)}</option>)}</optgroup>
           </select>
         </label>
         <span class="choix__vs">VS</span>
-        <label class="choix__n choix__n--b">Nageur 2
+        <label class="choix__n choix__n--b">{t("Nageur 2", "Swimmer 2")}
           <select name="b" required>
-            <option value="">Choisir…</option>
-            <optgroup label="⭐ Équipe de France">{etoiles.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)}</option>)}</optgroup>
-            <optgroup label="CAO · cette saison">{actuels.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
-            <optgroup label="Anciens du CAO">{anciens.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <option value="">{t("Choisir…", "Choose…")}</option>
+            <optgroup label={t("⭐ Équipe de France", "⭐ French national team")}>{etoiles.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)}</option>)}</optgroup>
+            <optgroup label={t("CAO · cette saison", "CAO · this season")}>{actuels.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <optgroup label={t("Anciens du CAO", "Former CAO swimmers")}>{anciens.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
           </select>
         </label>
-        <label>Bassin
+        <label>{t("Bassin", "Pool")}
           <select name="bassin"><option value="25" selected={bassin === 25}>25 m</option><option value="50" selected={bassin === 50}>50 m</option></select>
         </label>
-        <label>Âge
+        <label>{t("Âge", "Age")}
           <select name="age">
-            <option value="tous" selected={!age}>Toute la carrière</option>
-            {optionsAge.map((x) => <option value={x} selected={x === age}>Jusqu'à {x} ans</option>)}
+            <option value="tous" selected={!age}>{t("Toute la carrière", "Whole career")}</option>
+            {optionsAge.map((x) => <option value={x} selected={x === age}>{t(`Jusqu'à ${x} ans`, `Up to age ${x}`)}</option>)}
           </select>
         </label>
-        <noscript><button class="bouton bouton--soleil" type="submit">Comparer</button></noscript>
+        <noscript><button class="bouton bouton--soleil" type="submit">{t("Comparer", "Compare")}</button></noscript>
       </form>
 
       {A && B ? (
@@ -95,58 +123,58 @@ Astro.response.headers.set("Cache-Control", A && B ? "no-cache" : "no-cache");
           <div class="duel">
             {[A, B].map((x, i) => (
               <div class={`duel__n duel__n--${i ? "b" : "a"}`}>
-                <p class="duel__meta">{x.etoile ? "⭐ " + x.etoile : `CA Orsay${x.annee ? ` · né${x.sexe === "F" ? "e" : ""} en ${x.annee}` : ""}`}</p>
+                <p class="duel__meta">{metaDe(x)}</p>
                 <h2>{x.etoile ? <span>{nomCourt(x)}</span> : <a href={`/nageurs/${x.iuf}`}>{nomCourt(x)}</a>}</h2>
-                <p class="duel__score"><b>{i ? score.b : score.a}</b> épreuve{(i ? score.b : score.a) > 1 ? "s" : ""} devant</p>
+                <p class="duel__score"><b>{i ? score.b : score.a}</b> {devant(i ? score.b : score.a)}</p>
               </div>
             ))}
-            <p class="duel__cadre">{age ? <>Meilleurs temps <b>jusqu'à {age} ans</b></> : <>Meilleurs temps <b>de carrière</b></>} · bassin de {bassin} m{age && ageDefaut === age ? <small>({A.annee && new Date().getFullYear() - A.annee - age > 1 ? `l'âge de ${prenomDe(A.nom)} à sa dernière course` : `l'âge actuel de ${prenomDe(A.nom)}`})</small> : null}</p>
+            <p class="duel__cadre">{age ? (en ? <>Best times <b>up to age {age}</b></> : <>Meilleurs temps <b>jusqu'à {age} ans</b></>) : (en ? <>Best <b>career</b> times</> : <>Meilleurs temps <b>de carrière</b></>)} · {en ? `${bassin} m pool` : `bassin de ${bassin} m`}{precisionAge ? <small>({precisionAge})</small> : null}</p>
           </div>
           <div class="raccourcis">
-            {age ? <a href={lien({ age: "tous" })}>Voir toute la carrière</a> : agesA ? <a href={lien({ age: agesA })}>Comparer à {agesA} ans</a> : null}
-            <a href={lien({ bassin: bassin === 25 ? 50 : 25 })}>Bassin de {bassin === 25 ? 50 : 25} m</a>
-            <a href={lien({ a: B.iuf, b: A.iuf })}>⇄ Inverser</a>
+            {age ? <a href={lien({ age: "tous" })}>{t("Voir toute la carrière", "See whole career")}</a> : agesA ? <a href={lien({ age: agesA })}>{t(`Comparer à ${agesA} ans`, `Compare at age ${agesA}`)}</a> : null}
+            <a href={lien({ bassin: bassin === 25 ? 50 : 25 })}>{t(`Bassin de ${bassin === 25 ? 50 : 25} m`, `${bassin === 25 ? 50 : 25} m pool`)}</a>
+            <a href={lien({ a: B.iuf, b: A.iuf })}>⇄ {t("Inverser", "Swap")}</a>
           </div>
           {lignes.length ? (
             <div class="table-defile">
               <table class="tcomp">
-                <thead><tr><th>Épreuve</th><th class="d a">{prenomDe(A.nom)}</th><th class="d b">{prenomDe(B.nom)}</th><th class="d">Écart</th></tr></thead>
+                <thead><tr><th>{t("Épreuve", "Event")}</th><th class="d a">{prenomDe(A.nom)}</th><th class="d b">{prenomDe(B.nom)}</th><th class="d">{t("Écart", "Gap")}</th></tr></thead>
                 <tbody>
                   {lignes.map((l) => (
                     <tr>
-                      <td><b>{l.e}</b> <small>{epreuveLongue(l.e)}</small></td>
-                      <td class={`d a ${l.gagneA ? "gagne" : ""}`}>{l.a ? <>{sansZero(l.a.temps)}<small>{l.a.age ? `${l.a.age} ans` : ""}{l.a.points ? ` · ${l.a.points} pts` : ""}</small></> : <span class="rien">–</span>}</td>
-                      <td class={`d b ${l.gagneB ? "gagne" : ""}`}>{l.b ? <>{sansZero(l.b.temps)}<small>{l.b.age ? `${l.b.age} ans` : ""}{l.b.points ? ` · ${l.b.points} pts` : ""}</small></> : <span class="rien">–</span>}</td>
-                      <td class="d ecart">{l.ecart === null ? "" : l.ecart === 0 ? "égalité" : <><span class={l.gagneA ? "a" : "b"}>{l.gagneA ? prenomDe(A.nom) : prenomDe(B.nom)}</span> −{fmtEcart(l.ecart)}<small>{l.pct.toFixed(1).replace(".", ",")} %</small></>}</td>
+                      <td><b>{traduireEpreuve(langue, l.e)}</b> <small>{epreuveL(l.e)}</small></td>
+                      <td class={`d a ${l.gagneA ? "gagne" : ""}`}>{l.a ? <>{sansZero(l.a.temps)}<small>{tempsDetail(l.a)}</small></> : <span class="rien">–</span>}</td>
+                      <td class={`d b ${l.gagneB ? "gagne" : ""}`}>{l.b ? <>{sansZero(l.b.temps)}<small>{tempsDetail(l.b)}</small></> : <span class="rien">–</span>}</td>
+                      <td class="d ecart">{l.ecart === null ? "" : l.ecart === 0 ? t("égalité", "tie") : <><span class={l.gagneA ? "a" : "b"}>{l.gagneA ? prenomDe(A.nom) : prenomDe(B.nom)}</span> −{fmtEcart(l.ecart)}<small>{virgule(l.pct.toFixed(1))} %</small></>}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          ) : <p class="vide">Aucun chrono en bassin de {bassin} m{age ? ` jusqu'à ${age} ans` : ""} pour ces deux nageurs.</p>}
+          ) : <p class="vide">{en ? `No times in a ${bassin} m pool${age ? ` up to age ${age}` : ""} for these two swimmers.` : <>Aucun chrono en bassin de {bassin} m{age ? ` jusqu'à ${age} ans` : ""} pour ces deux nageurs.</>}</p>}
 
           {donnees.communes.length ? (
             <div class="courbe">
               <div class="courbe__entete">
-                <h2>Progression par âge</h2>
-                <label>Épreuve<select id="cmp-epreuve">{donnees.communes.map((e: string) => <option value={e}>{epreuveLongue(e)}</option>)}</select></label>
+                <h2>{t("Progression par âge", "Progress by age")}</h2>
+                <label>{t("Épreuve", "Event")}<select id="cmp-epreuve">{donnees.communes.map((e: string) => <option value={e}>{epreuveL(e)}</option>)}</select></label>
               </div>
-              <p class="aide"><span class="pastille a"></span>{donnees.noms[0]} <span class="pastille b"></span>{donnees.noms[1]} · toutes leurs courses selon leur âge le jour de la course. Plus haut = plus rapide.</p>
-              <figure><svg id="cmp-svg" role="img" aria-label="Progression comparée par âge"></svg></figure>
+              <p class="aide"><span class="pastille a"></span>{donnees.noms[0]} <span class="pastille b"></span>{donnees.noms[1]} · {t("toutes leurs courses selon leur âge le jour de la course. Plus haut = plus rapide.", "all their races by age on race day. Higher = faster.")}</p>
+              <figure><svg id="cmp-svg" role="img" aria-label={t("Progression comparée par âge", "Compared progress by age")}></svg></figure>
               <script type="application/json" id="cmp-donnees" set:html={JSON.stringify(donnees)}></script>
             </div>
           ) : null}
         </>
       ) : (
         <div class="idees">
-          <h2>Des idées de duels</h2>
+          <h2>{t("Des idées de duels", "Some head-to-head ideas")}</h2>
           <ul>
-            {etoiles.slice(0, 6).map((x) => <li><a href={`?a=${actuels[0]?.iuf ?? ""}&b=${x.iuf}`}><b>{nomCourt(x)}</b><span>{x.etoile}</span></a></li>)}
+            {etoiles.slice(0, 6).map((x) => <li><a href={`?a=${actuels[0]?.iuf ?? ""}&b=${x.iuf}`}><b>{nomCourt(x)}</b><span>{etoileL(x.etoile)}</span></a></li>)}
           </ul>
-          <p class="aide">Choisis un nageur du club en premier, puis un adversaire : un coéquipier ou une star de l'équipe de France.</p>
+          <p class="aide">{t("Choisis un nageur du club en premier, puis un adversaire : un coéquipier ou une star de l'équipe de France.", "Pick a club swimmer first, then an opponent: a teammate or a French national team star.")}</p>
         </div>
       )}
-      <p class="note">Données publiques de l'extranat FFN (toutes les courses depuis le premier chrono). L'âge est celui de l'année de la course.</p>
+      <p class="note">{t("Données publiques de l'extranat FFN (toutes les courses depuis le premier chrono). L'âge est celui de l'année de la course.", "Public data from the FFN extranat (every race since the first recorded time). Age is the age reached in the year of the race.")}</p>
     </div>
   </section>
 </Base>
@@ -163,6 +191,8 @@ Astro.response.headers.set("Cache-Control", A && B ? "no-cache" : "no-cache");
       location.search = q.toString();
     }
   });
+  const en = document.documentElement.lang === "en";
+  const ans = (n: number) => (en ? `age ${n}` : `${n} ans`);
   const brut = document.getElementById("cmp-donnees");
   if (brut) {
     const d = JSON.parse(brut.textContent!);
@@ -170,14 +200,14 @@ Astro.response.headers.set("Cache-Control", A && B ? "no-cache" : "no-cache");
     const select = document.getElementById("cmp-epreuve") as HTMLSelectElement;
     const dessiner = () => {
       const e = select.value;
-      const pa = (d.a[e] ?? []).map(([x, y, info]: any) => ({ x, y, info: `${d.noms[0]} · ${Math.floor(x)} ans · ${info}` }));
-      const pb = (d.b[e] ?? []).map(([x, y, info]: any) => ({ x, y, info: `${d.noms[1]} · ${Math.floor(x)} ans · ${info}` }));
+      const pa = (d.a[e] ?? []).map(([x, y, info]: any) => ({ x, y, info: `${d.noms[0]} · ${ans(Math.floor(x))} · ${info}` }));
+      const pb = (d.b[e] ?? []).map(([x, y, info]: any) => ({ x, y, info: `${d.noms[1]} · ${ans(Math.floor(x))} · ${info}` }));
       const xs = [...pa, ...pb].map((p) => p.x);
       let xMin = Math.floor(Math.min(...xs)), xMax = Math.ceil(Math.max(...xs));
       if (d.age) xMax = Math.min(xMax, d.age + 1);
       const pas: number[] = []; const saut = Math.max(1, Math.ceil((xMax - xMin) / 8));
       for (let x = xMin; x <= xMax; x += saut) pas.push(x);
-      tracer(svg, [{ nom: d.noms[1], classe: "c-b", points: pb }, { nom: d.noms[0], classe: "c-a", points: pa }], { xMin, xMax, etiquetteX: (x) => `${x} ans`, pasX: pas });
+      tracer(svg, [{ nom: d.noms[1], classe: "c-b", points: pb }, { nom: d.noms[0], classe: "c-a", points: pa }], { xMin, xMax, etiquetteX: (x) => ans(x), pasX: pas });
     };
     select.addEventListener("change", dessiner);
     let largeur = innerWidth;

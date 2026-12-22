@@ -4,6 +4,9 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
 import { prenomDe, nomDeFamille, categorie, saisonCourante } from "../../lib/nageur";
+import { langueDe, traducteur, localeDe } from "../../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
 const saison = saisonCourante();
 const debutSaison = `${saison - 1}-09-01`;
 const vue = Astro.url.searchParams.get("vue") === "anciens" ? "anciens" : "saison";
@@ -24,50 +27,61 @@ const actifs = tous.filter((n) => n.derniere >= debutSaison && auCAO(n));
 const anciens = tous.filter((n) => n.derniere && (n.derniere < debutSaison || !auCAO(n)));
 const saisonsAnciens = [...new Set(anciens.map((n) => saisonDe(n.derniere)))].sort((a, b) => b - a);
 const liste = vue === "anciens" ? anciens.slice().sort((a, b) => b.derniere.localeCompare(a.derniere) || (b.top ?? 0) - (a.top ?? 0)) : actifs;
-const dateFrCourte = (d: string) => d ? new Date(d).toLocaleDateString("fr-FR", { month: "long", year: "numeric" }) : "";
+const dateFrCourte = (d: string) => d ? new Date(d).toLocaleDateString(localeDe(langue), { month: "long", year: "numeric" }) : "";
 // Dernier annuaire des qualifiés publié par la FFN (saison en cours dès sa publication, sinon la précédente)
 const saisonQ = (db.prepare("SELECT MAX(saison) s FROM qualifs").get() as any)?.s ?? null;
 const nbQ = saisonQ ? actifs.filter((n) => n.qualifs === saisonQ).length : 0;
 const CATS = ["Avenirs", "Jeunes", "Juniors", "Seniors", "Maîtres"];
+// Catégories FFN (valeurs de filtre en français) : libellé et tranche d'âge affichés en anglais
+const CATS_EN: Record<string, [string, string]> = {
+  Avenirs: ["Avenirs (under 11/12)", "FFN category: girls aged 10 and under, boys aged 11 and under"],
+  Jeunes: ["Youth", "FFN category Jeunes: girls aged 11-13, boys aged 12-14"],
+  Juniors: ["Juniors", "FFN category: girls aged 14-17, boys aged 15-18"],
+  Seniors: ["Seniors", "FFN category: girls aged 18-24, boys aged 19-24"],
+  Maîtres: ["Masters", "FFN category Maîtres: age 25 and over"],
+};
+const nomCat = (c: string) => (langue === "en" && CATS_EN[c] ? CATS_EN[c][0] : c);
+const titreCat = (c: string) => (langue === "en" && CATS_EN[c] ? CATS_EN[c][1] : undefined);
+const surtitre = t(`Saison ${saison - 1} – ${saison} · ${actifs.length} nageurs en compétition`, `Season ${saison - 1} – ${saison} · ${actifs.length} swimmers competing`);
 Astro.response.headers.set("Cache-Control", "no-cache");
 // Photos de profil (fiches liées et vérifiées, nageurs majeurs uniquement)
 import "../../lib/liaisons.mjs";
 const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN nageurs n ON n.iuf = p.iuf
   WHERE p.photo IS NOT NULL AND n.masque = 0 AND n.annee <= ? AND EXISTS (SELECT 1 FROM liaisons l WHERE l.iuf = p.iuf AND l.statut = 'valide')`).all(new Date().getFullYear() - 18) as any[]).map((p) => [p.iuf, `/nageurs/photo/${p.iuf}.webp?v=${p.photo}`]));
 ---
-<Base titre="Les nageurs" description="Les nageuses et nageurs du CA Orsay en compétition : records personnels, courses, qualifications.">
-  <Tete surtitre={`Saison ${saison - 1} – ${saison} · ${actifs.length} nageurs en compétition`} titre="Les <em>nageurs.</em>" intro="Les nageuses et nageurs du CAO qui ont couru en compétition FFN cette saison, avec leurs records, leurs courses et leurs qualifications. Mis à jour chaque nuit." />
+<Base titre={t("Les nageurs", "Swimmers")} description={t("Les nageuses et nageurs du CA Orsay en compétition : records personnels, courses, qualifications.", "CA Orsay's competitive swimmers: personal bests, races, qualifications.")}>
+  <Tete surtitre={surtitre} titre={t("Les <em>nageurs.</em>", "The <em>swimmers.</em>")} intro={t("Les nageuses et nageurs du CAO qui ont couru en compétition FFN cette saison, avec leurs records, leurs courses et leurs qualifications. Mis à jour chaque nuit.", "CAO swimmers who have raced in FFN competitions this season, with their personal bests, races and qualifications. Updated every night.")} />
   <section class="section section--ecume">
     <div class="conteneur">
-      <nav class="vues"><a href="/nageurs" aria-current={vue === "saison" ? "page" : undefined}>Cette saison <b>{actifs.length}</b></a><a href="/nageurs?vue=anciens" aria-current={vue === "anciens" ? "page" : undefined}>Anciens du CAO <b>{anciens.length}</b></a><a href="/nageurs/badges" class="vues__comparer">🎖 Badges</a><a href="/nageurs/comparer" class="vues__comparer">⇄ Comparer</a></nav>
-      {vue === "anciens" ? <p class="note-vue">Toutes celles et ceux qui ont nagé en compétition pour le CAO et pas encore cette saison, du plus récent au plus ancien : arrêt, départ dans un autre club, ou simplement pas encore de compétition depuis le 1er septembre.</p> : null}
+      <nav class="vues"><a href="/nageurs" aria-current={vue === "saison" ? "page" : undefined}>{t("Cette saison", "This season")} <b>{actifs.length}</b></a><a href="/nageurs?vue=anciens" aria-current={vue === "anciens" ? "page" : undefined}>{t("Anciens du CAO", "Former CAO swimmers")} <b>{anciens.length}</b></a><a href="/nageurs/badges" class="vues__comparer">🎖 Badges</a><a href="/nageurs/comparer" class="vues__comparer">⇄ {t("Comparer", "Compare")}</a></nav>
+      {vue === "anciens" ? <p class="note-vue">{t("Toutes celles et ceux qui ont nagé en compétition pour le CAO et pas encore cette saison, du plus récent au plus ancien : arrêt, départ dans un autre club, ou simplement pas encore de compétition depuis le 1er septembre.", "Everyone who has raced for CAO but not yet this season, most recent first: they stopped, moved to another club, or simply haven't competed since 1 September.")}</p> : null}
       <div class="outils">
-        <input id="cherche" type="search" placeholder="Chercher un nageur…" aria-label="Chercher un nageur" />
-        <div class="pastilles-c" role="group" aria-label="Filtrer par sexe" data-groupe="sexe">
-          <button type="button" data-f="" aria-pressed="true">Tous</button>
-          <button type="button" data-f="F" aria-pressed="false">Nageuses</button>
-          <button type="button" data-f="M" aria-pressed="false">Nageurs</button>
+        <input id="cherche" type="search" placeholder={t("Chercher un nageur…", "Search for a swimmer…")} aria-label={t("Chercher un nageur", "Search for a swimmer")} />
+        <div class="pastilles-c" role="group" aria-label={t("Filtrer par sexe", "Filter by sex")} data-groupe="sexe">
+          <button type="button" data-f="" aria-pressed="true">{t("Tous", "All")}</button>
+          <button type="button" data-f="F" aria-pressed="false">{t("Nageuses", "Girls & women")}</button>
+          <button type="button" data-f="M" aria-pressed="false">{t("Nageurs", "Boys & men")}</button>
         </div>
         {vue === "anciens" ? null : (
-          <div class="pastilles-c" role="group" aria-label="Filtrer par catégorie" data-groupe="cat">
-            <button type="button" data-f="" aria-pressed="true">Toutes catégories</button>
-            {CATS.map((c) => <button type="button" data-f={c} aria-pressed="false">{c}</button>)}
+          <div class="pastilles-c" role="group" aria-label={t("Filtrer par catégorie", "Filter by age group")} data-groupe="cat">
+            <button type="button" data-f="" aria-pressed="true">{t("Toutes catégories", "All age groups")}</button>
+            {CATS.map((c) => <button type="button" data-f={c} aria-pressed="false" title={titreCat(c)}>{nomCat(c)}</button>)}
           </div>
         )}
         {vue !== "anciens" && nbQ ? (
-          <div class="pastilles-c" role="group" aria-label="Filtrer les qualifiés" data-groupe="q">
-            <button type="button" data-f="" aria-pressed="true">Qualifiés ou non</button>
-            <button type="button" data-f="1" aria-pressed="false" title={`Nageurs dans l'annuaire des qualifiés FFN ${saisonQ - 1}-${saisonQ}`}>🏆 Qualifiés {saisonQ - 1}-{String(saisonQ).slice(2)} ({nbQ})</button>
+          <div class="pastilles-c" role="group" aria-label={t("Filtrer les qualifiés", "Filter qualified swimmers")} data-groupe="q">
+            <button type="button" data-f="" aria-pressed="true">{t("Qualifiés ou non", "Qualified or not")}</button>
+            <button type="button" data-f="1" aria-pressed="false" title={t(`Nageurs dans l'annuaire des qualifiés FFN ${saisonQ - 1}-${saisonQ}`, `Swimmers in the FFN list of qualifiers ${saisonQ - 1}-${saisonQ}`)}>🏆 {t("Qualifiés", "Qualified")} {saisonQ - 1}-{String(saisonQ).slice(2)} ({nbQ})</button>
           </div>
         ) : null}
         {vue === "anciens" ? (
-          <select id="saison-fin" aria-label="Dernière saison au CAO" class="saison-fin">
-            <option value="">Toutes les saisons</option>
-            {saisonsAnciens.map((s) => <option value={s}>Partis après {s - 1}-{s}</option>)}
+          <select id="saison-fin" aria-label={t("Dernière saison au CAO", "Last season at CAO")} class="saison-fin">
+            <option value="">{t("Toutes les saisons", "All seasons")}</option>
+            {saisonsAnciens.map((s) => <option value={s}>{t("Partis après", "Left after")} {s - 1}-{s}</option>)}
           </select>
         ) : null}
       </div>
-      <p class="compte-res" id="compte">{liste.length} nageurs</p>
+      <p class="compte-res" id="compte">{liste.length} {t("nageurs", "swimmers")}</p>
       <ul class="trombi" id="trombi">
         {liste.map((n, i) => {
           const cat = categorie(n.annee, n.sexe, saison);
@@ -78,21 +92,21 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
                 <span class="carte-n__avatar">{photos.has(n.iuf) ? <img src={photos.get(n.iuf)} alt="" width="74" height="74" loading="lazy" /> : <>{prenomDe(n.nom).slice(0, 1)}{nomDeFamille(n.nom).slice(0, 1)}</>}</span>
                 <strong>{prenomDe(n.nom)}</strong>
                 <em>{nomDeFamille(n.nom)}</em>
-                <span class="carte-n__meta">{n.annee} · {cat}</span>
+                <span class="carte-n__meta">{n.annee} · {nomCat(cat)}</span>
                 <span class="carte-n__chiffres">
-                  <span><b>{n.top ?? "–"}</b>pts max</span>
-                  <span><b>{n.nbc || n.mpp}</b>{n.nbc ? "chronos" : "records"}</span>
-                  <span><b>{n.compets}</b>compét.</span>
+                  <span><b>{n.top ?? "–"}</b>{t("pts max", "max pts")}</span>
+                  <span><b>{n.nbc || n.mpp}</b>{n.nbc ? t("chronos", "times") : t("records", "PBs")}</span>
+                  <span><b>{n.compets}</b>{t("compét.", "meets")}</span>
                 </span>
-                {vue === "anciens" ? <span class="carte-n__vu">{n.cao_debut && an(n.cao_debut) !== an(n.derniere) ? `Au CAO de ${an(n.cao_debut)} à ${an(n.derniere)}` : `Au CAO en ${dateFrCourte(n.derniere)}`}{n.club && n.club !== "CA ORSAY" ? <em>Aujourd'hui : {n.club}</em> : null}</span> : null}
-                {n.qualifs ? <span class="carte-n__q" title={`Dans l'annuaire des qualifiés FFN de la saison ${n.qualifs - 1}-${n.qualifs}`}>🏆 Qualifié{n.sexe === "F" ? "e" : ""}</span> : null}
+                {vue === "anciens" ? <span class="carte-n__vu">{n.cao_debut && an(n.cao_debut) !== an(n.derniere) ? t(`Au CAO de ${an(n.cao_debut)} à ${an(n.derniere)}`, `At CAO from ${an(n.cao_debut)} to ${an(n.derniere)}`) : t(`Au CAO en ${dateFrCourte(n.derniere)}`, `At CAO in ${dateFrCourte(n.derniere)}`)}{n.club && n.club !== "CA ORSAY" ? <em>{t("Aujourd'hui : ", "Now: ")}{n.club}</em> : null}</span> : null}
+                {n.qualifs ? <span class="carte-n__q" title={t(`Dans l'annuaire des qualifiés FFN de la saison ${n.qualifs - 1}-${n.qualifs}`, `In the FFN list of qualifiers for the ${n.qualifs - 1}-${n.qualifs} season`)}>🏆 {langue === "en" ? "Qualified" : n.sexe === "F" ? "Qualifiée" : "Qualifié"}</span> : null}
               </a>
             </li>
           );
         })}
       </ul>
-      {liste.length === 0 ? <p class="intro">La première mise à jour est en cours : reviens dans quelques minutes.</p> : null}
-      <p class="note">Données publiques de l'extranat FFN (ffn.extranat.fr). Chaque fiche permet de demander à ne plus apparaître.</p>
+      {liste.length === 0 ? <p class="intro">{t("La première mise à jour est en cours : reviens dans quelques minutes.", "The first update is in progress: come back in a few minutes.")}</p> : null}
+      <p class="note">{t("Données publiques de l'extranat FFN (ffn.extranat.fr). Chaque fiche permet de demander à ne plus apparaître.", "Public data from the FFN extranat (ffn.extranat.fr). Each swimmer's page lets you ask to be removed.")}</p>
     </div>
   </section>
 </Base>
@@ -102,6 +116,7 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
   const compte = document.getElementById("compte")!;
   // Sexe ET catégorie : un choix par groupe, les deux s'appliquent ensemble
   const filtres: Record<string, string> = { sexe: "", cat: "", q: "" };
+  const en = document.documentElement.lang === "en";
   const fin = document.getElementById("saison-fin") as HTMLSelectElement | null;
   const maj = () => {
     const q = champ.value.trim().toLowerCase();
@@ -113,7 +128,7 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
       const rang = li.querySelector<HTMLElement>(".carte-n__rang");
       if (rang && ok) rang.textContent = `#${n}`;
     }
-    compte.textContent = `${n} nageur${n > 1 ? "s" : ""}`;
+    compte.textContent = en ? `${n} swimmer${n === 1 ? "" : "s"}` : `${n} nageur${n > 1 ? "s" : ""}`;
   };
   champ.addEventListener("input", maj);
   fin?.addEventListener("change", maj);

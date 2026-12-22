@@ -2,15 +2,17 @@
 import Base from "../layouts/Base.astro";
 interface Props { titre: string; surtitre: string; maj: string }
 const { titre, surtitre, maj } = Astro.props;
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
 ---
 <Base titre={titre}>
   <section class="section section--ecume legal">
     <div class="conteneur legal__in">
       <p class="surtitre">{surtitre}</p>
       <h1>{titre}</h1>
-      <p class="legal__maj">Dernière mise à jour : {maj}</p>
-      <nav class="legal__nav"><a href="/mentions-legales">Mentions légales</a><a href="/confidentialite">Confidentialité</a><a href="/conditions">Conditions générales</a></nav>
-      <p class="legal__avis">Ce site est une <b>proposition de refonte non officielle</b>. Les éléments marqués « à compléter » doivent être renseignés et validés par le bureau du club avant toute mise en service.</p>
+      <p class="legal__maj">{t("Dernière mise à jour :", "Last updated:")} {maj}</p>
+      <nav class="legal__nav"><a href="/mentions-legales">{t("Mentions légales", "Legal notice")}</a><a href="/confidentialite">{t("Confidentialité", "Privacy")}</a><a href="/conditions">{t("Conditions générales", "Terms and conditions")}</a></nav>
+      <p class="legal__avis">{t("Ce site est une ", "This site is an ")}<b>{t("proposition de refonte non officielle", "unofficial redesign proposal")}</b>{t(". Les éléments marqués « à compléter » doivent être renseignés et validés par le bureau du club avant toute mise en service.", ". Items marked “to be completed” must be filled in and approved by the club committee before going live.")}</p>
       <div class="legal__texte"><slot /></div>
     </div>
   </section>

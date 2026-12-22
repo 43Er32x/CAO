@@ -1,9 +1,14 @@
 ---
+export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
 import LabelFFN from "../components/LabelFFN.astro";
-import { PARTENAIRES_OFFICIELS } from "../data/club";
-const HISTOIRE = [
+import { partenairesOfficielsDe } from "../data/club";
+import { langueDe, traducteur } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const PARTENAIRES_OFFICIELS = partenairesOfficielsDe(langue);
+const HISTOIRE_FR = [
   { annee: "1925", texte: "Naissance du Club Athlétique d'Orsay, qui a fêté ses 100 ans en 2025." },
   { annee: "1968", texte: "Création de la section natation, d'abord tournée vers la natation course." },
   { annee: "1976", texte: "Première équipe de water-polo." },
@@ -19,38 +24,56 @@ const OBJECTIFS = [
   "Renforcer l'image et l'attractivité du club",
   "Augmenter l'engagement bénévole",
 ];
+const HISTOIRE_EN = [
+  { annee: "1925", texte: "The Club Athlétique d'Orsay is founded; it celebrated its 100th anniversary in 2025." },
+  { annee: "1968", texte: "The swimming section is created, initially focused on competitive swimming." },
+  { annee: "1976", texte: "First water polo team." },
+  { annee: "1978", texte: "A synchronised swimming school opens, now artistic swimming." },
+  { annee: "2004", texte: "Water discovery is launched for 3 to 5-year-olds." },
+  { annee: "2027", texte: "More than 800 members, four disciplines, from age 3 to 80." },
+];
+const OBJECTIFS_EN = [
+  "Meet demand from as many people as possible",
+  "Help as many young swimmers as possible into competition",
+  "Improve and secure the quality of coaching",
+  "Develop technique coaching, fitness and health",
+  "Strengthen the club's image and appeal",
+  "Increase volunteer involvement",
+];
+const HISTOIRE = langue === "en" ? HISTOIRE_EN : HISTOIRE_FR;
+const LISTE_OBJECTIFS = langue === "en" ? OBJECTIFS_EN : OBJECTIFS;
 ---
-<Base titre="Le club">
-  <Tete surtitre="Le club" titre="Près de 60 ans<br/>dans le <em>bassin.</em>" intro="Affiliée à la Fédération Française de Natation, la section natation du Club Athlétique d'Orsay est reconnue d'utilité publique et agréée par l'État. Un bureau et un comité entièrement bénévoles, une dizaine d'entraîneurs salariés." />
+<Base titre={t("Le club", "The club")}>
+  <Tete surtitre={t("Le club", "The club")} titre={t("Près de 60 ans<br/>dans le <em>bassin.</em>", "Almost 60 years<br/>in the <em>pool.</em>")} intro={t("Affiliée à la Fédération Française de Natation, la section natation du Club Athlétique d'Orsay est reconnue d'utilité publique et agréée par l'État. Un bureau et un comité entièrement bénévoles, une dizaine d'entraîneurs salariés.", "Affiliated to the Fédération Française de Natation (French Swimming Federation), the swimming section of the Club Athlétique d'Orsay is recognised as a public-interest organisation and approved by the State. A board and committee made up entirely of volunteers, and around ten salaried coaches.")} />
   <section class="section">
     <div class="conteneur">
       <div class="reconnaissance">
         <LabelFFN taille="grand" />
-        <a class="logos" href="/partenaires" aria-label="Nos partenaires officiels">{PARTENAIRES_OFFICIELS.map((p) => <img src={p.logo} alt={p.nom} loading="lazy" />)}</a>
+        <a class="logos" href="/partenaires" aria-label={t("Nos partenaires officiels", "Our official partners")}>{PARTENAIRES_OFFICIELS.map((p) => <img src={p.logo} alt={p.nom} loading="lazy" />)}</a>
       </div>
-      <h2>Notre histoire.</h2>
+      <h2>{t("Notre histoire.", "Our history.")}</h2>
       <ol class="histoire">{HISTOIRE.map((h) => <li><span>{h.annee}</span><p>{h.texte}</p></li>)}</ol>
     </div>
   </section>
   <section class="section section--abysse">
     <div class="conteneur">
-      <h2>Nos objectifs.</h2>
-      <ul class="objectifs">{OBJECTIFS.map((o) => <li>{o}</li>)}</ul>
+      <h2>{t("Nos objectifs.", "Our goals.")}</h2>
+      <ul class="objectifs">{LISTE_OBJECTIFS.map((o) => <li>{o}</li>)}</ul>
     </div>
   </section>
   <section class="section" id="officiels">
     <div class="conteneur officiels">
       <div>
-        <span class="surtitre">Bénévolat</span>
-        <h2>Devenez officiel.</h2>
-        <p class="intro">Sans officiels, pas de compétition. Chronométreur, juge aux virages ou à l'arrivée : un rôle essentiel pour les nageurs, en agréable compagnie.</p>
-        <a class="bouton" href="/contact?sujet=Devenir%20officiel#formulaire">Je veux devenir officiel →</a>
+        <span class="surtitre">{t("Bénévolat", "Volunteering")}</span>
+        <h2>{t("Devenez officiel.", "Become an official.")}</h2>
+        <p class="intro">{t("Sans officiels, pas de compétition. Chronométreur, juge aux virages ou à l'arrivée : un rôle essentiel pour les nageurs, en agréable compagnie.", "No officials, no competition. Timekeeper, turn judge or finish judge: an essential role for the swimmers, in good company.")}</p>
+        <a class="bouton" href="/contact?sujet=Devenir%20officiel#formulaire">{t("Je veux devenir officiel →", "I want to become an official →")}</a>
       </div>
       <div class="grille grille--2">
-        <div class="carte"><h3>Qui ?</h3><p>Toute personne de plus de 15 ans qui aime travailler avec les jeunes et veut servir la natation.</p></div>
-        <div class="carte"><h3>Comment ?</h3><p>Une licence FFN et une formation en deux parties : théorie (4 h, un week-end) et pratique (3 postes en double au bord du bassin).</p></div>
-        <div class="carte"><h3>Et ensuite ?</h3><p>Officiel B, puis, pour les plus passionnés, Officiel A : juge-arbitre, starter, juge de nages.</p></div>
-        <div class="carte"><h3>Pourquoi ?</h3><p>Le club doit présenter un quota d'officiels en compétition pour éviter une amende. Et vous rencontrez d'autres parents !</p></div>
+        <div class="carte"><h3>{t("Qui ?", "Who?")}</h3><p>{t("Toute personne de plus de 15 ans qui aime travailler avec les jeunes et veut servir la natation.", "Anyone over 15 who enjoys working with young people and wants to give something back to swimming.")}</p></div>
+        <div class="carte"><h3>{t("Comment ?", "How?")}</h3><p>{t("Une licence FFN et une formation en deux parties : théorie (4 h, un week-end) et pratique (3 postes en double au bord du bassin).", "An FFN licence and two-part training: theory (4 hours, one weekend) and practice (3 poolside sessions, paired with an experienced official).")}</p></div>
+        <div class="carte"><h3>{t("Et ensuite ?", "And then?")}</h3><p>{t("Officiel B, puis, pour les plus passionnés, Officiel A : juge-arbitre, starter, juge de nages.", "Official B then, for the most enthusiastic, Official A: referee, starter, stroke judge.")}</p></div>
+        <div class="carte"><h3>{t("Pourquoi ?", "Why?")}</h3><p>{t("Le club doit présenter un quota d'officiels en compétition pour éviter une amende. Et vous rencontrez d'autres parents !", "The club must provide a quota of officials at competitions to avoid a fine. And you get to meet other parents!")}</p></div>
       </div>
     </div>
   </section>

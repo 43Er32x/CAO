@@ -1,14 +1,21 @@
 ---
 import type { Activite } from "../data/club";
+import { langueDe } from "../lib/i18n";
 interface Props { a: Activite; i?: number }
 const { a, i = 0 } = Astro.props;
+const langue = langueDe(Astro);
+// Champs anglais parallèles (nomEn, publicEn, accrocheEn) s'ils existent dans data/club, sinon texte français
+const ae: any = a;
+const nom = langue === "en" ? ae.nomEn ?? a.nom : a.nom;
+const pub = langue === "en" ? ae.publicEn ?? a.public : a.public;
+const accroche = langue === "en" ? ae.accrocheEn ?? a.accroche : a.accroche;
 ---
 <a class="ca" href={`/activites/${a.slug}`} data-ages={a.ages.join(" ")} data-envies={a.envies.join(" ")} style={`--accent: ${a.couleur}; --i:${i % 3}`} data-reveler>
   <span class="ca__art" aria-hidden="true"><span class="ca__emoji">{a.emoji}</span></span>
   <span class="ca__corps">
-    <span class="puce">{a.public}</span>
-    <h3>{a.nom}</h3>
-    <span class="ca__accroche">{a.accroche}</span>
+    <span class="puce">{pub}</span>
+    <h3>{nom}</h3>
+    <span class="ca__accroche">{accroche}</span>
   </span>
   <span class="ca__fleche" aria-hidden="true">↗</span>
 </a>

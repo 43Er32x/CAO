@@ -4,27 +4,32 @@ import { clesVapid, THEMES, nbAbonnes } from "../lib/notifs.mjs";
 interface Props { compact?: boolean }
 const { compact = false } = Astro.props;
 const { pub } = clesVapid();
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const THEMES_EN: Record<string, string> = { resultats: "CAO results", club: "Club life" };
+const themeLibelle = (k: string, l: string) => t(l, THEMES_EN[k] ?? l);
 ---
 <section class:list={["abo", { "abo--compact": compact }]} id="abonnement" data-cle={pub}>
   <div class="abo__icone" aria-hidden="true">🔔</div>
   <div class="abo__corps">
-    <h2 class="abo__titre">Ne ratez plus une actu du club</h2>
-    <p class="abo__texte">Recevez une notification sur votre téléphone ou votre ordinateur à chaque nouvelle actu. Sur cet appareil, sans e-mail, désabonnement en un clic.</p>
+    <h2 class="abo__titre">{t("Ne ratez plus une actu du club", "Never miss club news again")}</h2>
+    <p class="abo__texte">{t("Recevez une notification sur votre téléphone ou votre ordinateur à chaque nouvelle actu. Sur cet appareil, sans e-mail, désabonnement en un clic.", "Get a notification on your phone or computer every time there's news. On this device, no e-mail needed, unsubscribe in one click.")}</p>
     <fieldset class="abo__themes">
-      <legend class="sr">Thèmes</legend>
-      {Object.entries(THEMES).map(([k, l]) => <label class="case"><input type="checkbox" name="theme" value={k} checked /> {k === "resultats" ? "🏊" : "📣"} {l}</label>)}
+      <legend class="sr">{t("Thèmes", "Topics")}</legend>
+      {Object.entries(THEMES).map(([k, l]) => <label class="case"><input type="checkbox" name="theme" value={k} checked /> {k === "resultats" ? "🏊" : "📣"} {themeLibelle(k, l)}</label>)}
     </fieldset>
     <div class="abo__actions">
-      <button type="button" class="bouton bouton--soleil" data-abo="activer">🔔 Activer les notifications</button>
-      <button type="button" class="bouton bouton--verre" data-abo="maj" hidden>Enregistrer mes choix</button>
-      <button type="button" class="bouton bouton--contour" data-abo="couper" hidden>Se désabonner</button>
-      <a class="abo__rss" href="/actualites/flux.xml" title="Flux RSS des actualités">◉ Flux RSS</a>
+      <button type="button" class="bouton bouton--soleil" data-abo="activer">🔔 {t("Activer les notifications", "Turn on notifications")}</button>
+      <button type="button" class="bouton bouton--verre" data-abo="maj" hidden>{t("Enregistrer mes choix", "Save my choices")}</button>
+      <button type="button" class="bouton bouton--contour" data-abo="couper" hidden>{t("Se désabonner", "Unsubscribe")}</button>
+      <a class="abo__rss" href="/actualites/flux.xml" title={t("Flux RSS des actualités", "News RSS feed")}>◉ {t("Flux RSS", "RSS feed")}</a>
     </div>
     <p class="abo__etat" role="status" aria-live="polite"></p>
   </div>
 </section>
 <script>
   const boite = document.getElementById("abonnement");
+  const en = document.documentElement.lang === "en";
   if (boite) {
     const etat = boite.querySelector<HTMLElement>(".abo__etat")!;
     const b = (k: string) => boite.querySelector<HTMLButtonElement>(`[data-abo="${k}"]`)!;
@@ -38,34 +43,36 @@ const { pub } = clesVapid();
     let enr: ServiceWorkerRegistration | null = null;
     if (!compatible) {
       b("activer").disabled = true;
-      dire(ios && !installee ? "Sur iPhone : touchez Partager puis « Sur l'écran d'accueil », ouvrez le site depuis l'icône, puis activez les notifications ici." : "Ce navigateur ne gère pas les notifications. Utilisez le flux RSS.");
+      dire(ios && !installee
+        ? (en ? "On iPhone: tap Share then “Add to Home Screen”, open the site from the icon, then turn on notifications here." : "Sur iPhone : touchez Partager puis « Sur l'écran d'accueil », ouvrez le site depuis l'icône, puis activez les notifications ici.")
+        : (en ? "This browser doesn't support notifications. Use the RSS feed." : "Ce navigateur ne gère pas les notifications. Utilisez le flux RSS."));
     } else {
       navigator.serviceWorker.register("/sw.js").then(async (r) => {
         enr = r;
         const sub = await r.pushManager.getSubscription();
         if (sub && Notification.permission === "granted") {
           const { themes: t } = await envoyer("PUT", { endpoint: sub.endpoint }).catch(() => ({ themes: null }));
-          if (t) { boite.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((i) => (i.checked = t.includes(i.value))); afficher(true); dire("✓ Notifications activées sur cet appareil.", true); }
-        } else if (Notification.permission === "denied") dire("Les notifications sont bloquées pour ce site dans les réglages du navigateur.");
+          if (t) { boite.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((i) => (i.checked = t.includes(i.value))); afficher(true); dire(en ? "✓ Notifications are on for this device." : "✓ Notifications activées sur cet appareil.", true); }
+        } else if (Notification.permission === "denied") dire(en ? "Notifications are blocked for this site in your browser settings." : "Les notifications sont bloquées pour ce site dans les réglages du navigateur.");
       });
       const abonner = async () => {
-        if (!themes().length) return dire("Choisissez au moins un thème.");
+        if (!themes().length) return dire(en ? "Choose at least one topic." : "Choisissez au moins un thème.");
         try {
-          if ((await Notification.requestPermission()) !== "granted") return dire("Notifications refusées : vous pouvez les réautoriser dans les réglages du navigateur.");
+          if ((await Notification.requestPermission()) !== "granted") return dire(en ? "Notifications refused: you can allow them again in your browser settings." : "Notifications refusées : vous pouvez les réautoriser dans les réglages du navigateur.");
           const r = enr ?? (await navigator.serviceWorker.ready);
           const sub = (await r.pushManager.getSubscription()) ?? (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vers(boite.dataset.cle!) }));
           const res = await envoyer("POST", { abonnement: sub.toJSON(), themes: themes() });
           if (!res.ok) throw new Error(res.erreur);
-          afficher(true); dire("✓ C'est fait ! Vous recevrez les prochaines actus sur cet appareil.", true);
+          afficher(true); dire(en ? "✓ Done! You'll get the next news on this device." : "✓ C'est fait ! Vous recevrez les prochaines actus sur cet appareil.", true);
         } catch (e: any) {
           const msg = String(e?.message ?? "");
           // « Registration failed - push service error » : le navigateur n'arrive pas à joindre son service push (Brave par défaut, navigation privée, bloqueur, VPN…)
           if (/push service|AbortError/i.test(msg) || e?.name === "AbortError") {
             const brave = !!(navigator as any).brave && (await (navigator as any).brave.isBrave().catch(() => false));
             dire(brave
-              ? "Brave bloque les notifications par défaut : ouvrez brave://settings/privacy, activez « Utiliser les services Google pour la messagerie push », relancez Brave puis réessayez."
-              : "Votre navigateur n'arrive pas à joindre son service de notifications (navigation privée, bloqueur de pubs, VPN ou navigateur sans services Google). Réessayez dans Chrome, Edge, Firefox ou Safari, ou utilisez le flux RSS.");
-          } else dire(`Impossible d'activer les notifications (${msg || "erreur"}).`);
+              ? (en ? "Brave blocks notifications by default: open brave://settings/privacy, turn on “Use Google services for push messaging”, restart Brave and try again." : "Brave bloque les notifications par défaut : ouvrez brave://settings/privacy, activez « Utiliser les services Google pour la messagerie push », relancez Brave puis réessayez.")
+              : (en ? "Your browser can't reach its notification service (private browsing, ad blocker, VPN or a browser without Google services). Try again in Chrome, Edge, Firefox or Safari, or use the RSS feed." : "Votre navigateur n'arrive pas à joindre son service de notifications (navigation privée, bloqueur de pubs, VPN ou navigateur sans services Google). Réessayez dans Chrome, Edge, Firefox ou Safari, ou utilisez le flux RSS."));
+          } else dire(en ? `Couldn't turn on notifications (${msg || "error"}).` : `Impossible d'activer les notifications (${msg || "erreur"}).`);
         }
       };
       b("activer").addEventListener("click", abonner);
@@ -73,7 +80,7 @@ const { pub } = clesVapid();
       b("couper").addEventListener("click", async () => {
         const r = enr ?? (await navigator.serviceWorker.ready); const sub = await r.pushManager.getSubscription();
         if (sub) { await envoyer("DELETE", { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
-        afficher(false); dire("Désabonné : vous ne recevrez plus de notifications.");
+        afficher(false); dire(en ? "Unsubscribed: you won't receive any more notifications." : "Désabonné : vous ne recevrez plus de notifications.");
       });
     }
   }

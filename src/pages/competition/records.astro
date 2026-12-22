@@ -4,8 +4,13 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
-import { trierEpreuves, epreuveLongue } from "../../lib/chronos.mjs";
-import { prenomDe, nomDeFamille, sansZero, dateFr } from "../../lib/nageur";
+import { trierEpreuves, epreuveLongue as epreuveLongueFr, NAGES } from "../../lib/chronos.mjs";
+import { prenomDe, nomDeFamille, sansZero, dateFr as dateFrFr } from "../../lib/nageur";
+import { langueDe, traducteur, traduireEpreuve, traduireNage, dateLongue } from "../../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const dateFr = (d: string | null) => (langue === "en" ? (d ? dateLongue(langue, d, { day: "numeric", month: "short", year: "numeric" }) : "") : dateFrFr(d));
+const epreuveLongue = (e: string) => { if (langue !== "en") return epreuveLongueFr(e); const [d, ...r] = e.split(" "); const n = (NAGES as Record<string, string>)[r.join(" ")]; return `${d} m ${n ? traduireNage(langue, n).toLowerCase() : r.join(" ")}`; };
 
 const p = Astro.url.searchParams;
 const sexe = p.get("sexe") === "M" ? "M" : "F";
@@ -21,45 +26,47 @@ const lignes = db.prepare(`SELECT * FROM (
 lignes.sort((a, b) => trierEpreuves(a.epreuve, b.epreuve));
 const ages = (db.prepare(`SELECT DISTINCT h.age FROM chronos h JOIN nageurs n ON n.iuf = h.iuf WHERE h.club = 'CA ORSAY' AND n.sexe = ? AND h.age BETWEEN 8 AND 25 ORDER BY h.age`).all(sexe) as any[]).map((r) => r.age);
 const lien = (o: Record<string, string | number | null>) => { const q = new URLSearchParams({ sexe, bassin: String(bassin) }); if (age) q.set("age", String(age)); for (const [k, v] of Object.entries(o)) v === null ? q.delete(k) : q.set(k, String(v)); return `?${q}`; };
-const genre = sexe === "F" ? "Dames" : "Messieurs";
+const genre = sexe === "F" ? t("Dames", "Women") : t("Messieurs", "Men");
 const anneeCourante = new Date().getFullYear();
-const tient = (d: string) => { const n = anneeCourante - Number(d.slice(0, 4)); return n >= 2 ? `depuis ${n} ans` : null; };
+const tient = (d: string) => { const n = anneeCourante - Number(d.slice(0, 4)); return n >= 2 ? t(`depuis ${n} ans`, `for ${n} years`) : null; };
+const sousTitre = `${genre} · ${t(`bassin de ${bassin} m`, `${bassin} m pool`)} · ${age ? t(`à ${age} ans`, `age ${age}`) : t("toutes catégories", "all ages")}`;
 const maj = (db.prepare("SELECT fin FROM synchros WHERE fin IS NOT NULL ORDER BY id DESC LIMIT 1").get() as any)?.fin;
+const majTexte = maj ? t(` Dernière mise à jour : ${dateFr(maj.slice(0, 10))}.`, ` Last updated: ${new Date(maj.slice(0, 10)).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`) : "";
 Astro.response.headers.set("Cache-Control", "no-cache");
 ---
-<Base titre={`Records du club · ${genre} ${bassin} m${age ? ` · ${age} ans` : ""}`} description="Les records du CA Orsay Natation, par épreuve, bassin, sexe et âge, d'après les résultats officiels de la FFN.">
-  <Tete surtitre="Natation course" titre="Les records<br/>du <em>club.</em>" intro="Les meilleurs temps de l'histoire du CAO, nagés sous les couleurs du club, d'après les résultats officiels de la FFN. Mis à jour chaque nuit." />
+<Base titre={`${t("Records du club", "Club records")} · ${genre} ${bassin} m${age ? ` · ${t(`${age} ans`, `age ${age}`)}` : ""}`} description={t("Les records du CA Orsay Natation, par épreuve, bassin, sexe et âge, d'après les résultats officiels de la FFN.", "CA Orsay Natation's club records, by event, pool, sex and age, based on official FFN results.")}>
+  <Tete surtitre={t("Natation course", "Competitive swimming")} titre={t("Les records<br/>du <em>club.</em>", "Club<br/><em>records.</em>")} intro={t("Les meilleurs temps de l'histoire du CAO, nagés sous les couleurs du club, d'après les résultats officiels de la FFN. Mis à jour chaque nuit.", "The fastest times in CAO history, swum in club colours, based on official FFN results. Updated every night.")} />
   <section class="section section--ecume">
     <div class="conteneur">
       <div class="reglages">
-        <nav class="seg" aria-label="Sexe">
-          <a href={lien({ sexe: "F" })} aria-current={sexe === "F" ? "page" : undefined}>Dames</a>
-          <a href={lien({ sexe: "M" })} aria-current={sexe === "M" ? "page" : undefined}>Messieurs</a>
+        <nav class="seg" aria-label={t("Sexe", "Sex")}>
+          <a href={lien({ sexe: "F" })} aria-current={sexe === "F" ? "page" : undefined}>{t("Dames", "Women")}</a>
+          <a href={lien({ sexe: "M" })} aria-current={sexe === "M" ? "page" : undefined}>{t("Messieurs", "Men")}</a>
         </nav>
-        <nav class="seg" aria-label="Bassin">
+        <nav class="seg" aria-label={t("Bassin", "Pool")}>
           <a href={lien({ bassin: 25 })} aria-current={bassin === 25 ? "page" : undefined}>25 m</a>
           <a href={lien({ bassin: 50 })} aria-current={bassin === 50 ? "page" : undefined}>50 m</a>
         </nav>
         <form method="get" class="age-f">
           <input type="hidden" name="sexe" value={sexe} /><input type="hidden" name="bassin" value={bassin} />
-          <label>Catégorie
+          <label>{t("Catégorie", "Age group")}
             <select name="age" onchange="window.caoGarderDefil && caoGarderDefil(this); this.form.submit()">
-              <option value="">Toutes catégories</option>
-              {ages.map((a) => <option value={a} selected={a === age}>{a} ans</option>)}
+              <option value="">{t("Toutes catégories", "All ages")}</option>
+              {ages.map((a) => <option value={a} selected={a === age}>{t(`${a} ans`, `Age ${a}`)}</option>)}
             </select>
           </label>
           <noscript><button type="submit">OK</button></noscript>
         </form>
       </div>
-      <h2 class="titre-t">{genre} · bassin de {bassin} m · {age ? `à ${age} ans` : "toutes catégories"}</h2>
+      <h2 class="titre-t">{sousTitre}</h2>
       {lignes.length ? (
         <div class="table-defile">
           <table class="trec">
-            <thead><tr><th>Épreuve</th><th class="d">Record</th><th>{sexe === "F" ? "Nageuse" : "Nageur"}</th><th class="d">Âge</th><th>Date</th><th>Lieu</th></tr></thead>
+            <thead><tr><th>{t("Épreuve", "Event")}</th><th class="d">Record</th><th>{sexe === "F" ? t("Nageuse", "Swimmer") : t("Nageur", "Swimmer")}</th><th class="d">{t("Âge", "Age")}</th><th>Date</th><th>{t("Lieu", "Venue")}</th></tr></thead>
             <tbody>
               {lignes.map((l) => (
                 <tr id={`e-${l.epreuve.replace(/\W+/g, "-")}`} class={l.epreuve === cible ? "cible" : undefined}>
-                  <td><b>{l.epreuve}</b><small>{epreuveLongue(l.epreuve)}</small></td>
+                  <td><b>{traduireEpreuve(langue, l.epreuve)}</b><small>{epreuveLongue(l.epreuve)}</small></td>
                   <td class="d temps">{sansZero(l.temps)}<small>{l.points ? `${l.points} pts` : ""}</small></td>
                   <td><a href={`/nageurs/${l.iuf}`}>{prenomDe(l.nom)} {nomDeFamille(l.nom)}</a></td>
                   <td class="d">{l.age ?? ""}</td>
@@ -70,8 +77,8 @@ Astro.response.headers.set("Cache-Control", "no-cache");
             </tbody>
           </table>
         </div>
-      ) : <p class="vide">Aucun chrono enregistré pour cette sélection.</p>}
-      <p class="note">Seuls les chronos FFN nagés sous les couleurs du CAO comptent ; l'historique en ligne de la FFN commence vers 2000. L'âge est celui de l'année de la course.{maj ? ` Dernière mise à jour : ${dateFr(maj.slice(0, 10))}.` : ""}</p>
+      ) : <p class="vide">{t("Aucun chrono enregistré pour cette sélection.", "No times recorded for this selection.")}</p>}
+      <p class="note">{t("Seuls les chronos FFN nagés sous les couleurs du CAO comptent ; l'historique en ligne de la FFN commence vers 2000. L'âge est celui de l'année de la course.", "Only FFN times swum in CAO colours count; the FFN's online history starts around 2000. Age is the swimmer's age in the year of the race.")}{majTexte}</p>
     </div>
   </section>
 </Base>

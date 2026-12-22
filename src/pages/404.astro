@@ -1,7 +1,10 @@
 ---
+export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
 ---
-<Base titre="Page introuvable">
-  <Tete surtitre="Erreur 404" titre="<em>Plouf.</em>" intro="Cette page a coulé. Remontez à la surface :"><a class="bouton bouton--soleil" href="/">Retour à l'accueil</a></Tete>
+<Base titre={t("Page introuvable", "Page not found")}>
+  <Tete surtitre={t("Erreur 404", "Error 404")} titre={t("<em>Plouf.</em>", "<em>Splash.</em>")} intro={t("Cette page a coulé. Remontez à la surface :", "This page has sunk. Swim back to the surface:")}><a class="bouton bouton--soleil" href="/">{t("Retour à l'accueil", "Back to home")}</a></Tete>
 </Base>

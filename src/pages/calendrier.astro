@@ -2,22 +2,28 @@
 export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
-import { CALENDRIER } from "../data/club";
+import { calendrierDe } from "../data/club";
 import { aVenir } from "../lib/calendrier.mjs";
+import { langueDe, traducteur, localeDe, traduireEpreuve } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const loc = localeDe(langue);
 const evts = await aVenir();
 const court = (nom: string) => `${nom.split(" ").filter((m) => m !== m.toUpperCase()).join(" ")} ${nom.charAt(0)}.`;
-const jour = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric" });
-const mois = (d: string) => new Date(d).toLocaleDateString("fr-FR", { month: "short" }).replace(".", "");
-const periode = (e: any) => e.debut === e.fin ? new Date(e.debut).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : `du ${new Date(e.debut).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} au ${new Date(e.fin).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`;
+const jour = (d: string) => new Date(d).toLocaleDateString(loc, { day: "numeric" });
+const mois = (d: string) => new Date(d).toLocaleDateString(loc, { month: "short" }).replace(".", "");
+const periode = (e: any) => e.debut === e.fin ? new Date(e.debut).toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" }) : t(`du ${new Date(e.debut).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} au ${new Date(e.fin).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`, `${new Date(e.debut).toLocaleDateString(loc, { day: "numeric", month: "long" })} to ${new Date(e.fin).toLocaleDateString(loc, { day: "numeric", month: "long" })}`);
+const epreuves = (l: string[]) => l.map((e) => traduireEpreuve(langue, e)).join(", ");
+const saisonClub = calendrierDe(langue).map((c) => ({ date: c.date, titre: c.titre }));
 Astro.response.headers.set("Cache-Control", "public, max-age=1800");
 ---
-<Base titre="Calendrier des compétitions" description="Les prochains championnats et grands meetings FFN, et les nageurs du CAO qualifiés.">
-  <Tete surtitre="Calendrier · source FFN" titre="Prochaines <em>échéances.</em>" intro="Les championnats de France et grands meetings à venir, avec les nageurs du CAO qualifiés dès que la FFN publie les listes. Les compétitions départementales et régionales apparaissent dans les actualités dès leurs résultats." />
+<Base titre={t("Calendrier des compétitions", "Competition calendar")} description={t("Les prochains championnats et grands meetings FFN, et les nageurs du CAO qualifiés.", "Upcoming FFN championships and major meets, and the CAO swimmers who have qualified.")}>
+  <Tete surtitre={t("Calendrier · source FFN", "Calendar · FFN source")} titre={t("Prochaines <em>échéances.</em>", "Upcoming <em>events.</em>")} intro={t("Les championnats de France et grands meetings à venir, avec les nageurs du CAO qualifiés dès que la FFN publie les listes. Les compétitions départementales et régionales apparaissent dans les actualités dès leurs résultats.", "Upcoming French championships and major meets, with the CAO swimmers who have qualified as soon as the FFN publishes the lists. Departmental and regional competitions appear in the news once their results are out.")} />
   <section class="section section--ecume">
     <div class="conteneur cal">
       <div>
-        <h2>Championnats <em>nationaux</em></h2>
-        {evts.length === 0 ? <p class="vide">Aucun championnat national publié pour les prochains mois.</p> : null}
+        <h2>{t("Championnats", "National")} <em>{t("nationaux", "championships")}</em></h2>
+        {evts.length === 0 ? <p class="vide">{t("Aucun championnat national publié pour les prochains mois.", "No national championships published for the coming months.")}</p> : null}
         <ol class="evts">
           {evts.map((e: any) => (
             <li class="evt">
@@ -26,8 +32,8 @@ Astro.response.headers.set("Cache-Control", "public, max-age=1800");
                 <strong>{e.nom}</strong>
                 <span class="evt__info">{periode(e)}{e.lieu ? ` · ${e.lieu}` : ""}</span>
                 {e.qualifies.length ? (
-                  <ul class="evt__q">{e.qualifies.map((q: any) => <li><a href={`/nageurs/${q.iuf}`}>{court(q.nom)}</a><small>{q.epreuves.join(", ")}</small></li>)}</ul>
-                ) : <span class="evt__nq">Qualifiés du CAO : liste pas encore publiée</span>}
+                  <ul class="evt__q">{e.qualifies.map((q: any) => <li><a href={`/nageurs/${q.iuf}`}>{court(q.nom)}</a><small>{epreuves(q.epreuves)}</small></li>)}</ul>
+                ) : <span class="evt__nq">{t("Qualifiés du CAO : liste pas encore publiée", "CAO qualifiers: list not yet published")}</span>}
               </div>
               {e.qualifies.length ? <span class="evt__nb"><b>{e.qualifies.length}</b>CAO</span> : null}
             </li>
@@ -35,8 +41,8 @@ Astro.response.headers.set("Cache-Control", "public, max-age=1800");
         </ol>
       </div>
       <aside class="carte">
-        <h3>La saison du club</h3>
-        <ul class="saison">{CALENDRIER.map((c) => <li><b>{c.date}</b><span>{c.titre}</span></li>)}</ul>
+        <h3>{t("La saison du club", "The club's season")}</h3>
+        <ul class="saison">{saisonClub.map((c) => <li><b>{c.date}</b><span>{c.titre}</span></li>)}</ul>
       </aside>
     </div>
   </section>

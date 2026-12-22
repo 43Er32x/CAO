@@ -2,59 +2,69 @@
 export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
-import { CLUB, FAQ_THEMES } from "../data/club";
+import { faqThemesDe, permanenceDe } from "../data/club";
+import { langueDe, traducteur } from "../lib/i18n";
 import { SUJETS, emailValide, enregistrerMessage } from "../lib/contact.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe } from "../lib/auth.mjs";
 Astro.response.headers.set("Cache-Control", "no-cache");
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const FAQ_THEMES = faqThemesDe(langue);
+const PERMANENCE = permanenceDe(langue);
+// Libellés affichés des sujets ; la valeur envoyée reste le sujet français
+const SUJETS_EN: Record<string, string> = { "Inscriptions": "Registration", "Questions administratives": "Admin questions", "Jardin aquatique": "Water discovery", "École de natation": "Swimming school", "Natation course": "Competitive swimming", "Natation artistique": "Artistic swimming", "Natation loisir": "Leisure swimming", "Aquaform": "Aquaform", "Water-polo": "Water polo", "Devenir officiel": "Become an official", "Partenariat": "Partnership", "Don": "Donation", "Le site / mon compte": "The website / my account", "Autre": "Other" };
+const OPTIONS_SUJET = SUJETS.map((s: string) => ({ s, libelle: langue === "en" ? SUJETS_EN[s] ?? s : s, valeur: langue === "en" ? s : undefined }));
 const compte = compteCourant(Astro.cookies) as any;
 let envoye = false, erreur = "";
 let v = { nom: compte?.prenom ?? "", email: compte?.email ?? "", sujet: SUJETS.find((s) => s === Astro.url.searchParams.get("sujet")) ?? SUJETS[0], message: "" };
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
   v = { nom: compte?.prenom ?? "", email: String(f.get("email") ?? "").trim(), sujet: String(f.get("sujet") ?? ""), message: String(f.get("message") ?? "").trim() };
-  if (!origineValide(Astro.request)) erreur = "Requête refusée : recharge la page et réessaie.";
+  if (!origineValide(Astro.request)) erreur = t("Requête refusée : recharge la page et réessaie.", "Request refused: reload the page and try again.");
   else if (String(f.get("site") ?? "")) envoye = true; // pot de miel : robot, on fait semblant
-  else if (!emailValide(v.email)) erreur = "Indique une adresse e-mail valide : c'est là que le club te répondra.";
-  else if (!SUJETS.includes(v.sujet)) erreur = "Choisis un sujet.";
-  else if (v.message.length < 10 || v.message.length > 3000) erreur = "Ton message doit faire entre 10 et 3 000 caractères.";
-  else if (tropDEssais(`contact:${ipDe(Astro.request, Astro.clientAddress)}`, 5)) erreur = "Trop de messages envoyés : réessaie dans quelques minutes.";
+  else if (!emailValide(v.email)) erreur = t("Indique une adresse e-mail valide : c'est là que le club te répondra.", "Enter a valid email address: that's where the club will reply.");
+  else if (!SUJETS.includes(v.sujet)) erreur = t("Choisis un sujet.", "Choose a subject.");
+  else if (v.message.length < 10 || v.message.length > 3000) erreur = t("Ton message doit faire entre 10 et 3 000 caractères.", "Your message must be between 10 and 3,000 characters.");
+  else if (tropDEssais(`contact:${ipDe(Astro.request, Astro.clientAddress)}`, 5)) erreur = t("Trop de messages envoyés : réessaie dans quelques minutes.", "Too many messages sent: try again in a few minutes.");
   else { enregistrerMessage({ ...v, compteId: compte?.id }); envoye = true; }
 }
 ---
 <Base titre="Contact">
-  <Tete surtitre="Contact" titre="Une <em>question ?</em>" />
+  <Tete surtitre="Contact" titre={t("Une <em>question ?</em>", "A <em>question?</em>")} />
   <section class="section section--ecume">
     <div class="conteneur contact">
       <div>
-        <p class="intro">Le club n'a pas de téléphone : écrivez-nous ou passez à la permanence. Les bénévoles répondent sous 7 jours en période d'inscription. La boîte mail est fermée pendant les vacances scolaires.</p>
-        <p><a class="lien-faq" href="#faq">Voir d'abord les questions fréquentes ↓</a></p>
+        <p class="intro">{t("Le club n'a pas de téléphone : écrivez-nous ou passez à la permanence. Les bénévoles répondent sous 7 jours en période d'inscription. La boîte mail est fermée pendant les vacances scolaires.", "The club has no phone: write to us or drop by during office hours. Our volunteers reply within 7 days during the registration period. The mailbox is closed during school holidays.")}</p>
+        <p><a class="lien-faq" href="#faq">{t("Voir d'abord les questions fréquentes ↓", "Check the frequently asked questions first ↓")}</a></p>
         <div class="carte">
-          <h3>Permanence</h3>
-          <p><strong>{CLUB.permanence}</strong><br />{CLUB.permanenceLieu}</p>
-          <h3>Par écrit</h3>
-          <p>Avec le formulaire : votre message arrive directement aux bénévoles, avec le bon sujet, et la réponse vous parvient par e-mail.</p>
+          <h3>{t("Permanence", "Office hours")}</h3>
+          <p><strong>{PERMANENCE.permanence}</strong><br />{PERMANENCE.lieu}</p>
+          <h3>{t("Par écrit", "In writing")}</h3>
+          <p>{t("Avec le formulaire : votre message arrive directement aux bénévoles, avec le bon sujet, et la réponse vous parvient par e-mail.", "With the form: your message goes straight to the volunteers, under the right subject, and the reply reaches you by email.")}</p>
         </div>
       </div>
       {envoye ? (
         <div class="carte formulaire envoye" id="formulaire" role="status">
-          <h2>Message envoyé ✓</h2>
-          <p>Merci ! Les bénévoles vous répondront à <b>{v.email}</b>, sous 7 jours en période d'inscription (la boîte est fermée pendant les vacances scolaires).</p>
-          <a class="bouton bouton--contour" href="/contact">Écrire un autre message</a>
+          <h2>{t("Message envoyé ✓", "Message sent ✓")}</h2>
+          {langue === "en"
+            ? <p>Thank you! The volunteers will reply to <b>{v.email}</b> within 7 days during the registration period (the mailbox is closed during school holidays).</p>
+            : <p>Merci ! Les bénévoles vous répondront à <b>{v.email}</b>, sous 7 jours en période d'inscription (la boîte est fermée pendant les vacances scolaires).</p>}
+          <a class="bouton bouton--contour" href="/contact">{t("Écrire un autre message", "Write another message")}</a>
         </div>
       ) : (
       <form class="carte formulaire" id="formulaire" method="post" action="/contact#formulaire">
-        <h2>Écrire au club.</h2>
+        <h2>{t("Écrire au club.", "Write to the club.")}</h2>
         {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
-        <label>Votre e-mail<input type="email" name="email" value={v.email} required maxlength="160" autocomplete="email" placeholder="pour recevoir la réponse" /></label>
-        <label>Sujet<select name="sujet">{SUJETS.map((s) => <option selected={s === v.sujet}>{s}</option>)}</select></label>
-        <label>Votre message<textarea name="message" rows="6" required minlength="10" maxlength="3000" data-message>{v.message}</textarea></label>
+        <label>{t("Votre e-mail", "Your email")}<input type="email" name="email" value={v.email} required maxlength="160" autocomplete="email" placeholder={t("pour recevoir la réponse", "so we can reply")} /></label>
+        <label>{t("Sujet", "Subject")}<select name="sujet">{OPTIONS_SUJET.map((o) => <option value={o.valeur} selected={o.s === v.sujet}>{o.libelle}</option>)}</select></label>
+        <label>{t("Votre message", "Your message")}<textarea name="message" rows="6" required minlength="10" maxlength="3000" data-message>{v.message}</textarea></label>
         <div class="suggest" data-suggest hidden aria-live="polite">
-          <p class="suggest__titre">💡 La réponse est peut-être déjà là :</p>
+          <p class="suggest__titre">{t("💡 La réponse est peut-être déjà là :", "💡 The answer may already be here:")}</p>
           <div data-suggest-liste></div>
         </div>
-        <label class="pot" aria-hidden="true">Site web<input name="site" tabindex="-1" autocomplete="off" /></label>
-        <button class="bouton bouton--soleil" type="submit">Envoyer le message</button>
-        <p class="aide">Votre e-mail sert uniquement à vous répondre. <a href="/confidentialite">Confidentialité</a></p>
+        <label class="pot" aria-hidden="true">{t("Site web", "Website")}<input name="site" tabindex="-1" autocomplete="off" /></label>
+        <button class="bouton bouton--soleil" type="submit">{t("Envoyer le message", "Send message")}</button>
+        <p class="aide">{t("Votre e-mail sert uniquement à vous répondre.", "Your email is only used to reply to you.")} <a href="/confidentialite">{t("Confidentialité", "Privacy")}</a></p>
       </form>
       )}
     </div>
@@ -62,13 +72,13 @@ if (Astro.request.method === "POST") {
   <script type="application/json" id="faq-donnees" set:html={JSON.stringify(FAQ_THEMES.map((t) => ({ id: t.id, titre: t.titre, questions: t.questions })))} />
   <section class="section" id="faq">
     <div class="conteneur">
-      <span class="surtitre">Questions fréquentes</span>
-      <h2 class="faq-titre">Avant d'écrire, <em>la réponse est peut-être ici.</em></h2>
+      <span class="surtitre">{t("Questions fréquentes", "Frequently asked questions")}</span>
+      {langue === "en" ? <h2 class="faq-titre">Before you write, <em>the answer may be here.</em></h2> : <h2 class="faq-titre">Avant d'écrire, <em>la réponse est peut-être ici.</em></h2>}
       <div class="faq-outils">
-        <input type="search" placeholder="Chercher : certificat, paiement, test, horaires…" data-faq-cherche aria-label="Chercher dans la FAQ" />
+        <input type="search" placeholder={t("Chercher : certificat, paiement, test, horaires…", "Search: certificate, payment, test, hours…")} data-faq-cherche aria-label={t("Chercher dans la FAQ", "Search the FAQ")} />
         <nav class="faq-themes">{FAQ_THEMES.map((t) => <a href={`#faq-${t.id}`}>{t.emoji} {t.titre}</a>)}</nav>
       </div>
-      <p class="faq-vide" data-faq-vide hidden>Aucune question ne correspond : écrivez-nous avec le formulaire ci-dessus.</p>
+      <p class="faq-vide" data-faq-vide hidden>{t("Aucune question ne correspond : écrivez-nous avec le formulaire ci-dessus.", "No questions match: write to us using the form above.")}</p>
       <div class="faq-grille">
         {FAQ_THEMES.map((t) => (
           <div class="faq-bloc" id={`faq-${t.id}`} data-faq-bloc>
@@ -84,10 +94,15 @@ if (Astro.request.method === "POST") {
   // Suggestions en direct pendant la saisie du message (tout se passe dans le navigateur, rien n'est envoyé)
   {
     const THEMES = JSON.parse(document.getElementById("faq-donnees")!.textContent!) as { id: string; titre: string; questions: { q: string; r: string }[] }[];
+    const en = document.documentElement.lang === "en";
     const plat2 = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/[^a-z0-9]+/g, " ");
     const VIDES = new Set("les des une un le la de du et ou a au aux en pour par sur dans est sont pas plus que qui quoi comment quand faut il elle on je j tu vous nous mon ma mes ton ta tes votre vos notre nos ce cette ces se sa son ses bonjour merci cordialement madame monsieur svp possible avoir etre fait faire peut peux puis voudrais aimerais souhaite savoir question club cao natation quel quels quelle quelles vos info infos veux voulais besoin merci".split(" "));
+    // Anglais : mots vides supplémentaires
+    if (en) "the and or of to in on for by with is are not more than who what how when where why do does did you we my your our it its this that these those be been have has can could would should like want need please hello thanks thank regards dear club cao swimming which there any about get there".split(" ").forEach((m) => VIDES.add(m));
     // Synonymes : mot tapé → mots présents dans la FAQ
     const SYN: Record<string, string> = { prix: "paiement payer", tarif: "paiement payer", cout: "paiement payer", combien: "paiement payer", cb: "carte paiement", carte: "paiement", cheque: "cheques", rembours: "paiement", telephone: "appeler telephone", appel: "appeler telephone", numero: "appeler telephone", joindre: "appeler permanence", horaire: "permanence heure", heure: "permanence", ouvert: "permanence ouvrent", bureau: "permanence", medical: "certificat", medecin: "certificat", sante: "certificat questionnaire", attestation: "attestation", facture: "attestation", bebe: "jardin age", enfant: "enfant age", fils: "enfant", fille: "enfant", ado: "age", age: "age", debutant: "debutants nager", nage: "nager", piscine: "permanence", groupe: "groupe", niveau: "niveau test", test: "test niveau", competition: "competition", triathlon: "triathlete", polo: "water polo", synchro: "artistique", aquagym: "aquaform", gym: "aquaform", inscri: "inscrire inscriptions", reinscri: "reinscriptions inscriptions place", place: "place garantie", attente: "liste attente", photo: "photo", fiche: "fiche", resultat: "resultats temps", temps: "temps resultats", chrono: "temps", supprim: "retrait fiche apparaisse", retir: "retrait fiche apparaisse", ia: "ia", mail: "repond" };
+    // Synonymes anglais (mot tapé → mots présents dans la FAQ anglaise)
+    if (en) Object.assign(SYN, { price: "pay payment", fee: "pay payment", cost: "pay payment", much: "pay payment", card: "card pay", cheque: "cheques", check: "cheques", refund: "pay payment", voucher: "vouchers cheques", phone: "phone", call: "phone", number: "phone", reach: "phone office", hour: "office hours", open: "office opens", office: "office hours", medic: "medical certificate", doctor: "medical certificate", health: "medical certificate questionnaire", certif: "certificate", invoice: "certificate", receipt: "certificate", baby: "water age", toddler: "water age", child: "child age", kid: "child age", son: "child", daughter: "child", teen: "age", old: "age", beginner: "beginners swim", learn: "swim beginners", group: "group groups", level: "level test", test: "test level", compet: "competitive competition", race: "competitive competition", racing: "competitive competition", triath: "triathlete", polo: "water polo", synchro: "artistic", aquagym: "aquaform", aerobic: "aquaform", fitness: "aquaform", regist: "register registration", sign: "register registration", enrol: "register registration", join: "register registration", renew: "registration place", place: "place guaranteed", spot: "place guaranteed", wait: "waiting list", photo: "photo", picture: "photo", profile: "profile", result: "results times", time: "times results", delete: "removal profile hide", remove: "removal profile hide", hide: "hide profile", ai: "ai", email: "reply", reply: "reply", answer: "reply" });
     const racine = (m: string) => m.length > 5 ? m.slice(0, 5) : m.replace(/[sx]$/, "");
     const INDEX = THEMES.flatMap((t) => t.questions.map((f) => ({ ...f, theme: t.id, mq: new Set(plat2(f.q).split(" ").filter((m) => m.length > 2 && !VIDES.has(m)).map(racine)), mr: new Set(plat2(f.r).split(" ").filter((m) => m.length > 2 && !VIDES.has(m)).map(racine)) })));
     const THEME_SUJET: Record<string, string> = { "Inscriptions": "inscriptions", "Questions administratives": "inscriptions", "Jardin aquatique": "activites", "École de natation": "activites", "Natation course": "activites", "Natation artistique": "activites", "Natation loisir": "activites", "Aquaform": "activites", "Water-polo": "activites" };
@@ -116,7 +131,7 @@ if (Astro.request.method === "POST") {
         const d = document.createElement("details"); d.className = "suggest__q";
         const s = document.createElement("summary"); s.textContent = f.q;
         const p = document.createElement("p"); p.textContent = f.r;
-        const non = document.createElement("button"); non.type = "button"; non.className = "suggest__non"; non.textContent = "Ça ne répond pas à ma question";
+        const non = document.createElement("button"); non.type = "button"; non.className = "suggest__non"; non.textContent = en ? "This doesn't answer my question" : "Ça ne répond pas à ma question";
         non.addEventListener("click", () => { ecarte.add(f.q); dernier = ""; chercher(); });
         d.append(s, p, non); return d;
       }));

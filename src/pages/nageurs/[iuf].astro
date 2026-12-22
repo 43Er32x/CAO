@@ -9,9 +9,19 @@ import Progression from "../../components/Progression.astro";
 import Partage from "../../components/Partage.astro";
 import { derniereCompetitionNageur, epreuveCourte, ecart } from "../../lib/actus.mjs";
 import { groupesDuNageur } from "../../lib/groupes.mjs";
-import { chronosNageur, trierEpreuves, saisonDe, NAGES, assurerHistorique, recordsClub, badgeClub, statsBadges, rarete, estJackpot, estPilePoil, retourDe, ANS_RETOUR } from "../../lib/chronos.mjs";
+import { chronosNageur, trierEpreuves, saisonDe, NAGES, NAGES_EN, assurerHistorique, recordsClub, badgeClub, statsBadges, rarete, estJackpot, estPilePoil, retourDe, ANS_RETOUR } from "../../lib/chronos.mjs";
 import { relaisDuNageur } from "../../lib/relais.mjs";
-import { prenomDe, nomDeFamille, sansZero, dateFr, categorie, saisonCourante } from "../../lib/nageur";
+import { prenomDe, nomDeFamille, sansZero, dateFr as dateFrFr, categorie, saisonCourante } from "../../lib/nageur";
+import { langueDe, traducteur, localeDe, traduireEpreuve, traduirePhase, traduireNage } from "../../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const en = langue === "en";
+const dateFr = (d: string | null) => dateFrFr(d, "short", langue);
+const tE = (e: string) => traduireEpreuve(langue, e);
+const tP = (p: string) => traduirePhase(langue, p);
+const tN = (x: string) => traduireNage(langue, x);
+// « 1er relayeur » / « 1st leg »
+const relayeur = (k: number) => (en ? `${k}${k % 10 === 1 && k !== 11 ? "st" : k % 10 === 2 && k !== 12 ? "nd" : k % 10 === 3 && k !== 13 ? "rd" : "th"} leg` : `${k}${k === 1 ? "er" : "e"} relayeur`);
 
 const iuf = String(Astro.params.iuf).replace(/\D/g, "");
 const compte = compteCourant(Astro.cookies);
@@ -24,16 +34,16 @@ if (!n || (n.masque && !proprietaire && !admin)) return new Response(null, { sta
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
-  if (action === "suivre" && compte) { db.prepare("INSERT OR IGNORE INTO suivis (compte_id, iuf) VALUES (?, ?)").run(compte.id, iuf); message = "Ajouté à ton espace : tu verras ses progrès dans « Mes nageurs »."; }
-  if (action === "retirer" && compte) { db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, iuf); message = "Retiré de ton espace."; }
+  if (action === "suivre" && compte) { db.prepare("INSERT OR IGNORE INTO suivis (compte_id, iuf) VALUES (?, ?)").run(compte.id, iuf); message = t("Ajouté à ton espace : tu verras ses progrès dans « Mes nageurs ».", "Added to your account: you'll see their progress in “My swimmers”."); }
+  if (action === "retirer" && compte) { db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, iuf); message = t("Retiré de ton espace.", "Removed from your account."); }
   // Masquer / réafficher : réservé au nageur ou à son parent vérifié, et au club
   // Masquer : uniquement une fiche liée à un compte (sinon, demande de retrait traitée par le club)
-if (action === "masquer" && admin && ficheVerifiee(iuf)) { db.prepare("UPDATE nageurs SET masque = 1 WHERE iuf = ?").run(iuf); n.masque = 1; message = "Fiche masquée : elle n'apparaît plus sur le site (sauf pour le nageur et le club)."; }
-  if (action === "reafficher" && admin) { db.prepare("UPDATE nageurs SET masque = 0 WHERE iuf = ?").run(iuf); n.masque = 0; message = "Fiche de nouveau visible."; }
+if (action === "masquer" && admin && ficheVerifiee(iuf)) { db.prepare("UPDATE nageurs SET masque = 1 WHERE iuf = ?").run(iuf); n.masque = 1; message = t("Fiche masquée : elle n'apparaît plus sur le site (sauf pour le nageur et le club).", "Profile hidden: it no longer appears on the site (except for the swimmer and the club)."); }
+  if (action === "reafficher" && admin) { db.prepare("UPDATE nageurs SET masque = 0 WHERE iuf = ?").run(iuf); n.masque = 0; message = t("Fiche de nouveau visible.", "Profile visible again."); }
     // Sans compte vérifié : demande de retrait transmise au club
   if (action === "retrait") {
-    if (tropDEssais(`retrait:${ipDe(Astro.request)}`, 3)) erreurLien = "Trop de demandes, réessaie plus tard.";
-    else { db.prepare("INSERT INTO demandes_retrait (iuf, compte_id, contact, message) VALUES (?, ?, ?, ?)").run(iuf, compte?.id ?? null, String(f.get("contact") ?? "").slice(0, 120), String(f.get("message") ?? "").slice(0, 400)); message = "Demande de retrait transmise au club, qui la traitera rapidement."; }
+    if (tropDEssais(`retrait:${ipDe(Astro.request)}`, 3)) erreurLien = t("Trop de demandes, réessaie plus tard.", "Too many requests, please try again later.");
+    else { db.prepare("INSERT INTO demandes_retrait (iuf, compte_id, contact, message) VALUES (?, ?, ?, ?)").run(iuf, compte?.id ?? null, String(f.get("contact") ?? "").slice(0, 120), String(f.get("message") ?? "").slice(0, 400)); message = t("Demande de retrait transmise au club, qui la traitera rapidement.", "Removal request sent to the club, which will deal with it shortly."); }
   }
 }
 const maLiaison = compte ? (liaisonDe(compte.id, iuf) as any) : null;
@@ -49,13 +59,13 @@ const versionVisuel = `c3-${profil?.photo && !mineur ? profil.photo : 0}`;
 const photo = profil?.photo && !mineur ? `/nageurs/photo/${iuf}.webp?v=${profil.photo}` : null;
 if (!n.histo_le) { await assurerHistorique(n); Object.assign(n, db.prepare("SELECT * FROM nageurs WHERE iuf = ?").get(iuf)); }
 const ONGLETS = [
-  { id: "apercu", libelle: "Aperçu" },
-  { id: "progression", libelle: "Progression" },
-  { id: "chronos", libelle: "Tous les chronos" },
-  { id: "records", libelle: "Records" },
-  { id: "competitions", libelle: "Compétitions" },
-  { id: "relais", libelle: "Relais" },
-  { id: "collegues", libelle: "Collègues de nage" },
+  { id: "apercu", libelle: t("Aperçu", "Overview") },
+  { id: "progression", libelle: t("Progression", "Progress") },
+  { id: "chronos", libelle: t("Tous les chronos", "All times") },
+  { id: "records", libelle: t("Records", "Personal bests") },
+  { id: "competitions", libelle: t("Compétitions", "Competitions") },
+  { id: "relais", libelle: t("Relais", "Relays") },
+  { id: "collegues", libelle: t("Collègues de nage", "Teammates") },
 ];
 const onglet = ONGLETS.find((o) => o.id === Astro.url.searchParams.get("onglet"))?.id ?? "apercu";
 const suivi = compte ? !!db.prepare("SELECT 1 FROM suivis WHERE compte_id = ? AND iuf = ?").get(compte.id, iuf) : false;
@@ -79,6 +89,7 @@ const recordsDetenus = detenus.filter((l) => { const k = `${l.epreuve}|${l.bassi
   .sort((a, b) => (a.badge === b.badge ? 0 : a.badge === "club" ? -1 : 1) || a.bassin - b.bassin || trierEpreuves(a.epreuve, b.epreuve));
 const rcAbs = new Set(recordsDetenus.filter((l) => l.badge === "club").map((l) => `${l.epreuve}|${l.bassin}`));
 const genreRC = n.sexe === "F" ? "Dames" : "Messieurs";
+const genreRCen = n.sexe === "F" ? "women's" : "men's";
 const urlRC = (epreuve: string, bassin: number, age?: number | null) => `/competition/records?sexe=${n.sexe}&bassin=${bassin}${age ? `&age=${age}` : ""}&e=${encodeURIComponent(epreuve)}#e-${epreuve.replace(/\W+/g, "-")}`;
 const nbRCabs = recordsDetenus.filter((l) => l.badge === "club").length, nbRCage = recordsDetenus.length - nbRCabs;
 // Badges de profil : fidélité (saisons au CAO), doyen / benjamin de la saison, plus rapide qu'une star au même âge
@@ -104,11 +115,11 @@ const sb = statsBadges();
 const qualifRecente = qualifs.length ? qualifs[0].saison : null;
 const saisonsQualif = [...new Set(qualifs.map((q) => q.saison))];
 const champsRecents = qualifRecente ? qualifs.filter((q) => q.saison === qualifRecente) : [];
-const rar = (nb: number) => rarete(nb ?? 0, sb.total);
+const rar = (nb: number) => rarete(nb ?? 0, sb.total, langue);
 const resume = db.prepare(`SELECT COUNT(*) nb, MIN(date) premier, COUNT(DISTINCT COALESCE(idcpt, date || lieu)) compets, COUNT(DISTINCT club) clubs FROM chronos WHERE iuf = ?`).get(iuf) as any;
 const ancienNageur = (n.cao_fin ?? "9999") < `${saison - 1}-09-01` || (!!n.club && n.club !== "CA ORSAY");
 const ailleurs = n.club && n.club !== "CA ORSAY" ? n.club : null;
-const periodeCAO = n.cao_debut ? (new Date(n.cao_debut).getFullYear() === new Date(n.cao_fin ?? n.cao_debut).getFullYear() ? `${new Date(n.cao_debut).getFullYear()}` : `${new Date(n.cao_debut).getFullYear()} – ${ancienNageur ? new Date(n.cao_fin).getFullYear() : "aujourd'hui"}`) : null;
+const periodeCAO = n.cao_debut ? (new Date(n.cao_debut).getFullYear() === new Date(n.cao_fin ?? n.cao_debut).getFullYear() ? `${new Date(n.cao_debut).getFullYear()}` : `${new Date(n.cao_debut).getFullYear()} – ${ancienNageur ? new Date(n.cao_fin).getFullYear() : t("aujourd'hui", "present")}`) : null;
 
 // Données de l'onglet actif seulement
 let lignes: any[] = [], progres: any[] = [], competitions: any[] = [], epreuves: string[] = [], saisons: number[] = [], clubsMultiples = false;
@@ -162,7 +173,7 @@ if (onglet === "competitions") {
   for (const x of inc) {
     let c = competitions.find((y: any) => y.idcpt === x.idcpt);
     if (!c) { c = { idcpt: x.idcpt, titre: x.titre, lieu: x.lieu, fin: x.date ?? "", bassin: x.bassin, chronos: [], courses: [], rp: 0, pts: 0, saison: x.date ? saisonDe(x.date) : 0 }; competitions.push(c); }
-    (c.incidents ??= []).push({ ...x, libelle: libelleIncident(x.code) });
+    (c.incidents ??= []).push({ ...x, libelle: libelleIncident(x.code, langue) });
   }
   competitions.sort((a: any, b: any) => (b.fin ?? "").localeCompare(a.fin ?? ""));
 }
@@ -196,26 +207,31 @@ const nbCollSaison = collegues.filter((c) => c.cetteSaison).length;
 const nbCollActifs = collegues.filter((c) => c.actif).length;
 const maxPts = Math.max(1, ...perfs.map((p) => p.points ?? 0));
 const totalPts = perfs.reduce((s, p) => s + (p.points ?? 0), 0);
-const nomNage = (e: string) => NAGES[e.split(" ").slice(1).join(" ")] ?? "";
+const nomNage = (e: string) => ((en ? NAGES_EN : NAGES) as Record<string, string>)[e.split(" ").slice(1).join(" ")] ?? "";
+// Pastille courte des incidents d'une compétition (DSQ, forfait…)
+const INC_COURT: Record<string, string> = en ? { DSQ: "DSQ", DQ: "DSQ", DNF: "DNF", ABD: "DNF", NC: "Not swum" } : { DSQ: "DSQ", DQ: "DSQ", DNF: "Abandon", ABD: "Abandon", NC: "Non courue" };
+const incCourt = (c: any) => (c.incidents.length > 1 ? (en ? `${c.incidents.length} DSQ/withdrawals` : `${c.incidents.length} DSQ/forfaits`) : INC_COURT[c.incidents[0].code] ?? t("Forfait", "Withdrawal"));
+// Liste des épreuves d'une qualification (JSON en base)
+const epreuvesQ = (q: any) => (JSON.parse(q.epreuves) as string[]).map(tE).join(", ");
 const placeCls = (p: number) => `place place--${[1, 2, 3].includes(p) ? p : "x"}`;
 const etoileDefaut = n.sexe === "F" ? "961314" : "1376245";
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
-<Base titre={`${prenom} ${nomDeFamille(n.nom)}`} description={derniere ? `${derniere.titre} · CA Orsay Natation` : `${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation : records personnels, courses et qualifications.`} image={derniere ? `/nageurs/${n.iuf}/visuel.png?format=apercu&v=${versionVisuel}` : undefined}>
+<Base titre={`${prenom} ${nomDeFamille(n.nom)}`} description={derniere ? `${derniere.titre} · CA Orsay Natation` : t(`${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation : records personnels, courses et qualifications.`, `${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation: personal bests, races and qualifications.`)} image={derniere ? `/nageurs/${n.iuf}/visuel.png?format=apercu&v=${versionVisuel}` : undefined}>
   <section class={`profil grain profil--${n.sexe ?? "x"}`}>
     <div class="profil__fond" aria-hidden="true"></div>
     <div class="conteneur profil__grille">
       <div>
         <div class="profil__haut">
-          <a href="/nageurs" class="profil__retour">← Tous les nageurs</a>
-          <button type="button" class="profil__partager" data-partager-page data-titre={`${prenom} ${nomDeFamille(n.nom).slice(0, 1)}. · CAO Natation`} aria-label="Partager la page de ce nageur" title="Partager la page de ce nageur">
+          <a href="/nageurs" class="profil__retour">{t("← Tous les nageurs", "← All swimmers")}</a>
+          <button type="button" class="profil__partager" data-partager-page data-titre={`${prenom} ${nomDeFamille(n.nom).slice(0, 1)}. · CAO Natation`} aria-label={t("Partager la page de ce nageur", "Share this swimmer's page")} title={t("Partager la page de ce nageur", "Share this swimmer's page")}>
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
-            <span>Partager</span>
+            <span>{t("Partager", "Share")}</span>
           </button>
         </div>
-        <p class="surtitre">{n.annee} · {categorie(n.annee, n.sexe, saison)}{periodeCAO ? ` · CAO ${periodeCAO}` : " · CA Orsay"}</p>
+        <p class="surtitre">{n.annee} · {categorie(n.annee, n.sexe, saison, langue)}{periodeCAO ? ` · CAO ${periodeCAO}` : " · CA Orsay"}</p>
         <div class="profil__id">
-          {photo ? <img class="profil__photo" src={photo} alt={`Photo de ${prenom}`} width="120" height="120" /> : null}
+          {photo ? <img class="profil__photo" src={photo} alt={t(`Photo de ${prenom}`, `Photo of ${prenom}`)} width="120" height="120" /> : null}
           <h1><span>{prenom}</span><span class="profil__nom">{nomDeFamille(n.nom)}</span></h1>
         </div>
         {profil?.bio ? <p class="profil__bio">« {profil.bio} »</p> : null}
@@ -227,41 +243,41 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         ) : null}
         {verifiee || qualifRecente || nbRCabs || saisonsCAO || doyen || benjamin || stars.length || jackpots.length || retour || pilesPoil.length ? (
           <p class="profil__rc">
-            {verifiee ? <span class="bdg bdg--verif" title="Fiche liée au compte du nageur ou d'un parent, identité vérifiée par le club">✓ PROFIL VÉRIFIÉ</span> : null}
-            {qualifRecente ? <a href="/competition" class="bdg bdg--qualif" title={`Dans l'annuaire des qualifiés FFN ${qualifRecente - 1}-${qualifRecente} : ${champsRecents.map((q) => `${q.competition} (${JSON.parse(q.epreuves).join(", ")})`).join(" ; ")}. ${saisonsQualif.length > 1 ? `Qualifié${n.sexe === "F" ? "e" : ""} sur ${saisonsQualif.length} saisons : ${saisonsQualif.map((s) => `${s - 1}-${String(s).slice(2)}`).join(" ; ")}. ` : ""}${rar(sb.qualifies[qualifRecente])}`}>🏆 {n.sexe === "F" ? "QUALIFIÉE" : "QUALIFIÉ"} {qualifRecente - 1}-{String(qualifRecente).slice(2)}{champsRecents.length > 1 ? ` · ${champsRecents.length} CHAMPIONNATS` : ` · ${champsRecents[0].competition.toUpperCase()}`}</a> : null}
-            {nbRCabs ? <a href={`/competition/records?sexe=${n.sexe}`} class="rc-b" title={rar(sb.records)}>🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO {genreRC.toUpperCase()}</a> : null}
-            {saisonsCAO ? <span class={`bdg bdg--fidele niv-${Math.min(saisonsCAO, 7)}`} title={`${saisonsCAO} saison${saisonsCAO > 1 ? "s" : ""} de compétition avec le CAO. ${saisonsCAO} saisons ou plus : ${rar(sb.fidele[saisonsCAO - 1]).replace("Badge détenu par ", "")}`}>💙 {saisonsCAO} SAISON{saisonsCAO > 1 ? "S" : ""} AU CAO</span> : null}
-            {doyen ? <span class="bdg bdg--age" title={`${n.sexe === "F" ? "La nageuse la plus âgée" : "Le nageur le plus âgé"} du CAO en compétition cette saison. Badge unique : un${n.sexe === "F" ? "e seule nageuse" : " seul nageur"} (ou ex aequo) sur ${sb.total}`}>🦉 {n.sexe === "F" ? "DOYENNE" : "DOYEN"} DU CAO</span> : null}
-            {benjamin ? <span class="bdg bdg--age" title={`${n.sexe === "F" ? "La nageuse la plus jeune" : "Le nageur le plus jeune"} du CAO en compétition cette saison. Badge unique : un${n.sexe === "F" ? "e seule nageuse" : " seul nageur"} (ou ex aequo) sur ${sb.total}`}>🐣 {n.sexe === "F" ? "BENJAMINE" : "BENJAMIN"} DU CAO</span> : null}
-            {stars.length ? <a class="bdg bdg--star" href={`/nageurs/comparer?a=${iuf}&b=${stars[0].iuf}&bassin=${stars[0].bassin}&age=${stars[0].age}`} title={`Plus rapide que ${nomStar(stars[0].nom)} au même âge (${stars[0].epreuve} ${stars[0].bassin} m à ${stars[0].age} ans). ${rar(sb.star)}`}>⭐ COMME UNE STAR</a> : null}
-            {jackpots.length ? <span class="bdg bdg--fun" title={`Chrono fait d'un seul chiffre répété : ${jackpots.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${l.bassin} m, ${anneeFr(l.date)})`).join(" ; ")}. ${rar(sb.jackpot)}`}>🎰 JACKPOT{jackpots.length > 1 ? ` ×${jackpots.length}` : ""}</span> : null}
-            {pilesPoil.length ? <span class="bdg bdg--fun" title={`Chrono pile à la minute : ${pilesPoil.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${l.bassin} m, ${anneeFr(l.date)})`).join(" ; ")}. ${rar(sb.pilepoil)}`}>🎯 PILE POIL{pilesPoil.length > 1 ? ` ×${pilesPoil.length}` : ""}</span> : null}
-            {retour ? <span class="bdg bdg--fun" title={`Revenu${n.sexe === "F" ? "e" : ""} en compétition en ${anneeFr(retour.a)} après ${Math.floor(retour.ans)} ans sans nager (dernière course en ${anneeFr(retour.de)}). ${rar(sb.retour)}`}>🔁 LE RETOUR · {Math.floor(retour.ans)} ANS</span> : null}
+            {verifiee ? <span class="bdg bdg--verif" title={t("Fiche liée au compte du nageur ou d'un parent, identité vérifiée par le club", "Profile linked to the account of the swimmer or a parent, identity verified by the club")}>{t("✓ PROFIL VÉRIFIÉ", "✓ VERIFIED PROFILE")}</span> : null}
+            {qualifRecente ? <a href="/competition" class="bdg bdg--qualif" title={en ? `In the FFN list of qualified swimmers for ${qualifRecente - 1}-${qualifRecente}: ${champsRecents.map((q) => `${q.competition} (${epreuvesQ(q)})`).join("; ")}. ${saisonsQualif.length > 1 ? `Qualified in ${saisonsQualif.length} seasons: ${saisonsQualif.map((s) => `${s - 1}-${String(s).slice(2)}`).join("; ")}. ` : ""}${rar(sb.qualifies[qualifRecente])}` : `Dans l'annuaire des qualifiés FFN ${qualifRecente - 1}-${qualifRecente} : ${champsRecents.map((q) => `${q.competition} (${JSON.parse(q.epreuves).join(", ")})`).join(" ; ")}. ${saisonsQualif.length > 1 ? `Qualifié${n.sexe === "F" ? "e" : ""} sur ${saisonsQualif.length} saisons : ${saisonsQualif.map((s) => `${s - 1}-${String(s).slice(2)}`).join(" ; ")}. ` : ""}${rar(sb.qualifies[qualifRecente])}`}>🏆 {en ? "QUALIFIED" : n.sexe === "F" ? "QUALIFIÉE" : "QUALIFIÉ"} {qualifRecente - 1}-{String(qualifRecente).slice(2)}{champsRecents.length > 1 ? t(` · ${champsRecents.length} CHAMPIONNATS`, ` · ${champsRecents.length} CHAMPIONSHIPS`) : ` · ${champsRecents[0].competition.toUpperCase()}`}</a> : null}
+            {nbRCabs ? <a href={`/competition/records?sexe=${n.sexe}`} class="rc-b" title={rar(sb.records)}>{en ? `🏅 ${nbRCabs} CAO ${genreRCen.toUpperCase()} RECORD${nbRCabs > 1 ? "S" : ""}` : <>🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO {genreRC.toUpperCase()}</>}</a> : null}
+            {saisonsCAO ? <span class={`bdg bdg--fidele niv-${Math.min(saisonsCAO, 7)}`} title={en ? `${saisonsCAO} competitive season${saisonsCAO > 1 ? "s" : ""} with CAO. ${saisonsCAO} seasons or more: ${rar(sb.fidele[saisonsCAO - 1]).replace("Badge held by ", "")}` : `${saisonsCAO} saison${saisonsCAO > 1 ? "s" : ""} de compétition avec le CAO. ${saisonsCAO} saisons ou plus : ${rar(sb.fidele[saisonsCAO - 1]).replace("Badge détenu par ", "")}`}>{en ? `💙 ${saisonsCAO} SEASON${saisonsCAO > 1 ? "S" : ""} AT CAO` : <>💙 {saisonsCAO} SAISON{saisonsCAO > 1 ? "S" : ""} AU CAO</>}</span> : null}
+            {doyen ? <span class="bdg bdg--age" title={en ? `The oldest CAO ${n.sexe === "F" ? "female" : "male"} swimmer competing this season. Unique badge: a single swimmer (or joint holders) out of ${sb.total}` : `${n.sexe === "F" ? "La nageuse la plus âgée" : "Le nageur le plus âgé"} du CAO en compétition cette saison. Badge unique : un${n.sexe === "F" ? "e seule nageuse" : " seul nageur"} (ou ex aequo) sur ${sb.total}`}>{en ? "🦉 CAO'S OLDEST SWIMMER" : <>🦉 {n.sexe === "F" ? "DOYENNE" : "DOYEN"} DU CAO</>}</span> : null}
+            {benjamin ? <span class="bdg bdg--age" title={en ? `The youngest CAO ${n.sexe === "F" ? "female" : "male"} swimmer competing this season. Unique badge: a single swimmer (or joint holders) out of ${sb.total}` : `${n.sexe === "F" ? "La nageuse la plus jeune" : "Le nageur le plus jeune"} du CAO en compétition cette saison. Badge unique : un${n.sexe === "F" ? "e seule nageuse" : " seul nageur"} (ou ex aequo) sur ${sb.total}`}>{en ? "🐣 CAO'S YOUNGEST SWIMMER" : <>🐣 {n.sexe === "F" ? "BENJAMINE" : "BENJAMIN"} DU CAO</>}</span> : null}
+            {stars.length ? <a class="bdg bdg--star" href={`/nageurs/comparer?a=${iuf}&b=${stars[0].iuf}&bassin=${stars[0].bassin}&age=${stars[0].age}`} title={t(`Plus rapide que ${nomStar(stars[0].nom)} au même âge (${stars[0].epreuve} ${stars[0].bassin} m à ${stars[0].age} ans). ${rar(sb.star)}`, `Faster than ${nomStar(stars[0].nom)} at the same age (${tE(stars[0].epreuve)} ${stars[0].bassin} m at age ${stars[0].age}). ${rar(sb.star)}`)}>{t("⭐ COMME UNE STAR", "⭐ LIKE A STAR")}</a> : null}
+            {jackpots.length ? <span class="bdg bdg--fun" title={t(`Chrono fait d'un seul chiffre répété : ${jackpots.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${l.bassin} m, ${anneeFr(l.date)})`).join(" ; ")}. ${rar(sb.jackpot)}`, `Time made of a single repeated digit: ${jackpots.map((l) => `${sansZero(l.temps)} in the ${tE(l.epreuve)} (${l.bassin} m, ${anneeFr(l.date)})`).join("; ")}. ${rar(sb.jackpot)}`)}>🎰 JACKPOT{jackpots.length > 1 ? ` ×${jackpots.length}` : ""}</span> : null}
+            {pilesPoil.length ? <span class="bdg bdg--fun" title={t(`Chrono pile à la minute : ${pilesPoil.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${l.bassin} m, ${anneeFr(l.date)})`).join(" ; ")}. ${rar(sb.pilepoil)}`, `Time exactly on the minute: ${pilesPoil.map((l) => `${sansZero(l.temps)} in the ${tE(l.epreuve)} (${l.bassin} m, ${anneeFr(l.date)})`).join("; ")}. ${rar(sb.pilepoil)}`)}>{t("🎯 PILE POIL", "🎯 ON THE DOT")}{pilesPoil.length > 1 ? ` ×${pilesPoil.length}` : ""}</span> : null}
+            {retour ? <span class="bdg bdg--fun" title={t(`Revenu${n.sexe === "F" ? "e" : ""} en compétition en ${anneeFr(retour.a)} après ${Math.floor(retour.ans)} ans sans nager (dernière course en ${anneeFr(retour.de)}). ${rar(sb.retour)}`, `Back in competition in ${anneeFr(retour.a)} after ${Math.floor(retour.ans)} years without racing (last race in ${anneeFr(retour.de)}). ${rar(sb.retour)}`)}>{en ? `🔁 THE COMEBACK · ${Math.floor(retour.ans)} YEARS` : <>🔁 LE RETOUR · {Math.floor(retour.ans)} ANS</>}</span> : null}
           </p>
         ) : null}
-        {ailleurs ? <p class="profil__ailleurs">Aujourd'hui licencié{n.sexe === "F" ? "e" : ""} à <b>{ailleurs}</b></p> : null}
+        {ailleurs ? (en ? <p class="profil__ailleurs">Now registered with <b>{ailleurs}</b></p> : <p class="profil__ailleurs">Aujourd'hui licencié{n.sexe === "F" ? "e" : ""} à <b>{ailleurs}</b></p>) : null}
         <div class="profil__actions">
           {compte ? (
-            <form method="post"><input type="hidden" name="action" value={suivi ? "retirer" : "suivre"} /><button class={`bouton ${suivi ? "bouton--verre" : "bouton--soleil"}`} type="submit">{suivi ? "✓ Suivi" : "＋ Suivre"}</button></form>
-          ) : <a class="bouton bouton--soleil" href="/compte?mode=creer">＋ Suivre ses progrès</a>}
-          <a class="bouton bouton--verre" href={`${FFN}/nat_recherche.php?idact=nat&idrch_id=${n.iuf}`} target="_blank" rel="noopener">Fiche FFN ↗</a>
+            <form method="post"><input type="hidden" name="action" value={suivi ? "retirer" : "suivre"} /><button class={`bouton ${suivi ? "bouton--verre" : "bouton--soleil"}`} type="submit">{suivi ? t("✓ Suivi", "✓ Following") : t("＋ Suivre", "＋ Follow")}</button></form>
+          ) : <a class="bouton bouton--soleil" href="/compte?mode=creer">{t("＋ Suivre ses progrès", "＋ Follow their progress")}</a>}
+          <a class="bouton bouton--verre" href={`${FFN}/nat_recherche.php?idact=nat&idrch_id=${n.iuf}`} target="_blank" rel="noopener">{t("Fiche FFN ↗", "FFN profile ↗")}</a>
         </div>
         {message ? <p class="profil__msg">{message}</p> : null}
       </div>
       <div class="profil__stats">
-        {top ? <div class="stat stat--grand"><span>Meilleure perf</span><b>{sansZero(top.temps)}</b><em>{top.epreuve} · {top.bassin} m · {top.points} pts</em></div> : null}
-        <div class="stat"><b>{resume.nb || n.nb_perfs || "–"}</b><span>courses FFN</span></div>
-        <div class="stat"><b>{resume.premier ? new Date(resume.premier).getFullYear() : "–"}</b><span>premier chrono</span></div>
-        <div class="stat"><b>{perfs.length}</b><span>records perso</span></div>
-        <div class="stat"><b>{podiums}</b><span>podiums avec le CAO</span></div>
+        {top ? <div class="stat stat--grand"><span>{t("Meilleure perf", "Best performance")}</span><b>{sansZero(top.temps)}</b><em>{tE(top.epreuve)} · {top.bassin} m · {top.points} pts</em></div> : null}
+        <div class="stat"><b>{resume.nb || n.nb_perfs || "–"}</b><span>{t("courses FFN", "FFN races")}</span></div>
+        <div class="stat"><b>{resume.premier ? new Date(resume.premier).getFullYear() : "–"}</b><span>{t("premier chrono", "first time")}</span></div>
+        <div class="stat"><b>{perfs.length}</b><span>{t("records perso", "personal bests")}</span></div>
+        <div class="stat"><b>{podiums}</b><span>{t("podiums avec le CAO", "podiums with CAO")}</span></div>
       </div>
     </div>
   </section>
 
-  <nav class="onglets" id="contenu" aria-label="Sections de la fiche">
+  <nav class="onglets" id="contenu" aria-label={t("Sections de la fiche", "Profile sections")}>
     <div class="conteneur onglets__liste">
       {ONGLETS.filter((o) => o.id !== "relais" || nbRelais > 0 || onglet === "relais").map((o) => <a href={`?onglet=${o.id}`} aria-current={o.id === onglet ? "page" : undefined}>{o.libelle}</a>)}
-      <a href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`} class="onglets__comparer" title="Comparer avec un autre nageur">⇄<span> Comparer</span></a>
+      <a href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`} class="onglets__comparer" title={t("Comparer avec un autre nageur", "Compare with another swimmer")}>⇄<span>{t(" Comparer", " Compare")}</span></a>
     </div>
   </nav>
 
@@ -272,72 +288,80 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <div>
             {derniere ? (
               <div class="bassin-bloc derniere">
-                <h2>Sa dernière compétition</h2>
+                <h2>{t("Sa dernière compétition", "Latest competition")}</h2>
                 <p class="derniere__compet"><b>{derniere.competition}</b> · {derniere.lieu} · {dateFr(derniere.date)}</p>
                 <ul class="derniere__lignes">{derniere.lignes.map((l: any) => (
-                  <li><span class={l.relais ? "place place--x" : placeCls(l.place)}>{l.place}</span><span>{epreuveCourte(l.epreuve)} <small>{l.phase}</small></span><b>{sansZero(l.temps)}{l.rp ? <i class="rp-b">RP −{ecart(l.rp.gain)}</i> : null}</b></li>
+                  <li><span class={l.relais ? "place place--x" : placeCls(l.place)}>{l.place}</span><span>{tE(epreuveCourte(l.epreuve))} <small>{tP(l.phase)}</small></span><b>{sansZero(l.temps)}{l.rp ? <i class="rp-b">{t("RP", "PB")} −{ecart(l.rp.gain)}</i> : null}</b></li>
                 ))}</ul>
-                <h3 class="derniere__titre">Partager ses performances</h3>
+                <h3 class="derniere__titre">{t("Partager ses performances", "Share their results")}</h3>
                 <Partage url={`/nageurs/${n.iuf}`} titre={`${derniere.titre} · CAO Natation`} visuel={`/nageurs/${n.iuf}/visuel.png?v=${versionVisuel}`} carre />
               </div>
-            ) : <p class="vide">Pas encore de compétition récente avec le CAO.</p>}
+            ) : <p class="vide">{t("Pas encore de compétition récente avec le CAO.", "No recent competition with CAO yet.")}</p>}
             <a class="raccourci" href={`/nageurs/comparer?a=${n.iuf}&b=${etoileDefaut}`}>
               <span class="raccourci__icone">⇄</span>
-              <span><b>Et face aux stars ?</b> Compare {prenom} à {n.sexe === "F" ? "Marie Wattel, Béryl Gastaldello" : "Léon Marchand, Florent Manaudou"}… au même âge, ou à un autre nageur du club.</span>
+              {en ? (
+                <span><b>How about against the stars?</b> Compare {prenom} with {n.sexe === "F" ? "Marie Wattel, Béryl Gastaldello" : "Léon Marchand, Florent Manaudou"}… at the same age, or with another club swimmer.</span>
+              ) : (
+                <span><b>Et face aux stars ?</b> Compare {prenom} à {n.sexe === "F" ? "Marie Wattel, Béryl Gastaldello" : "Léon Marchand, Florent Manaudou"}… au même âge, ou à un autre nageur du club.</span>
+              )}
               <span class="fleche">→</span>
             </a>
           </div>
           <aside>
             <div class="carte">
-              <h3>📈 En bref</h3>
+              <h3>{t("📈 En bref", "📈 At a glance")}</h3>
               <ul class="bref">
-                <li><span>Premier chrono</span><b>{resume.premier ? dateFr(resume.premier) : "–"}</b></li>
-                <li><span>Compétitions</span><b>{resume.compets || "–"}</b></li>
-                <li><span>Courses</span><b>{resume.nb || "–"}</b></li>
-                {podiums ? <li><span>Podiums CAO</span><b>🥇 {medailles.o ?? 0} · 🥈 {medailles.a ?? 0} · 🥉 {medailles.b ?? 0}</b></li> : null}
+                <li><span>{t("Premier chrono", "First time")}</span><b>{resume.premier ? dateFr(resume.premier) : "–"}</b></li>
+                <li><span>{t("Compétitions", "Competitions")}</span><b>{resume.compets || "–"}</b></li>
+                <li><span>{t("Courses", "Races")}</span><b>{resume.nb || "–"}</b></li>
+                {podiums ? <li><span>{t("Podiums CAO", "CAO podiums")}</span><b>🥇 {medailles.o ?? 0} · 🥈 {medailles.a ?? 0} · 🥉 {medailles.b ?? 0}</b></li> : null}
                 {resume.clubs > 1 ? <li><span>Clubs</span><b>{resume.clubs}</b></li> : null}
               </ul>
-              <a class="lien-onglet" href="?onglet=progression">Voir sa progression →</a>
+              <a class="lien-onglet" href="?onglet=progression">{t("Voir sa progression →", "See their progress →")}</a>
             </div>
             {saisonsCAO || doyen || benjamin || stars.length || jackpots.length || retour || pilesPoil.length ? (
               <div class="carte carte--badges">
                 <h3>🎖 Badges</h3>
-                <p class="bdg-titre">Fidèle au CAO <span>{saisonsCAO} saison{saisonsCAO > 1 ? "s" : ""}</span></p>
-                <ol class="fidele">{[1, 2, 3, 4, 5, 6, 7].map((k) => <li class={k <= saisonsCAO ? "ok" : undefined} title={`${k} saison${k > 1 ? "s" : ""} au CAO ou plus. ${rar(sb.fidele[k - 1])}`}>{k === 7 && saisonsCAO > 7 ? `${saisonsCAO}` : k}</li>)}</ol>
-                {doyen ? <p class="bdg-ligne">🦉 <b>{n.sexe === "F" ? "Doyenne" : "Doyen"} du CAO</b> : {n.sexe === "F" ? "la nageuse la plus âgée" : "le nageur le plus âgé"} en compétition cette saison.</p> : null}
-                {benjamin ? <p class="bdg-ligne">🐣 <b>{n.sexe === "F" ? "Benjamine" : "Benjamin"} du CAO</b> : {n.sexe === "F" ? "la nageuse la plus jeune" : "le nageur le plus jeune"} en compétition cette saison.</p> : null}
-                {jackpots.length ? <p class="bdg-ligne">🎰 <b title={rar(sb.jackpot)}>Jackpot</b> : {jackpots.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${anneeFr(l.date)})`).join(", ")}, un chrono fait d'un seul chiffre.</p> : null}
-                {pilesPoil.length ? <p class="bdg-ligne">🎯 <b title={rar(sb.pilepoil)}>Pile poil</b> : {pilesPoil.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${anneeFr(l.date)})`).join(", ")}, un chrono pile à la minute.</p> : null}
-                {retour ? <p class="bdg-ligne">🔁 <b title={rar(sb.retour)}>Le retour</b> : revenu{n.sexe === "F" ? "e" : ""} en compétition en {anneeFr(retour.a)} après {Math.floor(retour.ans)} ans sans nager.</p> : null}
+                <p class="bdg-titre">{t("Fidèle au CAO ", "Loyal to CAO ")}<span>{saisonsCAO} {t("saison", "season")}{saisonsCAO > 1 ? "s" : ""}</span></p>
+                <ol class="fidele">{[1, 2, 3, 4, 5, 6, 7].map((k) => <li class={k <= saisonsCAO ? "ok" : undefined} title={t(`${k} saison${k > 1 ? "s" : ""} au CAO ou plus. ${rar(sb.fidele[k - 1])}`, `${k} season${k > 1 ? "s" : ""} or more at CAO. ${rar(sb.fidele[k - 1])}`)}>{k === 7 && saisonsCAO > 7 ? `${saisonsCAO}` : k}</li>)}</ol>
+                {doyen ? (en ? <p class="bdg-ligne">🦉 <b>CAO's oldest swimmer</b>: the oldest {n.sexe === "F" ? "female" : "male"} swimmer competing this season.</p> : <p class="bdg-ligne">🦉 <b>{n.sexe === "F" ? "Doyenne" : "Doyen"} du CAO</b> : {n.sexe === "F" ? "la nageuse la plus âgée" : "le nageur le plus âgé"} en compétition cette saison.</p>) : null}
+                {benjamin ? (en ? <p class="bdg-ligne">🐣 <b>CAO's youngest swimmer</b>: the youngest {n.sexe === "F" ? "female" : "male"} swimmer competing this season.</p> : <p class="bdg-ligne">🐣 <b>{n.sexe === "F" ? "Benjamine" : "Benjamin"} du CAO</b> : {n.sexe === "F" ? "la nageuse la plus jeune" : "le nageur le plus jeune"} en compétition cette saison.</p>) : null}
+                {jackpots.length ? (en ? <p class="bdg-ligne">🎰 <b title={rar(sb.jackpot)}>Jackpot</b>: {jackpots.map((l) => `${sansZero(l.temps)} in the ${tE(l.epreuve)} (${anneeFr(l.date)})`).join(", ")}, a time made of a single digit.</p> : <p class="bdg-ligne">🎰 <b title={rar(sb.jackpot)}>Jackpot</b> : {jackpots.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${anneeFr(l.date)})`).join(", ")}, un chrono fait d'un seul chiffre.</p>) : null}
+                {pilesPoil.length ? (en ? <p class="bdg-ligne">🎯 <b title={rar(sb.pilepoil)}>On the dot</b>: {pilesPoil.map((l) => `${sansZero(l.temps)} in the ${tE(l.epreuve)} (${anneeFr(l.date)})`).join(", ")}, a time exactly on the minute.</p> : <p class="bdg-ligne">🎯 <b title={rar(sb.pilepoil)}>Pile poil</b> : {pilesPoil.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${anneeFr(l.date)})`).join(", ")}, un chrono pile à la minute.</p>) : null}
+                {retour ? (en ? <p class="bdg-ligne">🔁 <b title={rar(sb.retour)}>The comeback</b>: back in competition in {anneeFr(retour.a)} after {Math.floor(retour.ans)} years without racing.</p> : <p class="bdg-ligne">🔁 <b title={rar(sb.retour)}>Le retour</b> : revenu{n.sexe === "F" ? "e" : ""} en compétition en {anneeFr(retour.a)} après {Math.floor(retour.ans)} ans sans nager.</p>) : null}
                 {stars.length ? (
-                  <div class="bdg-ligne">⭐ <b title={rar(sb.star)}>Comme une star</b> : plus rapide au même âge que
-                    <ul class="bref">{stars.slice(0, 5).map((s) => <li><a href={`/nageurs/comparer?a=${iuf}&b=${s.iuf}&bassin=${s.bassin}&age=${s.age}`}>{nomStar(s.nom)}</a><b>{s.epreuve} · {s.bassin} m · {s.age} ans</b></li>)}</ul>
+                  <div class="bdg-ligne">⭐ <b title={rar(sb.star)}>{t("Comme une star", "Like a star")}</b>{t(" : plus rapide au même âge que", ": faster at the same age than")}
+                    <ul class="bref">{stars.slice(0, 5).map((s) => <li><a href={`/nageurs/comparer?a=${iuf}&b=${s.iuf}&bassin=${s.bassin}&age=${s.age}`}>{nomStar(s.nom)}</a><b>{tE(s.epreuve)} · {s.bassin} m · {t(`${s.age} ans`, `age ${s.age}`)}</b></li>)}</ul>
                   </div>
                 ) : null}
               </div>
             ) : null}
             {recordsDetenus.length ? (
               <div class="carte carte--rc">
-                <h3>🏅 Records du club</h3>
-                <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> record{nbRCabs > 1 ? "s" : ""} du CAO {genreRC} toutes catégories</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> record{nbRCage > 1 ? "s" : ""} à son âge</> : null}</p>
-                <ul class="bref">{recordsDetenus.slice(0, 8).map((l) => <li><span>{l.epreuve} · {l.bassin} m{l.badge === "age" ? <small class="groupe-e"> · à {l.age} ans</small> : null}</span><b>{sansZero(l.temps)} <a class={l.badge === "club" ? "rc-b" : "rc-b rc-b--age"} href={urlRC(l.epreuve, l.bassin, l.badge === "age" ? l.age : null)}>{l.badge === "club" ? "CAO" : `${l.age} ANS`}</a></b></li>)}</ul>
-                <a class="lien-onglet" href={`/competition/records?sexe=${n.sexe}`}>Tous les records du club →</a>
+                <h3>{t("🏅 Records du club", "🏅 Club records")}</h3>
+                {en ? (
+                  <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> CAO {genreRCen} open record{nbRCabs > 1 ? "s" : ""}</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> age-group record{nbRCage > 1 ? "s" : ""}</> : null}</p>
+                ) : (
+                  <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> record{nbRCabs > 1 ? "s" : ""} du CAO {genreRC} toutes catégories</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> record{nbRCage > 1 ? "s" : ""} à son âge</> : null}</p>
+                )}
+                <ul class="bref">{recordsDetenus.slice(0, 8).map((l) => <li><span>{tE(l.epreuve)} · {l.bassin} m{l.badge === "age" ? <small class="groupe-e">{t(` · à ${l.age} ans`, ` · at age ${l.age}`)}</small> : null}</span><b>{sansZero(l.temps)} <a class={l.badge === "club" ? "rc-b" : "rc-b rc-b--age"} href={urlRC(l.epreuve, l.bassin, l.badge === "age" ? l.age : null)}>{l.badge === "club" ? "CAO" : t(`${l.age} ANS`, `AGE ${l.age}`)}</a></b></li>)}</ul>
+                <a class="lien-onglet" href={`/competition/records?sexe=${n.sexe}`}>{t("Tous les records du club →", "All club records →")}</a>
               </div>
             ) : null}
             {entraineurs.length ? (
               <div class="carte">
-                <h3>🧑‍🏫 Entraîneurs</h3>
-                <ul class="bref">{entraineurs.map((e) => <li><span>{e.fin ? (e.fin === e.debut ? e.debut : `${e.debut} – ${e.fin}`) : `depuis ${e.debut}`}{e.groupe ? <small class="groupe-e"> · {e.groupe}</small> : null}</span><b class="ent-nom">{e.nom}</b></li>)}</ul>
+                <h3>{t("🧑‍🏫 Entraîneurs", "🧑‍🏫 Coaches")}</h3>
+                <ul class="bref">{entraineurs.map((e) => <li><span>{e.fin ? (e.fin === e.debut ? e.debut : `${e.debut} – ${e.fin}`) : t(`depuis ${e.debut}`, `since ${e.debut}`)}{e.groupe ? <small class="groupe-e"> · {e.groupe}</small> : null}</span><b class="ent-nom">{e.nom}</b></li>)}</ul>
               </div>
             ) : null}
             <div class="carte">
               <h3>🏆 Qualifications</h3>
-                {qualifRecente ? <p class="rc-resume" title={rar(sb.qualifies[qualifRecente])}>Comme <b>{Math.round(((sb.qualifies[qualifRecente] ?? 0) / sb.total) * 100)} %</b> des nageurs passés par le CAO en {qualifRecente - 1}-{String(qualifRecente).slice(2)}</p> : null}
-              {qualifs.length ? <ul class="liste-coches">{qualifs.map((q) => <li><strong>{q.competition}</strong> ({q.saison - 1}/{q.saison})<br /><small>{JSON.parse(q.epreuves).join(", ")}</small></li>)}</ul> : <p class="vide">Pas de qualification publiée.</p>}
+                {qualifRecente ? <p class="rc-resume" title={rar(sb.qualifies[qualifRecente])}>{t("Comme ", "Like ")}<b>{Math.round(((sb.qualifies[qualifRecente] ?? 0) / sb.total) * 100)}{t(" %", "%")}</b>{t(" des nageurs passés par le CAO en ", " of swimmers who have swum for CAO in ")}{qualifRecente - 1}-{String(qualifRecente).slice(2)}</p> : null}
+              {qualifs.length ? <ul class="liste-coches">{qualifs.map((q) => <li><strong>{q.competition}</strong> ({q.saison - 1}/{q.saison})<br /><small>{epreuvesQ(q)}</small></li>)}</ul> : <p class="vide">{t("Pas de qualification publiée.", "No published qualifications.")}</p>}
             </div>
             <div class="carte">
-              <h3>🔥 Records battus</h3>
-              {progres.length ? <ul class="liste-coches">{progres.slice(0, 5).map((g) => <li><a href={`/actualites/resultats/${g.idcpt}`} style="color:inherit;text-decoration:none">{g.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")}{g.bassin ? ` (${g.bassin} m)` : ""} : {sansZero(g.ancien)} → <b>{sansZero(g.nouveau)}</b><br /><small>{dateFr(g.date)}</small></a></li>)}</ul> : <p class="vide">Les prochains records apparaîtront ici dès leur publication.</p>}
+              <h3>{t("🔥 Records battus", "🔥 PBs broken")}</h3>
+              {progres.length ? <ul class="liste-coches">{progres.slice(0, 5).map((g) => <li><a href={`/actualites/resultats/${g.idcpt}`} style="color:inherit;text-decoration:none">{tE(g.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, ""))}{g.bassin ? ` (${g.bassin} m)` : ""} : {sansZero(g.ancien)} → <b>{sansZero(g.nouveau)}</b><br /><small>{dateFr(g.date)}</small></a></li>)}</ul> : <p class="vide">{t("Les prochains records apparaîtront ici dès leur publication.", "Upcoming PBs will appear here as soon as they are published.")}</p>}
             </div>
           </aside>
         </div>
@@ -347,26 +371,30 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 
       {onglet === "chronos" ? (
         <div class="chronos">
-          <h2>Tous les chronos</h2>
+          <h2>{t("Tous les chronos", "All times")}</h2>
+          {en ? (
+            <p class="aide">Every FFN race by {prenom}, from most recent to oldest. <i class="rp-b">PB</i> personal best broken that day, <i class="mpp-b">★</i> current personal best, <i class="rc-b">CAO RECORD</i> club record (open or for their age) still standing, <i class="bdg-c bdg-c--gros">📈 −12%</i> big improvement (personal best improved by at least 10% in one go), <i class="bdg-c bdg-c--serie">🔥 ×4</i> on a streak (personal best broken at 4 or more competitions in a row in the event, badge shown on the latest one).</p>
+          ) : (
           <p class="aide">Chaque course FFN de {prenom}, de la plus récente à la plus ancienne. <i class="rp-b">RP</i> record personnel battu ce jour-là, <i class="mpp-b">★</i> record personnel actuel, <i class="rc-b">RECORD CAO</i> record du club (toutes catégories ou à son âge) toujours en vigueur, <i class="bdg-c bdg-c--gros">📈 −12 %</i> grosse progression (record perso amélioré d'au moins 10 % d'un coup), <i class="bdg-c bdg-c--serie">🔥 ×4</i> en série (record perso battu sur 4 compétitions d'affilée ou plus dans l'épreuve, badge posé sur la dernière).</p>
+          )}
           <div class="filtres" id="filtres">
-            <label>Épreuve<select data-f="epreuve"><option value="">Toutes</option>{epreuves.map((e) => <option value={e}>{e}</option>)}</select></label>
-            <label>Bassin<select data-f="bassin"><option value="">25 et 50 m</option><option value="25">25 m</option><option value="50">50 m</option></select></label>
-            <label>Saison<select data-f="saison"><option value="">Toutes</option>{saisons.map((s) => <option value={s}>{s - 1}-{s}</option>)}</select></label>
-            <label class="case"><input type="checkbox" data-f="rp" /> Records perso seulement</label>
-            <label class="case"><input type="checkbox" data-f="rc" /> Records du club</label>
-            <span class="compte" id="nb-chronos">{lignes.length} chronos</span>
+            <label>{t("Épreuve", "Event")}<select data-f="epreuve"><option value="">{t("Toutes", "All")}</option>{epreuves.map((e) => <option value={e}>{tE(e)}</option>)}</select></label>
+            <label>{t("Bassin", "Pool")}<select data-f="bassin"><option value="">{t("25 et 50 m", "25 and 50 m")}</option><option value="25">25 m</option><option value="50">50 m</option></select></label>
+            <label>{t("Saison", "Season")}<select data-f="saison"><option value="">{t("Toutes", "All")}</option>{saisons.map((s) => <option value={s}>{s - 1}-{s}</option>)}</select></label>
+            <label class="case"><input type="checkbox" data-f="rp" />{t(" Records perso seulement", " Personal bests only")}</label>
+            <label class="case"><input type="checkbox" data-f="rc" />{t(" Records du club", " Club records")}</label>
+            <span class="compte" id="nb-chronos">{en ? `${lignes.length} time${lignes.length > 1 ? "s" : ""}` : <>{lignes.length} chronos</>}</span>
           </div>
           <div class="table-defile">
             <table class="tchronos" id="tchronos">
-              <thead><tr><th>Date</th><th>Épreuve</th><th>Bassin</th><th class="d">Temps</th><th class="d">Points</th><th class="d">Âge</th><th>Lieu</th><th>Niveau</th>{clubsMultiples ? <th>Club</th> : null}</tr></thead>
+              <thead><tr><th>Date</th><th>{t("Épreuve", "Event")}</th><th>{t("Bassin", "Pool")}</th><th class="d">{t("Temps", "Time")}</th><th class="d">Points</th><th class="d">{t("Âge", "Age")}</th><th>{t("Lieu", "Venue")}</th><th>{t("Niveau", "Level")}</th>{clubsMultiples ? <th>Club</th> : null}</tr></thead>
               <tbody>
                 {lignes.map((l) => (
                   <tr data-epreuve={l.epreuve} data-bassin={l.bassin} data-saison={saisonDe(l.date)} data-rp={l.rp ? "1" : ""} data-rc={l.rc ? "1" : ""} class={l.mpp ? "mpp-l" : undefined}>
                     <td class="date">{dateFr(l.date)}</td>
-                    <td><b>{l.epreuve}</b></td>
+                    <td><b>{tE(l.epreuve)}</b></td>
                     <td>{l.bassin} m</td>
-                    <td class="d temps">{l.rc === "club" ? <a class="rc-b" href={urlRC(l.epreuve, l.bassin)} title={`Record du CAO ${genreRC}, toutes catégories. ${rar(sb.records)}. Voir tous les records`}>RECORD CAO</a> : l.rc === "age" ? <a class="rc-b rc-b--age" href={urlRC(l.epreuve, l.bassin, l.age)} title={`Record du CAO ${genreRC} à ${l.age} ans : voir tous les records`}>RECORD CAO {l.age} ANS</a> : null}{sansZero(l.temps)}{l.mpp ? <i class="mpp-b" title="Record personnel actuel">★</i> : l.rp && !l.premier ? <i class="rp-b">RP</i> : null}{l.gros ? <i class="bdg-c bdg-c--gros" title={`Grosse progression : record perso amélioré de ${(l.gain * 100).toFixed(1).replace(".", ",")} % d'un coup. ${rar(sb.gros)}`}>📈 −{(l.gain * 100).toFixed(0)} %</i> : null}{l.serie ? <i class="bdg-c bdg-c--serie" title={`En série : record perso battu sur ${l.serie} compétitions d'affilée dans cette épreuve. ${rar(sb.serie)}`}>🔥 ×{l.serie}</i> : null}</td>
+                    <td class="d temps">{l.rc === "club" ? <a class="rc-b" href={urlRC(l.epreuve, l.bassin)} title={t(`Record du CAO ${genreRC}, toutes catégories. ${rar(sb.records)}. Voir tous les records`, `CAO ${genreRCen} open record. ${rar(sb.records)}. See all records`)}>{t("RECORD CAO", "CAO RECORD")}</a> : l.rc === "age" ? <a class="rc-b rc-b--age" href={urlRC(l.epreuve, l.bassin, l.age)} title={t(`Record du CAO ${genreRC} à ${l.age} ans : voir tous les records`, `CAO ${genreRCen} record at age ${l.age}: see all records`)}>{en ? `CAO RECORD AGE ${l.age}` : <>RECORD CAO {l.age} ANS</>}</a> : null}{sansZero(l.temps)}{l.mpp ? <i class="mpp-b" title={t("Record personnel actuel", "Current personal best")}>★</i> : l.rp && !l.premier ? <i class="rp-b">{t("RP", "PB")}</i> : null}{l.gros ? <i class="bdg-c bdg-c--gros" title={t(`Grosse progression : record perso amélioré de ${(l.gain * 100).toFixed(1).replace(".", ",")} % d'un coup. ${rar(sb.gros)}`, `Big improvement: personal best improved by ${(l.gain * 100).toFixed(1)}% in one go. ${rar(sb.gros)}`)}>📈 −{(l.gain * 100).toFixed(0)}{t(" %", "%")}</i> : null}{l.serie ? <i class="bdg-c bdg-c--serie" title={t(`En série : record perso battu sur ${l.serie} compétitions d'affilée dans cette épreuve. ${rar(sb.serie)}`, `On a streak: personal best broken at ${l.serie} competitions in a row in this event. ${rar(sb.serie)}`)}>🔥 ×{l.serie}</i> : null}</td>
                     <td class="d">{l.points ?? "–"}</td>
                     <td class="d">{l.age ?? ""}</td>
                     <td>{l.idcpt ? <a href={`${FFN}/resultats.php?idact=nat&idcpt=${l.idcpt}`} target="_blank" rel="noopener">{l.lieu}</a> : l.lieu}</td>
@@ -377,7 +405,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               </tbody>
             </table>
           </div>
-          {lignes.length ? null : <p class="vide">L'historique complet de {prenom} arrive à la prochaine mise à jour.</p>}
+          {lignes.length ? null : (en ? <p class="vide">{prenom}'s full history arrives with the next update.</p> : <p class="vide">L'historique complet de {prenom} arrive à la prochaine mise à jour.</p>)}
         </div>
       ) : null}
 
@@ -388,12 +416,12 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               const liste = perfs.filter((p) => p.bassin === bassin);
               return liste.length ? (
                 <div class="bassin-bloc">
-                  <h2>Records · bassin de {bassin} m</h2>
+                  <h2>{en ? `Personal bests · ${bassin} m pool` : <>Records · bassin de {bassin} m</>}</h2>
                   <div class="mpp">
                     {liste.map((p) => (
                       <div class="mpp__ligne">
                         <span class="mpp__epreuve"><b>{p.epreuve.split(" ")[0]}</b> {nomNage(p.epreuve)}</span>
-                        <span class="mpp__temps">{sansZero(p.temps)}{rcAbs.has(`${p.epreuve}|${p.bassin}`) ? <a class="rc-b" href={urlRC(p.epreuve, p.bassin)} title="Record du CAO toutes catégories : voir tous les records">RECORD CAO</a> : null}</span>
+                        <span class="mpp__temps">{sansZero(p.temps)}{rcAbs.has(`${p.epreuve}|${p.bassin}`) ? <a class="rc-b" href={urlRC(p.epreuve, p.bassin)} title={t("Record du CAO toutes catégories : voir tous les records", "CAO open record: see all records")}>{t("RECORD CAO", "CAO RECORD")}</a> : null}</span>
                         <span class="mpp__barre"><i style={`width:${Math.round(((p.points ?? 0) / maxPts) * 100)}%`}></i></span>
                         <span class="mpp__pts">{p.points ?? "–"} pts</span>
                         <span class="mpp__ou">{p.lieu} · {dateFr(p.date)} {p.niveau ? <em>{p.niveau}</em> : null}</span>
@@ -403,13 +431,13 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                 </div>
               ) : null;
             })}
-            {perfs.length ? null : <p class="vide">Pas encore de record enregistré.</p>}
+            {perfs.length ? null : <p class="vide">{t("Pas encore de record enregistré.", "No personal best recorded yet.")}</p>}
           </div>
           <aside>
-            <div class="carte carte--total"><span>Total des points sur ses records</span><b>{totalPts.toLocaleString("fr-FR")}</b></div>
+            <div class="carte carte--total"><span>{t("Total des points sur ses records", "Total points across their PBs")}</span><b>{totalPts.toLocaleString(localeDe(langue))}</b></div>
             <div class="carte">
-              <h3>🔥 Derniers records battus</h3>
-              {progres.length ? <ul class="liste-coches">{progres.map((g) => <li><a href={`/actualites/resultats/${g.idcpt}`} style="color:inherit;text-decoration:none">{g.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")}{g.bassin ? ` (${g.bassin} m)` : ""} : {sansZero(g.ancien)} → <b>{sansZero(g.nouveau)}</b><br /><small>{dateFr(g.date)}</small></a></li>)}</ul> : <p class="vide">Les prochains records apparaîtront ici dès leur publication.</p>}
+              <h3>{t("🔥 Derniers records battus", "🔥 Latest PBs broken")}</h3>
+              {progres.length ? <ul class="liste-coches">{progres.map((g) => <li><a href={`/actualites/resultats/${g.idcpt}`} style="color:inherit;text-decoration:none">{tE(g.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, ""))}{g.bassin ? ` (${g.bassin} m)` : ""} : {sansZero(g.ancien)} → <b>{sansZero(g.nouveau)}</b><br /><small>{dateFr(g.date)}</small></a></li>)}</ul> : <p class="vide">{t("Les prochains records apparaîtront ici dès leur publication.", "Upcoming PBs will appear here as soon as they are published.")}</p>}
             </div>
           </aside>
         </div>
@@ -417,26 +445,30 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 
       {onglet === "competitions" ? (
         <div class="bassin-bloc">
-          <h2>Ses compétitions</h2>
-          <p class="aide">{competitions.length} compétition{competitions.length > 1 ? "s" : ""} FFN. Touchez une compétition pour voir ses courses.</p>
+          <h2>{t("Ses compétitions", "Competitions")}</h2>
+          {en ? (
+            <p class="aide">{competitions.length} FFN competition{competitions.length > 1 ? "s" : ""}. Tap a competition to see its races.</p>
+          ) : (
+            <p class="aide">{competitions.length} compétition{competitions.length > 1 ? "s" : ""} FFN. Touchez une compétition pour voir ses courses.</p>
+          )}
           <div class="compets">
             {competitions.map((c, i) => (
               <>
-                {c.saison && (i === 0 || competitions[i - 1].saison !== c.saison) ? <h3 class="saison">Saison {c.saison - 1}-{c.saison}</h3> : null}
+                {c.saison && (i === 0 || competitions[i - 1].saison !== c.saison) ? <h3 class="saison">{t("Saison", "Season")} {c.saison - 1}-{c.saison}</h3> : null}
                 <details class="compet">
                   <summary>
                     <span class="compet__date">{dateFr(c.fin)}</span>
                     <strong>{c.titre ?? c.lieu}</strong>
                     <span class="compet__lieu">{c.titre ? c.lieu : ""}{c.bassin ? ` · ${c.bassin} m` : ""}{c.niveau ? <em class="niv">{c.niveau}</em> : null}{c.club && c.club !== "CA ORSAY" ? <small class="compet__club">{c.club}</small> : null}</span>
-                    <span class="compet__res">{c.courses.length || c.chronos.length ? `${c.courses.length || c.chronos.length} course${(c.courses.length || c.chronos.length) > 1 ? "s" : ""}` : null}{c.rp ? <i class="rp-b">{c.rp} RP</i> : null}{c.incidents?.length ? <i class="dsq-b">{c.incidents.length > 1 ? `${c.incidents.length} DSQ/forfaits` : ({ DSQ: "DSQ", DQ: "DSQ", DNF: "Abandon", ABD: "Abandon", NC: "Non courue" } as any)[c.incidents[0].code] ?? "Forfait"}</i> : null}</span>
+                    <span class="compet__res">{c.courses.length || c.chronos.length ? `${c.courses.length || c.chronos.length} ${t("course", "race")}${(c.courses.length || c.chronos.length) > 1 ? "s" : ""}` : null}{c.rp ? <i class="rp-b">{c.rp} {t("RP", "PB")}</i> : null}{c.incidents?.length ? <i class="dsq-b">{incCourt(c)}</i> : null}</span>
                   </summary>
                   {c.courses.length ? (
-                    <ul>{c.courses.map((r: any) => <li><span class={placeCls(r.place)}>{r.place}</span><span>{r.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")} <small>{r.phase}</small></span><b>{sansZero(r.temps)}{r.evolution === "amelioration" ? <i class="rp-b">RP</i> : null}</b><em>{r.points ?? "–"} pts</em></li>)}</ul>
+                    <ul>{c.courses.map((r: any) => <li><span class={placeCls(r.place)}>{r.place}</span><span>{tE(r.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, ""))} <small>{tP(r.phase)}</small></span><b>{sansZero(r.temps)}{r.evolution === "amelioration" ? <i class="rp-b">{t("RP", "PB")}</i> : null}</b><em>{r.points ?? "–"} pts</em></li>)}</ul>
                   ) : (
-                    <ul>{c.chronos.map((r: any) => <li><span class="place place--x">·</span><span>{r.epreuve} <small>{dateFr(r.date)}</small></span><b>{sansZero(r.temps)}{r.rp && !r.premier ? <i class="rp-b">RP</i> : null}</b><em>{r.points ?? "–"} pts</em></li>)}</ul>
+                    <ul>{c.chronos.map((r: any) => <li><span class="place place--x">·</span><span>{tE(r.epreuve)} <small>{dateFr(r.date)}</small></span><b>{sansZero(r.temps)}{r.rp && !r.premier ? <i class="rp-b">{t("RP", "PB")}</i> : null}</b><em>{r.points ?? "–"} pts</em></li>)}</ul>
                   )}
-                  {c.incidents?.length ? <ul class="incidents">{c.incidents.map((x: any) => <li><span class="place place--x">✕</span><span>{x.epreuve.replace(/ (Dames|Messieurs)$/, "")} <small>{x.phase}{x.relayeur ? ` · ${x.relayeur}${x.relayeur === 1 ? "er" : "e"} relayeur` : ""}</small></span><b class="dsq-t">{x.libelle}</b><em>{x.code}</em></li>)}</ul> : null}
-                  {c.idcpt ? <p class="compet__liens">{c.courses.length ? <a href={`/actualites/resultats/${c.idcpt}`}>Résultats du CAO →</a> : null}<a href={`${FFN}/resultats.php?idact=nat&idcpt=${c.idcpt}`} target="_blank" rel="noopener">Résultats complets FFN ↗</a></p> : null}
+                  {c.incidents?.length ? <ul class="incidents">{c.incidents.map((x: any) => <li><span class="place place--x">✕</span><span>{tE(x.epreuve.replace(/ (Dames|Messieurs)$/, ""))} <small>{tP(x.phase)}{x.relayeur ? ` · ${relayeur(x.relayeur)}` : ""}</small></span><b class="dsq-t">{x.libelle}</b><em>{x.code}</em></li>)}</ul> : null}
+                  {c.idcpt ? <p class="compet__liens">{c.courses.length ? <a href={`/actualites/resultats/${c.idcpt}`}>{t("Résultats du CAO →", "CAO results →")}</a> : null}<a href={`${FFN}/resultats.php?idact=nat&idcpt=${c.idcpt}`} target="_blank" rel="noopener">{t("Résultats complets FFN ↗", "Full FFN results ↗")}</a></p> : null}
                 </details>
               </>
             ))}
@@ -446,60 +478,68 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 
       {onglet === "relais" ? (
         <div class="bassin-bloc relais-o">
-          <h2>Ses relais</h2>
+          <h2>{t("Ses relais", "Relays")}</h2>
           {relais.length ? (
             <>
-              <p class="aide">{relais.length} relais FFN avec le CAO. Le temps de chaque relayeur vient des temps de passage officiels ; à partir du 2e relayeur, le départ est lancé (plus rapide qu'en individuel).</p>
+              {en ? (
+                <p class="aide">{relais.length} FFN relay{relais.length > 1 ? "s" : ""} with CAO. Each swimmer's split comes from the official split times; from the 2nd leg on, it's a flying start (faster than in an individual race).</p>
+              ) : (
+                <p class="aide">{relais.length} relais FFN avec le CAO. Le temps de chaque relayeur vient des temps de passage officiels ; à partir du 2e relayeur, le départ est lancé (plus rapide qu'en individuel).</p>
+              )}
               {meilleursRelais.length ? (
                 <div class="rel-best">
-                  <h3>Meilleurs temps en relais</h3>
+                  <h3>{t("Meilleurs temps en relais", "Best relay splits")}</h3>
                   <ul>{meilleursRelais.map((r: any) => (
-                    <li><span>{r.leg.dist} {r.leg.nage.toLowerCase()}{r.bassin ? <small> · {r.bassin} m</small> : null}<em class={r.leg.lance ? "lance" : "depart"}>{r.leg.lance ? "lancé" : "départ plongé"}</em></span><b>{sansZero(r.partiel)}</b><small>{dateFr(r.date)}</small></li>
+                    <li><span>{r.leg.dist} {tN(r.leg.nage).toLowerCase()}{r.bassin ? <small> · {r.bassin} m</small> : null}<em class={r.leg.lance ? "lance" : "depart"}>{r.leg.lance ? t("lancé", "flying start") : t("départ plongé", "dive start")}</em></span><b>{sansZero(r.partiel)}</b><small>{dateFr(r.date)}</small></li>
                   ))}</ul>
                 </div>
               ) : null}
               <div class="compets">
                 {relais.map((r: any, i: number) => (
                   <>
-                    {r.saison && (i === 0 || relais[i - 1].saison !== r.saison) ? <h3 class="saison">Saison {r.saison - 1}-{r.saison}</h3> : null}
+                    {r.saison && (i === 0 || relais[i - 1].saison !== r.saison) ? <h3 class="saison">{t("Saison", "Season")} {r.saison - 1}-{r.saison}</h3> : null}
                     <details class="compet rel">
                       <summary>
                         <span class="compet__date">{dateFr(r.date)}</span>
-                        <strong>{r.epreuve.replace(/ (Dames|Messieurs)$/, "")} <small>{r.phase}</small></strong>
+                        <strong>{tE(r.epreuve.replace(/ (Dames|Messieurs)$/, ""))} <small>{tP(r.phase)}</small></strong>
                         <span class="compet__lieu">{r.titre ?? r.lieu}{r.bassin ? ` · ${r.bassin} m` : ""}</span>
-                        <span class="compet__res">{r.place ? <span class={placeCls(r.place)}>{r.place}</span> : null}<b>{sansZero(r.temps ?? "")}</b>{r.partiel ? <i class="rel-moi">{r.ordre}{r.ordre === 1 ? "er" : "e"} relayeur · {sansZero(r.partiel)}</i> : <i class="rel-moi">{r.ordre}{r.ordre === 1 ? "er" : "e"} relayeur</i>}</span>
+                        <span class="compet__res">{r.place ? <span class={placeCls(r.place)}>{r.place}</span> : null}<b>{sansZero(r.temps ?? "")}</b>{r.partiel ? <i class="rel-moi">{relayeur(r.ordre)} · {sansZero(r.partiel)}</i> : <i class="rel-moi">{relayeur(r.ordre)}</i>}</span>
                       </summary>
                       <ol class="rel-equipe">{r.equipe.map((m: any) => (
                         <li class={m.iuf === iuf ? "moi" : undefined}>
                           <span class="rel-n">{m.ordre}</span>
-                          {m.iuf === iuf ? <strong>{prenom}</strong> : m.masque ? <span>Nageur masqué</span> : <a href={`/nageurs/${m.iuf}`}>{prenomDe(m.nom_fiche ?? m.nom)} {nomDeFamille(m.nom_fiche ?? m.nom)}</a>}
-                          <span class="rel-nage">{legDe({ ...r, ordre: m.ordre }).nage}</span>
+                          {m.iuf === iuf ? <strong>{prenom}</strong> : m.masque ? <span>{t("Nageur masqué", "Hidden swimmer")}</span> : <a href={`/nageurs/${m.iuf}`}>{prenomDe(m.nom_fiche ?? m.nom)} {nomDeFamille(m.nom_fiche ?? m.nom)}</a>}
+                          <span class="rel-nage">{tN(legDe({ ...r, ordre: m.ordre }).nage)}</span>
                           <b class="rel-t">{m.partiel ? sansZero(m.partiel) : "–"}</b>
                         </li>
                       ))}</ol>
-                      <p class="compet__liens">{r.points ? <span>{r.points} pts</span> : null}<a href={`${FFN}/resultats.php?idact=nat&idcpt=${r.idcpt}&go=epr&idepr=${r.idepr}`} target="_blank" rel="noopener">Résultats complets FFN ↗</a></p>
+                      <p class="compet__liens">{r.points ? <span>{r.points} pts</span> : null}<a href={`${FFN}/resultats.php?idact=nat&idcpt=${r.idcpt}&go=epr&idepr=${r.idepr}`} target="_blank" rel="noopener">{t("Résultats complets FFN ↗", "Full FFN results ↗")}</a></p>
                     </details>
                   </>
                 ))}
               </div>
             </>
-          ) : <p class="vide">Aucun relais enregistré pour {prenom} pour l'instant.</p>}
+          ) : (en ? <p class="vide">No relays recorded for {prenom} yet.</p> : <p class="vide">Aucun relais enregistré pour {prenom} pour l'instant.</p>)}
         </div>
       ) : null}
 
       {onglet === "collegues" ? (
         <div class="collegues">
-          <h2>Collègues de nage</h2>
-          <p class="aide">Les nageurs du CAO qui étaient aux mêmes compétitions que {prenom}, du plus fidèle au plus occasionnel.</p>
+          <h2>{t("Collègues de nage", "Teammates")}</h2>
+          {en ? (
+            <p class="aide">The CAO swimmers who were at the same competitions as {prenom}, from the most regular to the most occasional.</p>
+          ) : (
+            <p class="aide">Les nageurs du CAO qui étaient aux mêmes compétitions que {prenom}, du plus fidèle au plus occasionnel.</p>
+          )}
           {groupes.length ? (
             <section class="grp">
-              <h3>Ses groupes de compétition</h3>
-              <p class="aide">Déduits des compétitions et relais faits ensemble et des années de naissance (la FFN ne publie pas les groupes d'entraînement), saison par saison, de la plus récente à la plus ancienne.</p>
+              <h3>{t("Ses groupes de compétition", "Competition groups")}</h3>
+              <p class="aide">{t("Déduits des compétitions et relais faits ensemble et des années de naissance (la FFN ne publie pas les groupes d'entraînement), saison par saison, de la plus récente à la plus ancienne.", "Worked out from competitions and relays swum together and from birth years (the FFN does not publish training groups), season by season, from the most recent to the oldest.")}</p>
               {groupes.map((g, i) => (
                 <details class="grp__saison" open={i === 0}>
-                  <summary><b>{g.saison - 1}-{String(g.saison).slice(2)}</b><span>{g.membres.length + 1} nageurs · nés {g.nes}</span></summary>
+                  <summary><b>{g.saison - 1}-{String(g.saison).slice(2)}</b><span>{g.membres.length + 1} {t("nageurs · nés", "swimmers · born")} {g.nes}</span></summary>
                   <ul class="grp__membres">
-                    {g.membres.map((m: any) => <li><a href={`/nageurs/${m.iuf}`} class={`grp__m grp__m--${m.sexe ?? "x"}`}><strong>{prenomDe(m.nom)} {nomDeFamille(m.nom)}</strong><small>{m.annee}</small><i>{m.compets} compét.{m.relais ? ` · ${m.relais} relais` : ""}</i></a></li>)}
+                    {g.membres.map((m: any) => <li><a href={`/nageurs/${m.iuf}`} class={`grp__m grp__m--${m.sexe ?? "x"}`}><strong>{prenomDe(m.nom)} {nomDeFamille(m.nom)}</strong><small>{m.annee}</small><i>{en ? `${m.compets} meet${m.compets > 1 ? "s" : ""}${m.relais ? ` · ${m.relais} relay${m.relais > 1 ? "s" : ""}` : ""}` : <>{m.compets} compét.{m.relais ? ` · ${m.relais} relais` : ""}</>}</i></a></li>)}
                   </ul>
                 </details>
               ))}
@@ -507,28 +547,28 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           ) : null}
           {collegues.length ? (
             <>
-              <h3 class="grp__titre-liste">Tous ses collègues</h3>
-              <div class="filtres-c" role="group" aria-label="Période" id="filtre-coll">
-                <button type="button" data-p="" aria-pressed="true">Toutes saisons <b>{collegues.length}</b></button>
-                <button type="button" data-p="saison" aria-pressed="false">Ensemble cette saison <b>{nbCollSaison}</b></button>
-                <button type="button" data-p="actif" aria-pressed="false" title="Ont nagé une compétition FFN dans les 12 derniers mois, au CAO ou ailleurs">Nagent encore <b>{nbCollActifs}</b></button>
+              <h3 class="grp__titre-liste">{t("Tous ses collègues", "All teammates")}</h3>
+              <div class="filtres-c" role="group" aria-label={t("Période", "Period")} id="filtre-coll">
+                <button type="button" data-p="" aria-pressed="true">{t("Toutes saisons ", "All seasons ")}<b>{collegues.length}</b></button>
+                <button type="button" data-p="saison" aria-pressed="false">{t("Ensemble cette saison ", "Together this season ")}<b>{nbCollSaison}</b></button>
+                <button type="button" data-p="actif" aria-pressed="false" title={t("Ont nagé une compétition FFN dans les 12 derniers mois, au CAO ou ailleurs", "Swam an FFN competition in the last 12 months, at CAO or elsewhere")}>{t("Nagent encore ", "Still swimming ")}<b>{nbCollActifs}</b></button>
               </div>
               <ul class="coll" id="coll">
                 {collegues.map((c, i) => (
                   <li data-saison={c.cetteSaison ? "1" : ""} data-actif={c.actif ? "1" : ""} data-suite={i >= 24 ? "1" : undefined}>
                     <a href={`/nageurs/${c.iuf}`} class={`coll__carte coll__carte--${c.sexe ?? "x"}`}>
                       <span class="coll__avatar">{prenomDe(c.nom).slice(0, 1)}{nomDeFamille(c.nom).slice(0, 1)}</span>
-                      <span class="coll__id"><strong>{prenomDe(c.nom)} {nomDeFamille(c.nom)}</strong><small>{c.annee}{c.club && c.club !== "CA ORSAY" ? ` · aujourd'hui ${c.club}` : ""}</small></span>
-                      <span class="coll__nb"><b>{c.nb}</b>compét{c.nb > 1 ? "s" : ""}. ensemble{c.relais ? <i class="coll__rel">{c.relais} relais</i> : null}</span>
-                      <span class="coll__periode">{c.periode}{c.actif ? <em class="coll__actif"> · nage encore</em> : null}</span>
+                      <span class="coll__id"><strong>{prenomDe(c.nom)} {nomDeFamille(c.nom)}</strong><small>{c.annee}{c.club && c.club !== "CA ORSAY" ? t(` · aujourd'hui ${c.club}`, ` · now ${c.club}`) : ""}</small></span>
+                      <span class="coll__nb"><b>{c.nb}</b>{en ? `meet${c.nb > 1 ? "s" : ""} together` : <>compét{c.nb > 1 ? "s" : ""}. ensemble</>}{c.relais ? <i class="coll__rel">{c.relais} {en ? `relay${c.relais > 1 ? "s" : ""}` : "relais"}</i> : null}</span>
+                      <span class="coll__periode">{c.periode}{c.actif ? <em class="coll__actif">{t(" · nage encore", " · still swimming")}</em> : null}</span>
                     </a>
-                    <a class="coll__cmp" href={`/nageurs/comparer?a=${n.iuf}&b=${c.iuf}&age=tous`} title={`Comparer avec ${prenomDe(c.nom)}`}>⇄</a>
+                    <a class="coll__cmp" href={`/nageurs/comparer?a=${n.iuf}&b=${c.iuf}&age=tous`} title={t(`Comparer avec ${prenomDe(c.nom)}`, `Compare with ${prenomDe(c.nom)}`)}>⇄</a>
                   </li>
                 ))}
               </ul>
-              {collegues.length > 24 ? <button type="button" class="bouton bouton--contour coll__plus" id="coll-plus">Voir les {collegues.length - 24} autres</button> : null}
+              {collegues.length > 24 ? <button type="button" class="bouton bouton--contour coll__plus" id="coll-plus">{t(`Voir les ${collegues.length - 24} autres`, `Show the other ${collegues.length - 24}`)}</button> : null}
             </>
-          ) : <p class="vide">Pas encore de compétition commune enregistrée avec d'autres nageurs du CAO.</p>}
+          ) : <p class="vide">{t("Pas encore de compétition commune enregistrée avec d'autres nageurs du CAO.", "No shared competition recorded with other CAO swimmers yet.")}</p>}
         </div>
       ) : null}
 
@@ -536,22 +576,22 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       <div class="lien-fiche" id="lier">
         {admin && (verifiee || n.masque) ? (
           <div class="lien-fiche__ok">
-            <h3>Réglages du club</h3>
-            <p>{n.masque ? "La fiche est masquée : elle n'apparaît plus sur le site (seuls le nageur et le club la voient)." : "La fiche est visible par tous. Les données restent publiques sur le site de la FFN."}</p>
+            <h3>{t("Réglages du club", "Club settings")}</h3>
+            <p>{n.masque ? t("La fiche est masquée : elle n'apparaît plus sur le site (seuls le nageur et le club la voient).", "This profile is hidden: it no longer appears on the site (only the swimmer and the club can see it).") : t("La fiche est visible par tous. Les données restent publiques sur le site de la FFN.", "This profile is visible to everyone. The data remains public on the FFN website.")}</p>
             <div class="lien-fiche__actions">
-              <form method="post"><input type="hidden" name="action" value={n.masque ? "reafficher" : "masquer"} /><button class="bouton bouton--contour" type="submit">{n.masque ? "Réafficher la fiche" : "Masquer cette fiche"}</button></form>
+              <form method="post"><input type="hidden" name="action" value={n.masque ? "reafficher" : "masquer"} /><button class="bouton bouton--contour" type="submit">{n.masque ? t("Réafficher la fiche", "Show the profile again") : t("Masquer cette fiche", "Hide this profile")}</button></form>
             </div>
           </div>
         ) : (
           <>
-            {!verifiee ? <p class="lien-fiche__invite">{prenom}, c'est ta fiche ? <a href={`/compte/nageurs?iuf=${iuf}#ma-fiche`}>Lie-la à ton compte CAO Natation →</a></p> : null}
+            {!verifiee ? <p class="lien-fiche__invite">{prenom}{t(", c'est ta fiche ? ", ", is this your profile? ")}<a href={`/compte/nageurs?iuf=${iuf}#ma-fiche`}>{t("Lie-la à ton compte CAO Natation →", "Link it to your CAO Natation account →")}</a></p> : null}
             {erreurLien ? <p class="lien-fiche__err" role="alert">{erreurLien}</p> : null}
-            <details class="retrait"><summary>Demander le retrait de cette fiche</summary>
+            <details class="retrait"><summary>{t("Demander le retrait de cette fiche", "Request removal of this profile")}</summary>
               <form method="post"><input type="hidden" name="action" value="retrait" />
-                <p>La demande est transmise au club, qui masquera la fiche après vérification. Les données restent publiques sur le site de la FFN.</p>
-                <label>Comment te joindre (facultatif)<input name="contact" maxlength="120" /></label>
-                <label>Message (facultatif)<textarea name="message" rows="2" maxlength="400"></textarea></label>
-                <button class="bouton bouton--contour" type="submit">Demander le retrait</button>
+                <p>{t("La demande est transmise au club, qui masquera la fiche après vérification. Les données restent publiques sur le site de la FFN.", "The request is sent to the club, which will hide the profile after checking. The data remains public on the FFN website.")}</p>
+                <label>{t("Comment te joindre (facultatif)", "How to reach you (optional)")}<input name="contact" maxlength="120" /></label>
+                <label>{t("Message (facultatif)", "Message (optional)")}<textarea name="message" rows="2" maxlength="400"></textarea></label>
+                <button class="bouton bouton--contour" type="submit">{t("Demander le retrait", "Request removal")}</button>
               </form>
             </details>
           </>
@@ -562,6 +602,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   </section>
 </Base>
 <script>
+  const en = document.documentElement.lang === "en";
   const fc = document.getElementById("filtre-coll");
   fc?.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.addEventListener("click", () => {
     fc.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
@@ -582,7 +623,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         const ok = (!v.epreuve || tr.dataset.epreuve === v.epreuve) && (!v.bassin || tr.dataset.bassin === v.bassin) && (!v.saison || tr.dataset.saison === v.saison) && (!v.rp || tr.dataset.rp === "1") && (!v.rc || tr.dataset.rc === "1");
         tr.hidden = !ok; if (ok) nb++;
       }
-      compte.textContent = `${nb} chrono${nb > 1 ? "s" : ""}`;
+      compte.textContent = en ? `${nb} time${nb > 1 ? "s" : ""}` : `${nb} chrono${nb > 1 ? "s" : ""}`;
     };
     filtres.addEventListener("change", maj);
   }
@@ -826,14 +867,15 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   @media (max-width: 700px) { .onglets__comparer { flex: none; padding-inline: .9rem !important; } .onglets__comparer span { display: none; } .filtres label { flex: 1 1 40%; } .filtres select { width: 100%; min-width: 0; } }
 </style>
 <script>
+  const enP = document.documentElement.lang === "en";
   // Petit bouton « Partager » : feuille de partage du téléphone, sinon copie du lien
   document.querySelectorAll<HTMLButtonElement>("[data-partager-page]").forEach((b) => b.addEventListener("click", async () => {
     const url = location.origin + location.pathname, titre = b.dataset.titre!;
     if (navigator.share) { try { await navigator.share({ title: titre, url }); } catch {} return; }
     try {
       await navigator.clipboard.writeText(url);
-      const t = b.querySelector("span")!; b.classList.add("ok"); t.textContent = "Lien copié ✓";
-      setTimeout(() => { b.classList.remove("ok"); t.textContent = "Partager"; }, 2000);
+      const t = b.querySelector("span")!; b.classList.add("ok"); t.textContent = enP ? "Link copied ✓" : "Lien copié ✓";
+      setTimeout(() => { b.classList.remove("ok"); t.textContent = enP ? "Share" : "Partager"; }, 2000);
     } catch {}
   }));
 </script>

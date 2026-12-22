@@ -135,7 +135,9 @@ export function enregistrerIncidents(idcpt, r) {
   db.prepare("INSERT OR REPLACE INTO incidents_lus (idcpt) VALUES (?)").run(idcpt);
 }
 export const LIBELLES_INCIDENT = { DSQ: "Disqualifié", DQ: "Disqualifié", "DNS dec": "Forfait déclaré", "DNS nd": "Forfait non déclaré", DNS: "Forfait", DNF: "Abandon", ABD: "Abandon", NC: "Non courue" };
-export const libelleIncident = (c) => LIBELLES_INCIDENT[c] ?? LIBELLES_INCIDENT[c.split(" ")[0]] ?? c;
+export const LIBELLES_INCIDENT_EN = { DSQ: "Disqualified", DQ: "Disqualified", "DNS dec": "Declared withdrawal", "DNS nd": "Undeclared withdrawal (no-show)", DNS: "Did not start", DNF: "Did not finish", ABD: "Did not finish", NC: "Not swum" };
+/** Libellé d'un code d'incident FFN ; langue = "en" pour l'anglais */
+export const libelleIncident = (c, langue = "fr") => { const L = langue === "en" ? LIBELLES_INCIDENT_EN : LIBELLES_INCIDENT; return L[c] ?? L[c.split(" ")[0]] ?? c; };
 
 /** Résultats d'une compétition pour le club : compétition, nageurs (créés au besoin) et courses. Renvoie les IUF vus. */
 export function enregistrerCompetition(idcpt, r) {

@@ -1,8 +1,36 @@
 ---
+export const prerender = false;
 import Legal from "../layouts/Legal.astro";
 import { CLUB } from "../data/club";
+import { langueDe, traducteur } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const en = langue === "en";
+// Champs anglais parallèles de data/club s'ils existent
+const club: any = CLUB;
+const permanenceEn: string = club.permanenceEn ?? CLUB.permanence;
+const permanenceLieuEn: string = club.permanenceLieuEn ?? CLUB.permanenceLieu;
 ---
-<Legal titre="Mentions légales" surtitre="Informations légales" maj="20 décembre 2026">
+<Legal titre={t("Mentions légales", "Legal notice")} surtitre={t("Informations légales", "Legal information")} maj={t("20 décembre 2026", "20 December 2026")}>
+  {en ? (<Fragment>
+  <p><i>This English version is provided for information only. The French version prevails.</i></p>
+  <h2>Site publisher</h2>
+  <p><b>Club Athlétique d'Orsay, swimming section</b> (CA Orsay Natation), a non-profit association under the French law of 1901, recognised as being of public interest and approved by the State, affiliated to the French Swimming Federation (FFN, organisation no. 514).<br />
+  Registered office: 29 avenue du Maréchal de Lattre de Tassigny, 91400 Orsay, France · +33 1 69 28 19 90 · <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a><br />
+  RNA no.: <em class="trou">to be completed</em> · SIRET: <em class="trou">to be completed</em></p>
+  <p><b>Publication director:</b> <em class="trou">to be completed</em> (president of the section).</p>
+  <h2>Hosting</h2>
+  <p><b>OVH SAS</b>, 2 rue Kellermann, 59100 Roubaix, France · <a href="https://www.ovhcloud.com">ovhcloud.com</a><br />
+  Traffic routing and protection: <b>Cloudflare, Inc.</b>, 101 Townsend Street, San Francisco, CA 94107, United States.</p>
+  <h2>Intellectual property</h2>
+  <p>The club's texts, logos and photographs remain the property of CA Orsay Natation or of their authors. Any reproduction without permission is prohibited.<br />
+  Fonts: Barlow Condensed, Inter and JetBrains Mono, under the SIL Open Font License.</p>
+  <h2>Sports results</h2>
+  <p>The times, rankings and qualifications shown come from the public results of the French Swimming Federation (<a href="https://ffn.extranat.fr">ffn.extranat.fr</a>), updated once a day. In the event of any discrepancy, the official FFN results prevail.<br />
+  Anyone (or their legal representative) can ask for their swimmer page to be removed: see <a href="/confidentialite">the privacy policy</a>.</p>
+  <h2>Contact</h2>
+  <p>For any question about the site: <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a> or during office hours ({permanenceEn}).</p>
+  </Fragment>) : (<Fragment>
   <h2>Éditeur du site</h2>
   <p><b>Club Athlétique d'Orsay, section natation</b> (CA Orsay Natation), association loi 1901 reconnue d'utilité publique et agréée par l'État, affiliée à la Fédération Française de Natation (structure n° 514).<br />
   Siège : 29 avenue du Maréchal de Lattre de Tassigny, 91400 Orsay · 01 69 28 19 90 · <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a><br />
@@ -19,4 +47,5 @@ import { CLUB } from "../data/club";
   Toute personne (ou son représentant légal) peut demander le retrait de sa fiche : voir <a href="/confidentialite">la politique de confidentialité</a>.</p>
   <h2>Contact</h2>
   <p>Pour toute question sur le site : <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a> ou à la permanence ({CLUB.permanence.toLowerCase()}).</p>
+  </Fragment>)}
 </Legal>

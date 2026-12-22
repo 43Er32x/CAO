@@ -4,12 +4,15 @@
  * sur 1 an, 5 ans ou depuis le début. Points = toutes les courses ; ligne = record personnel à date.
  */
 import { trierEpreuves, epreuveLongue } from "../lib/chronos.mjs";
+import { langueDe, traducteur, localeDe } from "../lib/i18n";
 interface Props { lignes: any[] }
 const { lignes } = Astro.props;
-const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const fmt = (d: string) => new Date(d).toLocaleDateString(localeDe(langue), { day: "numeric", month: "short", year: "numeric" });
 const court = (t: string) => t.replace(/^00:/, "").replace(/^0(\d:)/, "$1");
 const groupes: Record<string, any[]> = {};
-for (const l of lignes) (groupes[`${l.epreuve}|${l.bassin}`] ??= []).push([Date.parse(l.date), l.centiemes, l.rp ? 1 : 0, `${fmt(l.date)} · ${court(l.temps)}${l.rp ? " · record perso" : ""} · ${l.lieu}${l.age ? ` · ${l.age} ans` : ""}`]);
+for (const l of lignes) (groupes[`${l.epreuve}|${l.bassin}`] ??= []).push([Date.parse(l.date), l.centiemes, l.rp ? 1 : 0, `${fmt(l.date)} · ${court(l.temps)}${l.rp ? t(" · record perso", " · personal best") : ""} · ${l.lieu}${l.age ? t(` · ${l.age} ans`, ` · age ${l.age}`) : ""}`]);
 const unAn = Date.now() - 365 * 864e5;
 const cles = Object.keys(groupes).sort((a, b) => { const [ea, ba] = a.split("|"), [eb, bb] = b.split("|"); return Number(ba) - Number(bb) || trierEpreuves(ea, eb); });
 const recents = (k: string) => groupes[k].filter((p) => p[0] >= unAn).length;
@@ -23,34 +26,40 @@ const resume = Object.fromEntries(cles.map((k) => {
 {cles.length ? (
   <div class="prog">
     <div class="prog__entete">
-      <h2>Progression</h2>
-      <p class="prog__aide">Toutes ses courses FFN depuis {premier ? new Date(premier).getFullYear() : "le début"}. Plus le point est haut, plus c'est rapide. <span class="prog__leg"><i></i> record personnel battu</span></p>
+      <h2>{t("Progression", "Progress")}</h2>
+      {langue === "en" ? (
+        <p class="prog__aide">All their FFN races since {premier ? new Date(premier).getFullYear() : "the start"}. The higher the dot, the faster the time. <span class="prog__leg"><i></i> personal best broken</span></p>
+      ) : (
+        <p class="prog__aide">Toutes ses courses FFN depuis {premier ? new Date(premier).getFullYear() : "le début"}. Plus le point est haut, plus c'est rapide. <span class="prog__leg"><i></i> record personnel battu</span></p>
+      )}
     </div>
     <div class="prog__outils">
-      <div class="prog__periodes" role="group" aria-label="Période">
-        <button type="button" data-periode="1" aria-pressed="false">1 an</button>
-        <button type="button" data-periode="5" aria-pressed="false">5 ans</button>
-        <button type="button" data-periode="0" aria-pressed="true">Depuis le début</button>
+      <div class="prog__periodes" role="group" aria-label={t("Période", "Period")}>
+        <button type="button" data-periode="1" aria-pressed="false">{t("1 an", "1 year")}</button>
+        <button type="button" data-periode="5" aria-pressed="false">{t("5 ans", "5 years")}</button>
+        <button type="button" data-periode="0" aria-pressed="true">{t("Depuis le début", "All time")}</button>
       </div>
-      <label class="prog__choix">Épreuve
+      <label class="prog__choix">{t("Épreuve", "Event")}
         <select id="prog-epreuve">
           {[25, 50].map((b) => cles.some((k) => k.endsWith(`|${b}`)) ? (
-            <optgroup label={`Bassin de ${b} m`}>
-              {cles.filter((k) => k.endsWith(`|${b}`)).map((k) => <option value={k} selected={k === defaut}>{epreuveLongue(k.split("|")[0])} · {b} m ({groupes[k].length})</option>)}
+            <optgroup label={t(`Bassin de ${b} m`, `${b} m pool`)}>
+              {cles.filter((k) => k.endsWith(`|${b}`)).map((k) => <option value={k} selected={k === defaut}>{epreuveLongue(k.split("|")[0], langue)} · {b} m ({groupes[k].length})</option>)}
             </optgroup>
           ) : null)}
         </select>
       </label>
     </div>
     <figure class="prog__c">
-      <svg id="prog-svg" role="img" aria-label="Courbe de progression"></svg>
+      <svg id="prog-svg" role="img" aria-label={t("Courbe de progression", "Progress chart")}></svg>
       <figcaption id="prog-resume"></figcaption>
     </figure>
     <script type="application/json" id="prog-donnees" set:html={JSON.stringify({ groupes, resume })}></script>
   </div>
-) : <p class="vide">Pas encore de chrono enregistré : l'historique arrive à la prochaine mise à jour.</p>}
+) : <p class="vide">{t("Pas encore de chrono enregistré : l'historique arrive à la prochaine mise à jour.", "No times recorded yet: the history arrives with the next update.")}</p>}
 <script>
   import { tracer, chrono, pasAnnees } from "../scripts/courbe";
+  const en = document.documentElement.lang === "en";
+  const loc = en ? "en-GB" : "fr-FR";
   const brut = document.getElementById("prog-donnees");
   if (brut) {
     const { groupes, resume } = JSON.parse(brut.textContent!);
@@ -63,14 +72,14 @@ const resume = Object.fromEntries(cles.map((k) => {
       const xMax = Math.max(Date.now(), pts[pts.length - 1][0]);
       const xMin = annees ? xMax - annees * 365.25 * 864e5 : pts[0][0] - 30 * 864e5;
       const pas = pasAnnees(xMin, xMax);
-      const an = (x: number) => new Date(x).toLocaleDateString("fr-FR", pas.length > 1 && pas[1] - pas[0] < 200 * 864e5 ? { month: "short", year: "2-digit" } : { year: "numeric" });
+      const an = (x: number) => new Date(x).toLocaleDateString(loc, pas.length > 1 && pas[1] - pas[0] < 200 * 864e5 ? { month: "short", year: "2-digit" } : { year: "numeric" });
       tracer(svg, [{ nom: "", classe: "c-a", points: pts.map(([x, y, rp, info]) => ({ x, y, rp: !!rp, info })) }], { xMin, xMax, etiquetteX: an, pasX: pas });
       const dans = pts.filter((p) => p[0] >= xMin);
       const r = resume[select.value];
       const debut = dans[0], best = dans.length ? dans.reduce((a, b) => (b[1] < a[1] ? b : a)) : null;
       legende.innerHTML = dans.length && best
-        ? `<span><b>${dans.length}</b> course${dans.length > 1 ? "s" : ""}</span><span>${annees ? "Début de période" : "Premier chrono"} <b>${chrono(debut[1])}</b> <small>${new Date(debut[0]).getFullYear()}</small></span><span>Record ${annees ? "de la période" : "personnel"} <b class="best">${chrono(best[1])}</b> <small>${new Date(best[0]).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}</small></span>${debut[1] > best[1] ? `<span class="gain">−${((debut[1] - best[1]) / 100).toFixed(2).replace(".", ",")} s</span>` : ""}${annees && r.best < best[1] ? `<span class="ancien">record perso : ${chrono(r.best)}</span>` : ""}`
-        : "<span>Aucune course sur cette période.</span>";
+        ? `<span><b>${dans.length}</b> ${en ? "race" : "course"}${dans.length > 1 ? "s" : ""}</span><span>${annees ? (en ? "Start of period" : "Début de période") : (en ? "First time" : "Premier chrono")} <b>${chrono(debut[1])}</b> <small>${new Date(debut[0]).getFullYear()}</small></span><span>${en ? (annees ? "Best in period" : "Personal best") : `Record ${annees ? "de la période" : "personnel"}`} <b class="best">${chrono(best[1])}</b> <small>${new Date(best[0]).toLocaleDateString(loc, { month: "short", year: "numeric" })}</small></span>${debut[1] > best[1] ? `<span class="gain">−${en ? ((debut[1] - best[1]) / 100).toFixed(2) : ((debut[1] - best[1]) / 100).toFixed(2).replace(".", ",")} s</span>` : ""}${annees && r.best < best[1] ? `<span class="ancien">${en ? "personal best:" : "record perso :"} ${chrono(r.best)}</span>` : ""}`
+        : (en ? "<span>No races in this period.</span>" : "<span>Aucune course sur cette période.</span>");
     };
     select.addEventListener("change", dessiner);
     let largeur = innerWidth;

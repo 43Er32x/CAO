@@ -2,16 +2,23 @@
 export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
-import { ACTUALITES } from "../data/club";
+import { actualitesDe } from "../data/club";
 import { actusAuto } from "../lib/actus.mjs";
 import { actusFFN, calendrierZone, NIVEAUX } from "../lib/relais-ffn.mjs";
 import { aVenir } from "../lib/calendrier.mjs";
-const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+import { langueDe, traducteur, localeDe, traduireEpreuve } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const fmt = (d: string) => new Date(d).toLocaleDateString(localeDe(langue), { day: "numeric", month: "long", year: "numeric" });
+const NIVEAUX_EN: Record<string, string> = { I: "International", N: "National", Z: "Interregional", R: "Regional", D: "Departmental" };
+const niveau = (n: string) => (langue === "en" ? NIVEAUX_EN[n] ?? NIVEAUX[n as keyof typeof NIVEAUX] : NIVEAUX[n as keyof typeof NIVEAUX]);
+const ONGLETS = [["tout", t("Tout", "All")], ["resultats", t("🏁 Résultats", "🏁 Results")], ["club", t("📣 Vie du club", "📣 Club life")], ["ffn", t("🏊 Actus FFN", "🏊 FFN news")], ["competitions", t("📅 Compétitions à venir", "📅 Upcoming competitions")]];
+const epreuvePodium = (e: string) => traduireEpreuve(langue, e.replace(/ (Dames|Messieurs|Mixte)$/, ""));
 const filtre = Astro.url.searchParams.get("type") ?? "tout";
 const ZONES = [["essonne", "Essonne"], ["idf", "Île-de-France"], ["france", "France"]];
 const zoneDemandee = Astro.url.searchParams.get("zone") ?? "idf";
 const zoneCompet = ZONES.some(([z]) => z === zoneDemandee) ? zoneDemandee : "idf";
-const court2 = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+const court2 = (d: string) => new Date(d).toLocaleDateString(localeDe(langue), { day: "numeric", month: "short" });
 const periode = (c: any) => c.debut === c.fin ? court2(c.debut) : `${court2(c.debut)} → ${court2(c.fin)}`;
 // Relais fédéral : lu sur ffnatation.fr et liveffn.com, avec un délai court ; en cas de panne la section disparaît simplement
 const avecDelai = <T,>(p: Promise<T>, defaut: T) => Promise.race([p.catch(() => defaut), new Promise<T>((r) => setTimeout(() => r(defaut), 6000))]);
@@ -27,72 +34,75 @@ const [ffn, compet, nationaux] = await Promise.all([
 const aujourdhui = new Date().toISOString().slice(0, 10);
 const listeCompet = filtre === "competitions" && zoneCompet === "france"
   ? [...(compet as any[]).filter((c) => "INZ".includes(c.niveau)), ...(nationaux as any[]).filter((e) => e.fin >= aujourdhui && !(compet as any[]).some((c) => "INZ".includes(c.niveau) && c.debut === e.debut))
-      .map((e) => ({ id: e.titre, niveau: "N", titre: e.nom, ville: e.lieu ?? "lieu à préciser", debut: e.debut, fin: e.fin, live: "/calendrier" }))].sort((a, b) => a.debut.localeCompare(b.debut))
+      .map((e) => ({ id: e.titre, niveau: "N", titre: e.nom, ville: e.lieu ?? t("lieu à préciser", "venue TBC"), debut: e.debut, fin: e.fin, live: "/calendrier" }))].sort((a, b) => a.debut.localeCompare(b.debut))
   : compet as any[];
-const auto = actusAuto(30).map((a: any) => ({ ...a, auto: true }));
-const fil = filtre === "ffn" || filtre === "competitions" ? [] : [...(filtre === "club" ? [] : auto), ...(filtre === "resultats" ? [] : ACTUALITES.map((n) => ({ ...n, auto: false })))].sort((a: any, b: any) => b.date.localeCompare(a.date));
+const auto = actusAuto(30, langue).map((a: any) => ({ ...a, auto: true }));
+const fil = filtre === "ffn" || filtre === "competitions" ? [] : [...(filtre === "club" ? [] : auto), ...(filtre === "resultats" ? [] : actualitesDe(langue).map((n) => ({ ...n, auto: false })))].sort((a: any, b: any) => b.date.localeCompare(a.date));
+const sourceCompet = zoneCompet === "france"
+  ? t("Championnats du calendrier fédéral et compétitions de niveau national ou international.", "Championships from the federal calendar and national or international competitions.")
+  : zoneCompet === "essonne"
+    ? t("Toutes les compétitions organisées en Essonne, du départemental au national.", "All competitions held in Essonne, from departmental to national level.")
+    : t("Toutes les compétitions organisées en Île-de-France, du départemental au national.", "All competitions held in Île-de-France, from departmental to national level.");
 Astro.response.headers.set("Cache-Control", "no-cache");
 ---
-<Base titre="Actualités">
-  <Tete surtitre="Actualités · résultats FFN en direct" titre="La vie<br/>du <em>club.</em>" intro="Les nouvelles du club, et les résultats de chaque compétition publiés automatiquement dès leur parution sur le site de la FFN." />
+<Base titre={t("Actualités", "News")}>
+  <Tete surtitre={t("Actualités · résultats FFN en direct", "News · live FFN results")} titre={t("La vie<br/>du <em>club.</em>", "Club<br/><em>life.</em>")} intro={t("Les nouvelles du club, et les résultats de chaque compétition publiés automatiquement dès leur parution sur le site de la FFN.", "Club news, plus the results of every competition, published automatically as soon as they appear on the FFN website.")} />
   <section class="section section--ecume">
     <div class="conteneur">
-      <nav class="filtres" id="onglets">{[["tout", "Tout"], ["resultats", "🏁 Résultats"], ["club", "📣 Vie du club"], ["ffn", "🏊 Actus FFN"], ["competitions", "📅 Compétitions à venir"]].map(([v, l]) => <a href={v === "tout" ? "/actualites" : `/actualites?type=${v}`} aria-current={filtre === v ? "page" : undefined}>{l}</a>)}</nav>
+      <nav class="filtres" id="onglets">{ONGLETS.map(([v, l]) => <a href={v === "tout" ? "/actualites" : `/actualites?type=${v}`} aria-current={filtre === v ? "page" : undefined}>{l}</a>)}</nav>
       {filtre === "ffn" ? (
         ffn.length ? (
           <>
-            <p class="source">Les dernières actualités natation, eau libre et vie fédérale publiées sur <a href="https://www.ffnatation.fr/actualites/actu-grand-public" target="_blank" rel="noopener">ffnatation.fr</a>. Chaque article s'ouvre sur le site de la FFN.</p>
+            <p class="source">{t("Les dernières actualités natation, eau libre et vie fédérale publiées sur ", "The latest swimming, open water and federation news published on ")}<a href="https://www.ffnatation.fr/actualites/actu-grand-public" target="_blank" rel="noopener">ffnatation.fr</a>{t(". Chaque article s'ouvre sur le site de la FFN.", ". Each article opens on the FFN website.")}</p>
             <div class="fil">{(ffn as any[]).map((a) => (
               <a class="post post--ffn" href={a.url} target="_blank" rel="noopener">
                 {a.image ? <img class="post__image" src={a.image} alt="" loading="lazy" referrerpolicy="no-referrer" /> : null}
                 <div class="post__tete"><span class="puce puce--ffn">FFN · {a.discipline}</span><time datetime={a.date}>{fmt(a.date)}</time></div>
                 <h2>{a.titre}</h2>
-                <span class="post__suite">Lire sur ffnatation.fr ↗</span>
+                <span class="post__suite">{t("Lire sur ffnatation.fr ↗", "Read on ffnatation.fr ↗")}</span>
               </a>
             ))}</div>
           </>
-        ) : <p class="vide">Les actualités de la FFN sont momentanément indisponibles. <a href="https://www.ffnatation.fr/actualites/actu-grand-public" target="_blank" rel="noopener">Les lire sur ffnatation.fr ↗</a></p>
+        ) : <p class="vide">{t("Les actualités de la FFN sont momentanément indisponibles. ", "FFN news is temporarily unavailable. ")}<a href="https://www.ffnatation.fr/actualites/actu-grand-public" target="_blank" rel="noopener">{t("Les lire sur ffnatation.fr ↗", "Read it on ffnatation.fr ↗")}</a></p>
       ) : null}
       {filtre === "competitions" ? (
         <>
           <nav class="zones">{ZONES.map(([z, l]) => <a href={`/actualites?type=competitions&zone=${z}`} aria-current={zoneCompet === z ? "page" : undefined}>{l}</a>)}</nav>
-          <p class="source">{zoneCompet === "france"
-            ? "Championnats du calendrier fédéral et compétitions de niveau national ou international."
-            : `Toutes les compétitions ${zoneCompet === "essonne" ? "organisées en Essonne" : "organisées en Île-de-France"}, du départemental au national.`} Elles apparaissent quelques semaines avant la date, à l'ouverture du direct sur <a href="https://www.liveffn.com/cgi-bin/calendrier_live.php" target="_blank" rel="noopener">liveffn.com</a>.</p>
+          <p class="source">{sourceCompet} {t("Elles apparaissent quelques semaines avant la date, à l'ouverture du direct sur", "They appear a few weeks beforehand, once live coverage opens on")} <a href="https://www.liveffn.com/cgi-bin/calendrier_live.php" target="_blank" rel="noopener">liveffn.com</a>.</p>
           {listeCompet.length ? (
             <ul class="agenda agenda--grand">{listeCompet.map((c: any) => (
               <li><a href={c.live} target={c.live.startsWith("http") ? "_blank" : undefined} rel="noopener">
                 <time>{periode(c)}</time>
-                <span class={`niv niv--${c.niveau}`}>{NIVEAUX[c.niveau as keyof typeof NIVEAUX]}</span>
+                <span class={`niv niv--${c.niveau}`}>{niveau(c.niveau)}</span>
                 <b>{c.titre}</b>
                 <span class="agenda__ville">{c.ville}</span>
-                <span class="agenda__live">{c.live.startsWith("http") ? (c.debut <= aujourdhui ? "Direct ↗" : "Programme ↗") : "Calendrier →"}</span>
+                <span class="agenda__live">{c.live.startsWith("http") ? (c.debut <= aujourdhui ? t("Direct ↗", "Live ↗") : t("Programme ↗", "Programme ↗")) : t("Calendrier →", "Calendar →")}</span>
               </a></li>
             ))}</ul>
-          ) : <p class="vide">Aucune compétition annoncée {zoneCompet === "essonne" ? "en Essonne" : "dans cette zone"} pour le moment. {zoneCompet === "essonne" ? <a href="/actualites?type=competitions&zone=idf">Voir l'Île-de-France →</a> : null}</p>}
+          ) : <p class="vide">{zoneCompet === "essonne" ? t("Aucune compétition annoncée en Essonne pour le moment.", "No competitions announced in Essonne yet.") : t("Aucune compétition annoncée dans cette zone pour le moment.", "No competitions announced in this area yet.")} {zoneCompet === "essonne" ? <a href="/actualites?type=competitions&zone=idf">{t("Voir l'Île-de-France →", "See Île-de-France →")}</a> : null}</p>}
         </>
       ) : null}
       {filtre === "ffn" || filtre === "competitions" ? null : <div class="fil">
         {fil.map((n: any) => n.auto ? (
           <a class="post post--res" href={n.lien}>
-            <div class="post__tete"><span class="puce">Résultats FFN</span><time datetime={n.date}>{fmt(n.date)}</time></div>
+            <div class="post__tete"><span class="puce">{t("Résultats FFN", "FFN results")}</span><time datetime={n.date}>{fmt(n.date)}</time></div>
             <h2>{n.titre}</h2>
             <p class="post__compet">{n.competition}</p>
             {n.podiums.length || n.records.length ? (
               <div class="post__medailles">
-                {n.medailles.o ? <span class="med med--1">{n.medailles.o}<small>or</small></span> : null}
-                {n.medailles.a ? <span class="med med--2">{n.medailles.a}<small>argent</small></span> : null}
+                {n.medailles.o ? <span class="med med--1">{n.medailles.o}<small>{t("or", "gold")}</small></span> : null}
+                {n.medailles.a ? <span class="med med--2">{n.medailles.a}<small>{t("argent", "silver")}</small></span> : null}
                 {n.medailles.b ? <span class="med med--3">{n.medailles.b}<small>bronze</small></span> : null}
-                {n.records.length ? <span class="med med--rp">{n.records.length}<small>rec. perso</small></span> : null}
+                {n.records.length ? <span class="med med--rp">{n.records.length}<small>{t("rec. perso", "PBs")}</small></span> : null}
               </div>
             ) : null}
             <ol class="post__podium">
-              {(n.podiums.length ? n.podiums : n.meilleures).slice(0, 4).map((r: any) => <li><span class={`place place--${r.place <= 3 ? r.place : "x"}`}>{r.place}</span><b>{n.court(r.nom)}</b><span>{r.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")}</span><span class="chrono">{r.temps.replace(/^00:/, "").replace(/^0(\d:)/, "$1")}</span></li>)}
+              {(n.podiums.length ? n.podiums : n.meilleures).slice(0, 4).map((r: any) => <li><span class={`place place--${r.place <= 3 ? r.place : "x"}`}>{r.place}</span><b>{n.court(r.nom)}</b><span>{epreuvePodium(r.epreuve)}</span><span class="chrono">{r.temps.replace(/^00:/, "").replace(/^0(\d:)/, "$1")}</span></li>)}
             </ol>
-            <span class="post__suite">{n.nageurs.length} nageurs · {n.courses.length} courses · tous les résultats →</span>
+            <span class="post__suite">{n.nageurs.length} {t("nageurs", "swimmers")} · {n.courses.length} {t("courses", "races")} · {t("tous les résultats →", "all results →")}</span>
           </a>
         ) : (
-          <article class="post"><div class="post__tete"><span class="puce puce--club">Vie du club</span><time datetime={n.date}>{fmt(n.date)}</time></div><h2>{n.titre}</h2><p>{n.texte}</p></article>
+          <article class="post"><div class="post__tete"><span class="puce puce--club">{t("Vie du club", "Club life")}</span><time datetime={n.date}>{fmt(n.date)}</time></div><h2>{n.titre}</h2><p>{n.texte}</p></article>
         ))}
       </div>}
     </div>

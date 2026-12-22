@@ -4,6 +4,9 @@ import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
 import { db } from "../lib/db.mjs";
 import { saisonCourante } from "../lib/nageur";
+import { langueDe, traducteur, localeDe } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
 const saison = (db.prepare("SELECT MAX(saison) s FROM qualifs").get() as any)?.s ?? null;
 const parCompet = saison ? db.prepare("SELECT competition, COUNT(*) nageurs FROM qualifs WHERE saison = ? GROUP BY competition ORDER BY nageurs DESC").all(saison) as any[] : [];
 const total = saison ? (db.prepare("SELECT COUNT(DISTINCT iuf) n FROM qualifs WHERE saison = ?").get(saison) as any).n : 0;
@@ -16,8 +19,8 @@ const indiv = db.prepare("SELECT SUM(place = 1) o, SUM(place = 2) a, SUM(place =
 const rel = db.prepare("SELECT SUM(place = 1) o, SUM(place = 2) a, SUM(place = 3) b FROM relais").get() as any;
 const premiere = (db.prepare("SELECT MIN(c.date) d FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE c.date IS NOT NULL").get() as any)?.d;
 const medailles = [
-  { e: "🥇", nom: "Or", classe: "or", i: indiv.o ?? 0, r: rel.o ?? 0 },
-  { e: "🥈", nom: "Argent", classe: "argent", i: indiv.a ?? 0, r: rel.a ?? 0 },
+  { e: "🥇", nom: t("Or", "Gold"), classe: "or", i: indiv.o ?? 0, r: rel.o ?? 0 },
+  { e: "🥈", nom: t("Argent", "Silver"), classe: "argent", i: indiv.a ?? 0, r: rel.a ?? 0 },
   { e: "🥉", nom: "Bronze", classe: "bronze", i: indiv.b ?? 0, r: rel.b ?? 0 },
 ];
 const totalMed = medailles.reduce((s, m) => s + m.i + m.r, 0);
@@ -29,50 +32,53 @@ for (const t of ["courses", "relais"]) for (const r of db.prepare(`SELECT ${SAIS
 }
 const saisonsMed = [...parSaisonMed.values()].filter((m) => m.o + m.a + m.b > 0).sort((a, b) => b.s - a.s);
 const maxMed = Math.max(1, ...saisonsMed.map((m) => m.o + m.a + m.b));
-const fr = (n: number) => n.toLocaleString("fr-FR");
+const fr = (n: number) => n.toLocaleString(localeDe(langue));
+const nbPlus = saisonsMed.length - 8;
+const libellePlus = t(`Voir les ${nbPlus} saisons précédentes`, `Show the ${nbPlus} earlier seasons`);
+const majTexte = maj ? t(` · dernière mise à jour : ${new Date(maj + "Z").toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}`, ` · last updated: ${new Date(maj + "Z").toLocaleString(localeDe(langue), { timeZone: "Europe/Paris" })}`) : "";
 Astro.response.headers.set("Cache-Control", "no-cache");
 ---
-<Base titre="En compétition">
-  <Tete surtitre={saison ? `Saison ${saison - 1} – ${saison}` : "Natation course"} titre="Le CAO<br/>en <em>compétition.</em>" intro="Les chiffres du club sur l'extranat de la Fédération Française de Natation, mis à jour automatiquement chaque nuit."><div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.5rem"><a class="bouton bouton--soleil" href="/calendrier">Prochaines échéances →</a><a class="bouton bouton--verre" href="/competition/records">🏅 Records du club</a><a class="bouton bouton--verre" href="/actualites?type=resultats">Derniers résultats</a></div></Tete>
+<Base titre={t("En compétition", "Competing")}>
+  <Tete surtitre={saison ? `${t("Saison", "Season")} ${saison - 1} – ${saison}` : t("Natation course", "Competitive swimming")} titre={t("Le CAO<br/>en <em>compétition.</em>", "CAO<br/>at <em>competitions.</em>")} intro={t("Les chiffres du club sur l'extranat de la Fédération Française de Natation, mis à jour automatiquement chaque nuit.", "The club's figures from the French Swimming Federation's extranat, updated automatically every night.")}><div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.5rem"><a class="bouton bouton--soleil" href="/calendrier">{t("Prochaines échéances →", "Upcoming events →")}</a><a class="bouton bouton--verre" href="/competition/records">{t("🏅 Records du club", "🏅 Club records")}</a><a class="bouton bouton--verre" href="/actualites?type=resultats">{t("Derniers résultats", "Latest results")}</a></div></Tete>
   <section class="section">
     <div class="conteneur">
       <div class="kpi">
-        <div data-reveler><strong>{total}</strong><span>nageurs qualifiés aux championnats</span></div>
-        <div data-reveler style="--i:1"><strong>{epreuves}</strong><span>qualifications par épreuve</span></div>
-        <div data-reveler style="--i:2"><strong>{records}</strong><span>records personnels battus ce mois-ci</span></div>
+        <div data-reveler><strong>{total}</strong><span>{t("nageurs qualifiés aux championnats", "swimmers qualified for championships")}</span></div>
+        <div data-reveler style="--i:1"><strong>{epreuves}</strong><span>{t("qualifications par épreuve", "event qualifications")}</span></div>
+        <div data-reveler style="--i:2"><strong>{records}</strong><span>{t("records personnels battus ce mois-ci", "personal bests set this month")}</span></div>
       </div>
-      <h2>Qualifiés par championnat.</h2>
+      <h2>{t("Qualifiés par championnat.", "Qualifiers by championship.")}</h2>
       <ul class="barres">{parCompet.map((c, i) => <li data-reveler style={`--i:${i}`}><span>{c.competition}</span><i style={`--l:${(c.nageurs / max) * 100}%`}></i><b>{c.nageurs}</b></li>)}</ul>
-      {parCompet.length === 0 ? <p class="intro">Les données arrivent à la prochaine mise à jour.</p> : null}
-      <h2>Les médailles du club.</h2>
-      <p class="intro">{fr(totalMed)} podiums FFN{premiere ? ` depuis ${new Date(premiere).getFullYear()}` : ""}, en individuel et en relais.</p>
+      {parCompet.length === 0 ? <p class="intro">{t("Les données arrivent à la prochaine mise à jour.", "Data will arrive with the next update.")}</p> : null}
+      <h2>{t("Les médailles du club.", "The club's medals.")}</h2>
+      <p class="intro">{fr(totalMed)} {t("podiums FFN", "FFN podium finishes")}{premiere ? t(` depuis ${new Date(premiere).getFullYear()}`, ` since ${new Date(premiere).getFullYear()}`) : ""}{t(", en individuel et en relais.", ", individual and relay.")}</p>
       <div class="med">
         {medailles.map((m, i) => (
           <div class={`med__t med__t--${m.classe}`} data-reveler style={`--i:${i}`}>
             <span class="med__e">{m.e}</span>
             <strong>{fr(m.i + m.r)}</strong>
             <span class="med__nom">{m.nom}</span>
-            <small>{fr(m.i)} en individuel · {fr(m.r)} en relais</small>
+            <small>{fr(m.i)} {t("en individuel", "individual")} · {fr(m.r)} {t("en relais", "relay")}</small>
           </div>
         ))}
       </div>
-      <h3 class="med__h">Saison par saison</h3>
+      <h3 class="med__h">{t("Saison par saison", "Season by season")}</h3>
       <ul class="med__saisons">
         {saisonsMed.map((m, i) => (
           <li data-plus={i >= 8 ? "1" : undefined} hidden={i >= 8}>
-            <span>{m.s - 1}-{String(m.s).slice(2)}{m.s === saisonCourante() ? <small class="med__encours">en cours</small> : null}</span>
+            <span>{m.s - 1}-{String(m.s).slice(2)}{m.s === saisonCourante() ? <small class="med__encours">{t("en cours", "ongoing")}</small> : null}</span>
             <i style={`--l:${((m.o + m.a + m.b) / maxMed) * 100}%`}><em class="o" style={`flex:${m.o}`}></em><em class="a" style={`flex:${m.a}`}></em><em class="b" style={`flex:${m.b}`}></em></i>
             <b>🥇 {m.o} · 🥈 {m.a} · 🥉 {m.b}</b>
           </li>
         ))}
       </ul>
-      {saisonsMed.length > 8 ? <button type="button" class="bouton bouton--contour med__plus" id="med-plus" aria-expanded="false">Voir les {saisonsMed.length - 8} saisons précédentes</button> : null}
-      <p class="note med__note">Une médaille = une 1re, 2e ou 3e place à un classement FFN (finale, séries ou classement par âge), toutes compétitions confondues, du meeting départemental au championnat de France.</p>
+      {saisonsMed.length > 8 ? <button type="button" class="bouton bouton--contour med__plus" id="med-plus" aria-expanded="false">{libellePlus}</button> : null}
+      <p class="note med__note">{t("Une médaille = une 1re, 2e ou 3e place à un classement FFN (finale, séries ou classement par âge), toutes compétitions confondues, du meeting départemental au championnat de France.", "A medal = a 1st, 2nd or 3rd place in an FFN ranking (final, heats or age-group ranking), across all competitions, from county meets to the French championships.")}</p>
       <div class="appel carte">
-        <div><h3>Tu es parent d'un nageur du CAO ?</h3><p>Crée ton espace pour suivre ses records personnels, ses progrès et ses qualifications, automatiquement.</p></div>
-        <a class="bouton bouton--soleil" href="/compte?mode=creer">Créer mon espace <span class="fleche">→</span></a>
+        <div><h3>{t("Tu es parent d'un nageur du CAO ?", "Is your child a CAO swimmer?")}</h3><p>{t("Crée ton espace pour suivre ses records personnels, ses progrès et ses qualifications, automatiquement.", "Create your account to follow their personal bests, progress and qualifications, automatically.")}</p></div>
+        <a class="bouton bouton--soleil" href="/compte?mode=creer">{t("Créer mon espace", "Create my account")} <span class="fleche">→</span></a>
       </div>
-      <p class="note">Les noms des nageurs, en majorité mineurs, ne sont pas affichés publiquement. Source : ffn.extranat.fr{maj ? ` · dernière mise à jour : ${new Date(maj + "Z").toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}` : ""}.</p>
+      <p class="note">{t("Les noms des nageurs, en majorité mineurs, ne sont pas affichés publiquement. Source : ffn.extranat.fr", "Swimmers' names, mostly minors, are not shown publicly. Source: ffn.extranat.fr")}{majTexte}.</p>
     </div>
   </section>
 </Base>
@@ -82,7 +88,9 @@ Astro.response.headers.set("Cache-Control", "no-cache");
     const ouvrir = b.getAttribute("aria-expanded") !== "true";
     document.querySelectorAll<HTMLElement>(".med__saisons [data-plus]").forEach((li) => (li.hidden = !ouvrir));
     b.setAttribute("aria-expanded", String(ouvrir));
-    b.textContent = ouvrir ? "Voir moins" : `Voir les ${document.querySelectorAll(".med__saisons [data-plus]").length} saisons précédentes`;
+    const en = document.documentElement.lang === "en";
+    const n = document.querySelectorAll(".med__saisons [data-plus]").length;
+    b.textContent = ouvrir ? (en ? "Show less" : "Voir moins") : en ? `Show the ${n} earlier seasons` : `Voir les ${n} saisons précédentes`;
   });
 </script>
 <style>

@@ -2,8 +2,10 @@
 /** Label fédéral FFN obtenu par le club (niveau Bronze). Rendu maison aux couleurs du site, sans reprendre le visuel officiel. */
 interface Props { taille?: "petit" | "grand" }
 const { taille = "petit" } = Astro.props;
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
 ---
-<a class={`label label--${taille}`} href="https://www.ffnatation.fr/le-dispositif-de-labellisation-federale" target="_blank" rel="noopener" title="Club labellisé par la Fédération Française de Natation : label Bronze">
+<a class={`label label--${taille}`} href="https://www.ffnatation.fr/le-dispositif-de-labellisation-federale" target="_blank" rel="noopener" title={t("Club labellisé par la Fédération Française de Natation : label Bronze", "Club accredited by the French Swimming Federation (FFN): Bronze label")}>
   <svg viewBox="0 0 64 64" aria-hidden="true">
     <defs><linearGradient id="bronze" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3c28c" /><stop offset=".5" stop-color="#c47b3c" /><stop offset="1" stop-color="#7a4520" /></linearGradient></defs>
     <path d="M20 40 L14 62 L24 57 L29 63 L32 44 Z M44 40 L50 62 L40 57 L35 63 L32 44 Z" fill="#7a4520" />
@@ -12,7 +14,7 @@ const { taille = "petit" } = Astro.props;
     <text x="32" y="26" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-weight="900" font-style="italic" font-size="13" fill="#2b1608">FFN</text>
     <text x="32" y="37" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="7.5" letter-spacing=".8" fill="#2b1608">LABEL</text>
   </svg>
-  <span><small>Club labellisé FFN</small><b>Label Bronze</b></span>
+  <span><small>{t("Club labellisé FFN", "FFN-accredited club")}</small><b>{t("Label Bronze", "Bronze label")}</b></span>
 </a>
 <style>
   .label { display: inline-flex; align-items: center; gap: .7rem; text-decoration: none; color: var(--fort); padding: .5rem .9rem .5rem .55rem; background: linear-gradient(90deg, rgba(196,123,60,.18), rgba(196,123,60,.04)); border: 1px solid rgba(214,150,90,.45); transition: border-color .25s, transform .25s; }

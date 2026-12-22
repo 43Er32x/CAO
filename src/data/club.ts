@@ -20,6 +20,8 @@ export const CLUB = {
   ],
   permanence: "Lundi et vendredi, 18 h – 20 h (hors vacances scolaires)",
   permanenceLieu: "Local du CAO, 1er étage de la piscine d'Orsay, bureau de la section natation",
+  permanenceEn: "Monday and Friday, 6 – 8 pm (except school holidays)",
+  permanenceLieuEn: "CAO office, 1st floor of the Orsay swimming pool, swimming section office",
 };
 
 export type Activite = {
@@ -249,3 +251,190 @@ export const PARTENAIRES = [
   { nom: "Andy Coiff", texte: "Salon de coiffure, 7 rue Charles de Gaulle à Orsay.", avantage: "−10 % sur les prestations" },
   { nom: "Smoon Lingerie", texte: "Culottes et maillots de bain menstruels sans couture.", avantage: "−20 % avec le code CAORSAY" },
 ];
+
+
+/* ------------------------------------------------------------------------------------------------
+ * Version anglaise (site /en). Les exports ci-dessus restent en français et inchangés (MCP, formulaires…) ;
+ * les fonctions « …De(langue) » renvoient les mêmes données traduites quand langue === "en".
+ * ---------------------------------------------------------------------------------------------- */
+type LangueDonnees = "fr" | "en" | string;
+const enAnglais = (langue: LangueDonnees) => langue === "en";
+
+const ACTIVITES_EN: Record<string, Pick<Activite, "nom" | "accroche" | "public" | "infos" | "texte">> = {
+  "jardin-aquatique": {
+    nom: "Water discovery",
+    accroche: "First splashes, through play.",
+    public: "From age 3 to 7 (nursery to Year 3)",
+    infos: ["30-min (younger) or 45-min (older) sessions", "Learner pool", "Groups of 15 children with one instructor"],
+    texte: [
+      "Before age 6, there are no formal strokes: sessions are entirely play-based. Children discover buoyancy, build confidence, then become more independent (going under, breathing, moving through the water).",
+      "Three stages to become truly at ease in the water, which makes learning to swim much easier later on. Groups are organised by year of birth.",
+    ],
+  },
+  "ecole-de-natation": {
+    nom: "Swimming school",
+    accroche: "Learn the four strokes, safely.",
+    public: "Children, after water discovery",
+    infos: ["Yellow Initiation groups 1 and 2", "Pre-competition group", "1 or 2 sessions a week"],
+    texte: [
+      "The school follows the French Swimming School (ENF) programme in three stages: Savoir-Nager en Sécurité (safe swimming), Pass'sports de l'eau, then Pass'compétition.",
+      "Sessions mix fun and technical drills, led by qualified sports instructors. The goal for the yellow caps: passing the Savoir-Nager en Sécurité.",
+    ],
+  },
+  "natation-course": {
+    nom: "Competitive swimming",
+    accroche: "The clock, the team, FFN swim meets.",
+    public: "Swimmers aged 8 and over",
+    infos: ["Pre-Avenir & Avenir, Benjamin, Junior/Senior, Masters", "Training camps and competitions", "Triathletes welcome (minimum level required)"],
+    texte: [
+      "For swimmers who want to race in French Swimming Federation (FFN) competitions, at every level.",
+      "Coaches decide who joins a competitive group, based on attendance, consistency, commitment and sporting goals.",
+    ],
+  },
+  "natation-artistique": {
+    nom: "Artistic swimming",
+    accroche: "Dance, propulsion, routines: the water as your stage.",
+    public: "Children who have done the ENF or Initiation",
+    infos: ["7 levels, from Leisure to Juniors/Seniors", "Main pool", "FFN events: dance, propulsion, technical, routine"],
+    texte: [
+      "In the Leisure and Poussines groups, swimmers learn the basics of artistic swimming while becoming completely at ease in the water.",
+      "The Avenirs and Juniors/Seniors groups are for those who already have one or more seasons of experience.",
+    ],
+  },
+  "natation-loisir": {
+    nom: "Leisure swimming",
+    accroche: "Swim as a group, at your own pace, in good spirits.",
+    public: "Young swimmers (2 to 3 strokes) and adults from 18",
+    infos: ["Adults: able to swim 50 m in two strokes", "Main pool, 25 m or 50 m", "Young swimmers: 1 session a week"],
+    texte: [
+      "To stay fit or polish all four strokes, with an instructor who adapts each session to everyone's level.",
+      "For young swimmers, the Avenir and Jeune Loisir groups focus on all-round skills, in a 25 m or 50 m pool.",
+    ],
+  },
+  "adultes-debutants": {
+    nom: "Adult beginners",
+    accroche: "It's never too late to learn.",
+    public: "Adults who can't swim, people afraid of water",
+    infos: ["Tuesdays, 6:30 – 7:15 pm", "Groups of 10", "Friendly, supportive atmosphere"],
+    texte: ["A group class to learn to swim as an adult, in a small group, without judgement and at your own pace."],
+  },
+  aquaform: {
+    nom: "Aquaform",
+    accroche: "Exercise in the water, no need to swim fast.",
+    public: "Adults",
+    infos: ["Aquatonic: fun and sporty", "Aqua-training: a circuit of 3 to 4 stations", "Bikes, resistance bands, dumbbells, pool noodles"],
+    texte: [
+      "Aquatonic: get fit, tone up, build endurance and coordination, moving or on the spot.",
+      "Aqua-training: a full-body circuit workout to get in shape and get your heart pumping.",
+    ],
+  },
+  "water-polo": {
+    nom: "Water polo",
+    accroche: "The most intense team sport in the pool.",
+    public: "Adults from 18, all backgrounds",
+    infos: ["Tuesdays and Saturdays", "Training and matches", "At the club for over 30 years"],
+    texte: [
+      "Former swimmers, beginners returning to the pool, experienced players: an enthusiastic group keen to share their love of water polo, in good spirits and eager to improve.",
+      "Indoor or outdoor pool depending on the session, sometimes with car-shared trips to away matches.",
+    ],
+  },
+};
+/** Une activité dans la langue voulue (même slug, mêmes filtres, mêmes couleurs) */
+export const activiteDe = (a: Activite, langue: LangueDonnees = "fr"): Activite => (enAnglais(langue) && ACTIVITES_EN[a.slug] ? { ...a, ...ACTIVITES_EN[a.slug] } : a);
+export const activitesDe = (langue: LangueDonnees = "fr"): Activite[] => ACTIVITES.map((a) => activiteDe(a, langue));
+
+const AGES_EN: Record<string, string> = { "tout-petits": "Ages 3 – 6", enfants: "Ages 6 – 11", ados: "Ages 12 – 17", adultes: "Adult" };
+export const agesDe = (langue: LangueDonnees = "fr"): { id: string; libelle: string }[] => AGES.map((a) => ({ id: a.id, libelle: enAnglais(langue) ? AGES_EN[a.id] ?? a.libelle : a.libelle }));
+
+const ENVIES_EN: Record<string, string> = { decouvrir: "Discover the water", apprendre: "Learn to swim", progresser: "Improve", competition: "Competition", forme: "Stay fit", equipe: "A team sport" };
+export const enviesDe = (langue: LangueDonnees = "fr"): { id: string; libelle: string }[] => ENVIES.map((e) => ({ id: e.id, libelle: enAnglais(langue) ? ENVIES_EN[e.id] ?? e.libelle : e.libelle }));
+
+const CALENDRIER_EN = [
+  { date: "Monday 6 July", titre: "Re-registration opens", texte: "For last season's members, taking group reassignments into account." },
+  { date: "Monday 3 August", titre: "New registrations", texte: "Open to everyone, on this site, while places last." },
+  { date: "Early September", titre: "Level tests", texte: "Compulsory for Initiation, Pre-competition, competitive swimming and artistic swimming." },
+  { date: "Sunday 6 September", titre: "Clubs and associations fair", texte: "We'll answer your questions there (no registration or payment that day)." },
+  { date: "Monday 14 September", titre: "Training resumes", texte: "Have a great season, everyone!" },
+];
+export const calendrierDe = (langue: LangueDonnees = "fr") => (enAnglais(langue) ? CALENDRIER.map((c, i) => ({ ...c, ...(CALENDRIER_EN[i] ?? {}) })) : CALENDRIER);
+
+/** FAQ anglaise : mêmes thèmes, mêmes questions, dans le même ordre que FAQ_THEMES */
+const FAQ_THEMES_EN: Record<string, { titre: string; questions: QR[] }> = {
+  inscriptions: { titre: "Registration and payment", questions: [
+    { q: "How do I register?", r: "Online only, on this site's Registration page: a family account, the group, the forms, the payment. If the group is full, you're automatically put on the waiting list." },
+    { q: "When does registration open?", r: "Re-registration for last season's members from Monday 6 July, new registrations open to everyone from Monday 3 August, while places last. Training resumes on Monday 14 September." },
+    { q: "Is my place guaranteed if I was already at the club?", r: "No: places are limited. Once a group is full, places are no longer guaranteed, even for returning members. Register as soon as it opens." },
+    { q: "Do I need to take a level test?", r: "Yes for Initiation, Pre-competition, competitive swimming and artistic swimming: a compulsory test in early September." },
+    { q: "Do I need a medical certificate?", r: "The health questionnaire is part of the online registration. If you answer yes to any question, you'll need a medical certificate less than 6 months old." },
+    { q: "Which documents do I need to provide?", r: "Health questionnaire, image rights consent and, for minors, parental consent: everything is filled in during online registration." },
+    { q: "How do I pay?", r: "By card in one or three instalments during registration, or at the office hours. 10% off from the second registration in the same family." },
+    { q: "Works council vouchers, ANCV cheques, sports coupons?", r: "ANCV cheques and sports coupons have not been accepted since January 2024. For a works council (CE) cheque, choose \"other payment method\" and come to the office hours (with a deposit cheque for the same amount in the meantime)." },
+    { q: "I need a certificate for my works council", r: "You can download your membership certificate from \"My registrations\" as soon as your payment is confirmed." },
+    { q: "I want to change groups", r: "First check available places on the Registration page and get the coaches' approval, then write to the club." },
+    { q: "Can I register at the associations fair?", r: "No: we'll answer your questions there, but no registration or payment takes place that day." },
+  ] },
+  activites: { titre: "Activities and levels", questions: [
+    { q: "From what age?", r: "From age 3 with water discovery (fun 30- or 45-minute sessions, groups by year of birth). The club welcomes swimmers aged 3 to 80." },
+    { q: "My child can't swim: which group?", r: "Under 6: water discovery. After that: the swimming school (Yellow Initiation groups), which first aims for the Savoir-Nager en Sécurité (safe swimming) certificate." },
+    { q: "How do I join a competitive group?", r: "Competitive swimming is for swimmers aged 8 and over. Coaches decide who joins a competitive group, based on attendance, consistency, commitment and sporting goals. Compulsory level test in September." },
+    { q: "I'm an adult and I can't swim", r: "The Adult beginners group is made for you: Tuesdays from 6:30 to 7:15 pm, groups of 10, a supportive atmosphere, and people afraid of water are welcome." },
+    { q: "What level do I need for adult leisure swimming?", r: "From age 18, you need to be able to swim 50 m in two strokes. Sessions take place in the main pool (25 or 50 m) with an instructor who adapts to everyone's level." },
+    { q: "Are there activities if I can't swim fast?", r: "Yes: Aquaform for adults (Aquatonic, fun and sporty, and Aqua-training as a circuit), with bikes, resistance bands, dumbbells and pool noodles." },
+    { q: "I'm a triathlete: can I train at the club?", r: "Yes, triathletes are welcome in competitive swimming, with a minimum level required (test in September)." },
+    { q: "Does the club do water polo?", r: "Yes, for over 30 years: for adults from 18, all levels, on Tuesdays and Saturdays (training and matches)." },
+    { q: "What about artistic swimming?", r: "7 levels, from Leisure to Juniors/Seniors, in the main pool. It's for children who have been through the swimming school or Initiation. Level test in September." },
+  ] },
+  club: { titre: "Contacting the club", questions: [
+    { q: "Can I phone the club?", r: "No, the club has no phone. Write to us using the form on the Contact page (with your email address so we can reply) or drop by during office hours." },
+    { q: "Where and when are the office hours?", r: "Monday and Friday, 6 to 8 pm (except school holidays), at the CAO office: 1st floor of the Orsay swimming pool, swimming section office." },
+    { q: "Why doesn't the club reply straight away?", r: "CAO Natation is a non-profit association run by around ten volunteers who also have jobs. The mailbox is closed during school holidays: replies within 7 days during the registration period." },
+  ] },
+  site: { titre: "The site, your account and your results", questions: [
+    { q: "Where do the times and results come from?", r: "From the French Swimming Federation's extranat (public data). They're updated automatically every night, around 6 am." },
+    { q: "How do I link my swimmer profile to my account?", r: "My account → My profile: find your profile, click \"That's me\", then show the QR code to your coach, who scans it to confirm." },
+    { q: "Can I add a photo, a bio, my Strava?", r: "Yes, once your profile is linked: a short bio, Strava and Instagram links. Photos are only for swimmers aged 18 and over." },
+    { q: "I don't want my profile to appear", r: "If your profile is linked to your account: My account → My profile → \"Hide my profile\" (you can also unlink it from your account). Otherwise, use \"Request removal of this profile\" at the bottom of the profile: the club hides it after checking. The data remains public on the FFN website." },
+    { q: "How do I get results and news?", r: "My account → Notifications: turn on notifications on your device, and follow the swimmers you're interested in to get their results." },
+    { q: "Can I ask an AI about my times?", r: "Yes: My account → AI assistant. Create an API key and add the club's MCP server to your assistant (Claude, ChatGPT, Le Chat, Cursor…)." },
+    { q: "Is this the club's official website?", r: "No: it's an unofficial redesign proposal. The official website is still www.cao-natation.com." },
+  ] },
+};
+export const faqThemesDe = (langue: LangueDonnees = "fr"): typeof FAQ_THEMES =>
+  enAnglais(langue)
+    ? FAQ_THEMES.map((t) => {
+        const en = FAQ_THEMES_EN[t.id];
+        return en ? { ...t, titre: en.titre, questions: t.questions.map((f, i) => en.questions[i] ?? f) } : t;
+      })
+    : FAQ_THEMES;
+/** Thème inscriptions dans la langue voulue (page Inscriptions) */
+export const faqDe = (langue: LangueDonnees = "fr"): QR[] => faqThemesDe(langue)[0].questions;
+
+const ACTUALITES_EN = [
+  { titre: "Re-registration for the 2026/2027 season is open!", texte: "Re-registration from 6 July, new registrations from 3 August, training resumes on 14 September. Places are limited: register as soon as it opens." },
+  { titre: "Club party on Friday 12 June", texte: "Save the date! More details coming soon." },
+  { titre: "New adult beginners leisure swimming class", texte: "A new slot to learn to swim as an adult, to book online." },
+  { titre: "Gala dinner: 100 years of the CAO", texte: "The Club Athlétique d'Orsay celebrated its centenary. Thank you to everyone who keeps the club alive." },
+];
+export const actualitesDe = (langue: LangueDonnees = "fr") => (enAnglais(langue) ? ACTUALITES.map((a, i) => ({ ...a, ...(ACTUALITES_EN[i] ?? {}) })) : ACTUALITES);
+
+const PARTENAIRES_OFFICIELS_EN: Record<string, { nom?: string; role: string }> = {
+  "Ville d'Orsay": { nom: "Town of Orsay", role: "Institutional partner" },
+  "Département de l'Essonne": { nom: "Essonne Department", role: "Institutional partner" },
+  "Fédération Française de Natation": { role: "Federation" },
+  "Fédération Française de Triathlon": { role: "Federation" },
+  "Le Coq Sportif": { role: "Kit supplier" },
+};
+export const partenairesOfficielsDe = (langue: LangueDonnees = "fr") => (enAnglais(langue) ? PARTENAIRES_OFFICIELS.map((p) => ({ ...p, ...(PARTENAIRES_OFFICIELS_EN[p.nom] ?? {}) })) : PARTENAIRES_OFFICIELS);
+
+const PARTENAIRES_EN: Record<string, { texte: string; avantage: string }> = {
+  Primoscrib: { texte: "Certified translation and interpreting in more than 60 languages.", avantage: "10% off service fees" },
+  "Andy Coiff": { texte: "Hair salon, 7 rue Charles de Gaulle, Orsay.", avantage: "10% off all services" },
+  "Smoon Lingerie": { texte: "Seamless period underwear and swimwear.", avantage: "20% off with the code CAORSAY" },
+};
+export const partenairesDe = (langue: LangueDonnees = "fr") => (enAnglais(langue) ? PARTENAIRES.map((p) => ({ ...p, ...(PARTENAIRES_EN[p.nom] ?? {}) })) : PARTENAIRES);
+
+const CHIFFRES_EN = ["swimming section founded", "members every season", "qualified coaches", "disciplines, from age 3 to 80"];
+/** CLUB.chiffres dans la langue voulue */
+export const chiffresDe = (langue: LangueDonnees = "fr") => (enAnglais(langue) ? CLUB.chiffres.map((c, i) => ({ ...c, libelle: CHIFFRES_EN[i] ?? c.libelle })) : CLUB.chiffres);
+/** Permanence (jours, lieu) dans la langue voulue */
+export const permanenceDe = (langue: LangueDonnees = "fr") => (enAnglais(langue) ? { permanence: CLUB.permanenceEn, lieu: CLUB.permanenceLieuEn } : { permanence: CLUB.permanence, lieu: CLUB.permanenceLieu });

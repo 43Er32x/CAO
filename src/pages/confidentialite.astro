@@ -1,8 +1,55 @@
 ---
+export const prerender = false;
 import Legal from "../layouts/Legal.astro";
 import { CLUB } from "../data/club";
+import { langueDe, traducteur } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const en = langue === "en";
+// Champs anglais parallèles de data/club s'ils existent
+const club: any = CLUB;
+const permanenceEn: string = club.permanenceEn ?? CLUB.permanence;
+const permanenceLieuEn: string = club.permanenceLieuEn ?? CLUB.permanenceLieu;
 ---
-<Legal titre="Confidentialité" surtitre="Données personnelles (RGPD)" maj="20 décembre 2026">
+<Legal titre={t("Confidentialité", "Privacy")} surtitre={t("Données personnelles (RGPD)", "Personal data (GDPR)")} maj={t("20 décembre 2026", "20 December 2026")}>
+  {en ? (<Fragment>
+  <p><i>This English version is provided for information only. The French version prevails.</i></p>
+  <p>CA Orsay Natation is the data controller for the data collected on this site. We collect only what is strictly necessary for running the club, we sell no data and we use <b>no advertising or audience-measurement tools</b>.</p>
+  <p>Personal data contact: <em class="trou">to be completed</em> · <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a></p>
+
+  <h2>What we collect, and why</h2>
+  <table>
+    <thead><tr><th>Data</th><th>Purpose</th><th>Legal basis</th><th>Retention</th></tr></thead>
+    <tbody>
+      <tr><td>Family account: e-mail, first name, password (stored only in irreversibly encrypted form)</td><td>Access to the family area, tracking of registrations and orders</td><td>Contract</td><td>Until the account is deleted, or 3 years without logging in</td></tr>
+      <tr><td>Members: surname, first name, date of birth, sex, emergency contact, permissions (parental consent, image rights)</td><td>Registration, FFN licence, safety during sessions</td><td>Contract and federation requirements</td><td>Current season + 3 years</td></tr>
+      <tr><td>Health questionnaire</td><td>Finding out whether a medical certificate is required</td><td>Legal obligation (French Sports Code)</td><td>Only the result "certificate required: yes / no" is kept; the answers are not stored</td></tr>
+      <tr><td>Shop orders</td><td>Preparation, collection and accounting</td><td>Contract and accounting obligation</td><td>10 years (accounting records)</td></tr>
+      <tr><td>Payments</td><td>Payment of membership fees and orders</td><td>Contract</td><td>Card details are processed by the payment provider; the site never sees or stores them</td></tr>
+      <tr><td>Public sports results (name, year of birth, times, rankings) from the FFN</td><td>Swimmer pages, news, club records</td><td>The club's legitimate interest in showcasing its athletes</td><td>As long as the person holds a licence with the club; page removed on request</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Who has access</h2>
+  <p>Only the club's authorised volunteers and employees (committee, administration, coaches for their own groups), the site's host (OVH, in France) and, where applicable, the French Swimming Federation for licence registration. No data is passed on for commercial purposes.</p>
+
+  <h2>Cookies and local storage</h2>
+  <p>The site uses only one cookie, <code>cao_session</code>, which is strictly necessary to keep you logged in (duration: 30 days). The shop basket is kept in your browser (local storage) until you place your order. Neither is used for tracking, so no consent banner is needed.</p>
+
+  <h2>Minors</h2>
+  <p>For members under 18, accounts are held by a parent or legal guardian. Swimmer pages only show information that is already public on the FFN website (name, year of birth, results). A parent can hide their child's page from their account area, or by writing to the club.</p>
+
+  <h2>Your rights</h2>
+  <p>You can access your data, correct it, erase it, object to its publication or ask for a copy:</p>
+  <ul>
+    <li>directly from <a href="/compte/nageurs">your account</a> (account deletion in one click, hiding a swimmer page);</li>
+    <li>by e-mail to <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a>, with a reply within one month.</li>
+  </ul>
+  <p>If you believe your rights have not been respected, you can lodge a complaint with the CNIL, the French data protection authority (<a href="https://www.cnil.fr/fr/plaintes">cnil.fr</a>).</p>
+
+  <h2>Security</h2>
+  <p>Encrypted connection (HTTPS), hashed passwords (scrypt), protection against form submissions from other sites, limits on login attempts, backups <em class="trou">to be completed</em>.</p>
+  </Fragment>) : (<Fragment>
   <p>Le CA Orsay Natation est responsable du traitement des données collectées sur ce site. Nous collectons le strict nécessaire à la vie du club, nous ne vendons aucune donnée et nous n'utilisons <b>aucun outil de publicité ni de mesure d'audience</b>.</p>
   <p>Référent·e données personnelles : <em class="trou">à compléter</em> · <a href={`mailto:${CLUB.email}`}>{CLUB.email}</a></p>
 
@@ -38,4 +85,5 @@ import { CLUB } from "../data/club";
 
   <h2>Sécurité</h2>
   <p>Connexion chiffrée (HTTPS), mots de passe hachés (scrypt), protection contre les envois de formulaires depuis d'autres sites, limitation des tentatives de connexion, sauvegardes <em class="trou">à compléter</em>.</p>
+  </Fragment>)}
 </Legal>

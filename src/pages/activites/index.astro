@@ -1,10 +1,15 @@
 ---
+export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import CarteActivite from "../../components/CarteActivite.astro";
-import { ACTIVITES } from "../../data/club";
+import { activitesDe } from "../../data/club";
+import { langueDe, traducteur } from "../../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const ACTIVITES = activitesDe(langue);
 ---
-<Base titre="Activités">
-  <Tete surtitre="Activités" titre="Huit façons<br/>de <em>nager.</em>" intro="Toutes encadrées par des éducateurs diplômés. Initiation, compétition et natation artistique demandent un test de niveau avant l'inscription." />
+<Base titre={t("Activités", "Activities")}>
+  <Tete surtitre={t("Activités", "Activities")} titre={t("Huit façons<br/>de <em>nager.</em>", "Eight ways<br/>to <em>swim.</em>")} intro={t("Toutes encadrées par des éducateurs diplômés. Initiation, compétition et natation artistique demandent un test de niveau avant l'inscription.", "All led by qualified instructors. Initiation, competitive swimming and artistic swimming require a level test before registration.")} />
   <section class="section"><div class="conteneur grille grille--3">{ACTIVITES.map((a, i) => <CarteActivite a={a} i={i} />)}</div></section>
 </Base>

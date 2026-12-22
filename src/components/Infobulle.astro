@@ -12,22 +12,33 @@
     if (el.title) { el.dataset.info = el.title; el.removeAttribute("title"); }
     if (!el.matches("a, button") && !el.hasAttribute("tabindex")) el.tabIndex = 0;
   });
+  const en = document.documentElement.lang === "en";
+  // Version anglaise attendue des textes de rareté : « Badge held by 12% of swimmers who have swum for CAO, former members included (34 of 280) »
+  const RE_RARETE = en
+    ? /(\d+(?:[.,]\d+)?) ?% of (?:all )?swimmers (?:who have swum for|who have been at|who have been through|passed through) (?:the )?CAO, (?:former members|past members|former swimmers) included \((\d+) (?:of|out of) (\d+)\)/i
+    : /(\d+(?:,\d+)?) % des nageurs passés par le CAO, anciens compris \((\d+) sur (\d+)\)/;
+  const RE_DEBUT = en ? /(Badge held by|Held by|\d+ seasons or more:)\s*$/i : /(Badge détenu par|\d+ saisons ou plus :)\s*$/;
+  const SEP_LISTE = en ? /\s?;\s/ : " ; ", SEP_TETE = en ? ": " : " : ";
+  const NIVEAUX_EN: Record<string, string> = { "Légendaire": "Legendary", "Très rare": "Very rare", "Rare": "Rare", "Peu commun": "Uncommon", "Commun": "Common" };
   const rendu = (texte: string) => {
-    const m = texte.match(/(\d+(?:,\d+)?) % des nageurs passés par le CAO, anciens compris \((\d+) sur (\d+)\)/);
+    const m = texte.match(RE_RARETE);
     let avant = m ? texte.slice(0, m.index) : texte, apres = m ? texte.slice(m.index! + m[0].length) : "";
-    avant = avant.replace(/(Badge détenu par|\d+ saisons ou plus :)\s*$/, "").trim().replace(/\.$/, "");
+    avant = avant.replace(RE_DEBUT, "").trim().replace(/\.$/, "");
     apres = apres.replace(/^[.\s]+/, "").trim();
     let corps = "";
-    if (avant.includes(" ; ")) {
-      const i = avant.indexOf(" : ");
-      const tete = i > 0 ? avant.slice(0, i) : "", liste = (i > 0 ? avant.slice(i + 3) : avant).split(" ; ");
+    if (en ? /\s?;\s/.test(avant) : avant.includes(" ; ")) {
+      const i = avant.indexOf(SEP_TETE);
+      const tete = i > 0 ? avant.slice(0, i).trim() : "", liste = (i > 0 ? avant.slice(i + SEP_TETE.length) : avant).split(SEP_LISTE);
       corps = `${tete ? `<p>${esc(tete)}</p>` : ""}<ul>${liste.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`;
     } else if (avant) corps = `<p>${esc(avant)}</p>`;
     if (!m) return corps + (apres ? `<p class="ib-plus">${esc(apres)}</p>` : "");
     const [, pct, nb, total] = m;
     const p = parseFloat(pct.replace(",", "."));
     const niveau = p < 3 ? "Légendaire" : p < 10 ? "Très rare" : p < 25 ? "Rare" : p < 50 ? "Peu commun" : "Commun";
-    return `${corps}<div class="ib-rar ib-${niveau.replace(/\s/g, "-").toLowerCase()}"><div class="ib-haut"><b>${pct} %</b><span>${niveau}</span></div><i style="--p:${Math.max(2, Math.min(100, p))}%"></i><small>${nb} sur ${total} nageurs passés par le CAO, anciens compris</small></div>${apres ? `<p class="ib-plus">${esc(apres)} →</p>` : ""}`;
+    // La classe CSS reste en français (ib-légendaire…) ; seul le libellé affiché change
+    const libelle = en ? NIVEAUX_EN[niveau] : niveau;
+    const bas = en ? `${nb} of ${total} swimmers who have swum for CAO, former members included` : `${nb} sur ${total} nageurs passés par le CAO, anciens compris`;
+    return `${corps}<div class="ib-rar ib-${niveau.replace(/\s/g, "-").toLowerCase()}"><div class="ib-haut"><b>${pct}${en ? "" : " "}%</b><span>${libelle}</span></div><i style="--p:${Math.max(2, Math.min(100, p))}%"></i><small>${bas}</small></div>${apres ? `<p class="ib-plus">${esc(apres)} →</p>` : ""}`;
   };
   const placer = () => {
     if (!cible) return;

@@ -4,11 +4,16 @@ import Base from "../../../layouts/Base.astro";
 import { resultatCompetition, epreuveCourte, tempsCourt, ecart } from "../../../lib/actus.mjs";
 import Partage from "../../../components/Partage.astro";
 import { FFN } from "../../../lib/ffn.mjs";
-const r = resultatCompetition(String(Astro.params.idcpt).replace(/\D/g, "")) as any;
+import { langueDe, traducteur, localeDe, traduireEpreuve, traduirePhase, avecLangue } from "../../../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const ep = (e: string) => traduireEpreuve(langue, epreuveCourte(e));
+const ph = (p: string) => traduirePhase(langue, p);
+const r = resultatCompetition(String(Astro.params.idcpt).replace(/\D/g, ""), langue) as any;
 if (!r) return new Response(null, { status: 404 });
 // Fiche FFN secondaire (autre division, course des remplaçants) : on renvoie vers la page de l'événement
-if (r.idcpt !== String(Astro.params.idcpt)) return Astro.redirect(`/actualites/resultats/${r.idcpt}`, 301);
-const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+if (r.idcpt !== String(Astro.params.idcpt)) return Astro.redirect(avecLangue(langue, `/actualites/resultats/${r.idcpt}`), 301);
+const fmt = (d: string) => new Date(d).toLocaleDateString(localeDe(langue), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const parNageur = r.nageurs.map((n: any) => ({ ...n, courses: r.courses.filter((c: any) => c.iuf === n.iuf).sort((a: any, b: any) => a.place - b.place) }))
   .sort((a: any, b: any) => a.courses[0].place - b.courses[0].place || (b.courses[0].points ?? 0) - (a.courses[0].points ?? 0));
 Astro.response.headers.set("Cache-Control", "no-cache");
@@ -16,41 +21,41 @@ Astro.response.headers.set("Cache-Control", "no-cache");
 <Base titre={r.titre} description={r.texte} image={`/actualites/resultats/${r.idcpt}/visuel.png?format=apercu`}>
   <section class="res vitesse">
     <div class="conteneur res__in">
-      <a class="res__retour" href="/actualites?type=resultats">← Tous les résultats</a>
-      <p class="surtitre">Résultats FFN · {fmt(r.date)}</p>
+      <a class="res__retour" href="/actualites?type=resultats">{t("← Tous les résultats", "← All results")}</a>
+      <p class="surtitre">{t("Résultats FFN", "FFN results")} · {fmt(r.date)}</p>
       <h1>{r.titre}</h1>
       <p class="res__compet">{r.competition}{r.lieu ? ` · ${r.lieu}` : ""}</p>
       <div class="res__kpi">
-        <div><b>{r.nageurs.length}</b>nageurs</div><div><b>{r.courses.length}</b>courses</div>
-        <div class="rp"><b>{r.records.length}</b>records persos</div><div class="or"><b>{r.medailles.o}</b>or</div><div class="ar"><b>{r.medailles.a}</b>argent</div><div class="br"><b>{r.medailles.b}</b>bronze</div>
+        <div><b>{r.nageurs.length}</b>{t("nageurs", "swimmers")}</div><div><b>{r.courses.length}</b>{t("courses", "races")}</div>
+        <div class="rp"><b>{r.records.length}</b>{t("records persos", "personal bests")}</div><div class="or"><b>{r.medailles.o}</b>{t("or", "gold")}</div><div class="ar"><b>{r.medailles.a}</b>{t("argent", "silver")}</div><div class="br"><b>{r.medailles.b}</b>bronze</div>
       </div>
     </div>
   </section>
   <section class="section section--ecume">
     <div class="conteneur">
-      <div class="bloc-partage"><h2>Partage <em>les résultats</em></h2><Partage url={`/actualites/resultats/${r.idcpt}`} titre={`${r.titre} · CAO Natation`} visuel={`/actualites/resultats/${r.idcpt}/visuel.png`} /></div>
+      <div class="bloc-partage"><h2>{t("Partage", "Share")} <em>{t("les résultats", "the results")}</em></h2><Partage url={`/actualites/resultats/${r.idcpt}`} titre={`${r.titre} · CAO Natation`} visuel={`/actualites/resultats/${r.idcpt}/visuel.png`} /></div>
       {r.records.length ? (<>
-        <h2>Records <em>personnels</em></h2>
+        <h2>{t("Records", "Personal")} <em>{t("personnels", "bests")}</em></h2>
         <div class="rps">
-          {r.records.map((p: any) => <a class="rpc" href={`/nageurs/${p.iuf}`}><strong>{r.court(p.nom)}</strong><span>{epreuveCourte(p.epreuve)} · {p.phase}</span><span class="rpc__t"><s>{tempsCourt(p.ancien)}</s> → <b class="chrono">{tempsCourt(p.temps)}</b></span><em>-{ecart(p.gain)}</em></a>)}
+          {r.records.map((p: any) => <a class="rpc" href={`/nageurs/${p.iuf}`}><strong>{r.court(p.nom)}</strong><span>{ep(p.epreuve)} · {ph(p.phase)}</span><span class="rpc__t"><s>{tempsCourt(p.ancien)}</s> → <b class="chrono">{tempsCourt(p.temps)}</b></span><em>-{ecart(p.gain)}</em></a>)}
         </div>
       </>) : null}
       {r.podiums.length ? (<>
-        <h2>Les <em>podiums</em></h2>
+        <h2>{t("Les", "The")} <em>podiums</em></h2>
         <div class="podiums">
-          {r.podiums.map((p: any) => <a class={`pod pod--${p.place}`} href={`/nageurs/${p.iuf}`}><span class="pod__place">{p.place}</span><strong>{r.court(p.nom)}</strong><span>{epreuveCourte(p.epreuve)} · {p.phase}</span><b class="chrono">{tempsCourt(p.temps)}</b></a>)}
+          {r.podiums.map((p: any) => <a class={`pod pod--${p.place}`} href={`/nageurs/${p.iuf}`}><span class="pod__place">{p.place}</span><strong>{r.court(p.nom)}</strong><span>{ep(p.epreuve)} · {ph(p.phase)}</span><b class="chrono">{tempsCourt(p.temps)}</b></a>)}
         </div>
       </>) : null}
-      <h2>Tous les <em>résultats</em></h2>
+      <h2>{t("Tous les", "All")} <em>{t("résultats", "results")}</em></h2>
       <div class="tous">
         {parNageur.map((n: any) => (
           <div class="nag">
             <a href={`/nageurs/${n.iuf}`}><strong>{r.court(n.nom)}</strong></a>
-            <ul>{n.courses.map((c: any) => <li><span class={`place place--${c.place <= 3 ? c.place : "x"}`}>{c.place}</span><span>{epreuveCourte(c.epreuve)} <small>{c.phase}</small></span><b class="chrono">{tempsCourt(c.temps)}{c.evolution === "amelioration" ? <i class="rp-badge" title={`Record personnel (avant : ${tempsCourt(c.ancien ?? "")})`}>RP</i> : null}</b><em>{c.points ?? "–"} pts</em></li>)}</ul>
+            <ul>{n.courses.map((c: any) => <li><span class={`place place--${c.place <= 3 ? c.place : "x"}`}>{c.place}</span><span>{ep(c.epreuve)} <small>{ph(c.phase)}</small></span><b class="chrono">{tempsCourt(c.temps)}{c.evolution === "amelioration" ? <i class="rp-badge" title={t(`Record personnel (avant : ${tempsCourt(c.ancien ?? "")})`, `Personal best (previous: ${tempsCourt(c.ancien ?? "")})`)}>{t("RP", "PB")}</i> : null}</b><em>{c.points ?? "–"} pts</em></li>)}</ul>
           </div>
         ))}
       </div>
-      <p class="source">Résultats publiés par la FFN : <a href={`${FFN}/resultats.php?idact=nat&idcpt=${r.idcpt}`} target="_blank" rel="noopener">voir sur extranat ↗</a>. Courses individuelles uniquement.</p>
+      <p class="source">{t("Résultats publiés par la FFN : ", "Results published by the FFN: ")}<a href={`${FFN}/resultats.php?idact=nat&idcpt=${r.idcpt}`} target="_blank" rel="noopener">{t("voir sur extranat ↗", "view on extranat ↗")}</a>{t(". Courses individuelles uniquement.", ". Individual races only.")}</p>
     </div>
   </section>
 </Base>

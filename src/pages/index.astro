@@ -5,9 +5,15 @@ import { actusAuto } from "../lib/actus.mjs";
 import { postsInstagram, widgetInstagram } from "../lib/instagram.mjs";
 import Base from "../layouts/Base.astro";
 import Eau from "../components/Eau.astro";
-import { ACTIVITES, AGES, ENVIES, CLUB, CALENDRIER, ACTUALITES } from "../data/club";
-const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-const DISCIPLINES = ["Jardin aquatique", "École de natation", "Natation course", "Natation artistique", "Water-polo", "Aquaform", "Natation loisir", "Adultes débutants"];
+import { CLUB, activitesDe, agesDe, enviesDe, calendrierDe, actualitesDe, permanenceDe } from "../data/club";
+import { langueDe, traducteur, localeDe, traduireEpreuve } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const ACTIVITES = activitesDe(langue), AGES = agesDe(langue), ENVIES = enviesDe(langue), CALENDRIER = calendrierDe(langue);
+const fmt = (d: string) => new Date(d).toLocaleDateString(localeDe(langue), { day: "numeric", month: "long", year: "numeric" });
+const DISCIPLINES = langue === "en"
+  ? ["Water discovery", "Swimming school", "Competitive swimming", "Artistic swimming", "Water polo", "Aquaform", "Leisure swimming", "Adult beginners"]
+  : ["Jardin aquatique", "École de natation", "Natation course", "Natation artistique", "Water-polo", "Aquaform", "Natation loisir", "Adultes débutants"];
 const q1 = (sql: string, ...a: unknown[]) => (db.prepare(sql).get(...a) as any)?.n ?? 0;
 const debutSaison = `${new Date().getMonth() >= 8 ? new Date().getFullYear() : new Date().getFullYear() - 1}-09-01`;
 const stats = {
@@ -21,24 +27,24 @@ const classement = (sexe: string | null) => (db.prepare(`SELECT p.iuf, n.nom, p.
   WHERE n.actif = 1 AND n.masque = 0 AND n.etoile IS NULL AND (n.club IS NULL OR n.club = 'CA ORSAY') AND (? IS NULL OR n.sexe = ?)
   AND p.points = (SELECT MAX(points) FROM perfs WHERE iuf = p.iuf)
   AND EXISTS (SELECT 1 FROM courses r JOIN competitions k ON k.idcpt = r.idcpt WHERE r.iuf = n.iuf AND k.date >= ?) GROUP BY p.iuf ORDER BY p.points DESC LIMIT 8`).all(sexe, sexe, debutSaison) as any[])
-  .map((p) => ({ ...p, prenom: p.nom.split(" ").filter((m: string) => m !== m.toUpperCase()).join(" ") || p.nom, initiale: p.nom.charAt(0) }));
+  .map((p) => ({ ...p, epreuve: traduireEpreuve(langue, p.epreuve), prenom: p.nom.split(" ").filter((m: string) => m !== m.toUpperCase()).join(" ") || p.nom, initiale: p.nom.charAt(0) }));
 const top = classement(null);
-const tops = [{ id: "mixte", libelle: "Mixte", l: top }, { id: "F", libelle: "Filles", l: classement("F") }, { id: "M", libelle: "Garçons", l: classement("M") }];
+const tops = [{ id: "mixte", libelle: t("Mixte", "Mixed"), l: top }, { id: "F", libelle: t("Filles", "Girls"), l: classement("F") }, { id: "M", libelle: t("Garçons", "Boys"), l: classement("M") }];
 const CHIFFRES = stats.nageurs > 0 ? [
-  { n: stats.nageurs, suffixe: "", libelle: "nageurs en compétition cette saison" },
-  { n: stats.compets, suffixe: "", libelle: "compétitions cette saison" },
-  { n: stats.courses, suffixe: "", libelle: "courses nagées" },
-  { n: stats.podiums, suffixe: "", libelle: "podiums" },
+  { n: stats.nageurs, suffixe: "", libelle: t("nageurs en compétition cette saison", "swimmers competing this season") },
+  { n: stats.compets, suffixe: "", libelle: t("compétitions cette saison", "competitions this season") },
+  { n: stats.courses, suffixe: "", libelle: t("courses nagées", "races swum") },
+  { n: stats.podiums, suffixe: "", libelle: t("podiums", "podiums") },
 ] : [
-  { n: 1968, suffixe: "", libelle: "naissance de la section" },
-  { n: 800, suffixe: "+", libelle: "nageuses et nageurs" },
-  { n: 10, suffixe: "", libelle: "entraîneurs diplômés" },
-  { n: 77, suffixe: " ans", libelle: "d'écart entre le plus jeune et le plus âgé" },
+  { n: 1968, suffixe: "", libelle: t("naissance de la section", "swimming section founded") },
+  { n: 800, suffixe: "+", libelle: t("nageuses et nageurs", "swimmers") },
+  { n: 10, suffixe: "", libelle: t("entraîneurs diplômés", "qualified coaches") },
+  { n: 77, suffixe: t(" ans", " years"), libelle: t("d'écart entre le plus jeune et le plus âgé", "between our youngest and oldest members") },
 ];
 const insta = await postsInstagram(8);
 const instaWidget = insta.length ? null : widgetInstagram();
 // En attendant le fil Instagram : les derniers visuels de résultats, déjà au format Instagram
-const visuels = insta.length || instaWidget ? [] : actusAuto(6).map((a: any) => ({ url: a.lien, image: `/actualites/resultats/${a.idcpt}/visuel.png`, legende: a.titre }));
+const visuels = insta.length || instaWidget ? [] : actusAuto(6, langue).map((a: any) => ({ url: a.lien, image: `/actualites/resultats/${a.idcpt}/visuel.png`, legende: a.titre }));
 const COMPTE_IG = CLUB.reseaux.find((r) => r.nom === "Instagram")!;
 const pseudoIG = "@" + COMPTE_IG.url.replace(/\/$/, "").split("/").pop();
 const ICONES: Record<string, string> = {
@@ -47,12 +53,15 @@ const ICONES: Record<string, string> = {
   TikTok: '<path d="M16.6 2.5h-3.4v12.6a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V8.8a6.3 6.3 0 1 0 5.4 6.3V8.6a7.6 7.6 0 0 0 4.4 1.4V6.6a4.4 4.4 0 0 1-4.4-4.1z" fill="currentColor" stroke="none"/>',
   X: '<path d="M4 3.5h4.6l4 5.6 4.8-5.6h2.2l-6 7 6.9 9.9h-4.6l-4.3-6.1-5.3 6.1H4.1l6.5-7.5z" fill="currentColor" stroke="none"/>',
 };
-const ACTUS_ACCUEIL = [...actusAuto(3).map((a: any) => ({ date: a.date, titre: a.titre, texte: a.texte, lien: a.lien, auto: true })), ...ACTUALITES.map((n) => ({ ...n, lien: "/actualites", auto: false }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+const ACTUS_ACCUEIL = [...actusAuto(3, langue).map((a: any) => ({ date: a.date, titre: a.titre, texte: a.texte, lien: a.lien, auto: true })), ...actualitesDe(langue).map((n) => ({ ...n, lien: "/actualites", auto: false }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
 Astro.response.headers.set("Cache-Control", "no-cache");
 // Transition : la toute première version statique (nginx) redirigeait /club vers /club/ avec une adresse interne
 // (port 3020) que certains navigateurs ont gardée en cache (redirection 301 permanente). On vide le cache du navigateur
 // pour ce site à la visite de l'accueil. À retirer d'ici fin janvier 2027.
 Astro.response.headers.set("Clear-Site-Data", '"cache"');
+const PERMANENCE = permanenceDe(langue).permanence;
+const texteHero = stats.nageurs > 0 ? t(`${stats.nageurs} nageurs en compétition cette saison.`, `${stats.nageurs} swimmers competing this season.`) : t("Huit activités, de 3 à 80 ans.", "Eight activities, from age 3 to 80.");
+const EPREUVES_ATTENTE = ["50 NL", "100 Dos", "200 4N", "100 Bra.", "50 Pap."].map((e) => (langue === "en" ? e.replace("NL", "Free").replace("Dos", "Back").replace("4N", "IM").replace("Bra.", "Breast").replace("Pap.", "Fly") : e));
 ---
 <Base>
   <section class="hero vitesse">
@@ -60,22 +69,22 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
     <div class="hero__voile" aria-hidden="true"></div>
     <div class="conteneur hero__corps">
       <div class="hero__gauche">
-        <p class="surtitre hero__sur">CA Orsay Natation · Structure FFN 514 · Saison 26/27</p>
+        <p class="surtitre hero__sur">CA Orsay Natation · {t("Structure FFN 514 · Saison 26/27", "FFN club 514 · Season 26/27")}</p>
         <h1 class="hero__titre">
-          <span class="ligne"><span>Chaque</span></span>
-          <span class="ligne"><span class="hero__soleil">centième</span></span>
-          <span class="ligne"><span>compte.</span></span>
+          <span class="ligne"><span>{t("Chaque", "Every")}</span></span>
+          <span class="ligne"><span class="hero__soleil">{t("centième", "hundredth")}</span></span>
+          <span class="ligne"><span>{t("compte.", "counts.")}</span></span>
         </h1>
-        <p class="hero__texte">Du premier plouf au podium : école de natation, compétition, artistique, water-polo. {stats.nageurs > 0 ? `${stats.nageurs} nageurs en compétition cette saison.` : "Huit activités, de 3 à 80 ans."}</p>
+        <p class="hero__texte">{t("Du premier plouf au podium : école de natation, compétition, artistique, water-polo.", "From the first splash to the podium: swimming school, competitive and artistic swimming, water polo.")} {texteHero}</p>
         <div class="hero__actions">
-          <a class="bouton bouton--soleil" href="/inscription">S'inscrire <span class="fleche">→</span></a>
-          <a class="bouton bouton--verre" href="/nageurs">Voir les nageurs</a>
+          <a class="bouton bouton--soleil" href="/inscription">{t("S'inscrire", "Join")} <span class="fleche">→</span></a>
+          <a class="bouton bouton--verre" href="/nageurs">{t("Voir les nageurs", "See the swimmers")}</a>
         </div>
       </div>
-      <div class="tableau-aff" aria-label="Meilleures performances FFN du club">
-        <div class="tableau-aff__tete"><span>CAO · Top perfs FFN</span><span class="chrono" id="chrono">00:00.00</span></div>
+      <div class="tableau-aff" aria-label={t("Meilleures performances FFN du club", "The club's best FFN performances")}>
+        <div class="tableau-aff__tete"><span>{t("CAO · Top perfs FFN", "CAO · Top FFN swims")}</span><span class="chrono" id="chrono">00:00.00</span></div>
         {top.length ? (
-          <div class="tableau-aff__onglets" role="tablist" aria-label="Classement">
+          <div class="tableau-aff__onglets" role="tablist" aria-label={t("Classement", "Rankings")}>
             {tops.map((t, k) => <button type="button" role="tab" data-top={t.id} aria-selected={k === 0 ? "true" : "false"}>{t.libelle}</button>)}
           </div>
         ) : null}
@@ -92,10 +101,10 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
           </ol>
         )) : (
         <ol>
-          {["50 NL", "100 Dos", "200 4N", "100 Bra.", "50 Pap."].map((e, i) => <li style={`--i:${i}`}><span class="couloir">{i + 1}</span><span>{e}<small>Mise à jour en cours</small></span><span class="chrono tableau-aff__t">--:--.--</span><span class="tableau-aff__p">—</span></li>)}
+          {EPREUVES_ATTENTE.map((e, i) => <li style={`--i:${i}`}><span class="couloir">{i + 1}</span><span>{e}<small>{t("Mise à jour en cours", "Update in progress")}</small></span><span class="chrono tableau-aff__t">--:--.--</span><span class="tableau-aff__p">—</span></li>)}
         </ol>
         )}
-        <a class="tableau-aff__pied" href="/nageurs">Classement complet →</a>
+        <a class="tableau-aff__pied" href="/nageurs">{t("Classement complet →", "Full rankings →")}</a>
       </div>
     </div>
   </section>
@@ -112,14 +121,14 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
 
   <section class="section section--abysse bassin grain" id="trouver">
     <div class="conteneur">
-      <p class="surtitre" data-reveler>Trouver mon activité</p>
-      <h2 data-reveler style="--i:1">Choisis ta <span class="contour">ligne</span> d'eau.</h2>
-      <p class="intro" data-reveler style="--i:2">Un âge, une envie : les lignes qui ne te correspondent pas se retirent.</p>
-      <div class="filtres" role="group" aria-label="Filtrer les activités" data-reveler style="--i:3">
-        <div class="pastilles" aria-label="Âge">{AGES.map((a) => <button type="button" class="pastille" data-filtre="ages" data-valeur={a.id} aria-pressed="false">{a.libelle}</button>)}</div>
-        <div class="pastilles" aria-label="Envie">{ENVIES.map((e) => <button type="button" class="pastille pastille--envie" data-filtre="envies" data-valeur={e.id} aria-pressed="false">{e.libelle}</button>)}</div>
+      <p class="surtitre" data-reveler>{t("Trouver mon activité", "Find my activity")}</p>
+      {langue === "en" ? <h2 data-reveler style="--i:1">Choose your <span class="contour">lane</span>.</h2> : <h2 data-reveler style="--i:1">Choisis ta <span class="contour">ligne</span> d'eau.</h2>}
+      <p class="intro" data-reveler style="--i:2">{t("Un âge, une envie : les lignes qui ne te correspondent pas se retirent.", "An age, a goal: the lanes that don't suit you step aside.")}</p>
+      <div class="filtres" role="group" aria-label={t("Filtrer les activités", "Filter activities")} data-reveler style="--i:3">
+        <div class="pastilles" aria-label={t("Âge", "Age")}>{AGES.map((a) => <button type="button" class="pastille" data-filtre="ages" data-valeur={a.id} aria-pressed="false">{a.libelle}</button>)}</div>
+        <div class="pastilles" aria-label={t("Envie", "Goal")}>{ENVIES.map((e) => <button type="button" class="pastille pastille--envie" data-filtre="envies" data-valeur={e.id} aria-pressed="false">{e.libelle}</button>)}</div>
       </div>
-      <p class="resultat" aria-live="polite" id="resultat">8 lignes ouvertes</p>
+      <p class="resultat" aria-live="polite" id="resultat">{t("8 lignes ouvertes", "8 lanes open")}</p>
       <ol class="lignes" id="lignes">
         {ACTIVITES.map((a, i) => (
           <li class="ligne-eau" data-ages={a.ages.join(" ")} data-envies={a.envies.join(" ")} style={`--accent:${a.couleur}`}>
@@ -140,8 +149,8 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
   <section class="section saison">
     <div class="conteneur">
       <div class="saison__tete">
-        <div><p class="surtitre" data-reveler>Saison 2026 – 2027</p><h2 data-reveler style="--i:1">Le <span class="surligne">calendrier</span>.</h2></div>
-        <a class="bouton bouton--abysse" href="/inscription" data-reveler style="--i:2">S'inscrire <span class="fleche">→</span></a>
+        <div><p class="surtitre" data-reveler>{t("Saison", "Season")} 2026 – 2027</p>{langue === "en" ? <h2 data-reveler style="--i:1">The <span class="surligne">calendar</span>.</h2> : <h2 data-reveler style="--i:1">Le <span class="surligne">calendrier</span>.</h2>}</div>
+        <a class="bouton bouton--abysse" href="/inscription" data-reveler style="--i:2">{t("S'inscrire", "Join")} <span class="fleche">→</span></a>
       </div>
       <ol class="frise">
         {CALENDRIER.map((c, i) => <li data-reveler style={`--i:${i}`}><span class="frise__point"></span><span class="frise__date">{c.date}</span><strong>{c.titre}</strong><p>{c.texte}</p></li>)}
@@ -152,11 +161,11 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
   <section class="section section--ecume">
     <div class="conteneur">
       <div class="saison__tete">
-        <div><p class="surtitre" data-reveler>Actualités</p><h2 data-reveler style="--i:1">Au bord du bassin.</h2></div>
-        <a href="/actualites" class="bouton bouton--contour" data-reveler style="--i:2">Toutes les actus</a>
+        <div><p class="surtitre" data-reveler>{t("Actualités", "News")}</p><h2 data-reveler style="--i:1">{t("Au bord du bassin.", "Poolside.")}</h2></div>
+        <a href="/actualites" class="bouton bouton--contour" data-reveler style="--i:2">{t("Toutes les actus", "All the news")}</a>
       </div>
       <div class="actus">
-        {ACTUS_ACCUEIL.map((n, i) => <a href={n.lien} class={`actu actu--${i}`} data-reveler style={`--i:${i}; text-decoration:none; color:inherit; display:block`}><time datetime={n.date}>{n.auto ? "🏁 Résultats · " : ""}{fmt(n.date)}</time><h3>{n.titre}</h3><p>{n.texte}</p></a>)}
+        {ACTUS_ACCUEIL.map((n, i) => <a href={n.lien} class={`actu actu--${i}`} data-reveler style={`--i:${i}; text-decoration:none; color:inherit; display:block`}><time datetime={n.date}>{n.auto ? t("🏁 Résultats · ", "🏁 Results · ") : ""}{fmt(n.date)}</time><h3>{n.titre}</h3><p>{n.texte}</p></a>)}
       </div>
     </div>
   </section>
@@ -164,23 +173,23 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
   <section class="section section--abysse suivez" id="suivez-nous">
     <div class="conteneur suivez__grille">
       <div class="suivez__texte">
-        <p class="surtitre" data-reveler>Réseaux sociaux</p>
-        <h2 data-reveler style="--i:1">Suivez-<em>nous !</em></h2>
-        <p data-reveler style="--i:2">Podiums, coulisses des compétitions, vie du club : tout passe d'abord par nos réseaux.</p>
+        <p class="surtitre" data-reveler>{t("Réseaux sociaux", "Social media")}</p>
+        {langue === "en" ? <h2 data-reveler style="--i:1">Follow <em>us!</em></h2> : <h2 data-reveler style="--i:1">Suivez-<em>nous !</em></h2>}
+        <p data-reveler style="--i:2">{t("Podiums, coulisses des compétitions, vie du club : tout passe d'abord par nos réseaux.", "Podiums, behind the scenes at competitions, club life: it all goes on our social media first.")}</p>
         <div class="suivez__reseaux" data-reveler style="--i:3">
           {CLUB.reseaux.map((r) => <a href={r.url} target="_blank" rel="noopener" class={`reseau reseau--${r.nom.toLowerCase()}`} aria-label={r.nom} title={r.nom}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" set:html={ICONES[r.nom] ?? ""} /></a>)}
         </div>
-        <a href={COMPTE_IG.url} target="_blank" rel="noopener" class="bouton bouton--soleil" data-reveler style="--i:4">{pseudoIG} sur Instagram →</a>
+        <a href={COMPTE_IG.url} target="_blank" rel="noopener" class="bouton bouton--soleil" data-reveler style="--i:4">{pseudoIG} {t("sur Instagram →", "on Instagram →")}</a>
       </div>
       <div class="suivez__fil" data-reveler style="--i:2">
         {insta.length ? (
-          <div class="mosaique">{insta.map((p: any) => <a href={p.url} target="_blank" rel="noopener" class="mosaique__case" title={p.legende}><img src={p.image} alt={p.legende || "Publication Instagram du CAO Natation"} loading="lazy" referrerpolicy="no-referrer" />{p.video ? <span class="mosaique__video">▶</span> : null}</a>)}</div>
+          <div class="mosaique">{insta.map((p: any) => <a href={p.url} target="_blank" rel="noopener" class="mosaique__case" title={p.legende}><img src={p.image} alt={p.legende || t("Publication Instagram du CAO Natation", "CAO Natation Instagram post")} loading="lazy" referrerpolicy="no-referrer" />{p.video ? <span class="mosaique__video">▶</span> : null}</a>)}</div>
         ) : instaWidget ? (
-          <iframe class="suivez__widget" src={instaWidget} title="Publications Instagram du CAO Natation" loading="lazy" scrolling="no"></iframe>
+          <iframe class="suivez__widget" src={instaWidget} title={t("Publications Instagram du CAO Natation", "CAO Natation Instagram posts")} loading="lazy" scrolling="no"></iframe>
         ) : visuels.length ? (
           <>
             <div class="mosaique mosaique--portrait">{visuels.map((p) => <a href={p.url} class="mosaique__case" title={p.legende}><img src={p.image} alt={p.legende} loading="lazy" /></a>)}</div>
-            <p class="suivez__note">Nos derniers visuels de résultats, à partager depuis chaque page de résultats.</p>
+            <p class="suivez__note">{t("Nos derniers visuels de résultats, à partager depuis chaque page de résultats.", "Our latest results graphics, ready to share from each results page.")}</p>
           </>
         ) : null}
       </div>
@@ -190,13 +199,13 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
   <section class="section asso">
     <div class="conteneur asso__grille">
       <blockquote data-reveler>
-        <p>« S'inscrire au CAO, c'est <span class="surligne">adhérer à une association</span>, pas acheter un service. »</p>
-        <footer>800 nageurs, une dizaine de bénévoles, et de la place pour vous.</footer>
+        {langue === "en" ? <p>“Signing up at the CAO means <span class="surligne">joining an association</span>, not buying a service.”</p> : <p>« S'inscrire au CAO, c'est <span class="surligne">adhérer à une association</span>, pas acheter un service. »</p>}
+        <footer>{t("800 nageurs, une dizaine de bénévoles, et de la place pour vous.", "800 swimmers, around ten volunteers, and room for you.")}</footer>
       </blockquote>
       <div class="asso__cartes">
-        <a class="asso__carte" href="/contact?sujet=Devenir%20officiel#formulaire" data-reveler style="--i:1"><span>⏱️</span><strong>Devenir officiel</strong><em>Chrono, virages, arrivée : formé en un week-end.</em></a>
-        <a class="asso__carte" href="/partenaires" data-reveler style="--i:2"><span>🤝</span><strong>Soutenir le club</strong><em>Dons déductibles à 66 %, partenariats.</em></a>
-        <div class="asso__carte asso__carte--soleil" data-reveler style="--i:3"><span>📍</span><strong>Permanence</strong><em>{CLUB.permanence}</em></div>
+        <a class="asso__carte" href="/contact?sujet=Devenir%20officiel#formulaire" data-reveler style="--i:1"><span>⏱️</span><strong>{t("Devenir officiel", "Become an official")}</strong><em>{t("Chrono, virages, arrivée : formé en un week-end.", "Timing, turns, finish: trained in one weekend.")}</em></a>
+        <a class="asso__carte" href="/partenaires" data-reveler style="--i:2"><span>🤝</span><strong>{t("Soutenir le club", "Support the club")}</strong><em>{t("Dons déductibles à 66 %, partenariats.", "66% tax-deductible donations, partnerships.")}</em></a>
+        <div class="asso__carte asso__carte--soleil" data-reveler style="--i:3"><span>📍</span><strong>{t("Permanence", "Office hours")}</strong><em>{PERMANENCE}</em></div>
       </div>
     </div>
   </section>
@@ -229,7 +238,10 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
       l.setAttribute("aria-hidden", String(!ok));
       if (ok) n++;
     }
-    resultat.textContent = n === 0 ? "Aucune ligne ouverte : essaie une autre envie, ou écris-nous !" : `${n} ligne${n > 1 ? "s" : ""} ouverte${n > 1 ? "s" : ""}`;
+    const en = document.documentElement.lang === "en";
+    resultat.textContent = en
+      ? (n === 0 ? "No lanes open: try another goal, or write to us!" : `${n} lane${n > 1 ? "s" : ""} open`)
+      : (n === 0 ? "Aucune ligne ouverte : essaie une autre envie, ou écris-nous !" : `${n} ligne${n > 1 ? "s" : ""} ouverte${n > 1 ? "s" : ""}`);
   }));
   const compteurs = new IntersectionObserver((es) => es.forEach((e) => {
     if (!e.isIntersecting) return;

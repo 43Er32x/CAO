@@ -1,31 +1,42 @@
 ---
+export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
-import { CLUB, CALENDRIER, FAQ } from "../data/club";
-const ETAPES = [
+import { CLUB, calendrierDe, faqDe } from "../data/club";
+import { langueDe, traducteur } from "../lib/i18n";
+const langue = langueDe(Astro);
+const tr = traducteur(langue);
+const CALENDRIER = calendrierDe(langue);
+const FAQ = faqDe(langue);
+const ETAPES = langue === "en" ? [
+  { t: "Choose your activity", d: "Check the age, level and time slot in the season's schedule." },
+  { t: "Take the test if needed", d: "Initiation, pre-competition, competitive swimming and artistic swimming: compulsory level test in September." },
+  { t: "Register here, in 5 minutes", d: "A family account, the right group for your age with live availability, the health questionnaire and the consent forms." },
+  { t: "Pay your membership", d: "By card in one or three instalments, or at the office hours (cheque, ANCV, Pass'Sport). 10% off from the second registration in the family." },
+] : [
   { t: "Choisis ton activité", d: "Vérifie l'âge, le niveau et le créneau dans le planning de la saison." },
   { t: "Passe le test si besoin", d: "Initiation, pré-compétition, compétition et natation artistique : test de niveau obligatoire en septembre." },
   { t: "Inscris-toi ici, en 5 minutes", d: "Un compte famille, le groupe adapté à l'âge avec les places en direct, le questionnaire de santé et les autorisations." },
   { t: "Règle ton adhésion", d: "Carte bancaire en une ou trois fois, ou à la permanence (chèque, ANCV, Pass'Sport). -10 % dès la 2e inscription de la famille." },
 ];
 ---
-<Base titre="Inscriptions">
-  <Tete surtitre="Inscriptions 2026 – 2027" titre="S'inscrire,<br/>en <em>4 étapes.</em>" intro="Uniquement en ligne, directement sur ce site, avec liste d'attente automatique. Les places sont limitées : une fois un groupe complet, la place n'est plus garantie, même pour les anciens adhérents." />
+<Base titre={tr("Inscriptions", "Registration")}>
+  <Tete surtitre={tr("Inscriptions 2026 – 2027", "Registration 2026 – 2027")} titre={tr("S'inscrire,<br/>en <em>4 étapes.</em>", "Join<br/>in <em>4 steps.</em>")} intro={tr("Uniquement en ligne, directement sur ce site, avec liste d'attente automatique. Les places sont limitées : une fois un groupe complet, la place n'est plus garantie, même pour les anciens adhérents.", "Online only, directly on this site, with an automatic waiting list. Places are limited: once a group is full, places are no longer guaranteed, even for returning members.")} />
   <section class="section">
     <div class="conteneur">
       <ol class="etapes">{ETAPES.map((e, i) => <li class="carte" data-reveler style={`--i:${i}`}><span class="etapes__n">{i + 1}</span><h3>{e.t}</h3><p>{e.d}</p></li>)}</ol>
-      <a class="bouton bouton--soleil" href="/inscription">Commencer mon inscription <span class="fleche">→</span></a>
+      <a class="bouton bouton--soleil" href="/inscription">{tr("Commencer mon inscription", "Start my registration")} <span class="fleche">→</span></a>
     </div>
   </section>
   <section class="section section--ecume">
     <div class="conteneur deux">
       <div>
-        <span class="surtitre">Calendrier</span>
-        <h2>Les dates clés.</h2>
+        <span class="surtitre">{tr("Calendrier", "Calendar")}</span>
+        <h2>{tr("Les dates clés.", "Key dates.")}</h2>
         <ul class="dates">{CALENDRIER.map((c) => <li><span>{c.date}</span><div><strong>{c.titre}</strong><p>{c.texte}</p></div></li>)}</ul>
       </div>
       <div>
-        <span class="surtitre">Questions fréquentes</span>
+        <span class="surtitre">{tr("Questions fréquentes", "Frequently asked questions")}</span>
         <h2>FAQ.</h2>
         <div class="faq">{FAQ.map((f) => <details><summary>{f.q}</summary><p>{f.r}</p></details>)}</div>
       </div>

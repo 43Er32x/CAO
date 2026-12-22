@@ -2,6 +2,12 @@
 /** Interface mobile façon application : barre d'onglets en bas + menu en feuille (tuiles), à la place du burger plein écran. */
 interface Props { chemin: string }
 const { chemin } = Astro.props;
+import { langueDe, traducteur } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+// Sélecteur de langue : lien absolu vers le français (le middleware préfixe les liens relatifs en /en)
+const lienFR = new URL(chemin + Astro.url.search, Astro.site).href;
+const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + Astro.url.search;
 const I: Record<string, string> = {
   accueil: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.8V20h13V9.8"/><path d="M10 20v-5h4v5"/>',
   nageurs: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.8-3.3 3.2-5 6-5s5.2 1.7 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14c2.4.2 4 1.7 4.5 4.5"/>',
@@ -20,30 +26,30 @@ const I: Record<string, string> = {
   cloche: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
 };
 const ONGLETS = [
-  { href: "/", libelle: "Accueil", i: "accueil" },
-  { href: "/nageurs", libelle: "Nageurs", i: "nageurs" },
-  { href: "/competition", libelle: "Compét.", i: "compet" },
-  { href: "/actualites", libelle: "Actus", i: "actus" },
+  { href: "/", libelle: t("Accueil", "Home"), i: "accueil" },
+  { href: "/nageurs", libelle: t("Nageurs", "Swimmers"), i: "nageurs" },
+  { href: "/competition", libelle: t("Compét.", "Meets"), i: "compet" },
+  { href: "/actualites", libelle: t("Actus", "News"), i: "actus" },
 ];
 const TUILES = [
-  { href: "/activites", libelle: "Activités", i: "activites" },
-  { href: "/inscriptions", libelle: "Inscriptions", i: "inscriptions" },
-  { href: "/club", libelle: "Le club", i: "club" },
-  { href: "/nageurs", libelle: "Nageurs", i: "nageurs" },
-  { href: "/competition", libelle: "Compétition", i: "compet" },
+  { href: "/activites", libelle: t("Activités", "Activities"), i: "activites" },
+  { href: "/inscriptions", libelle: t("Inscriptions", "Registration"), i: "inscriptions" },
+  { href: "/club", libelle: t("Le club", "The club"), i: "club" },
+  { href: "/nageurs", libelle: t("Nageurs", "Swimmers"), i: "nageurs" },
+  { href: "/competition", libelle: t("Compétition", "Competition"), i: "compet" },
   { href: "/competition/records", libelle: "Records", i: "records" },
-  { href: "/calendrier", libelle: "Calendrier", i: "calendrier" },
-  { href: "/actualites", libelle: "Actus", i: "actus" },
-  { href: "/boutique", libelle: "Boutique", i: "boutique" },
-  { href: "/partenaires", libelle: "Partenaires", i: "partenaires" },
+  { href: "/calendrier", libelle: t("Calendrier", "Calendar"), i: "calendrier" },
+  { href: "/actualites", libelle: t("Actus", "News"), i: "actus" },
+  { href: "/boutique", libelle: t("Boutique", "Shop"), i: "boutique" },
+  { href: "/partenaires", libelle: t("Partenaires", "Partners"), i: "partenaires" },
   { href: "/contact", libelle: "Contact", i: "contact" },
-  { href: "/compte", libelle: "Mon espace", i: "compte" },
+  { href: "/compte", libelle: t("Mon espace", "My account"), i: "compte" },
   { href: "/compte/nageurs#notifications", libelle: "Notifications", i: "cloche" },
 ];
 const actif = (h: string) => (h === "/" ? chemin === "/" : chemin === h || chemin.startsWith(h + "/"));
 const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
 ---
-<nav class="appli-barre" aria-label="Navigation rapide">
+<nav class="appli-barre" aria-label={t("Navigation rapide", "Quick navigation")}>
   {ONGLETS.map((o) => <a href={o.href} aria-current={actif(o.href) ? "page" : undefined}><Fragment set:html={ico(o.i)} /><span>{o.libelle}</span></a>)}
   <button type="button" class="appli-barre__menu" aria-expanded="false" aria-controls="appli-feuille"><Fragment set:html={ico("menu")} /><span>Menu</span></button>
 </nav>
@@ -52,13 +58,14 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
   <div class="appli-feuille__poignee" data-fermer aria-hidden="true"></div>
   <div class="appli-feuille__tete">
     <strong>Menu</strong>
-    <button type="button" class="appli-feuille__fermer" data-fermer aria-label="Fermer le menu">✕</button>
+    <span class="appli-langues" role="group" aria-label={t("Langue", "Language")}>{langue === "en" ? <a href={lienFR} hreflang="fr" lang="fr" data-langue="fr">FR</a> : <b>FR</b>}{langue === "fr" ? <a href={lienEN} hreflang="en" lang="en" data-langue="en">EN</a> : <b>EN</b>}</span>
+    <button type="button" class="appli-feuille__fermer" data-fermer aria-label={t("Fermer le menu", "Close menu")}>✕</button>
   </div>
   <div class="appli-tuiles">
     {TUILES.map((t) => <a href={t.href} class={t.i === "cloche" ? "large" : undefined} aria-current={actif(t.href) ? "page" : undefined}><Fragment set:html={ico(t.i)} /><span>{t.libelle}</span></a>)}
   </div>
-  <a class="bouton bouton--soleil appli-feuille__cta si-deconnecte" href="/inscription">S'inscrire <span class="fleche">→</span></a>
-  <a class="bouton bouton--soleil appli-feuille__cta si-connecte" href="/compte/nageurs">Mon espace <span class="fleche">→</span></a>
+  <a class="bouton bouton--soleil appli-feuille__cta si-deconnecte" href="/inscription">{t("S'inscrire", "Join")} <span class="fleche">→</span></a>
+  <a class="bouton bouton--soleil appli-feuille__cta si-connecte" href="/compte/nageurs">{t("Mon espace", "My account")} <span class="fleche">→</span></a>
 </section>
 <script>
   const feuille = document.getElementById("appli-feuille")!;
@@ -84,6 +91,9 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
   addEventListener("scroll", () => { const y = scrollY; barre.classList.toggle("cachee", y > dernier + 4 && y > 200); if (y < dernier - 4) barre.classList.remove("cachee"); dernier = y; }, { passive: true });
 </script>
 <style is:global>
+  .appli-langues { display: inline-flex; margin-left: auto; margin-right: .6rem; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: .15rem; font: 700 .8rem var(--chrono, monospace); }
+  .appli-langues a, .appli-langues b { padding: .35rem .7rem; border-radius: 999px; color: #c9d3e0; text-decoration: none; }
+  .appli-langues b { background: var(--soleil); color: #06080c; }
   .appli-barre, .appli-feuille, .appli-voile, .avert-court { display: none; }
   @media (max-width: 1000px) { .avert-court { display: inline; } }
   @media (max-width: 1000px) {
