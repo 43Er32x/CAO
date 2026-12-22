@@ -56,6 +56,12 @@ const CATS_EN: Record<string, [string, string]> = {
   Seniors: ["Seniors", "FFN category: girls aged 18-24, boys aged 19-24"],
   Maîtres: ["Masters", "FFN category Maîtres: age 25 and over"],
 };
+// Explication des catégories (survol) : âges et années de naissance pour la saison en cours
+const TRANCHES: Record<string, [number, number, number, number]> = { Avenirs: [0, 10, 0, 11], Jeunes: [11, 13, 12, 14], Juniors: [14, 17, 15, 18], Seniors: [18, 24, 19, 24], Maîtres: [25, 99, 25, 99] };
+const ages = (a: number, b: number) => (b === 99 ? t(`${a} ans et plus`, `${a} and over`) : a === 0 ? t(`${b} ans et moins`, `${b} and under`) : t(`${a} à ${b} ans`, `${a} to ${b}`));
+const nes = (a: number, b: number, f: boolean) => (b === 99 ? t(`né${f ? "es" : "s"} en ${saison - a} ou avant`, `born ${saison - a} or earlier`) : a === 0 ? t(`né${f ? "es" : "s"} en ${saison - b} ou après`, `born ${saison - b} or later`) : t(`né${f ? "es" : "s"} de ${saison - b} à ${saison - a}`, `born ${saison - b}–${saison - a}`));
+const infoCat = (c: string) => { const [fa, fb, ga, gb] = TRANCHES[c]; return c === "Maîtres" ? `${ages(fa, fb)} (${nes(fa, fb, true).replace(/^nées/, "nés")})` : `${t("Filles", "Girls")} : ${ages(fa, fb)} (${nes(fa, fb, true)})\n${t("Garçons", "Boys")} : ${ages(ga, gb)} (${nes(ga, gb, false)})`; };
+const infoToutes = t(`Catégories d'âge FFN de la saison ${saison - 1}-${saison}, selon l'âge atteint dans l'année ${saison}.`, `FFN age groups for the ${saison - 1}-${saison} season, by age reached in ${saison}.`);
 const nomCat = (c: string) => (langue === "en" && CATS_EN[c] ? CATS_EN[c][0] : c);
 const titreCat = (c: string) => (langue === "en" && CATS_EN[c] ? CATS_EN[c][1] : undefined);
 const surtitre = t(`Saison ${saison - 1} – ${saison} · ${actifs.length} nageurs en compétition`, `Season ${saison - 1} – ${saison} · ${actifs.length} swimmers competing`);
@@ -74,6 +80,7 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
         <a href="/nageurs?vue=anciens" aria-current={vue === "anciens" ? "page" : undefined}>{t("Anciens du CAO", "Former swimmers")} <b>{anciens.length}</b></a>
         {compte ? <a href="/nageurs?vue=favoris" class="vues__fav" aria-current={vue === "favoris" ? "page" : undefined}>★ {t("Mes favoris", "My favourites")} <b>{favoris.length}</b></a> : null}
       </nav>
+      <div class="info-bulle" id="info-bulle" role="tooltip" hidden></div>
       <div class="filtres">
         <div class="filtres__haut">
           <label class="cherche">
@@ -91,8 +98,8 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
           </div>
           {vue === "anciens" ? null : (
             <div class="seg" role="group" aria-label={t("Filtrer par catégorie", "Filter by age group")} data-groupe="cat">
-              <button type="button" data-f="" aria-pressed="true">{t("Toutes catégories", "All ages")}</button>
-              {CATS.map((c) => <button type="button" data-f={c} aria-pressed="false" title={titreCat(c)}>{nomCat(c)}</button>)}
+              <button type="button" data-f="" aria-pressed="true" data-info={infoToutes}>{t("Toutes catégories", "All ages")}</button>
+              {CATS.map((c) => <button type="button" data-f={c} aria-pressed="false" data-info-titre={nomCat(c)} data-info={infoCat(c)} aria-description={infoCat(c).replace("\n", " · ")}>{nomCat(c)}</button>)}
             </div>
           )}
           {vue === "saison" && nbQ ? (
@@ -165,6 +172,29 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
     compte.textContent = en ? `${n} swimmer${n === 1 ? "" : "s"}` : `${n} nageur${n > 1 ? "s" : ""}`;
   };
   champ.addEventListener("input", maj);
+  // Bulle d'explication des catégories : au survol, au focus clavier, et au toucher sur mobile
+  const bulle = document.getElementById("info-bulle")!;
+  let minuterie = 0;
+  const montrer = (b: HTMLElement) => {
+    clearTimeout(minuterie);
+    bulle.replaceChildren();
+    if (b.dataset.infoTitre) { const s = document.createElement("strong"); s.textContent = b.dataset.infoTitre; bulle.append(s); }
+    for (const ligne of b.dataset.info!.split("\n")) { const p = document.createElement("span"); p.textContent = ligne; bulle.append(p); }
+    bulle.hidden = false;
+    const r = b.getBoundingClientRect(), l = bulle.offsetWidth;
+    bulle.style.left = `${Math.max(8, Math.min(innerWidth - l - 8, r.left + r.width / 2 - l / 2))}px`;
+    bulle.style.top = `${r.bottom + 8}px`;
+  };
+  const cacher = () => { bulle.hidden = true; };
+  document.querySelectorAll<HTMLElement>("[data-info]").forEach((b) => {
+    b.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") montrer(b); });
+    b.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") cacher(); });
+    b.addEventListener("focus", () => montrer(b));
+    b.addEventListener("blur", cacher);
+    b.addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") { montrer(b); minuterie = window.setTimeout(cacher, 3500); } });
+  });
+  addEventListener("scroll", cacher, { passive: true });
+  document.querySelector(".filtres__bas")?.addEventListener("scroll", cacher, { passive: true });
   fin?.addEventListener("change", maj);
   document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => b.addEventListener("click", () => {
     const groupe = b.closest<HTMLElement>("[data-groupe]")!;
@@ -203,6 +233,10 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
   .seg button b { font-family: var(--chrono); margin-left: .25rem; }
   .saison-fin { flex: none; font: 600 .88rem inherit; padding: .5rem .8rem; border: 1px solid var(--trait-hex); border-radius: 2px; background: var(--surface); color: var(--texte); }
   .compte-res { flex: none; margin: 0; font-family: var(--chrono); font-size: .85rem; color: var(--doux); }
+  .info-bulle { position: fixed; z-index: 70; display: grid; gap: .2rem; max-width: 300px; padding: .7rem .9rem; background: #0b1220; border: 1px solid var(--trait-hex); border-top: 3px solid var(--soleil); border-radius: 3px; box-shadow: 0 18px 40px -15px rgba(0,0,0,.8); font-size: .82rem; line-height: 1.4; color: var(--texte); pointer-events: none; animation: bulle .18s ease-out; }
+  .info-bulle[hidden] { display: none; }
+  .info-bulle strong { font-family: var(--titre); font-style: italic; text-transform: uppercase; color: var(--fort); font-size: .95rem; }
+  @keyframes bulle { from { opacity: 0; translate: 0 -4px; } }
   .lien-badges { display: flex; align-items: center; gap: 1rem; margin-top: 2.5rem; padding: 1rem 1.3rem; max-width: 560px; background: var(--surface); border-left: 3px solid var(--soleil); text-decoration: none; color: var(--doux); font-size: .9rem; transition: transform .3s var(--ressort); }
   .lien-badges > span:first-child { font-size: 1.6rem; }
   .lien-badges b { display: block; color: var(--fort); font-family: var(--titre); font-size: 1.05rem; }
