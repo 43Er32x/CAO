@@ -147,6 +147,11 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       const hauteur = () => document.documentElement.style.setProperty("--hauteur-nav", `${entete.offsetHeight}px`);
       hauteur(); new ResizeObserver(hauteur).observe(entete);
       maj(); addEventListener("scroll", maj, { passive: true });
+      // Notifications : le service worker peut demander d'ouvrir un lien (clic sur une notification, appli déjà ouverte)
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.type === "cao-ouvrir" && typeof e.data.url === "string" && e.data.url.startsWith(location.origin)) location.href = e.data.url; });
+        navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {});
+      }
       const burger = document.querySelector<HTMLButtonElement>(".burger")!;
       burger.addEventListener("click", () => {
         const o = burger.getAttribute("aria-expanded") !== "true";

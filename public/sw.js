@@ -1,4 +1,4 @@
-// Service worker du CAO : notifications des actualités
+// Service worker du CAO : notifications des actualités (v2 : le clic ouvre le lien même si l'appli est déjà ouverte)
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
@@ -11,8 +11,18 @@ self.addEventListener("push", (e) => {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const url = new URL(e.notification.data?.lien || "/actualites", self.location.origin).href;
-  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((fen) => {
-    for (const f of fen) if (f.url === url && "focus" in f) return f.focus();
+  e.waitUntil((async () => {
+    const fen = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const deja = fen.find((f) => f.url === url);
+    if (deja) return deja.focus();
+    // Appli déjà ouverte (iPhone : elle revient au premier plan sur sa page) : on l'emmène sur le lien
+    const f = fen[0];
+    if (f) {
+      try { await f.focus(); } catch {}
+      try { if ("navigate" in f) { const n = await f.navigate(url); if (n) return; } } catch {}
+      f.postMessage({ type: "cao-ouvrir", url });
+      return;
+    }
     return self.clients.openWindow(url);
-  }));
+  })());
 });
