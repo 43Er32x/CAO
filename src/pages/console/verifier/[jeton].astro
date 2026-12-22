@@ -23,7 +23,7 @@ if (l && Astro.request.method === "POST" && origineValide(Astro.request)) {
 }
 const nomC = l ? `${prenomDe(l.nom)} ${nomDeFamille(l.nom)}` : "";
 const age = l ? ageDe(l.annee) : null;
-const enFace = !l ? "" : l.role === "nageur" ? `${prenomDe(l.nom)} ${l.sexe === "F" ? "elle-même" : "lui-même"}` : `${l.cprenom}, ${l.parente || "parent"} de ${prenomDe(l.nom)}`;
+const enFace = !l ? "" : l.role === "nageur" ? `${prenomDe(l.nom)} ${l.sexe === "F" ? "elle-même" : "lui-même"}` : `${l.email}, ${l.parente || "parent"} de ${prenomDe(l.nom)}`;
 ---
 <Base titre="Vérifier une demande">
   <section class="section section--ecume verif">
@@ -38,7 +38,7 @@ const enFace = !l ? "" : l.role === "nageur" ? `${prenomDe(l.nom)} ${l.sexe === 
           {fait ? <p class="fait">{fait}</p> : null}
           <dl>
             <dt>La personne en face de vous</dt><dd><b>{enFace}</b></dd>
-            <dt>Compte</dt><dd>{l.cprenom} · {l.email}<br /><small>créé le {dateFr(l.compte_le.slice(0, 10))}</small></dd>
+            <dt>Compte</dt><dd>{l.email}<br /><small>créé le {dateFr(l.compte_le.slice(0, 10))}</small></dd>
             {l.deja ? <><dt>Attention</dt><dd><span class="ko">{l.deja} autre(s) compte(s) déjà lié(s)</span></dd></> : null}
           </dl>
           {l.statut === "attente" ? (

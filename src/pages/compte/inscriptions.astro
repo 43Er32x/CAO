@@ -12,7 +12,7 @@ const liste = db.prepare(`SELECT i.*, m.prenom, g.nom AS groupe, g.creneau FROM 
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 <Base titre="Mes inscriptions">
-  <Tete surtitre={`Bonjour ${compte.prenom}`} titre="Mes <em>inscriptions.</em>" intro="Toutes les inscriptions de ta famille : statut, paiement, attestations." />
+  <Tete surtitre="Mon espace" titre="Mes <em>inscriptions.</em>" intro="Toutes les inscriptions de ta famille : statut, paiement, attestations." />
   <section class="section section--ecume">
     <div class="conteneur">
       <nav class="onglets"><a href="/compte/inscriptions" aria-current="page">Inscriptions</a><a href="/compte/nageurs">Nageurs suivis</a>{estAdmin(compte) ? <a href="/console">Console du club</a> : null}</nav>

@@ -37,8 +37,7 @@ const traiter: APIRoute = async ({ params, request, url, cookies, redirect }) =>
     fermerEtape(cookies); ouvrirSession(cookies, existant.id);
     return redirect(retourSur(p.retour), 303);
   }
-  const prenom = String(p.prenom || p.email.split("@")[0]).trim().slice(0, 40);
-  const r = db.prepare("INSERT INTO comptes (email, prenom, hash) VALUES (?, ?, '')").run(p.email, prenom);
+  const r = db.prepare("INSERT INTO comptes (email, prenom, hash) VALUES (?, '', '')").run(p.email);
   const id = Number(r.lastInsertRowid);
   db.prepare("INSERT INTO identites (fournisseur, sujet, compte_id, email) VALUES (?, ?, ?, ?)").run(cle, p.sujet, id, p.email);
   fermerEtape(cookies); ouvrirSession(cookies, id);

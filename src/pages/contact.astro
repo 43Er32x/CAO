@@ -16,10 +16,10 @@ const SUJETS_EN: Record<string, string> = { "Inscriptions": "Registration", "Que
 const OPTIONS_SUJET = SUJETS.map((s: string) => ({ s, libelle: langue === "en" ? SUJETS_EN[s] ?? s : s, valeur: langue === "en" ? s : undefined }));
 const compte = compteCourant(Astro.cookies) as any;
 let envoye = false, erreur = "";
-let v = { nom: compte?.prenom ?? "", email: compte?.email ?? "", sujet: SUJETS.find((s) => s === Astro.url.searchParams.get("sujet")) ?? SUJETS[0], message: "" };
+let v = { nom: "", email: compte?.email ?? "", sujet: SUJETS.find((s) => s === Astro.url.searchParams.get("sujet")) ?? SUJETS[0], message: "" };
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
-  v = { nom: compte?.prenom ?? "", email: String(f.get("email") ?? "").trim(), sujet: String(f.get("sujet") ?? ""), message: String(f.get("message") ?? "").trim() };
+  v = { nom: String(f.get("nom") ?? "").trim(), email: String(f.get("email") ?? "").trim(), sujet: String(f.get("sujet") ?? ""), message: String(f.get("message") ?? "").trim() };
   if (!origineValide(Astro.request)) erreur = t("Requête refusée : recharge la page et réessaie.", "Request refused: reload the page and try again.");
   else if (String(f.get("site") ?? "")) envoye = true; // pot de miel : robot, on fait semblant
   else if (!emailValide(v.email)) erreur = t("Indique une adresse e-mail valide : c'est là que le club te répondra.", "Enter a valid email address: that's where the club will reply.");

@@ -16,7 +16,7 @@ export const passkeysDuCompte = (compteId) => db.prepare("SELECT id, nom, synchr
 export async function optionsAjout(compte) {
   return generateRegistrationOptions({
     rpName: "CAO Natation", rpID: RP_ID,
-    userName: compte.email, userDisplayName: compte.prenom,
+    userName: compte.email, userDisplayName: compte.email,
     userID: Buffer.from(idWebauthn(compte.id), "base64url"),
     attestationType: "none",
     excludeCredentials: db.prepare("SELECT id, transports FROM passkeys WHERE compte_id = ?").all(compte.id).map((p) => ({ id: p.id, transports: p.transports ? JSON.parse(p.transports) : undefined })),

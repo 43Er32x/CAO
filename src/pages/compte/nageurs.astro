@@ -18,7 +18,7 @@ if (!compte) return Astro.redirect("/compte");
 // Comptes à mot de passe créés avant le second facteur obligatoire : configuration avant tout le reste
 const secu = facteurs(compte.id);
 if (secu.motDePasse && !secu.mfa) return Astro.redirect("/compte/securite");
-let message = Astro.url.searchParams.get("bienvenue") ? `Bienvenue ${compte.prenom} ! Ajoute ton premier nageur ci-dessous.` : "";
+let message = Astro.url.searchParams.get("bienvenue") ? `Bienvenue ! Ajoute ton premier nageur ci-dessous.` : "";
 let erreur = "";
 let nouvelleCle = "";
 const URL_MCP = "https://cao.getyourunicorn.com/mcp";
@@ -116,7 +116,7 @@ const prenomDe = (nom: string) => nom.split(" ").filter((m) => m !== m.toUpperCa
 const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")} s`;
 ---
 <Base titre="Mon espace">
-  <Tete surtitre="Mon espace" titre={`Salut <em>${compte.prenom.replace(/[<>&"]/g, "")}.</em>`} />
+  <Tete surtitre="Mon espace" titre="Mes <em>nageurs.</em>" />
   <section class="section section--ecume esp">
     <div class="conteneur">
       {message ? <p class="info">{message}</p> : null}
