@@ -69,6 +69,29 @@ export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/a
   return { destinataires: subs.length, reussis };
 }
 
+/** Notification courte d'une compétition : lieu et bilan en titre, podiums et plus beau record en quelques lignes */
+const NAGE_COURTE = { "Nage Libre": "NL", "Papillon": "pap", "Dos": "dos", "Brasse": "brasse", "4 Nages": "4 N" };
+const epreuveCourte = (e) => { const m = /^(\d+) (.+?)(?: (?:Dames|Messieurs|Mixtes?))?$/.exec(e ?? ""); return m ? `${m[1]} ${NAGE_COURTE[m[2]] ?? m[2].toLowerCase()}` : e; };
+const nomCourt = (nom) => { const mots = String(nom).split(" "); const prenom = mots.filter((m) => m !== m.toUpperCase()).join(" "); const fam = mots.filter((m) => m === m.toUpperCase()).join(" "); return prenom ? `${prenom} ${fam.charAt(0)}.` : nom; };
+const secondes = (c) => (c / 100).toFixed(2).replace(".", ",");
+export function contenuResultats(a) {
+  const m = a.medailles ?? {}, nbPod = (m.o ?? 0) + (m.a ?? 0) + (m.b ?? 0), nbRec = a.records?.length ?? 0;
+  const bilan = [nbPod ? `${nbPod} podium${nbPod > 1 ? "s" : ""}` : "", nbRec ? `${nbRec} record${nbRec > 1 ? "s" : ""} perso${nbRec > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ");
+  const titre = `🏊 ${a.lieu ?? a.competition ?? "Compétition"}${bilan ? ` : ${bilan}` : ""}`;
+  const lignes = [];
+  for (const [place, emoji] of [[1, "🥇"], [2, "🥈"], [3, "🥉"]]) {
+    const p = (a.podiums ?? []).filter((x) => x.place === place);
+    if (!p.length) continue;
+    const vus = p.slice(0, 2).map((x) => `${nomCourt(x.nom)} ${epreuveCourte(x.epreuve)}`);
+    lignes.push(`${emoji} ${vus.join(" · ")}${p.length > 2 ? ` +${p.length - 2}` : ""}`);
+  }
+  const top = (a.records ?? []).filter((r) => r.gain > 0).sort((x, y) => y.gain - x.gain)[0];
+  if (top) lignes.push(`⚡ ${nomCourt(top.nom)} : ${top.temps.replace(/^00:/, "").replace(/^0/, "")} au ${epreuveCourte(top.epreuve)} (−${secondes(top.gain)} s)`);
+  const chiffres = /(\d+) nageurs? du club, (\d+) courses?/.exec(a.texte ?? "");
+  if (chiffres) lignes.push(`${chiffres[1]} nageurs du club · ${chiffres[2]} courses`);
+  return { titre, texte: lignes.join("\n") || (a.texte ?? "") };
+}
+
 /** Après la synchro FFN : une notification par nouvelle actu de résultats (les anciennes sont marquées vues au premier passage) */
 export async function notifierResultats() {
   const actus = actusAuto(8);
@@ -82,7 +105,7 @@ export async function notifierResultats() {
       db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien) VALUES (?, 'resultats', ?, ?, ?)").run(cle, a.titre, a.texte ?? "", a.lien);
       continue;
     }
-    const r = await envoyer({ cle, theme: "resultats", titre: `🏊 ${a.titre}`, texte: a.texte ?? "", lien: a.lien });
+    const r = await envoyer({ cle, theme: "resultats", ...contenuResultats(a), lien: a.lien });
     if (r) envoyees++;
   }
   return `notifications : ${envoyees} envoyée(s)`;
