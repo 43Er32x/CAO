@@ -1,21 +1,22 @@
 ---
 /**
- * Console : entraîneurs du club et historique d'encadrement, saisis à la main.
- * Un encadrement = un entraîneur, un nageur, une période (années) et un groupe facultatif ;
- * un « groupe » se saisit en une fois (un entraîneur, une période, plusieurs nageurs).
+ * Console : groupes d'entraînement par saison (un entraîneur par groupe) et entraîneurs du club.
+ * Un nageur est dans un seul groupe par saison ; les groupes d'une saison peuvent être repris pour la suivante.
  */
 export const prerender = false;
 import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import "../../lib/liaisons.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
-import { prenomDe, nomDeFamille } from "../../lib/nageur";
+import { prenomDe, nomDeFamille, saisonCourante } from "../../lib/nageur";
+import { groupesDeLaSaison, creerGroupe, modifierGroupe, supprimerGroupe, placerNageurs, retirerNageur, reprendreSaison, libelleSaison, bornesSaison } from "../../lib/groupes-saison.mjs";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte?retour=/console/entraineurs");
 if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
-const anneeMax = new Date().getFullYear() + 1;
-const annee = (v: unknown) => { const n = Math.floor(Number(v)); return n >= 1960 && n <= anneeMax ? n : null; };
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const courante = saisonCourante();
+const saison = Math.min(courante + 1, Math.max(2000, Number(Astro.url.searchParams.get("saison")) || courante));
 let message = "", erreur = "";
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
@@ -24,213 +25,236 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const texte = (k: string) => String(f.get(k) ?? "").trim().replace(/\s+/g, " ");
   try {
     if (a === "entraineur" && texte("nom")) {
-      db.prepare("INSERT INTO entraineurs (nom, visible) VALUES (?, ?)").run(texte("nom"), f.get("visible") ? 1 : 0);
+      db.prepare("INSERT INTO entraineurs (nom, visible, email) VALUES (?, ?, ?)").run(texte("nom"), f.get("visible") ? 1 : 0, texte("email").toLowerCase() || null);
       message = `Entraîneur « ${texte("nom")} » ajouté.`;
     }
-    if (a === "modifier" && id && texte("nom")) {
+    if (a === "modifier-entraineur" && id && texte("nom")) {
       db.prepare("UPDATE entraineurs SET nom = ?, visible = ?, email = ? WHERE id = ?").run(texte("nom"), f.get("visible") ? 1 : 0, texte("email").toLowerCase() || null, id);
       message = "Entraîneur mis à jour.";
     }
-    if (a === "supprimer-entraineur" && id) { db.prepare("DELETE FROM entraineurs WHERE id = ?").run(id); message = "Entraîneur et son historique supprimés."; }
-    if (a === "encadrement") {
-      const ent = Number(f.get("entraineur")), debut = annee(f.get("debut")), fin = texte("fin") ? annee(f.get("fin")) : null;
+    if (a === "supprimer-entraineur" && id) { db.prepare("DELETE FROM entraineurs WHERE id = ?").run(id); message = "Entraîneur supprimé (ses groupes restent, sans entraîneur)."; }
+    if (a === "groupe" && texte("nom")) {
+      creerGroupe(saison, texte("nom"), Number(f.get("entraineur")) || null, texte("creneau"));
+      message = `Groupe « ${texte("nom")} » créé pour ${libelleSaison(saison)}.`;
+    }
+    if (a === "modifier-groupe" && id && texte("nom")) { modifierGroupe(id, texte("nom"), Number(f.get("entraineur")) || null, texte("creneau")); message = "Groupe mis à jour."; }
+    if (a === "supprimer-groupe" && id) { supprimerGroupe(id); message = "Groupe supprimé (les nageurs ne sont pas supprimés)."; }
+    if (a === "placer") {
       const iufs = f.getAll("iuf").map((x) => String(x).replace(/\D/g, "")).filter(Boolean);
-      if (!ent || !debut) erreur = "Choisis un entraîneur et une année de début.";
-      else if (texte("fin") && (!fin || fin < debut)) erreur = "L'année de fin doit être après l'année de début.";
-      else if (!iufs.length) erreur = "Coche au moins un nageur.";
-      else {
-        const ins = db.prepare("INSERT INTO encadrements (entraineur_id, iuf, debut, fin, groupe) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET fin = excluded.fin");
-        for (const iuf of iufs) ins.run(ent, iuf, debut, fin, texte("groupe"));
-        message = `${iufs.length} nageur${iufs.length > 1 ? "s" : ""} rattaché${iufs.length > 1 ? "s" : ""}.`;
-      }
+      if (!id) erreur = "Choisis un groupe.";
+      else if (!iufs.length) erreur = "Choisis au moins un nageur.";
+      else { const [n, d] = placerNageurs(id, iufs); message = `${n} nageur${n > 1 ? "s" : ""} placé${n > 1 ? "s" : ""}${d ? ` (dont ${d} déplacé${d > 1 ? "s" : ""} d'un autre groupe)` : ""}.`; }
     }
-    if (a === "retirer" && id) { db.prepare("DELETE FROM encadrements WHERE id = ?").run(id); message = "Nageur retiré de ce groupe."; }
-    if (a === "periode") {
-      const debut = annee(f.get("debut")), fin = texte("fin") ? annee(f.get("fin")) : null;
-      const ids = String(f.get("ids") ?? "").split(",").map(Number).filter(Boolean);
-      if (!debut || (texte("fin") && (!fin || fin < debut))) erreur = "Période invalide.";
-      else { const up = db.prepare("UPDATE OR IGNORE encadrements SET debut = ?, fin = ?, groupe = ? WHERE id = ?"); for (const i of ids) up.run(debut, fin, texte("groupe"), i); message = "Groupe mis à jour."; }
+    if (a === "retirer" && id) { retirerNageur(id, String(f.get("iuf"))); message = "Nageur retiré du groupe."; }
+    if (a === "reprendre") {
+      const n = reprendreSaison(saison - 1, saison, !!f.get("avec"));
+      message = n ? `${n} groupe${n > 1 ? "s" : ""} repris de ${libelleSaison(saison - 1)}.` : "Aucun groupe à reprendre.";
     }
-    if (a === "supprimer-groupe") {
-      const ids = String(f.get("ids") ?? "").split(",").map(Number).filter(Boolean);
-      const del = db.prepare("DELETE FROM encadrements WHERE id = ?"); for (const i of ids) del.run(i);
-      message = "Groupe supprimé.";
-    }
-  } catch (e) { erreur = /UNIQUE/.test(String(e)) ? "Cet entraîneur existe déjà." : String((e as Error).message); }
+  } catch (e) { erreur = /UNIQUE/.test(String(e)) ? "Ce nom existe déjà (entraîneur, ou groupe dans cette saison)." : String((e as Error).message); }
 }
-const entraineurs = db.prepare(`SELECT e.*, (SELECT COUNT(DISTINCT iuf) FROM encadrements WHERE entraineur_id = e.id) nb FROM entraineurs e ORDER BY e.nom`).all() as any[];
-const nageurs = db.prepare(`SELECT iuf, nom, annee, sexe, cao_debut, cao_fin FROM nageurs WHERE etoile IS NULL AND masque = 0 AND nom GLOB '*[A-Za-z]*' ORDER BY nom`).all() as any[];
-const lignes = db.prepare(`SELECT x.*, n.nom, n.annee FROM encadrements x LEFT JOIN nageurs n ON n.iuf = x.iuf ORDER BY x.debut DESC, n.nom`).all() as any[];
-// Regroupement : entraîneur → (groupe, période) → nageurs
-const historique = entraineurs.map((e) => {
-  const blocs = new Map<string, any>();
-  for (const l of lignes.filter((l) => l.entraineur_id === e.id)) {
-    const k = `${l.groupe ?? ""}|${l.debut}|${l.fin ?? ""}`;
-    const b = blocs.get(k) ?? blocs.set(k, { groupe: l.groupe, debut: l.debut, fin: l.fin, nageurs: [] }).get(k);
-    b.nageurs.push(l);
-  }
-  return { ...e, blocs: [...blocs.values()].map((b) => ({ ...b, ids: b.nageurs.map((x: any) => x.id).join(",") })) };
-});
-const groupesConnus = [...new Set(lignes.map((l) => l.groupe).filter(Boolean))].sort();
-const periode = (d: number, f: number | null) => (f ? (f === d ? `${d}` : `${d} – ${f}`) : `depuis ${d}`);
-const nomNageur = (l: any) => (l.nom ? `${prenomDe(l.nom)} ${nomDeFamille(l.nom)}` : `IUF ${l.iuf}`);
-const annees = Array.from({ length: anneeMax - 1979 }, (_, i) => anneeMax - i);
-const anneeCourante = new Date().getFullYear();
+const entraineurs = db.prepare("SELECT * FROM entraineurs ORDER BY nom").all() as any[];
+const groupes = groupesDeLaSaison(saison) as any[];
+const groupeDe = new Map<string, any>(); for (const g of groupes) for (const m of g.membres) groupeDe.set(m.iuf, g);
+const [debut, fin] = bornesSaison(saison);
+// Nageurs du CAO cette saison-là (au moins une course), puis tous les autres du club pour pouvoir les placer quand même
+const tous = db.prepare(`SELECT iuf, nom, annee, sexe, cao_debut, cao_fin, club FROM nageurs WHERE etoile IS NULL AND masque = 0 AND nom GLOB '*[A-Za-z]*'
+  AND cao_debut IS NOT NULL ORDER BY nom`).all() as any[];
+const actifSaison = (x: any) => (x.cao_debut ?? "") <= fin && (x.cao_fin ?? "") >= debut;
+const actifs = tous.filter(actifSaison);
+const sansGroupe = actifs.filter((x) => !groupeDe.has(x.iuf));
+const saisonsConnues = (db.prepare("SELECT DISTINCT saison FROM groupes_saison").all() as any[]).map((r) => r.saison);
+const saisons = [...new Set([...saisonsConnues, courante - 1, courante, courante + 1])].sort((x, y) => x - y);
+const precedente = groupesDeLaSaison(saison - 1) as any[];
+const cle = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+const nomN = (x: any) => (x.nom ? `${prenomDe(x.nom)} ${nomDeFamille(x.nom)}` : `IUF ${x.iuf}`);
+const groupesEnt = (id: number) => groupes.filter((g) => g.entraineur_id === id).map((g) => g.nom);
 ---
-<Console titre="Entraîneurs" actif="entraineurs">
-  <section class="console">
-    <div class="conteneur">
-      
-      <h1>Entraîneurs <em>& groupes</em></h1>
-      <p class="intro">Qui a entraîné qui, et quand. Saisis l'historique à la main : un entraîneur, une période, un groupe (facultatif) et ses nageurs. Le nom d'un entraîneur n'apparaît sur les fiches publiques que s'il est marqué « visible » (avec son accord).</p>
-      {message ? <p class="ok">{message}</p> : null}
-      {erreur ? <p class="ko">{erreur}</p> : null}
+<Console titre="Groupes & entraîneurs" actif="entraineurs">
+  <h1>Groupes <em>&amp; entraîneurs</em></h1>
+  <nav class="saisons" aria-label="Saison">
+    {saisons.map((s) => <a href={`/console/entraineurs?saison=${s}`} aria-current={s === saison ? "page" : undefined}>{libelleSaison(s)}{s === courante ? <small>en cours</small> : s > courante ? <small>à venir</small> : null}</a>)}
+  </nav>
+  {message ? <p class="msg ok">{message}</p> : null}
+  {erreur ? <p class="msg ko">{erreur}</p> : null}
 
-      <div class="grille">
-        <div class="bloc">
-          <h2>1. Les entraîneurs</h2>
-          <form method="post" class="ligne-form">
-            <input type="hidden" name="action" value="entraineur" />
-            <input name="nom" placeholder="Prénom Nom" required maxlength="80" />
-            <label class="case"><input type="checkbox" name="visible" /> visible sur le site</label>
-            <button class="bouton bouton--soleil" type="submit">Ajouter</button>
-          </form>
-          <ul class="ents">
-            {entraineurs.map((e) => (
-              <li>
-                <form method="post" class="ligne-form">
-                  <input type="hidden" name="action" value="modifier" /><input type="hidden" name="id" value={e.id} />
-                  <input name="nom" value={e.nom} required maxlength="80" />
-                  <input name="email" type="email" value={e.email ?? ""} placeholder="e-mail de son compte (pour scanner les QR)" maxlength="120" class="email-ent" />
-                  <label class="case"><input type="checkbox" name="visible" checked={!!e.visible} /> visible</label>
-                  <span class="nb">{e.nb} nageur{e.nb > 1 ? "s" : ""}</span>
-                  <button class="bouton bouton--contour" type="submit">Enregistrer</button>
-                </form>
-                <form method="post" onsubmit="return confirm('Supprimer cet entraîneur et tout son historique ?')">
-                  <input type="hidden" name="action" value="supprimer-entraineur" /><input type="hidden" name="id" value={e.id} />
-                  <button class="suppr" type="submit" title="Supprimer">✕</button>
-                </form>
+  <div class="kpis">
+    <div><b>{groupes.length}</b>groupe{groupes.length > 1 ? "s" : ""}</div>
+    <div><b>{groupeDe.size}</b>nageur{groupeDe.size > 1 ? "s" : ""} placé{groupeDe.size > 1 ? "s" : ""}</div>
+    <div class={sansGroupe.length ? "alerte" : ""}><b>{sansGroupe.length}</b>sans groupe <small>(ont nagé pour le CAO en {libelleSaison(saison)})</small></div>
+    <div><b>{groupes.filter((g) => !g.entraineur_id).length}</b>groupe{groupes.filter((g) => !g.entraineur_id).length > 1 ? "s" : ""} sans entraîneur</div>
+  </div>
+
+  {!groupes.length && precedente.length ? (
+    <form method="post" class="reprendre">
+      <input type="hidden" name="action" value="reprendre" />
+      <p><b>Saison {libelleSaison(saison)} vide.</b> Reprendre les {precedente.length} groupes de {libelleSaison(saison - 1)} (noms, entraîneurs, créneaux) ?</p>
+      <label class="case"><input type="checkbox" name="avec" checked /> avec les nageurs encore au club</label>
+      <button class="bouton bouton--soleil" type="submit">Reprendre</button>
+    </form>
+  ) : null}
+
+  <section class="groupes" aria-label="Groupes de la saison">
+    {groupes.map((g) => (
+      <article class={`gr${g.entraineur_id ? "" : " gr--sans"}`} id={`g-${g.id}`}>
+        <form method="post" class="gr__tete">
+          <input type="hidden" name="action" value="modifier-groupe" /><input type="hidden" name="id" value={g.id} />
+          <input name="nom" value={g.nom} required maxlength="60" class="gr__nom" aria-label="Nom du groupe" />
+          <label>Entraîneur<select name="entraineur"><option value="">— aucun —</option>{entraineurs.map((e) => <option value={e.id} selected={e.id === g.entraineur_id}>{e.nom}</option>)}</select></label>
+          <label>Créneau<input name="creneau" value={g.creneau ?? ""} placeholder="ex. lun. mer. 18h" maxlength="80" /></label>
+          <button class="bouton bouton--contour" type="submit">Enregistrer</button>
+        </form>
+        <p class="gr__nb">{g.membres.length} nageur{g.membres.length > 1 ? "s" : ""}{!g.entraineur_id ? <span class="ko"> · sans entraîneur</span> : null}</p>
+        <ul class="pastilles">
+          {g.membres.map((m: any) => (
+            <li class={`p--${m.sexe ?? "x"}`}><a href={`/nageurs/${m.iuf}`} target="_blank">{nomN(m)}</a><small>{m.annee}</small>
+              <form method="post"><input type="hidden" name="action" value="retirer" /><input type="hidden" name="id" value={g.id} /><input type="hidden" name="iuf" value={m.iuf} /><button type="submit" title="Retirer du groupe">✕</button></form>
+            </li>
+          ))}
+        </ul>
+        <div class="gr__pied">
+          <button type="button" class="bouton bouton--soleil petit" data-ajouter={g.id}>＋ Ajouter des nageurs</button>
+          <form method="post" onsubmit="return confirm('Supprimer ce groupe ? Les nageurs ne sont pas supprimés.')"><input type="hidden" name="action" value="supprimer-groupe" /><input type="hidden" name="id" value={g.id} /><button class="suppr-texte" type="submit">Supprimer le groupe</button></form>
+        </div>
+      </article>
+    ))}
+    <form method="post" class="gr gr--nouveau">
+      <input type="hidden" name="action" value="groupe" />
+      <h2>Nouveau groupe · {libelleSaison(saison)}</h2>
+      <label>Nom<input name="nom" required maxlength="60" placeholder="ex. Benjamins, Élite, Maîtres…" /></label>
+      <label>Entraîneur<select name="entraineur"><option value="">— à choisir plus tard —</option>{entraineurs.map((e) => <option value={e.id}>{e.nom}</option>)}</select></label>
+      <label>Créneau <small>(facultatif)</small><input name="creneau" maxlength="80" placeholder="ex. lun. mer. 18h" /></label>
+      <button class="bouton bouton--soleil" type="submit">Créer le groupe</button>
+    </form>
+  </section>
+
+  {groupes.length ? (
+    <section class="bloc" id="ajout">
+      <h2>Placer des nageurs</h2>
+      <form method="post" class="ajout" id="form-ajout">
+        <input type="hidden" name="action" value="placer" />
+        <div class="ajout__haut">
+          <label>Dans le groupe<select name="id" id="ajout-groupe" required><option value="">Choisir…</option>{groupes.map((g) => <option value={g.id}>{g.nom}{g.entraineur ? ` · ${g.entraineur}` : ""}</option>)}</select></label>
+          <label class="ajout__cherche">Chercher<input type="search" id="cherche-n" placeholder="Nom, prénom ou année…" autocomplete="off" /></label>
+          <label class="case"><input type="checkbox" id="seulement-sans" checked /> seulement les nageurs sans groupe</label>
+        </div>
+        <ul class="liste-n" id="liste-n">
+          {[...actifs, ...tous.filter((x) => !actifSaison(x))].map((x) => {
+            const g = groupeDe.get(x.iuf);
+            return (
+              <li data-q={cle(`${x.nom} ${x.annee ?? ""}`)} data-sans={g ? "" : "1"} data-actif={actifSaison(x) ? "1" : ""}>
+                <label><input type="checkbox" name="iuf" value={x.iuf} /> <b>{nomDeFamille(x.nom)}</b> {prenomDe(x.nom)} <small>{x.annee}</small>{g ? <em>{g.nom}</em> : null}{!actifSaison(x) ? <i>pas de course en {libelleSaison(saison)}</i> : null}</label>
               </li>
-            ))}
-          </ul>
-          {entraineurs.length ? null : <p class="vide">Aucun entraîneur pour l'instant.</p>}
-        </div>
+            );
+          })}
+        </ul>
+        <div class="ajout__bas"><span id="nb-coches">0 coché</span><button class="bouton bouton--soleil" type="submit">Placer les nageurs cochés</button></div>
+      </form>
+    </section>
+  ) : null}
 
-        <div class="bloc">
-          <h2>2. Rattacher des nageurs</h2>
-          {entraineurs.length ? (
-            <form method="post" class="rattacher" id="rattacher">
-              <input type="hidden" name="action" value="encadrement" />
-              <div class="champs">
-                <label>Entraîneur<select name="entraineur" required><option value="">Choisir…</option>{entraineurs.map((e) => <option value={e.id}>{e.nom}</option>)}</select></label>
-                <label>Groupe <small>(facultatif)</small><input name="groupe" list="groupes" placeholder="ex. Benjamins, Élite…" maxlength="60" /></label>
-                <label>De<select name="debut" required>{annees.map((a) => <option value={a} selected={a === anneeCourante}>{a}</option>)}</select></label>
-                <label>À<select name="fin"><option value="">en cours</option>{annees.map((a) => <option value={a}>{a}</option>)}</select></label>
-              </div>
-              <datalist id="groupes">{groupesConnus.map((g) => <option value={g} />)}</datalist>
-              <div class="choix-n">
-                <input type="search" id="cherche-n" placeholder={`Chercher parmi ${nageurs.length} nageurs (nom ou année)…`} />
-                <span id="nb-coches">0 coché</span>
-              </div>
-              <ul class="liste-n" id="liste-n">
-                {nageurs.map((x) => (
-                  <li data-q={`${x.nom} ${x.annee ?? ""}`.toLowerCase()}>
-                    <label><input type="checkbox" name="iuf" value={x.iuf} /> <b>{nomDeFamille(x.nom)}</b> {prenomDe(x.nom)} <small>{x.annee}{x.cao_debut ? ` · CAO ${x.cao_debut.slice(0, 4)}–${(x.cao_fin ?? "").slice(0, 4)}` : ""}</small></label>
-                  </li>
-                ))}
-              </ul>
-              <button class="bouton bouton--soleil" type="submit">Rattacher les nageurs cochés</button>
-            </form>
-          ) : <p class="vide">Ajoute d'abord un entraîneur.</p>}
-        </div>
-      </div>
-
-      <div class="bloc">
-        <h2>3. Historique</h2>
-        {historique.filter((e) => e.blocs.length).map((e) => (
-          <div class="hist">
-            <h3>{e.nom} {e.visible ? <span class="pub">visible</span> : <span class="priv">masqué</span>}</h3>
-            {e.blocs.map((b: any) => (
-              <div class="hist__bloc">
-                <form method="post" class="hist__tete">
-                  <input type="hidden" name="action" value="periode" /><input type="hidden" name="ids" value={b.ids} />
-                  <input name="groupe" value={b.groupe ?? ""} placeholder="(sans groupe)" list="groupes" maxlength="60" />
-                  <select name="debut">{annees.map((a) => <option value={a} selected={a === b.debut}>{a}</option>)}</select>
-                  <span>→</span>
-                  <select name="fin"><option value="">en cours</option>{annees.map((a) => <option value={a} selected={a === b.fin}>{a}</option>)}</select>
-                  <button class="bouton bouton--contour" type="submit">Modifier</button>
-                  <strong class="hist__periode">{periode(b.debut, b.fin)} · {b.nageurs.length} nageur{b.nageurs.length > 1 ? "s" : ""}</strong>
-                </form>
-                <ul class="pastilles">
-                  {b.nageurs.map((l: any) => (
-                    <li><a href={`/nageurs/${l.iuf}`} target="_blank">{nomNageur(l)}</a>
-                      <form method="post"><input type="hidden" name="action" value="retirer" /><input type="hidden" name="id" value={l.id} /><button type="submit" title="Retirer">✕</button></form>
-                    </li>
-                  ))}
-                </ul>
-                <form method="post" onsubmit="return confirm('Supprimer ce groupe (les nageurs ne sont pas supprimés) ?')" class="hist__suppr">
-                  <input type="hidden" name="action" value="supprimer-groupe" /><input type="hidden" name="ids" value={b.ids} />
-                  <button class="suppr-texte" type="submit">Supprimer ce groupe</button>
-                </form>
-              </div>
-            ))}
-          </div>
-        ))}
-        {lignes.length ? null : <p class="vide">Rien de saisi pour l'instant.</p>}
-      </div>
-    </div>
+  <section class="bloc">
+    <h2>Entraîneurs du club</h2>
+    <p class="aide">Un entraîneur peut avoir plusieurs groupes ; un groupe n'a qu'un entraîneur. Son nom n'apparaît sur les fiches publiques que s'il est « visible » (avec son accord). L'e-mail de son compte lui donne l'accès entraîneur à la console (vérifier les fiches).</p>
+    <ul class="ents">
+      {entraineurs.map((e) => (
+        <li>
+          <form method="post" class="ligne-form">
+            <input type="hidden" name="action" value="modifier-entraineur" /><input type="hidden" name="id" value={e.id} />
+            <input name="nom" value={e.nom} required maxlength="80" aria-label="Nom" />
+            <input name="email" type="email" value={e.email ?? ""} placeholder="e-mail de son compte" maxlength="120" aria-label="E-mail" />
+            <label class="case"><input type="checkbox" name="visible" checked={!!e.visible} /> visible</label>
+            <span class="nb">{groupesEnt(e.id).join(", ") || "aucun groupe cette saison"}</span>
+            <button class="bouton bouton--contour" type="submit">Enregistrer</button>
+          </form>
+          <form method="post" onsubmit="return confirm('Supprimer cet entraîneur ? Ses groupes restent, sans entraîneur.')"><input type="hidden" name="action" value="supprimer-entraineur" /><input type="hidden" name="id" value={e.id} /><button class="suppr" type="submit" title="Supprimer">✕</button></form>
+        </li>
+      ))}
+    </ul>
+    <form method="post" class="ligne-form nouveau-ent">
+      <input type="hidden" name="action" value="entraineur" />
+      <input name="nom" placeholder="Prénom Nom" required maxlength="80" />
+      <input name="email" type="email" placeholder="e-mail (facultatif)" maxlength="120" />
+      <label class="case"><input type="checkbox" name="visible" /> visible sur le site</label>
+      <button class="bouton bouton--soleil" type="submit">Ajouter un entraîneur</button>
+    </form>
   </section>
 </Console>
 <script>
+  const sansAccents = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   const champ = document.getElementById("cherche-n") as HTMLInputElement | null;
+  const sans = document.getElementById("seulement-sans") as HTMLInputElement | null;
   const items = [...document.querySelectorAll<HTMLElement>("#liste-n li")];
   const nb = document.getElementById("nb-coches");
-  champ?.addEventListener("input", () => { const q = champ.value.trim().toLowerCase(); for (const li of items) li.hidden = !!q && !q.split(/\s+/).every((m) => li.dataset.q!.includes(m)); });
+  const filtrer = () => {
+    const mots = sansAccents(champ?.value.trim() ?? "").split(/\s+/).filter(Boolean);
+    for (const li of items) {
+      const coche = li.querySelector<HTMLInputElement>("input")!.checked;
+      // Sans recherche : les nageurs de la saison (sans groupe si la case est cochée) ; avec recherche : tout le club
+      li.hidden = !coche && (mots.length ? !mots.every((m) => li.dataset.q!.includes(m)) : !li.dataset.actif || (!!sans?.checked && !li.dataset.sans));
+    }
+  };
+  champ?.addEventListener("input", filtrer); sans?.addEventListener("change", filtrer); filtrer();
   document.getElementById("liste-n")?.addEventListener("change", () => { const n = document.querySelectorAll("#liste-n input:checked").length; if (nb) nb.textContent = `${n} coché${n > 1 ? "s" : ""}`; });
+  // « ＋ Ajouter des nageurs » sur un groupe : présélectionne le groupe et descend au formulaire
+  document.querySelectorAll<HTMLButtonElement>("[data-ajouter]").forEach((b) => b.addEventListener("click", () => {
+    (document.getElementById("ajout-groupe") as HTMLSelectElement).value = b.dataset.ajouter!;
+    document.getElementById("ajout")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setTimeout(() => champ?.focus({ preventScroll: true }), 400);
+  }));
 </script>
 <style>
-  .console { background: var(--surface); padding: 9rem 0 5rem; min-height: 100vh; }
-  .console h1 { font-size: clamp(2.6rem, 6vw, 4.5rem); }
-  .console .surtitre a { color: inherit; }
-  .intro { color: var(--doux); max-width: 60rem; }
-  .ok { background: rgba(212,255,30,.12); border-left: 3px solid var(--soleil); padding: .8rem 1rem; }
-  .ko { background: rgba(255,42,61,.12); border-left: 3px solid var(--corail); padding: .8rem 1rem; }
-  .grille { display: grid; grid-template-columns: 1fr 1.3fr; gap: 1.5rem; align-items: start; margin-top: 2rem; }
-  .bloc { background: var(--abysse); border: 1px solid var(--trait); padding: 1.4rem; margin-bottom: 1.5rem; }
-  .bloc h2 { font-size: 1.6rem; }
-  input, select { font: inherit; padding: .55rem .7rem; border: 1px solid var(--trait); }
-  .ligne-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-  .ligne-form input[name="nom"] { flex: 1 1 12rem; }
-  .case { display: flex; gap: .35rem; align-items: center; font-size: .85rem; color: var(--doux); }
-  .ents { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .5rem; }
-  .ents li { display: flex; gap: .5rem; align-items: center; padding-top: .5rem; border-top: 1px solid var(--trait); }
-  .ents li > form:first-child { flex: 1; }
-  .nb { font: .75rem var(--chrono); color: var(--soleil); }
-  .suppr { background: none; border: 1px solid var(--trait); color: var(--corail); cursor: pointer; padding: .45rem .65rem; }
-  .champs { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
-  .champs label, .rattacher label { display: grid; gap: .3rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
-  .champs small { text-transform: none; letter-spacing: 0; font-weight: 400; }
-  .choix-n { display: flex; gap: .8rem; align-items: center; margin: 1rem 0 .5rem; }
-  .choix-n input { flex: 1; }
-  #nb-coches { font: 700 .8rem var(--chrono); color: var(--soleil); white-space: nowrap; }
-  .liste-n { list-style: none; margin: 0 0 1rem; padding: .3rem; max-height: 22rem; overflow-y: auto; border: 1px solid var(--trait); background: var(--surface); }
-  .liste-n li[hidden] { display: none; }
-  .liste-n label { display: flex; gap: .5rem; align-items: center; padding: .35rem .4rem; text-transform: none; letter-spacing: 0; font: 400 .92rem inherit; color: var(--texte); cursor: pointer; }
-  .liste-n label:hover { background: var(--surface-2); }
-  .liste-n small { color: var(--doux); font-size: .75rem; }
-  .hist { margin-bottom: 1.6rem; }
-  .hist h3 { font-size: 1.4rem; display: flex; gap: .6rem; align-items: center; }
-  .pub, .priv { font: 700 .65rem var(--chrono); text-transform: uppercase; padding: .15rem .4rem; font-style: normal; }
-  .pub { background: var(--soleil); color: #06080c; } .priv { border: 1px solid var(--trait); color: var(--doux); }
-  .hist__bloc { border-left: 3px solid var(--lagon); padding: .7rem 0 .7rem 1rem; margin-bottom: .8rem; background: var(--surface); }
-  .hist__tete { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-  .hist__periode { margin-left: auto; padding-right: 1rem; font: 700 .85rem var(--chrono); color: var(--soleil); }
-  .pastilles { list-style: none; padding: 0; margin: .7rem 0 .3rem; display: flex; flex-wrap: wrap; gap: .4rem; }
-  .pastilles li { display: flex; align-items: center; background: var(--surface-2); border: 1px solid var(--trait); }
-  .pastilles a { color: var(--texte); text-decoration: none; padding: .3rem .6rem; font-size: .88rem; }
-  .pastilles button { background: none; border: 0; border-left: 1px solid var(--trait); color: var(--doux); cursor: pointer; padding: .3rem .5rem; }
+  h1 em { color: var(--soleil); }
+  .saisons { display: flex; gap: .3rem; flex-wrap: wrap; margin: 0 0 1.2rem; border-bottom: 1px solid var(--trait); }
+  .saisons a { padding: .6rem 1rem; color: var(--doux); text-decoration: none; font-weight: 700; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  .saisons a small { display: block; font: 600 .62rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .saisons a[aria-current] { color: var(--fort); border-bottom-color: var(--soleil); } .saisons a[aria-current] small { color: var(--soleil); }
+  .msg { padding: .8rem 1rem; } .msg.ok { background: rgba(212,255,30,.1); color: var(--soleil); } .msg.ko { background: rgba(255,42,61,.12); color: var(--corail); }
+  .ko { color: var(--corail); }
+  .aide { color: var(--doux); font-size: .88rem; max-width: 75ch; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 1px; background: var(--trait); border: 1px solid var(--trait); margin-bottom: 1.4rem; }
+  .kpis div { background: #06080c; padding: .8rem 1rem; display: grid; font-size: .82rem; color: var(--doux); }
+  .kpis b { font: 800 1.6rem var(--titre); color: var(--ocean); } .kpis .alerte b { color: var(--corail); }
+  .kpis small { font-size: .72rem; }
+  .reprendre { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: center; padding: 1rem 1.2rem; margin-bottom: 1.4rem; background: rgba(212,255,30,.06); border: 1px solid rgba(212,255,30,.3); }
+  .reprendre p { margin: 0; flex-basis: 100%; }
+  .groupes { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+  .gr { display: grid; gap: .7rem; align-content: start; padding: 1rem 1.1rem; background: #06080c; border: 1px solid var(--trait); border-top: 3px solid var(--lagon); }
+  .gr--sans { border-top-color: var(--corail); }
+  .gr__tete { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem .7rem; align-items: end; }
+  .gr__tete .gr__nom { grid-column: 1 / -1; font: 800 1.25rem var(--titre); font-style: italic; text-transform: uppercase; background: none; border: 0; border-bottom: 1px dashed var(--trait); padding: .2rem 0; color: var(--fort); }
+  .gr__tete button { grid-column: 1 / -1; justify-self: start; padding: .4rem .9rem; font-size: .8rem; }
+  .gr label, .gr--nouveau label, .ajout label { display: grid; gap: .25rem; font: 700 .66rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--doux); }
+  .gr select, .gr input:not(.gr__nom):not([type=checkbox]), .ajout select, .ajout input[type=search], .ents input:not([type=checkbox]), .nouveau-ent input:not([type=checkbox]) { font: 500 .9rem var(--corps, inherit); text-transform: none; letter-spacing: 0; padding: .5rem .6rem; border: 1px solid var(--trait); background: var(--surface); color: var(--fort); min-width: 0; }
+  .gr__nb { margin: 0; font: 700 .75rem var(--chrono); color: var(--doux); text-transform: uppercase; letter-spacing: .06em; }
+  .pastilles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+  .pastilles li { display: flex; align-items: center; gap: .35rem; padding: .25rem .3rem .25rem .6rem; background: var(--surface); border-left: 3px solid var(--lagon); font-size: .84rem; }
+  .pastilles li.p--F { border-left-color: var(--corail); }
+  .pastilles a { color: var(--fort); text-decoration: none; } .pastilles small { color: var(--doux); font-size: .72rem; }
+  .pastilles form { display: contents; } .pastilles button { background: none; border: 0; color: var(--doux); cursor: pointer; padding: 0 .2rem; }
   .pastilles button:hover { color: var(--corail); }
-  .suppr-texte { background: none; border: 0; color: var(--doux); text-decoration: underline; cursor: pointer; font-size: .8rem; padding: 0; }
-  .vide { color: var(--doux); }
-  @media (max-width: 900px) { .grille { grid-template-columns: 1fr; } .champs { grid-template-columns: 1fr 1fr; } }
+  .gr__pied { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-top: .2rem; }
+  .petit { padding: .45rem .9rem; font-size: .8rem; }
+  .suppr-texte { background: none; border: 0; color: var(--doux); font-size: .78rem; text-decoration: underline; cursor: pointer; }
+  .suppr-texte:hover { color: var(--corail); }
+  .gr--nouveau { border-style: dashed; border-top: 3px dashed var(--soleil); }
+  .gr--nouveau h2 { font-size: 1.05rem !important; margin: 0; }
+  .gr--nouveau button { justify-self: start; }
+  .bloc { margin-bottom: 2rem; padding: 1.1rem 1.2rem; background: #06080c; border: 1px solid var(--trait); }
+  .bloc h2 { margin: 0 0 .8rem; }
+  .ajout__haut { display: flex; flex-wrap: wrap; gap: .8rem 1rem; align-items: end; margin-bottom: .8rem; }
+  .ajout__cherche { flex: 1; min-width: 220px; }
+  .case { display: flex !important; align-items: center; gap: .4rem; font: 500 .85rem var(--corps, inherit) !important; text-transform: none !important; letter-spacing: 0 !important; color: var(--texte) !important; }
+  .liste-n { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0 1rem; border: 1px solid var(--trait); padding: .4rem .7rem; }
+  .liste-n li[hidden] { display: none; }
+  .liste-n label { display: flex; align-items: baseline; gap: .35rem; padding: .3rem 0; font-size: .86rem; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,.04); }
+  .liste-n small { color: var(--doux); } .liste-n em { font-style: normal; font-size: .7rem; color: var(--lagon); margin-left: auto; } .liste-n i { font-size: .7rem; color: var(--doux); margin-left: auto; }
+  .ajout__bas { display: flex; justify-content: space-between; align-items: center; margin-top: .8rem; }
+  #nb-coches { font: 700 .8rem var(--chrono); color: var(--soleil); }
+  .ents { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .5rem; }
+  .ents li { display: flex; gap: .5rem; align-items: center; padding-top: .5rem; border-top: 1px solid var(--trait); }
+  .ligne-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; flex: 1; }
+  .ligne-form .nb { font-size: .78rem; color: var(--doux); }
+  .ligne-form button { padding: .45rem .9rem; font-size: .8rem; }
+  .suppr { background: none; border: 0; color: var(--doux); cursor: pointer; font-size: 1rem; } .suppr:hover { color: var(--corail); }
+  @media (max-width: 640px) { .groupes { grid-template-columns: 1fr; } .gr__tete { grid-template-columns: 1fr; } }
 </style>

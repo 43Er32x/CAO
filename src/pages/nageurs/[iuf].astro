@@ -13,6 +13,7 @@ import { chronosNageur, trierEpreuves, saisonDe, NAGES, NAGES_EN, assurerHistori
 import { relaisDuNageur, idsRecordsRelais, recordsRelaisDe } from "../../lib/relais.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr as dateFrFr, categorie, saisonCourante } from "../../lib/nageur";
 import { langueDe, traducteur, localeDe, traduireEpreuve, traduirePhase, traduireNage } from "../../lib/i18n";
+import { entraineursDuNageur } from "../../lib/groupes-saison.mjs";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const en = langue === "en";
@@ -78,8 +79,9 @@ const prenom = prenomDe(n.nom);
 const medailles = (db.prepare("SELECT SUM(place = 1) o, SUM(place = 2) a, SUM(place = 3) b FROM courses WHERE iuf = ?").get(iuf) as any) ?? {};
 const podiums = (medailles.o ?? 0) + (medailles.a ?? 0) + (medailles.b ?? 0);
 const derniere = derniereCompetitionNageur(iuf) as any;
-const entraineurs = db.prepare(`SELECT e.nom, x.debut, x.fin, x.groupe FROM encadrements x JOIN entraineurs e ON e.id = x.entraineur_id
-  WHERE x.iuf = ? AND e.visible = 1 ORDER BY COALESCE(x.fin, 9999) DESC, x.debut DESC`).all(iuf) as any[];
+// Entraîneurs : groupes par saison (console) puis ancien historique saisi à la main
+const entraineurs = [...(entraineursDuNageur(iuf) as any[]), ...(db.prepare(`SELECT e.nom, x.debut, x.fin, x.groupe FROM encadrements x JOIN entraineurs e ON e.id = x.entraineur_id
+  WHERE x.iuf = ? AND e.visible = 1 ORDER BY COALESCE(x.fin, 9999) DESC, x.debut DESC`).all(iuf) as any[])];
 const rec = n.sexe ? recordsClub(n.sexe) : null;
 // Records du club détenus aujourd'hui (absolus et par âge), d'après ses chronos au CAO
 const detenus = rec ? (db.prepare("SELECT epreuve, bassin, age, centiemes, club, date, temps FROM chronos WHERE iuf = ? AND club = 'CA ORSAY'").all(iuf) as any[])
