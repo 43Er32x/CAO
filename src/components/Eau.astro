@@ -114,29 +114,13 @@ void main(){
       // Bonnet arrondi : couvre le crâne (avant et dessus de la tête), pas la nuque
       float bonnet = (1. - smoothstep(.0, .012, length(vec2((sc - .245) * 1.25, dy - .006)) - .042)) * smoothstep(.2, .215, sc);
       float maillot = smoothstep(.535, .545, sc) * (1. - smoothstep(.63, .64, sc));
-      // Bonnet noir en latex (reflet brillant) avec le logo CAO en blanc, lisible dans le sens de la nage
-      peau = mix(peau, vec3(.006, .008, .012) + vec3(.3, .5, .6) * pow(lum, 5.) * .55, bonnet);
-      vec2 g = vec2(-(sc - .245) * nz.w, dy - .01) / .028;
-      float px = 1.5 / (r.y * nz.z * .028);
-      float lettres = 1e3;
-      vec2 gc = g + vec2(.68, 0.);                                                  // C
-      float dc = abs(length(gc) - .36) - .085;
-      lettres = min(lettres, gc.x > .12 && abs(gc.y) < .2 ? 1e3 : dc);
-      vec2 ga = g;                                                                  // A
-      vec2 a1 = vec2(-.3, -.42), a2 = vec2(0., .42), a3 = vec2(.3, -.42);
-      vec2 pa = ga - a1, ba = a2 - a1; float da = length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.));
-      pa = ga - a3; ba = a2 - a3; da = min(da, length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)));
-      da = min(da, length(vec2(max(abs(ga.x) - .14, 0.), ga.y + .1)));
-      lettres = min(lettres, da - .075);
-      vec2 go = g - vec2(.68, 0.);                                                  // O
-      lettres = min(lettres, abs(length(go) - .36) - .085);
-      float logo = (1. - smoothstep(-px, px, lettres)) * step(.5, bonnet);
-      peau = mix(peau, vec3(.78, .86, .9) * (.45 + .55 * lum), logo * .9);
+      // Bonnet noir en latex, reflet discret
+      peau = mix(peau, vec3(.006, .008, .012) + vec3(.1, .16, .2) * pow(lum, 6.) * .35, bonnet);
       peau = mix(peau, vec3(.01, .015, .035) + vec3(.05, .1, .16) * pow(lum, 3.), maillot * .9);
       col = mix(col, peau, corps * .9 * na);
       // Caustiques qui glissent sur le dos, liseré de lumière sur l'arête supérieure
-      col += lagon * c * corps * smoothstep(0., 1., ny) * .35 * na * k;
-      float liseret = (1. - smoothstep(0., .011, abs(dist))) * step(0., dy) * smoothstep(.04, .3, sc) * (1. - smoothstep(.9, 1., sc));
+      col += lagon * c * corps * smoothstep(0., 1., ny) * (1. - bonnet) * .35 * na * k;
+      float liseret = (1. - smoothstep(0., .011, abs(dist))) * step(0., dy) * smoothstep(.3, .36, sc) * (1. - smoothstep(.9, 1., sc));
       col += vec3(.5, .88, 1.) * liseret * (.25 + .55 * c) * na * k;
       // Sillage : remous derrière les pieds
       float sw = max(s - 1., 0.);
