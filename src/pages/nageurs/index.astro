@@ -76,9 +76,9 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
   <section class="section section--ecume">
     <div class="conteneur">
       <nav class="vues" aria-label={t("Listes de nageurs", "Swimmer lists")}>
-        <a href="/nageurs" aria-current={vue === "saison" ? "page" : undefined}>{t("Cette saison", "This season")} <b>{actifs.length}</b></a>
-        <a href="/nageurs?vue=anciens" aria-current={vue === "anciens" ? "page" : undefined}>{t("Anciens du CAO", "Former swimmers")} <b>{anciens.length}</b></a>
-        {compte ? <a href="/nageurs?vue=favoris" class="vues__fav" aria-current={vue === "favoris" ? "page" : undefined}>★ {t("Mes favoris", "My favourites")} <b>{favoris.length}</b></a> : null}
+        <a href="/nageurs" data-vue="saison" aria-current={vue === "saison" ? "page" : undefined}>{t("Cette saison", "This season")} <b data-n={actifs.length}>{actifs.length}</b></a>
+        <a href="/nageurs?vue=anciens" data-vue="anciens" aria-current={vue === "anciens" ? "page" : undefined}>{t("Anciens du CAO", "Former swimmers")} <b data-n={anciens.length}>{anciens.length}</b></a>
+        {compte ? <a href="/nageurs?vue=favoris" data-vue="favoris" class="vues__fav" aria-current={vue === "favoris" ? "page" : undefined}>★ {t("Mes favoris", "My favourites")} <b data-n={favoris.length}>{favoris.length}</b></a> : null}
       </nav>
       <div class="filtres">
         <div class="filtres__haut">
@@ -168,10 +168,24 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
       const rang = li.querySelector<HTMLElement>(".carte-n__rang");
       if (rang && ok) rang.textContent = `#${n}`;
     }
+    // Recherche : les onglets qui contiennent aussi des résultats passent en vert, avec leur nombre de résultats
+    const parVue: Record<string, number> = { saison: 0, anciens: 0, favoris: 0 };
+    if (q) for (const li of items) if (mots.every((m) => li.dataset.nom!.includes(m)) && (!filtres.sexe || li.dataset.sexe === filtres.sexe) && (!filtres.cat || li.dataset.cat === filtres.cat)) { if (li.dataset.vue! in parVue) parVue[li.dataset.vue!]++; if (li.dataset.fav === "1") parVue.favoris++; }
+    for (const a of onglets) {
+      const v = a.dataset.vue!, b = a.querySelector("b")!, trouve = !!q && parVue[v] > 0 && v !== vueCourante;
+      a.classList.toggle("trouve", trouve);
+      b.textContent = q ? String(parVue[v]) : b.dataset.n!;
+      a.href = (v === "saison" ? "/nageurs" : `/nageurs?vue=${v}`) + (q ? `${v === "saison" ? "?" : "&"}q=${encodeURIComponent(champ.value.trim())}` : "");
+    }
     compte.textContent = en ? `${n} swimmer${n === 1 ? "" : "s"}` : `${n} nageur${n > 1 ? "s" : ""}`;
   };
+  const onglets = [...document.querySelectorAll<HTMLAnchorElement>(".vues a[data-vue]")];
+  // Recherche transmise d'un onglet à l'autre
+  const qInitiale = new URLSearchParams(location.search).get("q");
+  if (qInitiale) { champ.value = qInitiale; }
   champ.addEventListener("input", maj);
   fin?.addEventListener("change", maj);
+  if (qInitiale) maj();
   document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => b.addEventListener("click", () => {
     const groupe = b.closest<HTMLElement>("[data-groupe]")!;
     // Bouton bascule (qualifiés) : actif / inactif ; sinon un seul choix par groupe
@@ -187,7 +201,10 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
   .vues a:hover { color: var(--fort); }
   .vues a b { font-family: var(--chrono); font-style: normal; font-weight: 600; font-size: .8rem; color: var(--doux); margin-left: .35rem; padding: .1rem .4rem; background: var(--surface); border-radius: 2px; }
   .vues a[aria-current] { color: var(--fort); border-bottom-color: var(--soleil); } .vues a[aria-current] b { background: var(--soleil); color: #06080c; }
-  .vues__fav { color: var(--soleil) !important; opacity: .85; } .vues__fav[aria-current] { opacity: 1; }
+  .vues a.trouve { color: #0b1a06; background: #3ddc84; border-bottom-color: #3ddc84; animation: trouve .5s var(--ressort); }
+  .vues a.trouve b { background: #0b1a06; color: #3ddc84; }
+  @keyframes trouve { from { transform: scale(.94); } }
+  .vues__fav { color: var(--soleil) !important; opacity: .85; } .vues__fav[aria-current] { opacity: 1; } .vues__fav.trouve { color: #0b1a06 !important; opacity: 1; }
   .note-vue { color: var(--doux); max-width: 46rem; font-size: .92rem; }
   .note-vue a { color: var(--lagon); }
   .carte-n__vu { margin-top: .8rem; font-family: var(--chrono); font-size: .72rem; color: var(--corail); }
