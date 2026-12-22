@@ -23,6 +23,7 @@ for (const sql of ["ALTER TABLE groupes_saison ADD COLUMN groupe_insc INTEGER", 
 const sansAccents = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/[^A-Z]+/g, " ").trim();
 /** Fiche FFN d'un membre inscrit : même nom, même prénom, même année de naissance (et même sexe si connu) */
 function iufDuMembre(m) {
+  if (m.licence && db.prepare("SELECT 1 FROM nageurs WHERE iuf = ?").get(m.licence)) return m.licence;
   const annee = Number(String(m.naissance).slice(0, 4)), cible = sansAccents(`${m.nom} ${m.prenom}`);
   const c = db.prepare("SELECT iuf, nom, sexe FROM nageurs WHERE annee = ?").all(annee).filter((n) => sansAccents(n.nom) === cible && (!n.sexe || n.sexe === m.sexe));
   return c.length === 1 ? c[0].iuf : null;
@@ -35,7 +36,7 @@ function iufDuMembre(m) {
  * les inscrits dont l'inscription a été annulée en sont retirés. Sans effet si rien n'a changé.
  */
 export function synchroniserInscriptions(saison) {
-  const lignes = db.prepare(`SELECT i.id, i.membre_id, i.groupe_id, g.nom groupe, g.creneau, m.prenom, m.nom, m.naissance, m.sexe
+  const lignes = db.prepare(`SELECT i.id, i.membre_id, i.groupe_id, g.nom groupe, g.creneau, m.prenom, m.nom, m.naissance, m.sexe, m.licence
     FROM inscriptions i JOIN groupes g ON g.id = i.groupe_id JOIN membres m ON m.id = i.membre_id
     WHERE i.saison = ? AND i.statut IN ('payee', 'a_payer', 'test')`).all(saison);
   let crees = 0, places = 0, retires = 0;

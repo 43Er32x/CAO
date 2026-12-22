@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS inscriptions (
 );
 `);
 try { db.exec("ALTER TABLE comptes ADD COLUMN role TEXT NOT NULL DEFAULT 'membre'"); } catch {}
+try { db.exec("ALTER TABLE membres ADD COLUMN licence TEXT"); } catch {}
+/** « en 2015 » (année seule) ou « le 30/12/2002 » (date complète, anciens profils) */
+export const naissanceFr = (n) => (/^\d{4}$/.test(String(n)) ? `en ${n}` : `le ${new Date(n).toLocaleDateString("fr-FR")}`);
 
 export const STATUTS = {
   test: "Test de niveau à passer",
@@ -68,4 +71,5 @@ export function importerComiti(groupes) {
 export const placesPrises = (groupeId, saison) => db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut IN ('a_payer', 'payee', 'test')").get(groupeId, saison).n;
 export const nouvelleReference = () => `CAO-${new Date().getFullYear().toString().slice(2)}-${randomBytes(3).toString("hex").toUpperCase()}`;
 export const euros = (c) => (c / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
-export const ageAu = (naissance, date = new Date()) => { const n = new Date(naissance); let a = date.getFullYear() - n.getFullYear(); if (date < new Date(date.getFullYear(), n.getMonth(), n.getDate())) a--; return a; };
+/** Âge : avec la seule année de naissance (cas courant), âge atteint dans l'année, comme les catégories FFN */
+export const ageAu = (naissance, date = new Date()) => { if (/^\d{4}$/.test(String(naissance))) return date.getFullYear() - Number(naissance); const n = new Date(naissance); let a = date.getFullYear() - n.getFullYear(); if (date < new Date(date.getFullYear(), n.getMonth(), n.getDate())) a--; return a; };

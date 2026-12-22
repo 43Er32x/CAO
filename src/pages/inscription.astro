@@ -21,21 +21,24 @@ if (compte && Astro.request.method === "POST") {
     const action = String(f.get("action"));
     if (action === "membre") {
       const prenom = String(f.get("prenom") ?? "").trim().slice(0, 40), nom = String(f.get("nom") ?? "").trim().slice(0, 60);
-      const naissance = String(f.get("naissance") ?? ""), sexe = String(f.get("sexe") ?? "");
-      const d = new Date(naissance);
+      const naissance = String(f.get("naissance") ?? "").trim(), sexe = String(f.get("sexe") ?? "");
+      const licence = String(f.get("licence") ?? "").replace(/\D/g, "");
+      const fiche = licence ? (db.prepare("SELECT nom, annee, sexe FROM nageurs WHERE iuf = ?").get(licence) as any) : null;
       if (!prenom || !nom) erreur = "Prénom et nom sont nécessaires.";
-      else if (isNaN(+d) || d.getFullYear() < 1920 || d > new Date()) erreur = "Date de naissance invalide.";
+      else if (!/^\d{4}$/.test(naissance) || +naissance < 1920 || +naissance > new Date().getFullYear()) erreur = "Année de naissance invalide.";
       else if (!["F", "M"].includes(sexe)) erreur = "Indique le sexe (licence FFN).";
+      else if (String(f.get("licence") ?? "").trim() && (licence.length < 5 || licence.length > 10)) erreur = "Le numéro de licence FFN (IUF) est un nombre de 5 à 10 chiffres. Laisse vide si tu ne l'as pas.";
+      else if (fiche && fiche.annee && fiche.annee !== +naissance) erreur = `Cette licence correspond à un nageur né en ${fiche.annee} : vérifie le numéro ou l'année de naissance.`;
       else if ((db.prepare("SELECT COUNT(*) n FROM membres WHERE compte_id = ?").get(compte.id) as any).n >= 8) erreur = "8 membres au plus par compte.";
       else {
-        const r = db.prepare("INSERT INTO membres (compte_id, prenom, nom, naissance, sexe) VALUES (?, ?, ?, ?, ?)").run(compte.id, prenom, nom.toUpperCase(), naissance, sexe);
+        const r = db.prepare("INSERT INTO membres (compte_id, prenom, nom, naissance, sexe, licence) VALUES (?, ?, ?, ?, ?, ?)").run(compte.id, prenom, nom.toUpperCase(), naissance, sexe, licence || null);
         return Astro.redirect(`/inscription?membre=${r.lastInsertRowid}${activiteVoulue ? `&activite=${activiteVoulue}` : ""}`, 303);
       }
     }
     if (action === "inscrire") {
       const membre = db.prepare("SELECT * FROM membres WHERE id = ? AND compte_id = ?").get(Number(f.get("membre")), compte.id) as any;
       const groupe = db.prepare("SELECT * FROM groupes WHERE id = ? AND actif = 1").get(Number(f.get("groupe"))) as any;
-      const annee = membre ? new Date(membre.naissance).getFullYear() : 0;
+      const annee = membre ? Number(String(membre.naissance).slice(0, 4)) : 0;
       const mineur = membre ? ageAu(membre.naissance) < 18 : false;
       const urgence = String(f.get("urgence") ?? "").trim().slice(0, 120);
       if (!membre || !groupe) erreur = "Membre ou groupe introuvable.";
@@ -64,7 +67,7 @@ if (compte && Astro.request.method === "POST") {
 
 const membres = compte ? (db.prepare("SELECT * FROM membres WHERE compte_id = ? ORDER BY naissance").all(compte.id) as any[]) : [];
 const membre = membres.find((m) => m.id === Number(q.get("membre")));
-const annee = membre ? new Date(membre.naissance).getFullYear() : null;
+const annee = membre ? Number(String(membre.naissance).slice(0, 4)) : null;
 const groupes = membre ? (db.prepare("SELECT * FROM groupes WHERE actif = 1 AND (annee_min IS NULL OR annee_min <= ?) AND (annee_max IS NULL OR annee_max >= ?) ORDER BY activite, nom").all(annee, annee) as any[]).map((g) => ({ ...g, libres: Math.max(0, g.places - placesPrises(g.id, saison)) })) : [];
 const groupe = groupes.find((g) => g.id === Number(q.get("groupe")));
 const mineur = membre ? ageAu(membre.naissance) < 18 : false;
@@ -115,16 +118,19 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             <a class="membre" href={lien({ membre: m.id })}>
               <span class="membre__av">{m.prenom.slice(0, 1)}</span>
               <strong>{m.prenom} {m.nom}</strong>
-              <em>{ageAu(m.naissance)} ans · né{m.sexe === "F" ? "e" : ""} en {new Date(m.naissance).getFullYear()}</em>
+              <em>{ageAu(m.naissance)} ans · né{m.sexe === "F" ? "e" : ""} en {String(m.naissance).slice(0, 4)}{m.licence ? ` · licence ${m.licence}` : ""}</em>
               <span class="membre__go">Choisir →</span>
             </a>
           ))}
           <form method="post" class="membre membre--ajout">
             <input type="hidden" name="action" value="membre" />
             <strong>＋ Ajouter un membre</strong>
-            <div class="duo"><label>Prénom<input name="prenom" required maxlength="40" autocomplete="off" /></label><label>Nom<input name="nom" required maxlength="60" autocomplete="family-name" /></label></div>
-            <div class="duo"><label>Naissance<input type="date" name="naissance" required /></label>
-              <fieldset class="sexe"><legend>Sexe</legend><label><input type="radio" name="sexe" value="F" required /> F</label><label><input type="radio" name="sexe" value="M" /> M</label></fieldset></div>
+            <div class="duo"><label>Nom<input name="nom" required maxlength="60" autocomplete="off" /></label><label>Prénom<input name="prenom" required maxlength="40" autocomplete="off" /></label></div>
+            <div class="duo">
+              <fieldset class="sexe"><legend>Sexe</legend><label><input type="radio" name="sexe" value="F" required /> Féminin</label><label><input type="radio" name="sexe" value="M" /> Masculin</label></fieldset>
+              <label>Année de naissance<select name="naissance" required><option value="">Choisir…</option>{Array.from({ length: new Date().getFullYear() - 1929 - 2 }, (_, k) => new Date().getFullYear() - 2 - k).map((a) => <option value={a}>{a}</option>)}</select></label>
+            </div>
+            <label>Licence FFN <small>(facultatif)</small><input name="licence" inputmode="numeric" maxlength="12" placeholder="ex. 1416433" autocomplete="off" /><small class="aide-licence">Si le nageur a déjà été licencié (au CAO ou ailleurs) : le numéro IUF figure sur la licence et sur sa fiche FFN. Sinon, laisse vide, le club s'en occupe.</small></label>
             <button class="bouton bouton--abysse" type="submit">Ajouter</button>
           </form>
         </div>
@@ -274,4 +280,11 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .recap__retour { color: #cfe0ff; font-size: .9rem; text-align: center; }
   .mes-insc { margin-top: 2.5rem; } .mes-insc a { color: var(--ocean); font-weight: 700; }
   @media (max-width: 900px) { .bienvenue, .dossier { grid-template-columns: 1fr; } .recap { position: static; } }
+  .aide-licence { display: block; font-weight: 400; color: var(--doux); font-size: .8rem; margin-top: .2rem; }
+  .membre--ajout .duo { grid-template-columns: 1fr; }
+  .membre--ajout input:not([type=radio]), .membre--ajout select { width: 100%; box-sizing: border-box; min-width: 0; }
+  .membre--ajout select { font: inherit; padding: .7rem .8rem; border: 1px solid var(--trait-hex, #2a3344); border-radius: 4px; background: var(--surface); color: var(--texte); }
+  .membre--ajout .sexe input { width: auto; }
+  .membre--ajout .sexe { flex-wrap: wrap; gap: .4rem 1rem; }
+  .membre--ajout .sexe legend { width: 100%; margin-bottom: .3rem; }
 </style>
