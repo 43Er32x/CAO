@@ -13,14 +13,14 @@ const charger = () => db.prepare(`SELECT i.*, m.prenom, m.nom, m.naissance, m.se
   FROM inscriptions i JOIN membres m ON m.id = i.membre_id JOIN groupes g ON g.id = i.groupe_id WHERE i.reference = ? AND i.compte_id = ?`).get(ref, compte.id) as any;
 let i = charger();
 if (!i) return new Response(null, { status: 404 });
-let message = "";
+let message = Astro.url.searchParams.get("paye") && i.statut === "payee" ? "Paiement accepté : l'inscription est validée !" : "";
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
   if (action === "payer" && i.statut === "a_payer") {
     const mode = ["cb", "cb3", "permanence"].includes(String(f.get("mode"))) ? String(f.get("mode")) : "cb";
     if (mode === "permanence") { db.prepare("UPDATE inscriptions SET paiement = 'permanence' WHERE id = ?").run(i.id); message = "Noté : règle à la permanence (chèque, espèces, chèques ANCV, Pass'Sport) sous 7 jours."; }
-    else if (MODE_DEMO) { db.prepare("UPDATE inscriptions SET statut = 'payee', paiement = ?, paye_le = datetime('now') WHERE id = ?").run(mode === "cb3" ? "cb3 (démo)" : "cb (démo)", i.id); message = "Paiement de démonstration accepté : inscription validée !"; }
+    else return Astro.redirect(`/inscription/${ref}/paiement?mode=${mode}`, 303);
   }
   // Changer d'avis : payer en ligne plutôt qu'à la permanence
   if (action === "en-ligne" && i.statut === "a_payer") { db.prepare("UPDATE inscriptions SET paiement = NULL WHERE id = ?").run(i.id); }
@@ -56,7 +56,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             {MODE_DEMO ? <p class="demo">Démonstration : aucun paiement réel n'est effectué. En production, le paiement passe par un prestataire agréé (HelloAsso, Stripe…), sans que le site ne voie la carte.</p> : null}
             <label class="opt"><input type="radio" name="mode" value="cb" checked /><span><b>Carte bancaire</b> en une fois</span><em>{euros(i.montant)}</em></label>
             <label class="opt"><input type="radio" name="mode" value="cb3" /><span><b>En 3 fois</b> sans frais</span><em>3 × {euros(Math.ceil(i.montant / 3))}</em></label>
-            <label class="opt"><input type="radio" name="mode" value="permanence" /><span><b>À la permanence</b> : chèque, espèces, ANCV, Pass'Sport, aide CE</span><em>{CLUB.permanence}</em></label>
+            <label class="opt"><input type="radio" name="mode" value="permanence" /><span><b>À la permanence</b> : chèque, espèces, Pass'Sport, aide CE</span><em>{CLUB.permanence}</em></label>
             <button class="bouton bouton--soleil" type="submit">Continuer</button>
           </form>
         )}
@@ -70,6 +70,22 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             <p>Le Club Athlétique d'Orsay, section natation, atteste que <b>{i.prenom} {i.nom}</b>, né{i.sexe === "F" ? "e" : ""} le {new Date(i.naissance).toLocaleDateString("fr-FR")}, est adhérent{i.sexe === "F" ? "e" : ""} pour la saison {i.saison - 1}–{i.saison} (groupe {i.groupe}) et a réglé la somme de <b>{euros(i.montant)}</b> le {new Date(i.paye_le + "Z").toLocaleDateString("fr-FR")}.</p>
             <p class="attestation__ref">Référence {i.reference}{MODE_DEMO ? " · document de démonstration, sans valeur" : ""}</p>
             <button class="bouton bouton--contour" type="button" onclick="window.print()">Imprimer / PDF</button>
+          </div>
+        )}
+        {i.statut === "payee" && (
+          <div class="carte ensuite">
+            <h2>Et maintenant ?</h2>
+            <ol>
+              {i.certificat_requis ? <li><b>Certificat médical</b> : tu as répondu « oui » à une question de santé. Apporte un certificat de non contre-indication à la natation (moins de 6 mois) à la permanence ou au premier entraînement.</li> : <li><b>Santé</b> : questionnaire rempli, aucun certificat à fournir.</li>}
+              <li><b>Licence FFN</b> : le club la demande pour toi ; tu la reçois par e-mail de la Fédération en début de saison.</li>
+              <li><b>Premier entraînement</b> : {i.creneau}{i.lieu ? `, ${i.lieu}` : ""}. Reprise le lundi 14 septembre. Pense à maillot, bonnet et lunettes.</li>
+              <li><b>Reçu fiscal / attestation</b> : imprime l'attestation ci-dessus (comité d'entreprise, mutuelle…).</li>
+            </ol>
+            <div class="ensuite__liens">
+              <a class="bouton bouton--soleil" href="/inscription">Inscrire un autre membre</a>
+              <a class="bouton bouton--contour" href="/compte/inscriptions">Mes inscriptions</a>
+              <a class="bouton bouton--contour" href="/compte/nageurs">Suivre ses résultats</a>
+            </div>
           </div>
         )}
         {["attente", "test", "a_payer"].includes(i.statut) && (
@@ -114,11 +130,13 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .opt input { accent-color: var(--ocean); }
   .opt em { font-style: normal; color: var(--doux); font-size: .85rem; text-align: right; }
   .annuler button { background: none; border: 0; color: var(--doux); text-decoration: underline; cursor: pointer; font: inherit; }
+  .ensuite ol { padding-left: 1.2rem; display: grid; gap: .6rem; margin: .4rem 0 1rem; }
+  .ensuite__liens { display: flex; flex-wrap: wrap; gap: .6rem; }
   .attestation { text-align: center; display: grid; justify-items: center; gap: .6rem; }
   .attestation__ref { color: var(--doux); font-size: .85rem; }
   .resume { display: grid; gap: .6rem; position: sticky; top: 120px; }
   .resume__act { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
   .resume h3 { margin: 0; } .resume ul { padding-left: 1.1rem; color: var(--doux); } .resume a { color: var(--ocean); font-weight: 700; }
   @media (max-width: 900px) { .suite { grid-template-columns: 1fr; } .resume { position: static; } }
-  @media print { :global(header), :global(footer), .etat, .resume, .parcours, .annuler, .attestation button { display: none !important; } .suite { display: block; } }
+  @media print { :global(header), :global(footer), .etat, .resume, .parcours, .annuler, .ensuite, .attestation button { display: none !important; } .suite { display: block; } }
 </style>

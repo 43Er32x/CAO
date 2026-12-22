@@ -1,0 +1,116 @@
+---
+/**
+ * Page de paiement de l'inscription. En démonstration : imitation d'une page de paiement sécurisée (carte de test),
+ * aucune donnée bancaire n'est conservée ni transmise ; seuls les 4 derniers chiffres sont notés.
+ * En production, cette étape est remplacée par la redirection vers le prestataire (HelloAsso).
+ */
+export const prerender = false;
+import Base from "../../../layouts/Base.astro";
+import { db } from "../../../lib/db.mjs";
+import { compteCourant, origineValide } from "../../../lib/auth.mjs";
+import { MODE_DEMO, euros } from "../../../lib/inscriptions.mjs";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname)}`);
+const ref = String(Astro.params.ref);
+const i = db.prepare(`SELECT i.*, m.prenom, m.nom, g.nom AS groupe FROM inscriptions i JOIN membres m ON m.id = i.membre_id JOIN groupes g ON g.id = i.groupe_id
+  WHERE i.reference = ? AND i.compte_id = ?`).get(ref, compte.id) as any;
+if (!i) return new Response(null, { status: 404 });
+if (i.statut !== "a_payer") return Astro.redirect(`/inscription/${ref}`, 303);
+const mode = Astro.url.searchParams.get("mode") === "cb3" ? "cb3" : "cb";
+const echeances = mode === "cb3" ? [Math.ceil(i.montant / 3), Math.ceil(i.montant / 3), i.montant - 2 * Math.ceil(i.montant / 3)] : [i.montant];
+const dates = echeances.map((_, k) => { const d = new Date(); d.setMonth(d.getMonth() + k); return k === 0 ? "aujourd'hui" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" }); });
+let erreur = "";
+const luhn = (n: string) => { let s = 0; for (let k = 0; k < n.length; k++) { let c = +n[n.length - 1 - k]; if (k % 2) { c *= 2; if (c > 9) c -= 9; } s += c; } return s % 10 === 0; };
+if (Astro.request.method === "POST" && origineValide(Astro.request) && MODE_DEMO) {
+  const f = await Astro.request.formData();
+  const carte = String(f.get("carte") ?? "").replace(/\D/g, ""), exp = String(f.get("exp") ?? "").replace(/\s/g, ""), cvc = String(f.get("cvc") ?? "").replace(/\D/g, "");
+  const [mm, aa] = exp.split("/").map(Number);
+  const now = new Date(), expire = !mm || mm > 12 || !aa || new Date(2000 + aa, mm) <= now;
+  if (carte.length < 15 || carte.length > 16 || !luhn(carte)) erreur = "Numéro de carte invalide.";
+  else if (expire) erreur = "Date d'expiration invalide ou dépassée.";
+  else if (cvc.length < 3) erreur = "Cryptogramme invalide.";
+  else if (carte === "4000000000000002") erreur = "Paiement refusé par la banque (carte de test « refus »). Essaie une autre carte.";
+  else {
+    db.prepare("UPDATE inscriptions SET statut = 'payee', paiement = ?, paye_le = datetime('now') WHERE id = ? AND statut = 'a_payer'")
+      .run(`${mode === "cb3" ? "CB en 3 fois" : "CB"} •••• ${carte.slice(-4)} (démo)`, i.id);
+    return Astro.redirect(`/inscription/${ref}?paye=1`, 303);
+  }
+}
+Astro.response.headers.set("Cache-Control", "private, no-store");
+---
+<Base titre={`Paiement · ${i.reference}`}>
+  <section class="caisse">
+    <div class="conteneur caisse__in">
+      <a class="retour" href={`/inscription/${ref}`}>← Retour à l'inscription</a>
+      <div class="caisse__grille">
+        <aside class="recap">
+          <p class="recap__club"><img src="/logo-cao.png" alt="" width="40" height="40" /> CA Orsay Natation</p>
+          <p class="recap__lib">Inscription {i.saison - 1}–{i.saison} · {i.prenom} {i.nom}</p>
+          <p class="recap__grp">{i.groupe}</p>
+          <p class="recap__montant">{euros(i.montant)}</p>
+          {mode === "cb3" ? (
+            <ol class="echeancier">{echeances.map((e, k) => <li><span>{dates[k]}</span><b>{euros(e)}</b></li>)}</ol>
+          ) : null}
+          <p class="recap__ref">Référence {i.reference}</p>
+        </aside>
+        <form method="post" class="carte-form" id="carte-form">
+          <h1>Paiement {mode === "cb3" ? "en 3 fois" : "par carte"}</h1>
+          {MODE_DEMO ? <p class="demo">🧪 <b>Démonstration</b> : aucun débit. Carte de test acceptée : <code>4242 4242 4242 4242</code>, refusée : <code>4000 0000 0000 0002</code>, n'importe quelle date future et cryptogramme.</p> : null}
+          {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+          <label>Numéro de carte<input name="carte" inputmode="numeric" autocomplete="cc-number" placeholder="1234 1234 1234 1234" value={MODE_DEMO ? "4242 4242 4242 4242" : ""} required maxlength="19" /></label>
+          <div class="deux">
+            <label>Expiration<input name="exp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/AA" value={MODE_DEMO ? `12/${String(new Date().getFullYear() + 2).slice(2)}` : ""} required maxlength="5" /></label>
+            <label>Cryptogramme<input name="cvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" value={MODE_DEMO ? "123" : ""} required maxlength="4" /></label>
+          </div>
+          <label>Titulaire<input name="titulaire" autocomplete="cc-name" placeholder="Nom sur la carte" required maxlength="60" /></label>
+          <button class="bouton bouton--soleil payer" type="submit"><span>Payer {euros(echeances[0])}{mode === "cb3" ? " (1re échéance)" : ""}</span></button>
+          <p class="secu">🔒 Paiement sécurisé · {MODE_DEMO ? "simulation, rien n'est enregistré à part les 4 derniers chiffres" : "le site ne voit jamais ta carte"}</p>
+        </form>
+      </div>
+    </div>
+  </section>
+</Base>
+<script>
+  // Formatage du numéro par blocs de 4, de la date MM/AA, et petit temps de traitement avant l'envoi
+  const f = document.getElementById("carte-form") as HTMLFormElement | null;
+  const num = f?.querySelector<HTMLInputElement>("[name=carte]"), exp = f?.querySelector<HTMLInputElement>("[name=exp]");
+  num?.addEventListener("input", () => { num.value = num.value.replace(/\D/g, "").slice(0, 16).replace(/(.{4})(?=.)/g, "$1 "); });
+  exp?.addEventListener("input", () => { const v = exp.value.replace(/\D/g, "").slice(0, 4); exp.value = v.length > 2 ? `${v.slice(0, 2)}/${v.slice(2)}` : v; });
+  f?.addEventListener("submit", (e) => {
+    if (f.dataset.envoi) return;
+    e.preventDefault(); f.dataset.envoi = "1";
+    const b = f.querySelector<HTMLButtonElement>(".payer")!; b.disabled = true; b.innerHTML = "<span class='rond'></span> Traitement sécurisé…";
+    setTimeout(() => f.submit(), 1400);
+  });
+</script>
+<style>
+  .caisse { padding: 8.5rem 0 4rem; min-height: 80vh; background: linear-gradient(160deg, var(--ocean), var(--abysse) 70%); }
+  .retour { color: #b8cdf0; text-decoration: none; font-weight: 600; font-size: .9rem; }
+  .caisse__grille { display: grid; grid-template-columns: 1fr 1.2fr; gap: 0; margin-top: 1.2rem; border-radius: 8px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.35); max-width: 900px; }
+  .recap { background: rgba(255,255,255,.07); color: #dce6f7; padding: 2rem; display: grid; align-content: start; gap: .5rem; }
+  .recap__club { display: flex; align-items: center; gap: .6rem; font-weight: 800; color: #fff; margin: 0 0 1rem; }
+  .recap__lib, .recap__grp { margin: 0; } .recap__grp { color: #9fb3d6; font-size: .9rem; }
+  .recap__montant { font: 800 2.6rem var(--titre); color: #fff; margin: .6rem 0; }
+  .recap__ref { color: #9fb3d6; font-size: .8rem; margin-top: 1rem; }
+  .echeancier { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+  .echeancier li { display: flex; justify-content: space-between; border-top: 1px solid rgba(255,255,255,.12); padding-top: .35rem; font-size: .9rem; }
+  .carte-form { background: #0b0f16; color: #e8eefa; padding: 2rem; display: grid; gap: .9rem; }
+  .carte-form h1 { font-size: 1.6rem; margin: 0; color: #fff; }
+  .carte-form label { display: grid; gap: .3rem; font-size: .8rem; font-weight: 700; color: #9fb3d6; }
+  .carte-form input { font: 500 1rem inherit; padding: .75rem .85rem; border: 1.5px solid #2a3344; border-radius: 6px; background: #151b25; color: #fff; letter-spacing: .04em; }
+  .carte-form input:focus { outline: none; border-color: var(--ocean); }
+  .deux { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+  .caisse__grille > *, .deux > * { min-width: 0; }
+  .carte-form input { width: 100%; box-sizing: border-box; min-width: 0; }
+  .demo { overflow-wrap: anywhere; }
+  .demo { background: #fff6d6; color: #6b4d00; border-radius: 4px; padding: .7rem .9rem; font-size: .85rem; margin: 0; }
+  .demo code { font-weight: 700; }
+  .erreur { background: #ffe1e4; color: #a00018; padding: .7rem .9rem; border-radius: 4px; margin: 0; font-weight: 600; }
+  .payer { justify-content: center; font-size: 1.05rem; padding: 1rem; }
+  .payer[disabled] { opacity: .85; cursor: wait; }
+  .payer :global(.rond) { display: inline-block; width: 1em; height: 1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: tourne .7s linear infinite; vertical-align: -2px; margin-right: .4rem; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+  .secu { margin: 0; text-align: center; color: var(--doux); font-size: .8rem; }
+  @media (max-width: 760px) { .caisse__grille { grid-template-columns: 1fr; } .caisse { padding-top: 7rem; } .recap, .carte-form { padding: 1.3rem; } }
+</style>
