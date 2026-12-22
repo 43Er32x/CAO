@@ -26,6 +26,38 @@ float crete(vec2 p, float t){
   for (int i = 0; i < 4; i++) { v += a * (1. - abs(n(p + vec2(t * .11 * float(i + 1), -t * .07)))); p = p * 1.9 + vec2(3.1, 7.7); a *= .5; }
   return v;
 }
+
+// Nageur : ligne médiane ondulante (vague des mains vers les pieds, fouet des chevilles), s = 0 au bout des doigts, 1 aux orteils
+float ondule(float s, float ph){
+  float env = .006 + .075 * pow(smoothstep(.28, 1., s), 1.4);
+  return env * sin(6.2832 * .95 * s - ph) + .022 * smoothstep(.84, 1., s) * sin(6.2832 * .95 * s - ph - 1.1);
+}
+// Demi-épaisseurs côté dos (x) et côté ventre (y), en longueurs de corps
+vec2 profil(float s){
+  vec2 e = vec2(.004);                                                // bout des doigts
+  e = mix(e, vec2(.015, .013), smoothstep(.0, .06, s));               // mains, avant-bras
+  e = mix(e, vec2(.020, .016), smoothstep(.12, .2, s));               // bras qui serrent la tête
+  e = mix(e, vec2(.030, .050), smoothstep(.2, .26, s));               // tête sous les bras
+  e = mix(e, vec2(.024, .030), smoothstep(.28, .32, s));              // nuque, cou
+  e = mix(e, vec2(.052, .058), smoothstep(.31, .40, s));              // omoplates, poitrine
+  e = mix(e, vec2(.036, .047), smoothstep(.42, .53, s));              // creux des reins, ventre
+  e = mix(e, vec2(.052, .040), smoothstep(.54, .61, s));              // fessiers, bassin
+  e = mix(e, vec2(.036, .038), smoothstep(.62, .72, s));              // cuisses
+  e = mix(e, vec2(.025, .022), smoothstep(.74, .79, s));              // genoux
+  e = mix(e, vec2(.031, .022), smoothstep(.79, .85, s));              // mollets
+  e = mix(e, vec2(.012, .013), smoothstep(.86, .91, s));              // chevilles
+  e = mix(e, vec2(.016, .010), smoothstep(.91, .95, s));              // pieds tendus
+  e = mix(e, vec2(.004, .003), smoothstep(.96, 1., s));               // orteils
+  return e;
+}
+// Distance signée à une forme (ligne ondulante + profil), sur [a, b] seulement
+float forme(float s, float yl, float ph, float lag, float dy0, float a, float b, float maigre){
+  float sc = clamp(s, a, b);
+  float dy = yl - ondule(sc + lag, ph) - dy0;
+  vec2 p = profil(sc) * maigre;
+  float e = dy > 0. ? p.x : p.y;
+  return s == sc ? abs(dy) - e : length(vec2(s - sc, dy)) - e;
+}
 void main(){
   vec2 uv = gl_FragCoord.xy / r.y;
   vec2 q = gl_FragCoord.xy / r;
@@ -39,42 +71,44 @@ void main(){
   col += lagon * c * profondeur * .55 * k + vec3(.6, .9, 1.) * c2 * profondeur * .12 * k;
   float ray = pow(max(0., sin((q.x * 1.6 - q.y * .55) * 9. + t * .25 + n(vec2(q.x * 3., t * .1)) * 2.) * .5 + .5), 10.);
   col += vec3(.5, .85, 1.) * ray * q.y * q.y * .22 * k;
-  // Nageur en coulée, vu de profil, ventre vers le fond : ligne ondulante (vague des mains vers les pieds, fouet des chevilles)
-  // habillée de deux profils, dos et ventre, en longueurs de corps (s = 0 au bout des doigts, 1 aux orteils)
+  // Nageur en coulée, vu de profil, ventre vers le fond
   if (nz.z > 0.) {
     vec2 d0 = uv - nz.xy;
     float s = -d0.x * nz.w / nz.z;
     float yl = d0.y / nz.z;
     if (s > -.1 && s < 2.6 && abs(yl) < .5) {
-      float sc = clamp(s, 0., 1.);
-      float env = .006 + .075 * pow(smoothstep(.28, 1., sc), 1.4);
-      float cy = env * sin(6.2832 * .95 * sc - np) + .022 * smoothstep(.84, 1., sc) * sin(6.2832 * .95 * sc - np - 1.1);
-      float dos = .004, ventre = .004;                                                   // bout des doigts
-      dos = mix(dos, .015, smoothstep(.0, .06, sc));  ventre = mix(ventre, .013, smoothstep(.0, .06, sc)); // mains, avant-bras
-      dos = mix(dos, .020, smoothstep(.12, .2, sc));  ventre = mix(ventre, .016, smoothstep(.12, .2, sc)); // bras
-      dos = mix(dos, .030, smoothstep(.2, .25, sc));  ventre = mix(ventre, .050, smoothstep(.2, .26, sc)); // tête sous les bras
-      dos = mix(dos, .024, smoothstep(.28, .31, sc)); ventre = mix(ventre, .030, smoothstep(.28, .32, sc)); // nuque, cou
-      dos = mix(dos, .052, smoothstep(.31, .38, sc)); ventre = mix(ventre, .058, smoothstep(.32, .40, sc)); // omoplates, poitrine
-      dos = mix(dos, .036, smoothstep(.42, .52, sc)); ventre = mix(ventre, .047, smoothstep(.44, .54, sc)); // creux des reins, ventre
-      dos = mix(dos, .052, smoothstep(.54, .60, sc)); ventre = mix(ventre, .040, smoothstep(.55, .62, sc)); // fessiers, bassin
-      dos = mix(dos, .036, smoothstep(.62, .72, sc)); ventre = mix(ventre, .038, smoothstep(.62, .72, sc)); // cuisses
-      dos = mix(dos, .025, smoothstep(.74, .79, sc)); ventre = mix(ventre, .022, smoothstep(.74, .79, sc)); // genoux
-      dos = mix(dos, .031, smoothstep(.79, .84, sc)); ventre = mix(ventre, .022, smoothstep(.80, .85, sc)); // mollets
-      dos = mix(dos, .012, smoothstep(.86, .91, sc)); ventre = mix(ventre, .013, smoothstep(.86, .91, sc)); // chevilles
-      dos = mix(dos, .016, smoothstep(.91, .95, sc)); ventre = mix(ventre, .010, smoothstep(.91, .95, sc)); // pieds tendus
-      dos = mix(dos, .004, smoothstep(.96, 1., sc));  ventre = mix(ventre, .003, smoothstep(.96, 1., sc));  // orteils
-      float dy = yl - cy;
-      float e = dy > 0. ? dos : ventre;
-      float dist = (s == sc) ? abs(dy) - e : length(vec2(s - sc, dy)) - e;
       float flou = .006 + .004 / max(nz.z, .2);
+      // Ombre portée vers le fond : la lumière vient de la surface
+      float sc0 = clamp(s, 0., 1.);
+      float sous = yl - ondule(sc0, np);
+      float ombre = smoothstep(.12, .4, s) * (1. - smoothstep(.85, 1.05, s)) * smoothstep(0., -.05, sous) * exp(max(-sous, 0.) * -5.);
+      col *= 1. - .28 * ombre * na;
+      // Côté opposé (derrière, plus sombre) : bras décalé, jambe en léger retard
+      float brasLoin = forme(s, yl, np, 0., .009, 0., .3, .85);
+      float jambeLoin = forme(s, yl, np, -.035, .008, .63, 1., .9);
+      float loin = 1. - smoothstep(-flou, flou, min(brasLoin, jambeLoin));
+      col = mix(col, vec3(.004, .012, .03), loin * .7 * na);
+      // Côté proche : corps entier, modelé éclairé par le haut
+      float sc = clamp(s, 0., 1.);
+      float dy = yl - ondule(sc, np);
+      vec2 p = profil(sc);
+      float e = dy > 0. ? p.x : p.y;
+      float dist = s == sc ? abs(dy) - e : length(vec2(s - sc, dy)) - e;
       float corps = 1. - smoothstep(-flou, flou, dist);
-      // Teinte : ventre plus sombre, dos qui accroche la lumière de la surface
-      float haut = smoothstep(-e, e, dy);
-      vec3 peau = mix(vec3(.003, .014, .04), vec3(.02, .07, .16), haut);
-      col = mix(col, peau, corps * .86 * na);
-      col += lagon * c * corps * haut * .3 * na * k;
-      float liseret = (1. - smoothstep(0., .012, abs(dist))) * step(0., dy) * smoothstep(.04, .3, sc) * (1. - smoothstep(.9, 1., sc));
-      col += vec3(.45, .85, 1.) * liseret * (.25 + .5 * c) * na * k;
+      float ny = clamp(dy / max(e, .001), -1., 1.);                    // -1 ventre … 1 dos
+      float lum = .25 + .75 * smoothstep(-1., 1.2, ny);
+      vec3 peau = mix(vec3(.004, .016, .045), vec3(.05, .15, .27), lum);
+      // Bonnet (couleur du club, éteinte par l'eau) et maillot sombre
+      // Bonnet arrondi : couvre le crâne (avant et dessus de la tête), pas la nuque
+      float bonnet = (1. - smoothstep(.0, .012, length(vec2((sc - .245) * 1.25, dy - .006)) - .042)) * smoothstep(.2, .215, sc);
+      float maillot = smoothstep(.535, .545, sc) * (1. - smoothstep(.63, .64, sc));
+      peau = mix(peau, vec3(.22, .33, .12) * (.4 + .75 * lum), bonnet * .8);
+      peau = mix(peau, vec3(.01, .015, .035) + vec3(.05, .1, .16) * pow(lum, 3.), maillot * .9);
+      col = mix(col, peau, corps * .9 * na);
+      // Caustiques qui glissent sur le dos, liseré de lumière sur l'arête supérieure
+      col += lagon * c * corps * smoothstep(0., 1., ny) * .35 * na * k;
+      float liseret = (1. - smoothstep(0., .011, abs(dist))) * step(0., dy) * smoothstep(.04, .3, sc) * (1. - smoothstep(.9, 1., sc));
+      col += vec3(.5, .88, 1.) * liseret * (.25 + .55 * c) * na * k;
       // Sillage : remous derrière les pieds
       float sw = max(s - 1., 0.);
       float sillage = step(1., s) * exp(-sw * 2.) * exp(-pow(dy / (.03 + sw * .14), 2.));
