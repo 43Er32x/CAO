@@ -26,7 +26,7 @@ for (const t of ["courses", "relais"]) for (const r of db.prepare(`SELECT ${SAIS
   const m = parSaisonMed.get(r.s) ?? { s: r.s, o: 0, a: 0, b: 0 };
   m.o += r.o ?? 0; m.a += r.a ?? 0; m.b += r.b ?? 0; parSaisonMed.set(r.s, m);
 }
-const saisonsMed = [...parSaisonMed.values()].sort((a, b) => b.s - a.s).slice(0, 8);
+const saisonsMed = [...parSaisonMed.values()].filter((m) => m.o + m.a + m.b > 0).sort((a, b) => b.s - a.s);
 const maxMed = Math.max(1, ...saisonsMed.map((m) => m.o + m.a + m.b));
 const fr = (n: number) => n.toLocaleString("fr-FR");
 Astro.response.headers.set("Cache-Control", "no-cache");
@@ -57,14 +57,15 @@ Astro.response.headers.set("Cache-Control", "no-cache");
       </div>
       <h3 class="med__h">Saison par saison</h3>
       <ul class="med__saisons">
-        {saisonsMed.map((m) => (
-          <li>
+        {saisonsMed.map((m, i) => (
+          <li data-plus={i >= 8 ? "1" : undefined} hidden={i >= 8}>
             <span>{m.s - 1}-{String(m.s).slice(2)}</span>
             <i style={`--l:${((m.o + m.a + m.b) / maxMed) * 100}%`}><em class="o" style={`flex:${m.o}`}></em><em class="a" style={`flex:${m.a}`}></em><em class="b" style={`flex:${m.b}`}></em></i>
             <b>🥇 {m.o} · 🥈 {m.a} · 🥉 {m.b}</b>
           </li>
         ))}
       </ul>
+      {saisonsMed.length > 8 ? <button type="button" class="bouton bouton--contour med__plus" id="med-plus" aria-expanded="false">Voir les {saisonsMed.length - 8} saisons précédentes</button> : null}
       <p class="note med__note">Une médaille = une 1re, 2e ou 3e place à un classement FFN (finale, séries ou classement par âge), toutes compétitions confondues, du meeting départemental au championnat de France.</p>
       <div class="appel carte">
         <div><h3>Tu es parent d'un nageur du CAO ?</h3><p>Crée ton espace pour suivre ses records personnels, ses progrès et ses qualifications, automatiquement.</p></div>
@@ -74,6 +75,15 @@ Astro.response.headers.set("Cache-Control", "no-cache");
     </div>
   </section>
 </Base>
+<script>
+  const b = document.getElementById("med-plus");
+  b?.addEventListener("click", () => {
+    const ouvrir = b.getAttribute("aria-expanded") !== "true";
+    document.querySelectorAll<HTMLElement>(".med__saisons [data-plus]").forEach((li) => (li.hidden = !ouvrir));
+    b.setAttribute("aria-expanded", String(ouvrir));
+    b.textContent = ouvrir ? "Voir moins" : `Voir les ${document.querySelectorAll(".med__saisons [data-plus]").length} saisons précédentes`;
+  });
+</script>
 <style>
   .kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-bottom: 5rem; }
   .kpi div { padding: 2rem; border-radius: var(--rayon); background: radial-gradient(120% 140% at 100% 0%, #1658c4, var(--abysse)); color: #b8cdf0; }
@@ -100,6 +110,8 @@ Astro.response.headers.set("Cache-Control", "no-cache");
   .med__saisons i { display: flex; height: 16px; width: var(--l); border-radius: 4px; overflow: hidden; }
   .med__saisons em.o { background: #f5c842; } .med__saisons em.a { background: #c9d3e0; } .med__saisons em.b { background: #d08a4e; }
   .med__saisons b { font-size: .85rem; color: var(--doux); font-weight: 600; text-align: right; }
-  .med__note { margin: 0 0 4rem; }
+  .med__note { margin: 1rem 0 4rem; }
+  .med__saisons li[hidden] { display: none; }
+  .med__plus { margin-top: .4rem; }
   @media (max-width: 800px) { .med { gap: .5rem; } .med__t { padding: 1rem .8rem; } .med__e { font-size: 1.5rem; } .med__t strong { font-size: 2.1rem; } .med__nom { font-size: .75rem; } .med__t small { font-size: .68rem; } .med__saisons li { grid-template-columns: 4.5rem 1fr; } .med__saisons b { grid-column: 1 / -1; text-align: left; } .kpi { grid-template-columns: 1fr; } .barres li { grid-template-columns: 1fr 3rem; } .barres i { grid-column: 1 / -1; grid-row: 2; } }
 </style>
