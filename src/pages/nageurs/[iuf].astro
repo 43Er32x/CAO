@@ -8,6 +8,7 @@ import { FFN } from "../../lib/ffn.mjs";
 import Progression from "../../components/Progression.astro";
 import Partage from "../../components/Partage.astro";
 import { derniereCompetitionNageur, epreuveCourte, ecart } from "../../lib/actus.mjs";
+import { groupesDuNageur } from "../../lib/groupes.mjs";
 import { chronosNageur, trierEpreuves, saisonDe, NAGES, assurerHistorique, recordsClub, badgeClub, statsBadges, rarete } from "../../lib/chronos.mjs";
 import { relaisDuNageur } from "../../lib/relais.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr, categorie, saisonCourante } from "../../lib/nageur";
@@ -159,7 +160,7 @@ if (onglet === "competitions") {
   }
   competitions.sort((a: any, b: any) => (b.fin ?? "").localeCompare(a.fin ?? ""));
 }
-let collegues: any[] = [];
+let collegues: any[] = [], groupes: any[] = [];
 if (onglet === "collegues") {
   // Nageurs du CAO présents aux mêmes compétitions (résultats du club + historiques FFN sous les couleurs du CAO)
   collegues = db.prepare(`WITH presences AS (
@@ -176,6 +177,13 @@ if (onglet === "collegues") {
   // Relais nagés ensemble (le tri reste sur le nombre de compétitions)
   const relEns = new Map((db.prepare(`SELECT b.iuf, COUNT(DISTINCT a.relais_id) n FROM relais_membres a JOIN relais_membres b ON b.relais_id = a.relais_id AND b.iuf <> a.iuf WHERE a.iuf = ? GROUP BY b.iuf`).all(iuf) as any[]).map((r) => [r.iuf, r.n]));
   for (const c of collegues) c.relais = relEns.get(c.iuf) ?? 0;
+  // Groupes de compétition déduits, saison par saison (du plus récent au plus ancien)
+  const infos = new Map(collegues.map((c) => [c.iuf, c]));
+  groupes = groupesDuNageur(iuf).map((g) => {
+    const membres = g.membres.map((m) => ({ ...m, ...(infos.get(m.iuf) ?? {}), iuf: m.iuf })).filter((m) => m.nom);
+    const ans = [n.annee, ...membres.map((m) => m.annee)].filter((a) => a > 1900);
+    return { ...g, membres, nes: ans.length ? (Math.min(...ans) === Math.max(...ans) ? `${ans[0]}` : `${Math.min(...ans)} – ${Math.max(...ans)}`) : "" };
+  }).filter((g) => g.membres.length >= 2);
   for (const c of collegues) { c.cetteSaison = (c.fin ?? "") >= debutSaisonC; c.actif = [c.derniere, c.cao_fin, c.fin].some((d) => (d ?? "") >= ilYaUnAn); c.periode = c.debut && c.fin ? (c.debut.slice(0, 4) === c.fin.slice(0, 4) ? c.fin.slice(0, 4) : `${c.debut.slice(0, 4)} – ${c.fin.slice(0, 4)}`) : ""; }
 }
 const nbCollSaison = collegues.filter((c) => c.cetteSaison).length;
@@ -471,8 +479,23 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <div class="collegues">
           <h2>Collègues de nage</h2>
           <p class="aide">Les nageurs du CAO qui étaient aux mêmes compétitions que {prenom}, du plus fidèle au plus occasionnel.</p>
+          {groupes.length ? (
+            <section class="grp">
+              <h3>Ses groupes de compétition</h3>
+              <p class="aide">Déduits des compétitions et relais faits ensemble et des années de naissance (la FFN ne publie pas les groupes d'entraînement), saison par saison, de la plus récente à la plus ancienne.</p>
+              {groupes.map((g, i) => (
+                <details class="grp__saison" open={i === 0}>
+                  <summary><b>{g.saison - 1}-{String(g.saison).slice(2)}</b><span>{g.membres.length + 1} nageurs · nés {g.nes}</span></summary>
+                  <ul class="grp__membres">
+                    {g.membres.map((m: any) => <li><a href={`/nageurs/${m.iuf}`} class={`grp__m grp__m--${m.sexe ?? "x"}`}><strong>{prenomDe(m.nom)} {nomDeFamille(m.nom)}</strong><small>{m.annee}</small><i>{m.compets} compét.{m.relais ? ` · ${m.relais} relais` : ""}</i></a></li>)}
+                  </ul>
+                </details>
+              ))}
+            </section>
+          ) : null}
           {collegues.length ? (
             <>
+              <h3 class="grp__titre-liste">Tous ses collègues</h3>
               <div class="filtres-c" role="group" aria-label="Période" id="filtre-coll">
                 <button type="button" data-p="" aria-pressed="true">Toutes saisons <b>{collegues.length}</b></button>
                 <button type="button" data-p="saison" aria-pressed="false">Ensemble cette saison <b>{nbCollSaison}</b></button>
@@ -757,6 +780,23 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .coll li { display: grid; grid-template-columns: 1fr auto; }
   .coll li[hidden], .coll:not(.coll--tout) li[data-suite] { display: none; }
   .coll__plus { margin-top: 1.2rem; }
+  .grp { margin: 1.2rem 0 2rem; }
+  .grp h3, .grp__titre-liste { font: 900 1.3rem var(--titre); text-transform: uppercase; font-style: italic; color: var(--fort); margin: 0 0 .3rem; }
+  .grp__titre-liste { margin-top: 1rem; }
+  .grp__saison { background: var(--surface); border: 1px solid var(--trait); margin-top: .5rem; }
+  .grp__saison > summary { display: flex; align-items: baseline; gap: .8rem; padding: .75rem 1rem; cursor: pointer; list-style: none; }
+  .grp__saison > summary::-webkit-details-marker { display: none; }
+  .grp__saison > summary::before { content: "▸"; color: var(--lagon); transition: transform .15s; }
+  .grp__saison[open] > summary::before { transform: rotate(90deg); }
+  .grp__saison > summary b { font: 900 1.15rem var(--titre); color: var(--soleil); }
+  .grp__saison > summary span { color: var(--doux); font-size: .85rem; }
+  .grp__membres { list-style: none; margin: 0; padding: 0 1rem 1rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 42vw), 1fr)); gap: .4rem; }
+  .grp__m { display: grid; grid-template-columns: 1fr auto; padding: .45rem .7rem; background: var(--surface-2); border-left: 3px solid var(--lagon); color: var(--texte); text-decoration: none; }
+  .grp__m--F { border-left-color: var(--corail); }
+  .grp__m:hover { outline: 1px solid var(--soleil); }
+  .grp__m strong { font-size: .88rem; color: var(--fort); }
+  .grp__m small { color: var(--doux); font-size: .78rem; text-align: right; }
+  .grp__m i { grid-column: span 2; font-style: normal; font-size: .72rem; color: var(--lagon); }
   .coll__carte { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; column-gap: .9rem; align-items: center; padding: .9rem 1rem; background: var(--surface); border: 1px solid var(--trait); border-left: 3px solid var(--lagon); color: var(--texte); text-decoration: none; }
   .coll__carte--F { border-left-color: var(--corail); }
   .coll__carte:hover { border-color: var(--soleil); }
