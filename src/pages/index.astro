@@ -44,7 +44,7 @@ const CHIFFRES = stats.nageurs > 0 ? [
 const insta = await postsInstagram(8);
 const instaWidget = insta.length ? null : widgetInstagram();
 // En attendant le fil Instagram : les derniers visuels de résultats, déjà au format Instagram
-const visuels = insta.length || instaWidget ? [] : actusAuto(6, langue).map((a: any) => ({ url: a.lien, image: `/actualites/resultats/${a.idcpt}/visuel.png`, legende: a.titre }));
+const visuels = insta.length || instaWidget ? [] : actusAuto(6, langue).map((a: any) => ({ url: a.lien, image: `/actualites/resultats/${a.idcpt}/visuel.png?v=carre`, legende: a.titre }));
 const COMPTE_IG = CLUB.reseaux.find((r) => r.nom === "Instagram")!;
 const pseudoIG = "@" + COMPTE_IG.url.replace(/\/$/, "").split("/").pop();
 const ICONES: Record<string, string> = {
@@ -269,7 +269,7 @@ const EPREUVES_ATTENTE = ["50 NL", "100 Dos", "200 4N", "100 Bra.", "50 Pap."].m
   .mosaique { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
   .mosaique--portrait { grid-template-columns: repeat(3, 1fr); }
   .mosaique__case { position: relative; display: block; aspect-ratio: 1; overflow: hidden; background: var(--surface); }
-  .mosaique--portrait .mosaique__case { aspect-ratio: 4 / 5; }
+  .mosaique--portrait .mosaique__case { aspect-ratio: 1; }
   .mosaique__case img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s var(--ressort), filter .3s; }
   .mosaique__case:hover img { transform: scale(1.06); filter: brightness(1.1); }
   .mosaique__case::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 0 var(--soleil); transition: box-shadow .25s; }

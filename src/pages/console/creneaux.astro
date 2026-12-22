@@ -1,0 +1,283 @@
+---
+/**
+ * Console : groupes d'inscription et leurs créneaux (jour, horaires, bassin, entraîneur attitré par créneau).
+ * Deux vues : par activité (édition) et planning de la semaine (lecture, repérage des créneaux sans entraîneur).
+ */
+export const prerender = false;
+import Console from "../../layouts/Console.astro";
+import { db } from "../../lib/db.mjs";
+import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
+import { ACTIVITES } from "../../data/club";
+import { placesPrises, euros } from "../../lib/inscriptions.mjs";
+import { saisonCourante } from "../../lib/nageur";
+import { JOURS, ORDRE_JOURS, BASSINS, heure, majTexte, creneauxDuGroupe, tousLesCreneaux, importerPlanning2027 } from "../../lib/creneaux.mjs";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect("/compte?retour=/console/creneaux");
+if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const saison = saisonCourante() + (new Date().getMonth() >= 5 && new Date().getMonth() < 8 ? 1 : 0);
+const q = Astro.url.searchParams;
+const vue = q.get("vue") === "semaine" ? "semaine" : "groupes";
+const filtreAct = q.get("activite") ?? "", filtreEnt = q.get("entraineur") ?? "";
+const ACT = Object.fromEntries(ACTIVITES.map((a) => [a.slug, a]));
+const hhmm = (v: unknown) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v ?? "")); return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, "0")}:${m[2]}` : null; };
+let message = "", erreur = "";
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  const a = String(f.get("action")), id = Number(f.get("id")), gid = Number(f.get("groupe"));
+  const texte = (k: string) => String(f.get(k) ?? "").trim().replace(/\s+/g, " ");
+  const ent = () => Number(f.get("entraineur")) || null;
+  try {
+    if (a === "importer") { const n = importerPlanning2027(); message = n ? `Planning 2026-2027 importé : ${n} groupes et leurs créneaux. Les groupes d'exemple sont fermés.` : "Planning déjà importé."; }
+    if (a === "groupe" && id) {
+      const tarif = Math.round(Number(texte("tarif").replace(",", ".")) * 100);
+      db.prepare("UPDATE groupes SET code = ?, nom = ?, activite = ?, annee_min = ?, annee_max = ?, places = ?, tarif = ?, test_requis = ?, actif = ? WHERE id = ?")
+        .run(texte("code") || null, texte("nom"), texte("activite"), Number(f.get("min")) || null, Number(f.get("max")) || null, Math.max(0, Number(f.get("places")) || 0), tarif > 0 ? tarif : 0, f.get("test") ? 1 : 0, f.get("actif") ? 1 : 0, id);
+      message = "Groupe enregistré.";
+    }
+    if (a === "nouveau-groupe" && texte("nom")) {
+      const r = db.prepare("INSERT INTO groupes (activite, nom, code, creneau, annee_min, annee_max, places, tarif, test_requis, source, saison) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, 'club', ?)")
+        .run(texte("activite"), texte("nom"), texte("code") || null, Number(f.get("min")) || null, Number(f.get("max")) || null, Number(f.get("places")) || 16, Math.round(Number(texte("tarif").replace(",", ".")) * 100) || 0, f.get("test") ? 1 : 0, saison);
+      message = "Groupe créé : ajoute-lui ses créneaux.";
+      return Astro.redirect(`/console/creneaux?activite=${encodeURIComponent(texte("activite"))}#g-${r.lastInsertRowid}`, 303);
+    }
+    if (a === "supprimer-groupe" && id) {
+      const n = (db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE groupe_id = ?").get(id) as any).n;
+      if (n) { db.prepare("UPDATE groupes SET actif = 0 WHERE id = ?").run(id); message = "Ce groupe a des inscriptions : il est fermé plutôt que supprimé."; }
+      else { db.prepare("DELETE FROM creneaux WHERE groupe_id = ?").run(id); db.prepare("DELETE FROM groupes WHERE id = ?").run(id); message = "Groupe supprimé."; }
+    }
+    if (a === "creneau" || a === "nouveau-creneau") {
+      const jour = Number(f.get("jour")), debut = hhmm(f.get("debut")), fin = hhmm(f.get("fin"));
+      if (!(jour >= 0 && jour <= 6) || !debut || !fin) erreur = "Jour ou horaires invalides.";
+      else if (fin <= debut) erreur = "L'heure de fin doit être après l'heure de début.";
+      else {
+        if (a === "creneau" && id) db.prepare("UPDATE creneaux SET jour = ?, debut = ?, fin = ?, bassin = ?, entraineur_id = ?, note = ? WHERE id = ?").run(jour, debut, fin, texte("bassin") || null, ent(), texte("note") || null, id);
+        else if (a === "nouveau-creneau" && gid) db.prepare("INSERT INTO creneaux (groupe_id, jour, debut, fin, bassin, entraineur_id, note) VALUES (?, ?, ?, ?, ?, ?, ?)").run(gid, jour, debut, fin, texte("bassin") || null, ent(), texte("note") || null);
+        message = a === "creneau" ? "Créneau enregistré." : "Créneau ajouté.";
+      }
+    }
+    if (a === "supprimer-creneau" && id) { db.prepare("DELETE FROM creneaux WHERE id = ?").run(id); message = "Créneau supprimé."; }
+    if (a === "entraineur-tous" && gid) { const n = db.prepare("UPDATE creneaux SET entraineur_id = ? WHERE groupe_id = ?").run(ent(), gid).changes; message = `Entraîneur attribué aux ${n} créneau${n > 1 ? "x" : ""} du groupe.`; }
+    if (a === "promouvoir" && gid) {
+      const p = db.prepare("SELECT id FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente' ORDER BY id LIMIT 1").get(gid, saison) as any;
+      if (p) { db.prepare("UPDATE inscriptions SET statut = 'a_payer', paiement = NULL WHERE id = ?").run(p.id); message = "Place proposée au premier de la liste d'attente."; }
+    }
+    if (gid || id) { const g = gid || (db.prepare("SELECT groupe_id FROM creneaux WHERE id = ?").get(id) as any)?.groupe_id || id; if (g) majTexte(g); }
+  } catch (e) { erreur = String((e as Error).message); }
+}
+const entraineurs = db.prepare("SELECT id, nom FROM entraineurs ORDER BY nom").all() as any[];
+const tous = (db.prepare("SELECT * FROM groupes WHERE source = 'club' OR actif = 1 ORDER BY actif DESC, COALESCE(ordre, 999), nom").all() as any[]).map((g) => ({
+  ...g, creneaux: creneauxDuGroupe(g.id) as any[], pris: placesPrises(g.id, saison),
+  attente: (db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente'").get(g.id, saison) as any).n,
+}));
+const groupes = tous.filter((g) => (!filtreAct || g.activite === filtreAct) && (!filtreEnt || g.creneaux.some((c: any) => String(c.entraineur_id ?? "aucun") === filtreEnt)));
+const parAct = ACTIVITES.map((a) => ({ a, groupes: groupes.filter((g) => g.activite === a.slug) })).filter((x) => x.groupes.length);
+const creneaux = (tousLesCreneaux() as any[]).filter((c) => (!filtreAct || c.activite === filtreAct) && (!filtreEnt || String(c.entraineur_id ?? "aucun") === filtreEnt));
+const nbCr = (tous.flatMap((g) => g.actif ? g.creneaux : []) as any[]);
+const sansEnt = nbCr.filter((c) => !c.entraineur_id).length;
+const dejaImporte = !!db.prepare("SELECT 1 FROM groupes WHERE saison = 2027 AND code IS NOT NULL").get();
+const charge = entraineurs.map((e) => { const cs = nbCr.filter((c) => c.entraineur_id === e.id); const min = cs.reduce((s, c) => s + (+c.fin.slice(0, 2) * 60 + +c.fin.slice(3)) - (+c.debut.slice(0, 2) * 60 + +c.debut.slice(3)), 0); return { ...e, n: cs.length, h: min / 60 }; });
+const lien = (p: Record<string, string>) => "/console/creneaux?" + new URLSearchParams(Object.fromEntries(Object.entries({ vue, activite: filtreAct, entraineur: filtreEnt, ...p }).filter(([, v]) => v)));
+const couleur: Record<string, string> = { "jardin-aquatique": "#7fdcff", "ecole-de-natation": "#ffd23f", "natation-course": "#1fd8ea", "natation-artistique": "#ff7ab8", "natation-loisir": "#8be38b", "adultes-debutants": "#b4e36a", aquaform: "#ff9b3d", "water-polo": "#9aa7ff" };
+---
+<Console titre="Groupes & créneaux" actif="creneaux">
+  <h1>Groupes <em>&amp; créneaux</em></h1>
+  <p class="aide">Chaque groupe d'inscription a ses créneaux de la semaine, et chaque créneau son entraîneur attitré. Les horaires affichés sur la page d'inscription sont mis à jour automatiquement. Les entraîneurs se gèrent dans <a href="/console/entraineurs">Entraîneurs &amp; effectifs</a>.</p>
+  {message ? <p class="msg ok">{message}</p> : null}
+  {erreur ? <p class="msg ko">{erreur}</p> : null}
+
+  {!dejaImporte ? (
+    <form method="post" class="importer">
+      <input type="hidden" name="action" value="importer" />
+      <p><b>Planning officiel 2026-2027</b> : importer les groupes (jardin aquatique, ENF, initiation, compétition, loisir, adultes, artistique, aquaform, water-polo), leurs créneaux, bassins, années de naissance et tarifs. Les groupes d'exemple seront fermés.</p>
+      <button class="bouton bouton--soleil" type="submit">Importer le planning</button>
+    </form>
+  ) : null}
+
+  <div class="kpis">
+    <div><b>{tous.filter((g) => g.actif).length}</b>groupes ouverts</div>
+    <div><b>{nbCr.length}</b>créneaux / semaine</div>
+    <div class={sansEnt ? "alerte" : ""}><b>{sansEnt}</b>créneau{sansEnt > 1 ? "x" : ""} sans entraîneur</div>
+    <div><b>{tous.reduce((s, g) => s + (g.actif ? g.pris : 0), 0)}</b>places prises / {tous.reduce((s, g) => s + (g.actif ? g.places : 0), 0)}</div>
+  </div>
+
+  <div class="barre">
+    <nav class="vues"><a href={lien({ vue: "groupes" })} aria-current={vue === "groupes" ? "page" : undefined}>Par groupe</a><a href={lien({ vue: "semaine" })} aria-current={vue === "semaine" ? "page" : undefined}>Planning de la semaine</a></nav>
+    <form class="filtres" method="get">
+      <input type="hidden" name="vue" value={vue} />
+      <select name="activite" onchange="this.form.submit()"><option value="">Toutes les activités</option>{ACTIVITES.map((a) => <option value={a.slug} selected={a.slug === filtreAct}>{a.emoji} {a.nom}</option>)}</select>
+      <select name="entraineur" onchange="this.form.submit()"><option value="">Tous les entraîneurs</option><option value="aucun" selected={filtreEnt === "aucun"}>⚠ Sans entraîneur</option>{entraineurs.map((e) => <option value={e.id} selected={String(e.id) === filtreEnt}>{e.nom}</option>)}</select>
+      <noscript><button type="submit">Filtrer</button></noscript>
+    </form>
+  </div>
+
+  {charge.length ? (
+    <ul class="charge">{charge.map((e) => <li><a href={lien({ entraineur: String(e.id) })}><b>{e.nom}</b><span>{e.n} créneau{e.n > 1 ? "x" : ""} · {e.h.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} h / sem.</span></a></li>)}</ul>
+  ) : <p class="aide">Aucun entraîneur pour l'instant : <a href="/console/entraineurs">ajoute-les ici</a>.</p>}
+
+  {vue === "semaine" ? (
+    <div class="semaine">
+      {ORDRE_JOURS.map((j) => {
+        const cs = creneaux.filter((c) => c.jour === j);
+        return (
+          <section class="jour">
+            <h2>{JOURS[j]} <small>{cs.length}</small></h2>
+            {cs.map((c) => (
+              <a class={`cr${c.entraineur_id ? "" : " cr--sans"}`} href={lien({ vue: "groupes", activite: c.activite }) + `#g-${c.groupe_id}`} style={`--c:${couleur[c.activite] ?? "#888"}`}>
+                <span class="cr__h">{heure(c.debut)} – {heure(c.fin)}</span>
+                <b>{c.code ?? c.groupe}</b>
+                <span class="cr__b">{(c.bassin ?? "").replace("Bassin ", "")}{c.note ? ` · ${c.note}` : ""}</span>
+                <span class="cr__e">{c.entraineur ?? "⚠ sans entraîneur"}</span>
+              </a>
+            ))}
+          </section>
+        );
+      })}
+    </div>
+  ) : (
+    <>
+      {parAct.map(({ a, groupes: gs }) => (
+        <section class="act">
+          <h2 style={`--c:${couleur[a.slug] ?? "#888"}`}>{a.emoji} {a.nom} <small>{gs.length} groupe{gs.length > 1 ? "s" : ""}</small></h2>
+          <div class="grs">
+            {gs.map((g) => (
+              <article class={`g${g.actif ? "" : " g--off"}`} id={`g-${g.id}`} style={`--c:${couleur[g.activite] ?? "#888"}`}>
+                <details class="g__fiche">
+                  <summary>
+                    <span class="g__code">{g.code ?? "—"}</span>
+                    <span class="g__nom">{g.code ? g.nom.replace(`${g.code} · `, "") : g.nom}</span>
+                    <span class="g__meta">{g.annee_min ? `nés ${g.annee_min}–${g.annee_max}` : ""} · {euros(g.tarif)} · {g.pris}/{g.places} places{g.attente ? ` · ${g.attente} en attente` : ""}{g.test_requis ? " · test" : ""}{g.actif ? "" : " · fermé"}</span>
+                    <span class="g__jauge"><i style={`width:${g.places ? Math.min(100, (g.pris / g.places) * 100) : 100}%`}></i></span>
+                  </summary>
+                  <form method="post" class="g__form">
+                    <input type="hidden" name="action" value="groupe" /><input type="hidden" name="id" value={g.id} />
+                    <label>Code<input name="code" value={g.code ?? ""} maxlength="16" /></label>
+                    <label class="large">Nom<input name="nom" value={g.nom} required maxlength="90" /></label>
+                    <label>Activité<select name="activite">{ACTIVITES.map((x) => <option value={x.slug} selected={x.slug === g.activite}>{x.nom}</option>)}</select></label>
+                    <label>Nés de<input name="min" type="number" value={g.annee_min ?? ""} /></label>
+                    <label>à<input name="max" type="number" value={g.annee_max ?? ""} /></label>
+                    <label>Tarif €<input name="tarif" inputmode="decimal" value={(g.tarif / 100).toFixed(0)} /></label>
+                    <label>Places<input name="places" type="number" min="0" value={g.places} /></label>
+                    <label class="case"><input type="checkbox" name="test" checked={!!g.test_requis} /> test de niveau</label>
+                    <label class="case"><input type="checkbox" name="actif" checked={!!g.actif} /> ouvert aux inscriptions</label>
+                    <div class="g__btns">
+                      <button class="bouton bouton--contour" type="submit">Enregistrer</button>
+                    </div>
+                  </form>
+                  {g.attente ? <form method="post" class="g__suppr"><input type="hidden" name="action" value="promouvoir" /><input type="hidden" name="groupe" value={g.id} /><button type="submit">Proposer une place au 1er de la liste d'attente ({g.attente})</button></form> : null}
+                  <form method="post" class="g__suppr" onsubmit="return confirm('Supprimer ce groupe ? (fermé s\'il a des inscriptions)')"><input type="hidden" name="action" value="supprimer-groupe" /><input type="hidden" name="id" value={g.id} /><button type="submit">Supprimer le groupe</button></form>
+                </details>
+                <table class="crs">
+                  <thead><tr><th>Jour</th><th>Début</th><th>Fin</th><th>Bassin</th><th>Entraîneur attitré</th><th>Note</th><th></th></tr></thead>
+                  <tbody>
+                    {g.creneaux.map((c: any) => (
+                      <tr class={c.entraineur_id ? "" : "sans"}>
+                        <td><select form={`c-${c.id}`} name="jour">{ORDRE_JOURS.map((j) => <option value={j} selected={j === c.jour}>{JOURS[j]}</option>)}</select></td>
+                        <td><input form={`c-${c.id}`} name="debut" type="time" value={c.debut} required /></td>
+                        <td><input form={`c-${c.id}`} name="fin" type="time" value={c.fin} required /></td>
+                        <td><select form={`c-${c.id}`} name="bassin"><option value="">—</option>{BASSINS.map((b) => <option selected={b === c.bassin}>{b}</option>)}</select></td>
+                        <td><select form={`c-${c.id}`} name="entraineur" class="sel-ent"><option value="">— à attribuer —</option>{entraineurs.map((e) => <option value={e.id} selected={e.id === (c.entraineur_id)}>{e.nom}</option>)}</select></td>
+                        <td><input form={`c-${c.id}`} name="note" value={c.note ?? ""} placeholder="ex. PP 17h–18h" maxlength="60" /></td>
+                        <td class="act-c">
+                          <form method="post" id={`c-${c.id}`}><input type="hidden" name="action" value="creneau" /><input type="hidden" name="id" value={c.id} /><button type="submit" title="Enregistrer">✓</button></form>
+                          <form method="post" onsubmit="return confirm('Supprimer ce créneau ?')"><input type="hidden" name="action" value="supprimer-creneau" /><input type="hidden" name="id" value={c.id} /><input type="hidden" name="groupe" value={g.id} /><button type="submit" title="Supprimer" class="x">✕</button></form>
+                        </td>
+                      </tr>
+                    ))}
+                    <tr class="ajout">
+                      <td><select form={`n-${g.id}`} name="jour">{ORDRE_JOURS.map((j) => <option value={j}>{JOURS[j]}</option>)}</select></td>
+                      <td><input form={`n-${g.id}`} name="debut" type="time" required /></td>
+                      <td><input form={`n-${g.id}`} name="fin" type="time" required /></td>
+                      <td><select form={`n-${g.id}`} name="bassin"><option value="">—</option>{BASSINS.map((b) => <option selected={b === g.creneaux.at(-1)?.bassin}>{b}</option>)}</select></td>
+                      <td><select form={`n-${g.id}`} name="entraineur" class="sel-ent"><option value="">— à attribuer —</option>{entraineurs.map((e) => <option value={e.id} selected={e.id === (g.creneaux.at(-1)?.entraineur_id ?? null)}>{e.nom}</option>)}</select></td>
+                      <td><input form={`n-${g.id}`} name="note" maxlength="60" /></td>
+                      <td class="act-c"><form method="post" id={`n-${g.id}`}><input type="hidden" name="action" value="nouveau-creneau" /><input type="hidden" name="groupe" value={g.id} /><button type="submit" title="Ajouter le créneau" class="plus">＋</button></form></td>
+                    </tr>
+                  </tbody>
+                </table>
+                {g.creneaux.length > 1 && entraineurs.length ? (
+                  <form method="post" class="tous">
+                    <input type="hidden" name="action" value="entraineur-tous" /><input type="hidden" name="groupe" value={g.id} />
+                    <span>Même entraîneur pour tous les créneaux :</span><select name="entraineur"><option value="">— à attribuer —</option>{entraineurs.map((e) => <option value={e.id} selected={e.id === (null)}>{e.nom}</option>)}</select><button class="bouton bouton--contour" type="submit">Appliquer</button>
+                  </form>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
+      <form method="post" class="nouveau">
+        <input type="hidden" name="action" value="nouveau-groupe" />
+        <h2>＋ Nouveau groupe</h2>
+        <label>Activité<select name="activite">{ACTIVITES.map((a) => <option value={a.slug} selected={a.slug === filtreAct}>{a.nom}</option>)}</select></label>
+        <label>Code<input name="code" maxlength="16" placeholder="ex. INI 4A" /></label>
+        <label class="large">Nom<input name="nom" required maxlength="90" placeholder="ex. Initiation 4 (CM1–CM2)" /></label>
+        <label>Nés de<input name="min" type="number" /></label>
+        <label>à<input name="max" type="number" /></label>
+        <label>Tarif €<input name="tarif" inputmode="decimal" value="300" /></label>
+        <label>Places<input name="places" type="number" min="0" value="16" /></label>
+        <label class="case"><input type="checkbox" name="test" /> test de niveau</label>
+        <button class="bouton bouton--soleil" type="submit">Créer puis ajouter ses créneaux</button>
+      </form>
+    </>
+  )}
+</Console>
+<style>
+  h1 em { color: var(--soleil); }
+  .aide { color: var(--doux); font-size: .9rem; max-width: 80ch; } .aide a { color: var(--lagon); }
+  .msg { padding: .8rem 1rem; } .msg.ok { background: rgba(212,255,30,.1); color: var(--soleil); } .msg.ko { background: rgba(255,42,61,.12); color: var(--corail); }
+  .importer { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: center; padding: 1rem 1.2rem; margin: 0 0 1.4rem; background: rgba(212,255,30,.06); border: 1px solid rgba(212,255,30,.3); }
+  .importer p { margin: 0; flex: 1 1 420px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 1px; background: var(--trait); border: 1px solid var(--trait); margin-bottom: 1.2rem; }
+  .kpis div { background: #06080c; padding: .8rem 1rem; display: grid; font-size: .82rem; color: var(--doux); }
+  .kpis b { font: 800 1.6rem var(--titre); color: var(--ocean); } .kpis .alerte b { color: var(--corail); }
+  .barre { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .8rem; align-items: end; border-bottom: 1px solid var(--trait); margin-bottom: 1rem; }
+  .vues { display: flex; gap: .3rem; }
+  .vues a { padding: .6rem 1rem; color: var(--doux); text-decoration: none; font-weight: 700; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  .vues a[aria-current] { color: var(--fort); border-bottom-color: var(--soleil); }
+  .filtres { display: flex; gap: .5rem; padding-bottom: .5rem; }
+  select, input { font: 500 .88rem inherit; padding: .45rem .55rem; border: 1px solid var(--trait); background: var(--surface); color: var(--fort); min-width: 0; }
+  .charge { list-style: none; margin: 0 0 1.4rem; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+  .charge a { display: grid; padding: .5rem .8rem; background: #06080c; border: 1px solid var(--trait); text-decoration: none; color: var(--fort); font-size: .85rem; }
+  .charge span { color: var(--doux); font-size: .75rem; }
+  .act { margin-bottom: 2rem; }
+  .act > h2 { border-left: 4px solid var(--c); padding-left: .7rem; margin: 0 0 .8rem; } .act > h2 small { color: var(--doux); font-size: .8rem; font-weight: 600; }
+  .grs { display: grid; gap: .9rem; }
+  .g { background: #06080c; border: 1px solid var(--trait); border-left: 4px solid var(--c); padding: .8rem 1rem; display: grid; gap: .6rem; scroll-margin-top: 120px; }
+  .g--off { opacity: .55; }
+  .g__fiche summary { display: grid; grid-template-columns: auto 1fr; gap: .1rem .8rem; cursor: pointer; list-style: none; align-items: baseline; }
+  .g__fiche summary::-webkit-details-marker { display: none; }
+  .g__code { font: 800 1.15rem var(--titre); font-style: italic; color: var(--c); grid-row: span 2; min-width: 6.5rem; }
+  .g__nom { font-weight: 700; color: var(--fort); } .g__nom::after { content: " ✎"; color: var(--doux); font-size: .8rem; }
+  .g__meta { color: var(--doux); font-size: .8rem; }
+  .g__jauge { grid-column: 2; height: 3px; background: var(--trait); max-width: 260px; } .g__jauge i { display: block; height: 100%; background: var(--c); }
+  .g__form, .nouveau { display: flex; flex-wrap: wrap; gap: .6rem .8rem; align-items: end; margin-top: .8rem; }
+  .g__form label, .nouveau label { display: grid; gap: .2rem; font: 700 .64rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .g__form input[type=number], .nouveau input[type=number] { width: 6rem; }
+  .large { flex: 1 1 240px; }
+  .case { display: flex !important; align-items: center; gap: .35rem; font: 500 .85rem inherit !important; text-transform: none !important; letter-spacing: 0 !important; color: var(--texte) !important; }
+  .g__btns { display: flex; gap: .5rem; } .g__btns .bouton, .tous .bouton { padding: .4rem .9rem; font-size: .8rem; }
+  .g__suppr { margin-top: .5rem; } .g__suppr button { background: none; border: 0; color: var(--doux); text-decoration: underline; cursor: pointer; font-size: .78rem; }
+  .crs { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  .crs th { text-align: left; font: 700 .62rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); padding: .2rem .3rem; }
+  .crs td { padding: .25rem .3rem; border-top: 1px solid rgba(255,255,255,.05); }
+  .crs td select, .crs td input { width: 100%; }
+  .crs tr.sans .sel-ent { border-color: var(--corail); color: var(--corail); }
+  .crs tr.ajout td { opacity: .7; } .crs tr.ajout:focus-within td { opacity: 1; }
+  .act-c { white-space: nowrap; width: 1%; } .act-c form { display: inline; }
+  .act-c button { background: none; border: 1px solid var(--trait); color: var(--lagon); width: 2rem; height: 2rem; cursor: pointer; }
+  .act-c .x { color: var(--doux); border-color: transparent; } .act-c .x:hover { color: var(--corail); }
+  .act-c .plus { color: var(--soleil); border-color: var(--soleil); }
+  .tous { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; font-size: .8rem; color: var(--doux); }
+  .nouveau { padding: 1rem 1.2rem; border: 1px dashed var(--soleil); background: #06080c; }
+  .nouveau h2 { flex-basis: 100%; margin: 0; font-size: 1.05rem; }
+  .semaine { display: grid; grid-template-columns: repeat(7, minmax(150px, 1fr)); gap: .5rem; overflow-x: auto; }
+  .jour h2 { font-size: .95rem; margin: 0 0 .5rem; position: sticky; top: 0; } .jour h2 small { color: var(--doux); font-weight: 600; }
+  .jour { display: grid; gap: .35rem; align-content: start; }
+  .cr { display: grid; gap: .05rem; padding: .45rem .55rem; background: #06080c; border: 1px solid var(--trait); border-left: 4px solid var(--c); text-decoration: none; color: var(--fort); font-size: .78rem; }
+  .cr:hover { border-color: var(--c); }
+  .cr__h { font: 700 .74rem var(--chrono); color: var(--doux); } .cr b { font-size: .9rem; } .cr__b { color: var(--doux); } .cr__e { color: var(--lagon); font-weight: 600; }
+  .cr--sans .cr__e { color: var(--corail); }
+  @media (max-width: 900px) { .crs thead { display: none; } .crs tr { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .3rem; padding: .4rem 0; border-top: 1px solid var(--trait); } .crs td { border: 0; padding: 0; } .semaine { grid-template-columns: repeat(7, 160px); } }
+</style>

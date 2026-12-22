@@ -84,37 +84,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         </table>
       </div>
       <h2>Groupes & créneaux</h2>
-      <form method="post" class="comiti"><input type="hidden" name="action" value="comiti" /><button class="bouton" type="submit">↻ Reprendre les groupes publiés sur Comiti</button><small>Pour la transition : groupes, créneaux, places et tarifs actuels.</small></form>
-      <div class="groupes">
-        {groupes.map((g) => (
-          <form method="post" class={`g${g.actif ? "" : " g--off"}`}>
-            <input type="hidden" name="id" value={g.id} />
-            <span class="g__act">{ACT[g.activite]?.emoji} {ACT[g.activite]?.nom ?? g.activite}{g.source !== "club" ? <em>{g.source}</em> : null}</span>
-            <strong>{g.nom}</strong>
-            <small>{g.creneau}{g.annee_min ? ` · nés ${g.annee_min}–${g.annee_max}` : ""}</small>
-            <div class="g__jauge"><i style={`width:${g.places ? Math.min(100, (g.pris / g.places) * 100) : 100}%`}></i></div>
-            <small>{g.pris}/{g.places} places · {g.attente} en attente</small>
-            <div class="g__champs">
-              <label>Places<input name="places" type="number" min="0" value={g.places} /></label>
-              <label>Tarif €<input name="tarif" inputmode="decimal" value={(g.tarif / 100).toFixed(2)} /></label>
-            </div>
-            <div class="g__cases"><label><input type="checkbox" name="test" checked={!!g.test_requis} /> test</label><label><input type="checkbox" name="actif" checked={!!g.actif} /> ouvert</label></div>
-            <div class="g__actions"><button class="bouton bouton--abysse" type="submit" name="action" value="groupe">Enregistrer</button>{g.attente > 0 ? <button class="bouton bouton--contour" type="submit" name="action" value="promouvoir">Proposer une place</button> : null}</div>
-          </form>
-        ))}
-        <form method="post" class="g g--nouveau">
-          <input type="hidden" name="action" value="nouveau" />
-          <strong>＋ Nouveau groupe</strong>
-          <label>Activité<select name="activite">{ACTIVITES.map((a) => <option value={a.slug}>{a.nom}</option>)}</select></label>
-          <label>Nom<input name="nom" required /></label>
-          <label>Créneau<input name="creneau" required placeholder="Mercredi 14h – 15h" /></label>
-          <label>Lieu<input name="lieu" /></label>
-          <div class="g__champs"><label>Nés de<input name="min" type="number" /></label><label>à<input name="max" type="number" /></label></div>
-          <div class="g__champs"><label>Places<input name="places" type="number" min="0" value="16" /></label><label>Tarif €<input name="tarif" inputmode="decimal" value="230" /></label></div>
-          <div class="g__cases"><label><input type="checkbox" name="test" /> test de niveau</label></div>
-          <button class="bouton bouton--soleil" type="submit">Créer</button>
-        </form>
-      </div>
+      <p class="lien-creneaux">Les groupes, leurs créneaux, places, tarifs et entraîneurs se gèrent dans <a href="/console/creneaux">🗓 Groupes & créneaux</a> (avec la liste d'attente).</p>
     </div>
   </section>
 </Console>
