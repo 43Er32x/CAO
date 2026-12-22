@@ -4,6 +4,7 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
+import "../../lib/relais.mjs";
 import { trierEpreuves, epreuveLongue as epreuveLongueFr, NAGES } from "../../lib/chronos.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr as dateFrFr } from "../../lib/nageur";
 import { langueDe, traducteur, traduireEpreuve, traduireNage, dateLongue } from "../../lib/i18n";
@@ -30,6 +31,24 @@ const genre = sexe === "F" ? t("Dames", "Women") : t("Messieurs", "Men");
 const anneeCourante = new Date().getFullYear();
 const tient = (d: string) => { const n = anneeCourante - Number(d.slice(0, 4)); return n >= 2 ? t(`depuis ${n} ans`, `for ${n} years`) : null; };
 const sousTitre = `${genre} · ${t(`bassin de ${bassin} m`, `${bassin} m pool`)} · ${age ? t(`à ${age} ans`, `age ${age}`) : t("toutes catégories", "all ages")}`;
+// Records en relais : meilleur temps d'équipe par épreuve et bassin (Dames ou Messieurs selon le sexe choisi, et Mixtes)
+const ORDRE_NAGES = ["Nage Libre", "Dos", "Brasse", "Papillon", "Papillon-Dos", "4 Nages", "4 Nages Individuel"];
+const NAGES_RELAIS_EN: Record<string, string> = { "Nage Libre": "freestyle", Dos: "backstroke", Brasse: "breaststroke", Papillon: "butterfly", "Papillon-Dos": "butterfly-backstroke", "4 Nages": "medley", "4 Nages Individuel": "individual medley" };
+const decoupe = (e: string) => { const m = /^(\d+)x(\d+) (.+?) (Dames|Messieurs|Mixtes)$/.exec(e); return m ? { n: Number(m[1]), d: Number(m[2]), nage: m[3], genre: m[4] } : { n: 0, d: 0, nage: e, genre: "" }; };
+const nomRelais = (e: string) => { const x = decoupe(e); if (!x.n) return e; return langue === "en" ? `${x.n} × ${x.d} m ${NAGES_RELAIS_EN[x.nage] ?? x.nage}` : `${x.n} × ${x.d} m ${x.nage.toLowerCase()}`; };
+const trierRelais = (a: any, b: any) => { const x = decoupe(a.epreuve), y = decoupe(b.epreuve); return (ORDRE_NAGES.indexOf(x.nage) + 99) % 99 - (ORDRE_NAGES.indexOf(y.nage) + 99) % 99 || x.d - y.d || x.n - y.n; };
+const membresRelais = db.prepare(`SELECT m.ordre, m.iuf, m.nom, m.partiel, n.masque, n.etoile FROM relais_membres m LEFT JOIN nageurs n ON n.iuf = m.iuf WHERE m.relais_id = ? ORDER BY m.ordre`);
+const recordsRelais = (genre: string) => (db.prepare(`SELECT * FROM (
+    SELECT r.id, r.epreuve, r.temps, r.centiemes, r.points, c.date, c.lieu, c.titre,
+      ROW_NUMBER() OVER (PARTITION BY r.epreuve ORDER BY r.centiemes, c.date) rang
+    FROM relais r JOIN competitions c ON c.idcpt = r.idcpt
+    WHERE c.bassin = ? AND r.centiemes > 0 AND r.epreuve LIKE ?
+      -- Équipe complète et temps plausible (au moins 20 s par 50 m) : écarte les relais mal lus sur l'extranat
+      AND (SELECT COUNT(*) FROM relais_membres m WHERE m.relais_id = r.id) = CAST(substr(r.epreuve, 1, instr(r.epreuve, 'x') - 1) AS INTEGER)
+      AND r.centiemes >= 40 * CAST(substr(r.epreuve, 1, instr(r.epreuve, 'x') - 1) AS INTEGER) * CAST(substr(r.epreuve, instr(r.epreuve, 'x') + 1, instr(r.epreuve, ' ') - instr(r.epreuve, 'x') - 1) AS INTEGER))
+  WHERE rang = 1`).all(bassin, `% ${genre}`) as any[]).map((r) => ({ ...r, equipe: membresRelais.all(r.id) as any[] })).sort(trierRelais);
+const relaisGenre = age ? [] : recordsRelais(sexe === "F" ? "Dames" : "Messieurs");
+const relaisMixtes = age ? [] : recordsRelais("Mixtes");
 const maj = (db.prepare("SELECT fin FROM synchros WHERE fin IS NOT NULL ORDER BY id DESC LIMIT 1").get() as any)?.fin;
 const majTexte = maj ? t(` Dernière mise à jour : ${dateFr(maj.slice(0, 10))}.`, ` Last updated: ${new Date(maj.slice(0, 10)).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`) : "";
 Astro.response.headers.set("Cache-Control", "no-cache");
@@ -78,6 +97,32 @@ Astro.response.headers.set("Cache-Control", "no-cache");
           </table>
         </div>
       ) : <p class="vide">{t("Aucun chrono enregistré pour cette sélection.", "No times recorded for this selection.")}</p>}
+      {age ? null : [[relaisGenre, t(`Relais ${genre.toLowerCase()}`, `${genre}'s relays`)], [relaisMixtes, t("Relais mixtes", "Mixed relays")]].map(([liste, titre]: any) => liste.length ? (
+        <>
+          <h2 class="titre-t titre-t--relais">{titre} · {t(`bassin de ${bassin} m`, `${bassin} m pool`)}</h2>
+          <div class="table-defile">
+            <table class="trec">
+              <thead><tr><th>{t("Relais", "Relay")}</th><th class="d">Record</th><th>{t("Équipe", "Team")}</th><th>Date</th><th>{t("Lieu", "Venue")}</th></tr></thead>
+              <tbody>
+                {liste.map((r: any) => (
+                  <tr id={`r-${r.epreuve.replace(/\W+/g, "-")}`} class={r.epreuve === cible ? "cible" : undefined}>
+                    <td><b>{nomRelais(r.epreuve)}</b></td>
+                    <td class="d temps">{sansZero(r.temps)}<small>{r.points ? `${r.points} pts` : ""}</small></td>
+                    <td class="equipe">
+                      <ol>{r.equipe.map((m: any) => (
+                        <li>{m.masque || m.etoile ? <span class="masque">{t("Fiche masquée", "Hidden profile")}</span> : m.etoile === null && m.masque === 0 ? <a href={`/nageurs/${m.iuf}`}>{prenomDe(m.nom)} {nomDeFamille(m.nom)}</a> : <span>{prenomDe(m.nom)} {nomDeFamille(m.nom)}</span>}{m.partiel ? <small>{sansZero(m.partiel)}</small> : null}</li>
+                      ))}</ol>
+                    </td>
+                    <td class="date">{dateFr(r.date)}{tient(r.date) ? <small>{tient(r.date)}</small> : null}</td>
+                    <td class="lieu">{r.lieu}<small>{(r.titre ?? "").replace(/&amp;/g, "&")}</small></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null)}
+      {age ? <p class="note">{t("Les records en relais sont toutes catégories : choisis « Toutes catégories » pour les voir.", "Relay records are open records: choose “All ages” to see them.")}</p> : null}
       <p class="note">{t("Seuls les chronos FFN nagés sous les couleurs du CAO comptent ; l'historique en ligne de la FFN commence vers 2000. L'âge est celui de l'année de la course.", "Only FFN times swum in CAO colours count; the FFN's online history starts around 2000. Age is the swimmer's age in the year of the race.")}{majTexte}</p>
     </div>
   </section>
@@ -108,5 +153,11 @@ Astro.response.headers.set("Cache-Control", "no-cache");
   .trec tr { scroll-margin-top: 7rem; }
   .note { color: var(--doux); font-size: .8rem; margin-top: 1.5rem; }
   .vide { color: var(--doux); }
+  .titre-t--relais { margin-top: 2.8rem; }
+  .equipe ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, max-content); gap: .25rem 1.8rem; }
+  .equipe li { display: flex; gap: .45rem; align-items: baseline; white-space: nowrap; }
+  .equipe li small { display: inline !important; font-family: var(--chrono); }
+  .equipe .masque { color: var(--doux); font-style: italic; }
+  @media (max-width: 640px) { .equipe ol { grid-template-columns: 1fr; } }
   @media (max-width: 640px) { .trec .lieu, .trec th:last-child { display: none; } .trec td, .trec th { padding: .6rem .5rem; } .trec td:first-child small { display: none; } }
 </style>
