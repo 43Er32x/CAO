@@ -20,7 +20,9 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const a = String(f.get("action"));
   if (a === "statut" && Object.keys(STATUTS).includes(String(f.get("statut")))) {
     const st = String(f.get("statut"));
-    db.prepare("UPDATE inscriptions SET statut = ?, paye_le = CASE WHEN ? = 'payee' THEN COALESCE(paye_le, datetime('now')) ELSE paye_le END, paiement = CASE WHEN ? = 'payee' THEN COALESCE(paiement, 'club') ELSE paiement END WHERE id = ?").run(st, st, st, Number(f.get("id")));
+    db.prepare("UPDATE inscriptions SET statut = ?, paye_le = CASE WHEN ? = 'payee' THEN COALESCE(paye_le, datetime('now')) ELSE paye_le END, paiement = CASE WHEN ? = 'payee' THEN COALESCE(paiement, 'club') WHEN paiement = 'permanence' THEN paiement ELSE NULL END WHERE id = ?").run(st, st, st, Number(f.get("id")));
+    // Retour en arrière (plus « payée ») : la date de paiement n'a plus de sens
+    if (st !== "payee") db.prepare("UPDATE inscriptions SET paye_le = NULL WHERE id = ?").run(Number(f.get("id")));
     message = "Statut mis à jour.";
   }
   if (a === "groupe") {

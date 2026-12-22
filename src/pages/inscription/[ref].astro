@@ -22,6 +22,10 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
     if (mode === "permanence") { db.prepare("UPDATE inscriptions SET paiement = 'permanence' WHERE id = ?").run(i.id); message = "Noté : règle à la permanence (chèque, espèces, chèques ANCV, Pass'Sport) sous 7 jours."; }
     else if (MODE_DEMO) { db.prepare("UPDATE inscriptions SET statut = 'payee', paiement = ?, paye_le = datetime('now') WHERE id = ?").run(mode === "cb3" ? "cb3 (démo)" : "cb (démo)", i.id); message = "Paiement de démonstration accepté : inscription validée !"; }
   }
+  // Changer d'avis : payer en ligne plutôt qu'à la permanence
+  if (action === "en-ligne" && i.statut === "a_payer") { db.prepare("UPDATE inscriptions SET paiement = NULL WHERE id = ?").run(i.id); }
+  // Démonstration : simuler la validation du test par l'entraîneur pour pouvoir aller jusqu'au paiement
+  if (action === "test-ok" && MODE_DEMO && i.statut === "test") { db.prepare("UPDATE inscriptions SET statut = 'a_payer', paiement = NULL WHERE id = ?").run(i.id); message = "Test validé (démonstration) : tu peux régler l'inscription."; }
   if (action === "annuler" && ["attente", "test", "a_payer"].includes(i.statut)) { db.prepare("UPDATE inscriptions SET statut = 'annulee' WHERE id = ?").run(i.id); message = "Inscription annulée."; }
   i = charger();
 }
@@ -45,7 +49,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <ol class="parcours">{ETAPES.map(([e, ok]) => <li class={ok ? "ok" : ""}><span>{ok ? "✓" : ""}</span>{e}</li>)}</ol>
         ) : null}
 
-        {i.statut === "a_payer" && !i.paiement && (
+        {i.statut === "a_payer" && i.paiement !== "permanence" && (
           <form method="post" class="carte paiement">
             <input type="hidden" name="action" value="payer" />
             <h2>Régler {euros(i.montant)}</h2>
@@ -56,8 +60,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             <button class="bouton bouton--soleil" type="submit">Continuer</button>
           </form>
         )}
-        {i.statut === "a_payer" && i.paiement === "permanence" && <div class="carte"><h2>À régler à la permanence</h2><p>{CLUB.permanence}, {CLUB.permanenceLieu}. Apporte la référence <b>{i.reference}</b>.</p></div>}
-        {i.statut === "test" && <div class="carte"><h2>🏊 Test de niveau</h2><p>Le groupe <b>{i.groupe}</b> demande un test. Viens au prochain créneau de tests avec maillot, bonnet et lunettes ; l'entraîneur valide la place et tu reçois le lien de paiement dans ton espace.</p></div>}
+        {i.statut === "a_payer" && i.paiement === "permanence" && <div class="carte"><h2>À régler à la permanence</h2><p>{CLUB.permanence}, {CLUB.permanenceLieu}. Apporte la référence <b>{i.reference}</b>.</p><form method="post"><input type="hidden" name="action" value="en-ligne" /><button class="bouton bouton--contour" type="submit">Payer en ligne plutôt</button></form></div>}
+        {i.statut === "test" && <div class="carte"><h2>🏊 Test de niveau</h2><p>Le groupe <b>{i.groupe}</b> demande un test. Viens au prochain créneau de tests avec maillot, bonnet et lunettes ; l'entraîneur valide la place et tu reçois le lien de paiement dans ton espace.</p>{MODE_DEMO ? <form method="post" class="demo-test"><input type="hidden" name="action" value="test-ok" /><p class="demo">Démonstration : simule la validation du test par l'entraîneur.</p><button class="bouton bouton--soleil" type="submit">Test validé, passer au paiement</button></form> : null}</div>}
         {i.statut === "attente" && <div class="carte"><h2>⏳ Liste d'attente</h2><p>Le groupe est complet. Dès qu'une place se libère, le club te la propose ici ; rien à payer d'ici là.</p><p>Rang actuel : <b>{(db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente' AND id <= ?").get(i.groupe_id, i.saison, i.id) as any).n}</b></p></div>}
         {i.statut === "payee" && (
           <div class="carte attestation" id="attestation">

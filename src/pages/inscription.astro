@@ -52,6 +52,8 @@ if (compte && Astro.request.method === "POST") {
         const deja = (db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE compte_id = ? AND saison = ? AND statut != 'annulee'").get(compte.id, saison) as any).n;
         const montant = Math.round(groupe.tarif * (deja >= 1 ? 0.9 : 1));
         const ref = nouvelleReference();
+        // Une inscription annulée dans le même groupe est remplacée (contrainte : une ligne par membre, groupe et saison)
+        db.prepare("DELETE FROM inscriptions WHERE membre_id = ? AND groupe_id = ? AND saison = ? AND statut = 'annulee'").run(membre.id, groupe.id, saison);
         db.prepare(`INSERT INTO inscriptions (reference, compte_id, membre_id, groupe_id, saison, statut, montant, certificat_requis, droit_image, autorisation_parentale, contact_urgence)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(ref, compte.id, membre.id, groupe.id, saison, statut, montant, f.get("sante") === "oui" ? 1 : 0, f.get("image") ? 1 : 0, mineur ? 1 : null, urgence);
         return Astro.redirect(`/inscription/${ref}`, 303);
