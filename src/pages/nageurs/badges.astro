@@ -3,7 +3,7 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
-import { prenomDe, nomDeFamille, saisonCourante } from "../../lib/nageur";
+import { nomDeFamille, saisonCourante } from "../../lib/nageur";
 import { statsBadges, SEUIL_GROS, SERIE_MIN, ANS_RETOUR } from "../../lib/chronos.mjs";
 
 const saison = saisonCourante();
@@ -15,15 +15,6 @@ const pct = (nb: number) => { const p = (nb / sb.total) * 100; return `${p < 1 ?
 const infos = new Map((db.prepare("SELECT iuf, nom, annee, sexe FROM nageurs WHERE masque = 0 AND etoile IS NULL").all() as any[]).map((n) => [n.iuf, n]));
 const liste = (iufs: string[]) => iufs.map((i) => infos.get(i)).filter(Boolean).sort((a: any, b: any) => nomDeFamille(a.nom).localeCompare(nomDeFamille(b.nom), "fr"));
 
-// Doyen / benjamin de la saison (même règle que sur les fiches)
-const extremes = (sexe: string) => db.prepare("SELECT MIN(annee) vieux, MAX(annee) jeune FROM nageurs WHERE sexe = ? AND etoile IS NULL AND masque = 0 AND annee > 1900 AND cao_fin >= ? AND (club IS NULL OR club = 'CA ORSAY')").get(sexe, debutSaison) as any;
-const ages: any[] = [];
-for (const sexe of ["F", "M"]) {
-  const e = extremes(sexe);
-  if (!e?.vieux) continue;
-  const de = (annee: number) => db.prepare("SELECT iuf, nom, annee, sexe FROM nageurs WHERE sexe = ? AND annee = ? AND etoile IS NULL AND masque = 0 AND cao_fin >= ? AND (club IS NULL OR club = 'CA ORSAY')").all(sexe, annee, debutSaison) as any[];
-  ages.push({ sexe, doyens: de(e.vieux), benjamins: de(e.jeune) });
-}
 const saisonQ = (db.prepare("SELECT MAX(saison) s FROM qualifs").get() as any)?.s ?? null;
 const qualifies = saisonQ ? liste((db.prepare("SELECT DISTINCT q.iuf FROM qualifs q JOIN nageurs n ON n.iuf = q.iuf WHERE q.saison = ? AND n.actif = 1 AND n.cao_fin IS NOT NULL", ).all(saisonQ) as any[]).map((r) => r.iuf)) : [];
 const verifies = (db.prepare("SELECT COUNT(DISTINCT l.iuf) n FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf WHERE l.statut = 'valide' AND n.masque = 0").get() as any).n;
@@ -49,10 +40,9 @@ const chronos = [
   { libelle: "📈 −12 %", classe: "bdg-c bdg-c--gros", nom: "Grosse progression", regle: `Record perso amélioré d'au moins ${Math.round(SEUIL_GROS * 100)} % d'un coup.`, nb: sb.gros },
   { libelle: `🔥 ×${SERIE_MIN}`, classe: "bdg-c bdg-c--serie", nom: "En série", regle: `Record perso battu sur ${SERIE_MIN} compétitions d'affilée ou plus dans la même épreuve.`, nb: sb.serie },
 ];
-const nomCourt = (n: any) => `${prenomDe(n.nom)} ${nomDeFamille(n.nom)}`;
 ---
 <Base titre="Les badges" description="Tous les badges des fiches nageurs du CAO : règles, rareté et détenteurs.">
-  <Tete surtitre="Fiches nageurs" titre="Les <em>badges.</em>" intro={`Tous les badges qu'on peut gagner sur sa fiche, avec leur règle et leur rareté parmi les ${sb.total} nageurs passés par le CAO, anciens compris. Calculés automatiquement à partir des résultats FFN.`} />
+  <Tete surtitre="Fiches nageurs" titre="Les <em>badges.</em>" intro={`Tous les badges qu'on peut gagner sur sa fiche, avec leur règle et leur rareté parmi les ${sb.total} nageurs passés par le CAO, anciens compris. Qui les a ? À vous de les découvrir sur les fiches !`} />
   <section class="section section--ecume">
     <div class="conteneur">
       <nav class="vues"><a href="/nageurs">← Les nageurs</a></nav>
@@ -66,7 +56,6 @@ const nomCourt = (n: any) => `${prenomDe(n.nom)} ${nomDeFamille(n.nom)}`;
             <h3>{b.e} {b.nom}</h3>
             <p>{b.regle}</p>
             <p class="bd-nb">{b.nb} nageur{b.nb > 1 ? "s" : ""} sur {sb.total}</p>
-            {b.qui.length ? <ul class="bd-qui">{b.qui.map((n: any) => <li><a href={`/nageurs/${n.iuf}`} class={`bd-n bd-n--${n.sexe ?? "x"}`}>{nomCourt(n)}</a></li>)}</ul> : null}
           </article>
         ))}
       </div>
@@ -83,10 +72,6 @@ const nomCourt = (n: any) => `${prenomDe(n.nom)} ${nomDeFamille(n.nom)}`;
             {b.fidele ? (
               <ol class="bd-fidele">{sb.fidele.slice(0, 10).map((nb: number, k: number) => <li><span>{k + 1}{k === 9 ? "+" : ""}</span><i style={`width:${Math.max(2, (nb / sb.total) * 100)}%`}></i><b>{nb}</b></li>)}</ol>
             ) : null}
-            {b.unique ? (
-              <ul class="bd-qui">{ages.flatMap((a) => a[b.unique]).map((n: any) => <li><a href={`/nageurs/${n.iuf}`} class={`bd-n bd-n--${n.sexe ?? "x"}`}>{nomCourt(n)} <small>{n.annee}</small></a></li>)}</ul>
-            ) : null}
-            {b.qui?.length && b.qui.length <= 40 ? <ul class="bd-qui">{b.qui.map((n: any) => <li><a href={`/nageurs/${n.iuf}`} class={`bd-n bd-n--${n.sexe ?? "x"}`}>{nomCourt(n)}</a></li>)}</ul> : null}
           </article>
         ))}
       </div>
@@ -110,11 +95,6 @@ const nomCourt = (n: any) => `${prenomDe(n.nom)} ${nomDeFamille(n.nom)}`;
   .bd p { color: var(--doux); font-size: .9rem; margin: 0 0 .4rem; }
   .bd-rar { font: 900 1.4rem var(--titre); color: var(--soleil); white-space: nowrap; }
   .bd .bd-nb { font: .75rem var(--chrono); color: var(--lagon); }
-  .bd-qui { list-style: none; padding: 0; margin: .6rem 0 0; display: flex; flex-wrap: wrap; gap: .3rem; }
-  .bd-n { display: inline-block; padding: .2rem .5rem; background: var(--surface-2); border-left: 2px solid var(--lagon); color: var(--texte); text-decoration: none; font-size: .8rem; }
-  .bd-n--F { border-left-color: var(--corail); }
-  .bd-n:hover { outline: 1px solid var(--soleil); }
-  .bd-n small { color: var(--doux); }
   .bd-fidele { list-style: none; padding: 0; margin: .6rem 0 0; display: grid; gap: .2rem; }
   .bd-fidele li { display: grid; grid-template-columns: 1.6rem 1fr 2.4rem; align-items: center; gap: .4rem; font-size: .75rem; color: var(--doux); }
   .bd-fidele i { display: block; height: .55rem; background: linear-gradient(90deg, #3b74ff, #00c8ff); }
