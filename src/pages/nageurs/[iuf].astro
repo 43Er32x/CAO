@@ -9,7 +9,7 @@ import Progression from "../../components/Progression.astro";
 import Partage from "../../components/Partage.astro";
 import { derniereCompetitionNageur, epreuveCourte, ecart } from "../../lib/actus.mjs";
 import { groupesDuNageur } from "../../lib/groupes.mjs";
-import { chronosNageur, trierEpreuves, saisonDe, NAGES, assurerHistorique, recordsClub, badgeClub, statsBadges, rarete, estJackpot, retourDe, ANS_RETOUR } from "../../lib/chronos.mjs";
+import { chronosNageur, trierEpreuves, saisonDe, NAGES, assurerHistorique, recordsClub, badgeClub, statsBadges, rarete, estJackpot, estPilePoil, retourDe, ANS_RETOUR } from "../../lib/chronos.mjs";
 import { relaisDuNageur } from "../../lib/relais.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr, categorie, saisonCourante } from "../../lib/nageur";
 
@@ -90,6 +90,7 @@ const doyen = extremes && n.annee === extremes.vieux, benjamin = extremes && n.a
 // Badges rigolos : Jackpot (chrono à un seul chiffre répété) et Le retour (plus de 10 ans sans compétition)
 const mesTemps = db.prepare("SELECT temps, epreuve, bassin, date FROM chronos WHERE iuf = ? ORDER BY date").all(iuf) as any[];
 const jackpots = mesTemps.filter((l) => estJackpot(l.temps));
+const pilesPoil = mesTemps.filter((l) => estPilePoil(l.temps));
 const retour = retourDe(mesTemps.map((l) => l.date));
 const anneeFr = (d: string) => d.slice(0, 4);
 const ordreEtoiles = (db.prepare("SELECT iuf FROM nageurs WHERE etoile IS NOT NULL").all() as any[]).map((r) => r.iuf);
@@ -224,7 +225,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             {profil.instagram ? <a href={`https://www.instagram.com/${profil.instagram}/`} target="_blank" rel="noopener nofollow" class="res res--insta"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1" fill="currentColor"/></svg>@{profil.instagram}</a> : null}
           </p>
         ) : null}
-        {verifiee || qualifRecente || nbRCabs || saisonsCAO || doyen || benjamin || stars.length || jackpots.length || retour ? (
+        {verifiee || qualifRecente || nbRCabs || saisonsCAO || doyen || benjamin || stars.length || jackpots.length || retour || pilesPoil.length ? (
           <p class="profil__rc">
             {verifiee ? <span class="bdg bdg--verif" title="Fiche liée au compte du nageur ou d'un parent, identité vérifiée par le club">✓ PROFIL VÉRIFIÉ</span> : null}
             {qualifRecente ? <a href="/competition" class="bdg bdg--qualif" title={`Dans l'annuaire des qualifiés FFN ${qualifRecente - 1}-${qualifRecente} : ${champsRecents.map((q) => `${q.competition} (${JSON.parse(q.epreuves).join(", ")})`).join(" ; ")}. ${saisonsQualif.length > 1 ? `Qualifié${n.sexe === "F" ? "e" : ""} sur ${saisonsQualif.length} saisons : ${saisonsQualif.map((s) => `${s - 1}-${String(s).slice(2)}`).join(" ; ")}. ` : ""}${rar(sb.qualifies[qualifRecente])}`}>🏆 {n.sexe === "F" ? "QUALIFIÉE" : "QUALIFIÉ"} {qualifRecente - 1}-{String(qualifRecente).slice(2)}{champsRecents.length > 1 ? ` · ${champsRecents.length} CHAMPIONNATS` : ` · ${champsRecents[0].competition.toUpperCase()}`}</a> : null}
@@ -234,6 +235,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             {benjamin ? <span class="bdg bdg--age" title={`${n.sexe === "F" ? "La nageuse la plus jeune" : "Le nageur le plus jeune"} du CAO en compétition cette saison. Badge unique : un${n.sexe === "F" ? "e seule nageuse" : " seul nageur"} (ou ex aequo) sur ${sb.total}`}>🐣 {n.sexe === "F" ? "BENJAMINE" : "BENJAMIN"} DU CAO</span> : null}
             {stars.length ? <a class="bdg bdg--star" href={`/nageurs/comparer?a=${iuf}&b=${stars[0].iuf}&bassin=${stars[0].bassin}&age=${stars[0].age}`} title={`Plus rapide que ${nomStar(stars[0].nom)} au même âge (${stars[0].epreuve} ${stars[0].bassin} m à ${stars[0].age} ans). ${rar(sb.star)}`}>⭐ COMME UNE STAR</a> : null}
             {jackpots.length ? <span class="bdg bdg--fun" title={`Chrono fait d'un seul chiffre répété : ${jackpots.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${l.bassin} m, ${anneeFr(l.date)})`).join(" ; ")}. ${rar(sb.jackpot)}`}>🎰 JACKPOT{jackpots.length > 1 ? ` ×${jackpots.length}` : ""}</span> : null}
+            {pilesPoil.length ? <span class="bdg bdg--fun" title={`Chrono pile à la minute : ${pilesPoil.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${l.bassin} m, ${anneeFr(l.date)})`).join(" ; ")}. ${rar(sb.pilepoil)}`}>🎯 PILE POIL{pilesPoil.length > 1 ? ` ×${pilesPoil.length}` : ""}</span> : null}
             {retour ? <span class="bdg bdg--fun" title={`Revenu${n.sexe === "F" ? "e" : ""} en compétition en ${anneeFr(retour.a)} après ${Math.floor(retour.ans)} ans sans nager (dernière course en ${anneeFr(retour.de)}). ${rar(sb.retour)}`}>🔁 LE RETOUR · {Math.floor(retour.ans)} ANS</span> : null}
           </p>
         ) : null}
@@ -297,7 +299,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               </ul>
               <a class="lien-onglet" href="?onglet=progression">Voir sa progression →</a>
             </div>
-            {saisonsCAO || doyen || benjamin || stars.length || jackpots.length || retour ? (
+            {saisonsCAO || doyen || benjamin || stars.length || jackpots.length || retour || pilesPoil.length ? (
               <div class="carte carte--badges">
                 <h3>🎖 Badges</h3>
                 <p class="bdg-titre">Fidèle au CAO <span>{saisonsCAO} saison{saisonsCAO > 1 ? "s" : ""}</span></p>
@@ -305,6 +307,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                 {doyen ? <p class="bdg-ligne">🦉 <b>{n.sexe === "F" ? "Doyenne" : "Doyen"} du CAO</b> : {n.sexe === "F" ? "la nageuse la plus âgée" : "le nageur le plus âgé"} en compétition cette saison.</p> : null}
                 {benjamin ? <p class="bdg-ligne">🐣 <b>{n.sexe === "F" ? "Benjamine" : "Benjamin"} du CAO</b> : {n.sexe === "F" ? "la nageuse la plus jeune" : "le nageur le plus jeune"} en compétition cette saison.</p> : null}
                 {jackpots.length ? <p class="bdg-ligne">🎰 <b title={rar(sb.jackpot)}>Jackpot</b> : {jackpots.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${anneeFr(l.date)})`).join(", ")}, un chrono fait d'un seul chiffre.</p> : null}
+                {pilesPoil.length ? <p class="bdg-ligne">🎯 <b title={rar(sb.pilepoil)}>Pile poil</b> : {pilesPoil.map((l) => `${sansZero(l.temps)} au ${l.epreuve} (${anneeFr(l.date)})`).join(", ")}, un chrono pile à la minute.</p> : null}
                 {retour ? <p class="bdg-ligne">🔁 <b title={rar(sb.retour)}>Le retour</b> : revenu{n.sexe === "F" ? "e" : ""} en compétition en {anneeFr(retour.a)} après {Math.floor(retour.ans)} ans sans nager.</p> : null}
                 {stars.length ? (
                   <div class="bdg-ligne">⭐ <b title={rar(sb.star)}>Comme une star</b> : plus rapide au même âge que
