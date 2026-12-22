@@ -10,6 +10,25 @@ const epreuves = saison ? (db.prepare("SELECT SUM(json_array_length(epreuves)) n
 const records = (db.prepare("SELECT COUNT(*) n FROM progres WHERE vu_le > datetime('now', '-30 days')").get() as any).n;
 const maj = (db.prepare("SELECT fin FROM synchros WHERE fin IS NOT NULL ORDER BY id DESC LIMIT 1").get() as any)?.fin;
 const max = Math.max(1, ...parCompet.map((c) => c.nageurs));
+// Médailles : 1res, 2es et 3es places aux classements FFN (individuel + relais), depuis les premiers résultats enregistrés
+const indiv = db.prepare("SELECT SUM(place = 1) o, SUM(place = 2) a, SUM(place = 3) b FROM courses").get() as any;
+const rel = db.prepare("SELECT SUM(place = 1) o, SUM(place = 2) a, SUM(place = 3) b FROM relais").get() as any;
+const premiere = (db.prepare("SELECT MIN(c.date) d FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE c.date IS NOT NULL").get() as any)?.d;
+const medailles = [
+  { e: "🥇", nom: "Or", classe: "or", i: indiv.o ?? 0, r: rel.o ?? 0 },
+  { e: "🥈", nom: "Argent", classe: "argent", i: indiv.a ?? 0, r: rel.a ?? 0 },
+  { e: "🥉", nom: "Bronze", classe: "bronze", i: indiv.b ?? 0, r: rel.b ?? 0 },
+];
+const totalMed = medailles.reduce((s, m) => s + m.i + m.r, 0);
+const SAISON_SQL = "CASE WHEN substr(c.date, 6, 2) >= '09' THEN CAST(substr(c.date, 1, 4) AS INTEGER) + 1 ELSE CAST(substr(c.date, 1, 4) AS INTEGER) END";
+const parSaisonMed = new Map<number, any>();
+for (const t of ["courses", "relais"]) for (const r of db.prepare(`SELECT ${SAISON_SQL} s, SUM(place = 1) o, SUM(place = 2) a, SUM(place = 3) b FROM ${t} x JOIN competitions c ON c.idcpt = x.idcpt WHERE c.date IS NOT NULL GROUP BY s`).all() as any[]) {
+  const m = parSaisonMed.get(r.s) ?? { s: r.s, o: 0, a: 0, b: 0 };
+  m.o += r.o ?? 0; m.a += r.a ?? 0; m.b += r.b ?? 0; parSaisonMed.set(r.s, m);
+}
+const saisonsMed = [...parSaisonMed.values()].sort((a, b) => b.s - a.s).slice(0, 8);
+const maxMed = Math.max(1, ...saisonsMed.map((m) => m.o + m.a + m.b));
+const fr = (n: number) => n.toLocaleString("fr-FR");
 Astro.response.headers.set("Cache-Control", "no-cache");
 ---
 <Base titre="En compétition">
@@ -24,6 +43,29 @@ Astro.response.headers.set("Cache-Control", "no-cache");
       <h2>Qualifiés par championnat.</h2>
       <ul class="barres">{parCompet.map((c, i) => <li data-reveler style={`--i:${i}`}><span>{c.competition}</span><i style={`--l:${(c.nageurs / max) * 100}%`}></i><b>{c.nageurs}</b></li>)}</ul>
       {parCompet.length === 0 ? <p class="intro">Les données arrivent à la prochaine mise à jour.</p> : null}
+      <h2>Les médailles du club.</h2>
+      <p class="intro">{fr(totalMed)} podiums FFN{premiere ? ` depuis ${new Date(premiere).getFullYear()}` : ""}, en individuel et en relais.</p>
+      <div class="med">
+        {medailles.map((m, i) => (
+          <div class={`med__t med__t--${m.classe}`} data-reveler style={`--i:${i}`}>
+            <span class="med__e">{m.e}</span>
+            <strong>{fr(m.i + m.r)}</strong>
+            <span class="med__nom">{m.nom}</span>
+            <small>{fr(m.i)} en individuel · {fr(m.r)} en relais</small>
+          </div>
+        ))}
+      </div>
+      <h3 class="med__h">Saison par saison</h3>
+      <ul class="med__saisons">
+        {saisonsMed.map((m) => (
+          <li>
+            <span>{m.s - 1}-{String(m.s).slice(2)}</span>
+            <i style={`--l:${((m.o + m.a + m.b) / maxMed) * 100}%`}><em class="o" style={`flex:${m.o}`}></em><em class="a" style={`flex:${m.a}`}></em><em class="b" style={`flex:${m.b}`}></em></i>
+            <b>🥇 {m.o} · 🥈 {m.a} · 🥉 {m.b}</b>
+          </li>
+        ))}
+      </ul>
+      <p class="note med__note">Une médaille = une 1re, 2e ou 3e place à un classement FFN (finale, séries ou classement par âge), toutes compétitions confondues, du meeting départemental au championnat de France.</p>
       <div class="appel carte">
         <div><h3>Tu es parent d'un nageur du CAO ?</h3><p>Crée ton espace pour suivre ses records personnels, ses progrès et ses qualifications, automatiquement.</p></div>
         <a class="bouton bouton--soleil" href="/compte?mode=creer">Créer mon espace <span class="fleche">→</span></a>
@@ -43,5 +85,21 @@ Astro.response.headers.set("Cache-Control", "no-cache");
   .barres b { font-family: var(--titre); font-size: 1.5rem; color: var(--ocean); }
   .appel { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1.5rem; background: var(--surface-2); box-shadow: none; }
   .note { color: var(--doux); font-size: .85rem; margin-top: 2rem; }
-  @media (max-width: 800px) { .kpi { grid-template-columns: 1fr; } .barres li { grid-template-columns: 1fr 3rem; } .barres i { grid-column: 1 / -1; grid-row: 2; } }
+  .med { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin: 1.5rem 0 2.5rem; }
+  .med__t { padding: 1.8rem 2rem; border-radius: var(--rayon); background: var(--surface); border: 1px solid var(--trait); border-top: 4px solid; display: grid; gap: .2rem; }
+  .med__t--or { border-top-color: #f5c842; } .med__t--argent { border-top-color: #c9d3e0; } .med__t--bronze { border-top-color: #d08a4e; }
+  .med__e { font-size: 2.2rem; line-height: 1; }
+  .med__t strong { font-family: var(--titre); font-size: clamp(3rem, 6vw, 5rem); line-height: 1; letter-spacing: -.04em; }
+  .med__t--or strong { color: #f5c842; } .med__t--argent strong { color: #dfe6ef; } .med__t--bronze strong { color: #e09a5e; }
+  .med__nom { font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--fort); }
+  .med__t small { color: var(--doux); font-size: .82rem; }
+  .med__h { margin: 0 0 1rem; }
+  .med__saisons { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .7rem; }
+  .med__saisons li { display: grid; grid-template-columns: 5.5rem 1fr 13rem; align-items: center; gap: 1rem; }
+  .med__saisons span { font-weight: 700; color: var(--fort); font-family: var(--chrono); }
+  .med__saisons i { display: flex; height: 16px; width: var(--l); border-radius: 4px; overflow: hidden; }
+  .med__saisons em.o { background: #f5c842; } .med__saisons em.a { background: #c9d3e0; } .med__saisons em.b { background: #d08a4e; }
+  .med__saisons b { font-size: .85rem; color: var(--doux); font-weight: 600; text-align: right; }
+  .med__note { margin: 0 0 4rem; }
+  @media (max-width: 800px) { .med { gap: .5rem; } .med__t { padding: 1rem .8rem; } .med__e { font-size: 1.5rem; } .med__t strong { font-size: 2.1rem; } .med__nom { font-size: .75rem; } .med__t small { font-size: .68rem; } .med__saisons li { grid-template-columns: 4.5rem 1fr; } .med__saisons b { grid-column: 1 / -1; text-align: left; } .kpi { grid-template-columns: 1fr; } .barres li { grid-template-columns: 1fr 3rem; } .barres i { grid-column: 1 / -1; grid-row: 2; } }
 </style>
