@@ -16,6 +16,58 @@ CREATE TABLE IF NOT EXISTS groupes_saison_membres (
 );
 CREATE INDEX IF NOT EXISTS groupes_saison_membres_iuf ON groupes_saison_membres (iuf);
 `);
+// Lien avec les inscriptions : groupe d'inscription d'origine, membre de la famille inscrit, origine de la ligne
+for (const sql of ["ALTER TABLE groupes_saison ADD COLUMN groupe_insc INTEGER", "ALTER TABLE groupes_saison_membres ADD COLUMN membre_id INTEGER",
+  "ALTER TABLE groupes_saison_membres ADD COLUMN source TEXT NOT NULL DEFAULT 'manuel'"]) { try { db.exec(sql); } catch {} }
+
+const sansAccents = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/[^A-Z]+/g, " ").trim();
+/** Fiche FFN d'un membre inscrit : même nom, même prénom, même année de naissance (et même sexe si connu) */
+function iufDuMembre(m) {
+  const annee = Number(String(m.naissance).slice(0, 4)), cible = sansAccents(`${m.nom} ${m.prenom}`);
+  const c = db.prepare("SELECT iuf, nom, sexe FROM nageurs WHERE annee = ?").all(annee).filter((n) => sansAccents(n.nom) === cible && (!n.sexe || n.sexe === m.sexe));
+  return c.length === 1 ? c[0].iuf : null;
+}
+
+/**
+ * Groupes de la saison construits à partir des inscriptions (payées, à payer ou en test) :
+ * un groupe d'entraînement par groupe d'inscription (créé s'il manque, entraîneur repris de la saison précédente),
+ * chaque inscrit y est placé (avec sa fiche FFN si on la retrouve) sauf s'il a déjà été placé à la main ailleurs ;
+ * les inscrits dont l'inscription a été annulée en sont retirés. Sans effet si rien n'a changé.
+ */
+export function synchroniserInscriptions(saison) {
+  const lignes = db.prepare(`SELECT i.id, i.membre_id, i.groupe_id, g.nom groupe, g.creneau, m.prenom, m.nom, m.naissance, m.sexe
+    FROM inscriptions i JOIN groupes g ON g.id = i.groupe_id JOIN membres m ON m.id = i.membre_id
+    WHERE i.saison = ? AND i.statut IN ('payee', 'a_payer', 'test')`).all(saison);
+  let crees = 0, places = 0, retires = 0;
+  const groupeDe = new Map();
+  for (const l of lignes) {
+    if (groupeDe.has(l.groupe_id)) continue;
+    let g = db.prepare("SELECT id FROM groupes_saison WHERE saison = ? AND groupe_insc = ?").get(saison, l.groupe_id)
+      ?? db.prepare("SELECT id FROM groupes_saison WHERE saison = ? AND nom = ?").get(saison, l.groupe);
+    if (!g) {
+      const avant = db.prepare("SELECT entraineur_id FROM groupes_saison WHERE groupe_insc = ? AND saison < ? AND entraineur_id IS NOT NULL ORDER BY saison DESC LIMIT 1").get(l.groupe_id, saison);
+      g = { id: creerGroupe(saison, l.groupe, avant?.entraineur_id ?? null, l.creneau) }; crees++;
+    }
+    db.prepare("UPDATE groupes_saison SET groupe_insc = ? WHERE id = ? AND groupe_insc IS NULL").run(l.groupe_id, g.id);
+    groupeDe.set(l.groupe_id, g.id);
+  }
+  // Déjà dans ce groupe, ou déplacé à la main ailleurs (respecté s'il n'a qu'une inscription : sinon il peut être dans plusieurs groupes, un par activité)
+  const dansGroupe = db.prepare("SELECT 1 FROM groupes_saison_membres WHERE groupe_id = ? AND (iuf = ? OR membre_id = ?)");
+  const deplaceMain = db.prepare("SELECT 1 FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id WHERE g.saison = ? AND (m.iuf = ? OR m.membre_id = ?) AND m.source = 'manuel'");
+  const nbInsc = new Map(); for (const l of lignes) nbInsc.set(l.membre_id, (nbInsc.get(l.membre_id) ?? 0) + 1);
+  const ajouter = db.prepare("INSERT OR IGNORE INTO groupes_saison_membres (groupe_id, iuf, membre_id, source) VALUES (?, ?, ?, 'inscription')");
+  for (const l of lignes) {
+    const cle = iufDuMembre(l) ?? `m${l.membre_id}`;
+    if (dansGroupe.get(groupeDe.get(l.groupe_id), cle, l.membre_id)) continue;
+    if (nbInsc.get(l.membre_id) === 1 && deplaceMain.get(saison, cle, l.membre_id)) continue;
+    places += ajouter.run(groupeDe.get(l.groupe_id), cle, l.membre_id).changes;
+  }
+  // Inscriptions annulées (ou membre supprimé) : on retire ceux qui venaient des inscriptions
+  const actifs = new Set(lignes.map((l) => l.membre_id));
+  for (const r of db.prepare("SELECT m.groupe_id, m.iuf, m.membre_id FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id WHERE g.saison = ? AND m.source = 'inscription'").all(saison))
+    if (!actifs.has(r.membre_id)) retires += db.prepare("DELETE FROM groupes_saison_membres WHERE groupe_id = ? AND iuf = ?").run(r.groupe_id, r.iuf).changes;
+  return { crees, places, retires, inscrits: lignes.length };
+}
 
 export const libelleSaison = (s) => `${s - 1}-${s}`;
 /** Bornes d'une saison sportive : 1er septembre → 31 août */
@@ -24,8 +76,10 @@ export const bornesSaison = (s) => [`${s - 1}-09-01`, `${s}-08-31`];
 export function groupesDeLaSaison(saison) {
   const groupes = db.prepare(`SELECT g.*, e.nom entraineur, e.visible FROM groupes_saison g LEFT JOIN entraineurs e ON e.id = g.entraineur_id
     WHERE g.saison = ? ORDER BY g.nom`).all(saison);
-  const membres = db.prepare(`SELECT m.groupe_id, m.iuf, n.nom, n.annee, n.sexe FROM groupes_saison_membres m
-    JOIN groupes_saison g ON g.id = m.groupe_id LEFT JOIN nageurs n ON n.iuf = m.iuf WHERE g.saison = ? ORDER BY n.nom`).all(saison);
+  const membres = db.prepare(`SELECT m.groupe_id, m.iuf, m.source, m.membre_id, COALESCE(n.nom, mb.nom || ' ' || mb.prenom) nom,
+    COALESCE(n.annee, CAST(substr(mb.naissance, 1, 4) AS INTEGER)) annee, COALESCE(n.sexe, mb.sexe) sexe, n.iuf IS NOT NULL fiche
+    FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id LEFT JOIN nageurs n ON n.iuf = m.iuf LEFT JOIN membres mb ON mb.id = m.membre_id
+    WHERE g.saison = ? ORDER BY 5`).all(saison);
   return groupes.map((g) => ({ ...g, membres: membres.filter((m) => m.groupe_id === g.id) }));
 }
 
