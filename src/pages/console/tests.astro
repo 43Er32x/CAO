@@ -1,0 +1,90 @@
+---
+/** Console : tests de niveau à valider par l'entraîneur du groupe (les responsables voient tout). */
+export const prerender = false;
+import Console from "../../layouts/Console.astro";
+import { db } from "../../lib/db.mjs";
+import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
+import { estEntraineur } from "../../lib/liaisons.mjs";
+import { ACTIVITES } from "../../data/club";
+import { euros, ageAu } from "../../lib/inscriptions.mjs";
+import { creneauxDuGroupe, JOURS, heure } from "../../lib/creneaux.mjs";
+import { testsAFaire, validerTest, refuserTest, orienterTest, entraineurDuCompte } from "../../lib/tests-niveau.mjs";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect("/compte?retour=/console/tests");
+const admin = estAdmin(compte);
+if (!admin && !estEntraineur(compte)) return new Response("Réservé aux entraîneurs et aux responsables du club.", { status: 403 });
+Astro.response.headers.set("Cache-Control", "private, no-store");
+let message = "", erreur = "";
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  const a = String(f.get("action")), id = Number(f.get("id"));
+  try {
+    if (a === "valider") { validerTest(compte, id); message = "Niveau validé : la famille peut maintenant payer l'inscription."; }
+    if (a === "orienter") { orienterTest(compte, id, Number(f.get("groupe"))); message = "Nageur orienté vers l'autre groupe : la famille peut payer."; }
+    if (a === "refuser") { refuserTest(compte, id, String(f.get("motif") ?? "").trim().slice(0, 200)); message = "Niveau non validé : l'inscription est annulée."; }
+  } catch (e) { erreur = (e as Error).message; }
+}
+const moi = entraineurDuCompte(compte) as any;
+const tests = testsAFaire(compte) as any[];
+const ACT = Object.fromEntries(ACTIVITES.map((x) => [x.slug, x]));
+const autres = (t: any) => (db.prepare("SELECT id, nom FROM groupes WHERE actif = 1 AND activite = ? AND id <> ? AND (annee_min IS NULL OR annee_min <= ?) AND (annee_max IS NULL OR annee_max >= ?) ORDER BY ordre, nom").all(t.activite, t.groupe_id, +t.naissance.slice(0, 4), +t.naissance.slice(0, 4)) as any[]);
+---
+<Console titre="Tests de niveau" actif="tests">
+  <h1>Tests <em>de niveau</em></h1>
+  <p class="aide">C'est l'entraîneur attitré du groupe qui valide le niveau d'un nouvel inscrit, après l'avoir vu nager sur un de ses créneaux. Une fois validé, la famille peut payer l'inscription depuis son espace. {admin ? "En tant que responsable, tu vois tous les tests et peux valider à la place de l'entraîneur." : moi ? `Tu vois les inscrits des groupes dont tu es l'entraîneur (${moi.nom}).` : null}</p>
+  {!admin && !moi ? <p class="msg ko">Ton compte n'est relié à aucune fiche entraîneur : demande à un responsable d'indiquer ton e-mail ({compte.email}) sur ta fiche dans « Entraîneurs &amp; effectifs ».</p> : null}
+  {message ? <p class="msg ok">{message}</p> : null}
+  {erreur ? <p class="msg ko">{erreur}</p> : null}
+  {tests.length ? (
+    <div class="tests">
+      {tests.map((t) => {
+        const cs = creneauxDuGroupe(t.groupe_id) as any[];
+        const coachs = [...new Set(cs.map((c) => c.entraineur).filter(Boolean))];
+        const alt = autres(t);
+        return (
+          <article class="t">
+            <header>
+              <span class="t__act">{ACT[t.activite]?.emoji} {t.code ?? ""}</span>
+              <h2>{t.prenom} {t.nom}</h2>
+              <p>{ageAu(t.naissance)} ans (né{t.sexe === "F" ? "e" : ""} en {t.naissance.slice(0, 4)}) · {t.groupe} · {euros(t.montant)} · inscrit le {new Date(t.cree_le + "Z").toLocaleDateString("fr-FR")}</p>
+              <p class="t__cr">{cs.map((c) => `${JOURS[c.jour].slice(0, 3)}. ${heure(c.debut)}–${heure(c.fin)}`).join(" · ")}{coachs.length ? <> · <b>{coachs.join(", ")}</b></> : <span class="ko"> · aucun entraîneur attitré</span>}</p>
+              {t.note_club ? <p class="t__note">{t.note_club}</p> : null}
+            </header>
+            <div class="t__actions">
+              <form method="post"><input type="hidden" name="action" value="valider" /><input type="hidden" name="id" value={t.id} /><button class="bouton bouton--soleil" type="submit">✓ Niveau validé</button></form>
+              {alt.length ? (
+                <form method="post" class="orienter"><input type="hidden" name="action" value="orienter" /><input type="hidden" name="id" value={t.id} />
+                  <select name="groupe" required><option value="">Orienter vers…</option>{alt.map((g) => <option value={g.id}>{g.nom}</option>)}</select>
+                  <button class="bouton bouton--contour" type="submit">Orienter</button></form>
+              ) : null}
+              <form method="post" class="refuser" onsubmit="return confirm('Niveau non validé : annuler cette inscription ?')"><input type="hidden" name="action" value="refuser" /><input type="hidden" name="id" value={t.id} />
+                <input name="motif" placeholder="Motif (facultatif), ex. à revoir en janvier" maxlength="200" />
+                <button class="suppr" type="submit">Niveau insuffisant</button></form>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  ) : <p class="vide">Aucun test de niveau en attente{admin ? "" : " dans tes groupes"}.</p>}
+</Console>
+<style>
+  h1 em { color: var(--soleil); }
+  .aide { color: var(--doux); font-size: .9rem; max-width: 80ch; }
+  .msg { padding: .8rem 1rem; } .msg.ok { background: rgba(212,255,30,.1); color: var(--soleil); } .msg.ko { background: rgba(255,42,61,.12); color: var(--corail); }
+  .ko { color: var(--corail); }
+  .vide { color: var(--doux); padding: 2rem 0; }
+  .tests { display: grid; gap: .9rem; }
+  .t { display: grid; grid-template-columns: 1fr auto; gap: 1rem; align-items: center; padding: 1rem 1.2rem; background: #06080c; border: 1px solid var(--trait); border-left: 4px solid var(--soleil); }
+  .t h2 { margin: .1rem 0; font-size: 1.2rem; }
+  .t p { margin: .15rem 0; color: var(--doux); font-size: .86rem; }
+  .t__act { font: 700 .7rem var(--chrono); color: var(--soleil); letter-spacing: .08em; }
+  .t__cr b { color: var(--lagon); }
+  .t__note { white-space: pre-line; font-style: italic; }
+  .t__actions { display: grid; gap: .5rem; justify-items: end; }
+  .t__actions form { display: flex; gap: .4rem; align-items: center; }
+  .t__actions .bouton { padding: .5rem 1rem; font-size: .85rem; }
+  select, input { font: 500 .85rem inherit; padding: .45rem .55rem; border: 1px solid var(--trait); background: var(--surface); color: var(--fort); }
+  .suppr { background: none; border: 1px solid var(--trait); color: var(--corail); padding: .45rem .8rem; cursor: pointer; font-size: .82rem; }
+  @media (max-width: 800px) { .t { grid-template-columns: 1fr; } .t__actions { justify-items: start; } .t__actions form { flex-wrap: wrap; } }
+</style>

@@ -16,6 +16,7 @@ export function compteursConsole() {
     retraits: un("SELECT COUNT(*) n FROM demandes_retrait WHERE traite_le IS NULL"),
     messages: (() => { try { return messagesNonTraites(); } catch { return 0; } })(),
     inscriptions: un("SELECT COUNT(*) n FROM inscriptions WHERE saison >= ? AND statut IN ('attente', 'a_payer', 'test')", saison),
+    tests: un("SELECT COUNT(*) n FROM inscriptions WHERE statut = 'test'"),
     boutique: un("SELECT COUNT(*) n FROM commandes WHERE statut IN ('payee', 'prete')"),
   };
 }

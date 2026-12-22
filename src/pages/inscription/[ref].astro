@@ -5,6 +5,7 @@ import { ACTIVITES, CLUB } from "../../data/club";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../lib/auth.mjs";
 import { MODE_DEMO, STATUTS, euros, ageAu } from "../../lib/inscriptions.mjs";
+import { creneauxDuGroupe, JOURS, heure } from "../../lib/creneaux.mjs";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname)}`);
@@ -24,11 +25,12 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   }
   // Changer d'avis : payer en ligne plutôt qu'à la permanence
   if (action === "en-ligne" && i.statut === "a_payer") { db.prepare("UPDATE inscriptions SET paiement = NULL WHERE id = ?").run(i.id); }
-  // Démonstration : simuler la validation du test par l'entraîneur pour pouvoir aller jusqu'au paiement
-  if (action === "test-ok" && MODE_DEMO && i.statut === "test") { db.prepare("UPDATE inscriptions SET statut = 'a_payer', paiement = NULL WHERE id = ?").run(i.id); message = "Test validé (démonstration) : tu peux régler l'inscription."; }
   if (action === "annuler" && ["attente", "test", "a_payer"].includes(i.statut)) { db.prepare("UPDATE inscriptions SET statut = 'annulee' WHERE id = ?").run(i.id); message = "Inscription annulée."; }
   i = charger();
 }
+// Test de niveau : créneaux du groupe et entraîneurs qui valident
+const crTest = i.statut === "test" ? (creneauxDuGroupe(i.groupe_id) as any[]) : [];
+const entTest = [...new Set(crTest.map((c) => c.entraineur).filter(Boolean))];
 const act = ACTIVITES.find((a) => a.slug === i.activite);
 const ETAPES = [["Dossier", true], ["Test de niveau", i.statut !== "test"], ["Paiement", i.statut === "payee"], ["Bienvenue au CAO", i.statut === "payee"]] as const;
 Astro.response.headers.set("Cache-Control", "private, no-store");
@@ -61,7 +63,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           </form>
         )}
         {i.statut === "a_payer" && i.paiement === "permanence" && <div class="carte"><h2>À régler à la permanence</h2><p>{CLUB.permanence}, {CLUB.permanenceLieu}. Apporte la référence <b>{i.reference}</b>.</p><form method="post"><input type="hidden" name="action" value="en-ligne" /><button class="bouton bouton--contour" type="submit">Payer en ligne plutôt</button></form></div>}
-        {i.statut === "test" && <div class="carte"><h2>🏊 Test de niveau</h2><p>Le groupe <b>{i.groupe}</b> demande un test. Viens au prochain créneau de tests avec maillot, bonnet et lunettes ; l'entraîneur valide la place et tu reçois le lien de paiement dans ton espace.</p>{MODE_DEMO ? <form method="post" class="demo-test"><input type="hidden" name="action" value="test-ok" /><p class="demo">Démonstration : simule la validation du test par l'entraîneur.</p><button class="bouton bouton--soleil" type="submit">Test validé, passer au paiement</button></form> : null}</div>}
+        {i.statut === "test" && <div class="carte"><h2>🏊 Test de niveau</h2><p>Le groupe <b>{i.groupe}</b> demande un test. C'est l'entraîneur du groupe{entTest.length ? <> (<b>{entTest.join(", ")}</b>)</> : null} qui valide ton niveau : viens à l'un de ses créneaux avec maillot, bonnet et lunettes. Dès qu'il a validé, le paiement s'ouvre ici.</p>{crTest.length ? <ul class="crtest">{crTest.map((c: any) => <li>{JOURS[c.jour]} {heure(c.debut)} – {heure(c.fin)}{c.bassin ? ` · ${c.bassin}` : ""}{c.entraineur ? ` · ${c.entraineur}` : ""}</li>)}</ul> : null}</div>}
         {i.statut === "attente" && <div class="carte"><h2>⏳ Liste d'attente</h2><p>Le groupe est complet. Dès qu'une place se libère, le club te la propose ici ; rien à payer d'ici là.</p><p>Rang actuel : <b>{(db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente' AND id <= ?").get(i.groupe_id, i.saison, i.id) as any).n}</b></p></div>}
         {i.statut === "payee" && (
           <div class="carte attestation" id="attestation">
@@ -132,6 +134,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .annuler button { background: none; border: 0; color: var(--doux); text-decoration: underline; cursor: pointer; font: inherit; }
   .ensuite ol { padding-left: 1.2rem; display: grid; gap: .6rem; margin: .4rem 0 1rem; }
   .ensuite__liens { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .crtest { margin: .3rem 0 0; padding-left: 1.1rem; color: var(--doux); font-size: .9rem; }
   .attestation { text-align: center; display: grid; justify-items: center; gap: .6rem; }
   .attestation__ref { color: var(--doux); font-size: .85rem; }
   .resume { display: grid; gap: .6rem; position: sticky; top: 120px; }
