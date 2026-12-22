@@ -9,7 +9,8 @@
  * Nageurs récents relus chaque jour, anciens une fois par mois. Une requête toutes les 2,5 s, CAO_MAX_REQUETES (600) au plus.
  */
 import { db, enregistrerHistorique, enregistrerCompetition } from "../src/lib/db.mjs";
-import { qualifs, historique, resultatsClub } from "../src/lib/ffn.mjs";
+import { qualifs, historique, resultatsClub, relaisEpreuve } from "../src/lib/ffn.mjs";
+import { enregistrerRelaisCompetition } from "../src/lib/relais.mjs";
 import { ETOILES } from "../src/lib/etoiles.mjs";
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -70,6 +71,8 @@ try {
         const r = await appel(() => resultatsClub(idcpt));
         compets++;
         for (const autre of enregistrerCompetition(idcpt, r)) if (!connus.has(autre) && nouveau.get(autre)) { connus.add(autre); aLire.push(autre); }
+        // Relais : composition et temps de chaque relayeur (une requête par épreuve de relais)
+        try { await enregistrerRelaisCompetition(idcpt, r, (idepr) => appel(() => relaisEpreuve(idcpt, idepr))); } catch (e) { if (/plafond/.test(e.message)) throw e; erreurs++; }
       } catch (e) { if (/plafond/.test(e.message)) throw e; erreurs++; }
     }
   }

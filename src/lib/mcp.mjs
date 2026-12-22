@@ -7,6 +7,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "./db.mjs";
 import { CLUB, FAQ_THEMES, CALENDRIER, ACTIVITES } from "../data/club";
+import { relaisDuNageur } from "./relais.mjs";
 import { epreuveLongue, trierEpreuves, saisonDe, recordsClub, chronosNageur } from "./chronos.mjs";
 
 db.exec(`CREATE TABLE IF NOT EXISTS mcp_jetons (
@@ -122,6 +123,13 @@ export const OUTILS = [
       const l = chronosNageur(n.iuf).filter((r) => (!b || r.bassin === b) && (!e || r.epreuve === e) && (!a.depuis || r.date >= a.depuis));
       const sel = l.slice(-lim);
       return `${entete(n)}\n${l.length} course(s)${l.length > sel.length ? `, les ${sel.length} plus récentes` : ""} :\n` + sel.map((r) => `- ${r.date} · ${epreuveLongue(r.epreuve)} ${r.bassin} m : ${tc(r.temps)}${r.rp ? (r.premier ? " (1er chrono)" : " (record perso)") : ""}${r.points ? ` · ${r.points} pts` : ""} · ${r.lieu ?? ""}${r.niveau ? ` (${r.niveau})` : ""} · ${r.age ?? "?"} ans${r.club && r.club !== "CA ORSAY" ? ` · club : ${r.club}` : ""}`).join("\n");
+    } },
+  { name: "relais", description: "Relais FFN d'un nageur avec le CAO : épreuve, compétition, place, temps de l'équipe, ordre et temps de chaque relayeur (temps de passage officiels ; départ lancé à partir du 2e relayeur).", inputSchema: { type: "object", properties: { nageur: P_NAGEUR, limite: { type: "integer", description: "Nombre maximum de relais, les plus récents (défaut 30)" } } },
+    run: (c, a) => {
+      const n = nageurDe(c, a.nageur), lim = Math.min(200, Math.max(1, Number(a.limite) || 30));
+      const l = relaisDuNageur(n.iuf);
+      if (!l.length) return `${entete(n)}\nAucun relais enregistré.`;
+      return `${entete(n)}\n${l.length} relais${l.length > lim ? `, les ${lim} plus récents` : ""} :\n` + l.slice(0, lim).map((r) => `- ${r.date} · ${r.epreuve} (${r.phase}) ${r.bassin ?? "?"} m · ${r.titre ?? r.lieu ?? ""} · place ${r.place ?? "?"} · équipe ${tc(r.temps ?? "")} · ${r.ordre}e relayeur${r.partiel ? ` en ${tc(r.partiel)}${r.ordre > 1 ? " (lancé)" : ""}` : ""}\n  Équipe : ${r.equipe.map((m) => `${m.ordre}. ${m.masque && m.iuf !== n.iuf ? "nageur masqué" : prenomDe(m.nom_fiche ?? m.nom) + " " + nomDeFamille(m.nom_fiche ?? m.nom).slice(0, 1) + "."}${m.partiel ? " " + tc(m.partiel) : ""}`).join(", ")}`).join("\n");
     } },
   { name: "progression", description: "Progression d'un nageur sur une épreuve : meilleur temps de chaque saison (septembre à août) et écart avec la saison précédente.", inputSchema: { type: "object", properties: { nageur: P_NAGEUR, epreuve: P_EPREUVE, bassin: P_BASSIN }, required: ["epreuve"] },
     run: (c, a) => {

@@ -161,6 +161,11 @@ export function lireResultatsClub(html) {
     if (tds.length < 5) continue;
     const place = /^(\d+)(?:er|e)$/.exec(tds[0])?.[1];
     const epreuve = tds[1];
+    // Relais : gardés à part (composition et temps de chaque relayeur lus ensuite sur la page de l'épreuve)
+    if (/^\d+x\d+/.test(epreuve)) {
+      const t = tds.find((x) => /^\d{2}:\d{2}\.\d{2}$/.test(x)), idepr = /go=epr\S*?idepr=(\d+)/.exec(tr)?.[1];
+      if (t && idepr) (courant.relais ??= []).push({ place: place ? Number(place) : null, epreuve, phase: tds[2] ?? "", temps: t, centiemes: centiemes(t), points: Number(tds.map((x) => /^(\d+) pts$/.exec(x)?.[1]).find(Boolean)) || null, idepr });
+    }
     if (!place || /^4x/.test(epreuve) || !/(Nage Libre|Dos|Brasse|Papillon|4 Nages)/.test(epreuve)) continue;
     const temps = tds.find((x) => /^\d{2}:\d{2}\.\d{2}$/.test(x));
     if (!temps) continue;
@@ -171,6 +176,36 @@ export function lireResultatsClub(html) {
   }
   const bassin = Number(/Bassin de[\s\S]{0,300}?(25|50) m[èe]tres/.exec(html)?.[1]) || null;
   return { titre: morceaux.join(" - ").trim() || entete, lieu, date: dateFin(quand), quand, bassin, nageurs };
+}
+
+/** Page d'une épreuve de relais : équipes (place, club, temps, relayeurs dans l'ordre, temps de chaque relayeur) */
+export function lireRelaisEpreuve(html) {
+  const decode = (s) => s.replace(/&(amp|lt|gt|quot|#039|nbsp);/g, (m) => ENTITES[m]);
+  const equipes = [];
+  let eq = null;
+  for (const tr of html.replace(/<script[\s\S]*?<\/script>/g, " ").split(/<tr[\s>]/).slice(1)) {
+    const iuf = /idres=\d+#(\d{5,9})"/.exec(tr)?.[1] ?? /#(\d{5,9})"/.exec(tr)?.[1];
+    const sans = tr.replace(/data-tippy-content='[^']*'/g, "").replace(/data-tippy-content="[^"]*"/g, "");
+    const n = /([^|>]+?) \((\d{4})\/\d+ ans\)/.exec(texte(sans));
+    if (!iuf || !n) continue;
+    const placeTxt = /^\s*(\d+)\.\s*/.exec(n[1]);
+    const membre = { iuf, nom: n[1].replace(/^\s*\d+\.\s*/, "").trim(), annee: Number(n[2]) };
+    const clubA = /Détail des performances pour ce club"[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/.exec(tr);
+    if (clubA) {
+      const temps = /text-blue-600'>(\d{2}:\d{2}\.\d{2})</.exec(tr)?.[1] ?? null;
+      const tip = decode(/data-tippy-content='([^']*m : [^']*)'/.exec(tr)?.[1] ?? "");
+      const pas = [...tip.matchAll(/(\d+) m : <\/td><td[^>]*>(\d{2}:\d{2}\.\d{2})<\/td><td[^>]*>\([^)]*\)<\/td><td[^>]*>(?:\[(\d{2}:\d{2}\.\d{2})\])?<\/td>/g)]
+        .map((m) => ({ d: Number(m[1]), relais: m[3] ?? null })).sort((a, b) => a.d - b.d).filter((x) => x.relais).map((x) => x.relais);
+      eq = { place: placeTxt ? Number(placeTxt[1]) : null, club: texte(clubA[1]), temps, centiemes: temps ? centiemes(temps) : null,
+        points: Number(/(\d+) pts/.exec(texte(sans))?.[1]) || null, partiels: pas, membres: [membre] };
+      equipes.push(eq);
+    } else if (eq) eq.membres.push(membre);
+  }
+  for (const e of equipes) if (e.partiels.length === e.membres.length) e.membres.forEach((m, i) => { m.partiel = e.partiels[i]; });
+  return equipes;
+}
+export async function relaisEpreuve(idcpt, idepr) {
+  return lireRelaisEpreuve(await lire(`${FFN}/resultats.php?idact=nat&idcpt=${encodeURIComponent(idcpt)}&go=epr&idepr=${encodeURIComponent(idepr)}`));
 }
 
 export async function resultatsClub(idcpt) {
