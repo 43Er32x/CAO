@@ -80,8 +80,8 @@ export function statsBadges() {
   const total = db.prepare(`SELECT COUNT(*) n FROM nageurs n WHERE ${base}`).get().n;
   const records = db.prepare(`WITH r AS (SELECT n.sexe, h.epreuve, h.bassin, MIN(h.centiemes) cs FROM chronos h JOIN nageurs n ON n.iuf = h.iuf
       WHERE h.club = 'CA ORSAY' AND n.etoile IS NULL AND n.masque = 0 GROUP BY 1, 2, 3)
-    SELECT COUNT(DISTINCT h.iuf) n FROM chronos h JOIN nageurs n ON n.iuf = h.iuf JOIN r ON r.sexe = n.sexe AND r.epreuve = h.epreuve AND r.bassin = h.bassin AND r.cs = h.centiemes
-    WHERE h.club = 'CA ORSAY' AND ${base}`).get().n;
+    SELECT DISTINCT h.iuf FROM chronos h JOIN nageurs n ON n.iuf = h.iuf JOIN r ON r.sexe = n.sexe AND r.epreuve = h.epreuve AND r.bassin = h.bassin AND r.cs = h.centiemes
+    WHERE h.club = 'CA ORSAY' AND ${base}`).all().map((r) => r.iuf);
   const star = db.prepare(`WITH s AS (SELECT e.sexe, h.epreuve, h.bassin, h.age, MIN(h.centiemes) cs FROM chronos h JOIN nageurs e ON e.iuf = h.iuf WHERE e.etoile IS NOT NULL GROUP BY 1, 2, 3, 4)
     SELECT COUNT(DISTINCT n.iuf) n FROM chronos h JOIN nageurs n ON n.iuf = h.iuf JOIN s ON s.sexe = n.sexe AND s.epreuve = h.epreuve AND s.bassin = h.bassin AND s.age = h.age
     WHERE ${base} AND h.centiemes < s.cs`).get().n;
@@ -93,15 +93,18 @@ export function statsBadges() {
   const fidele = [];
   for (const s of saisons.values()) for (let k = 1; k <= s.size; k++) fidele[k - 1] = (fidele[k - 1] ?? 0) + 1;
   // Grosse progression et série : même calcul que sur la fiche, nageur par nageur
-  let gros = 0, serie = 0, jackpot = 0, retour = 0, pilepoil = 0, cur = null, paquet = [];
-  const finir = () => { if (!paquet.length) return; if (paquet.some((l) => estJackpot(l.temps))) jackpot++; if (paquet.some((l) => estPilePoil(l.temps))) pilepoil++; if (retourDe(paquet.map((l) => l.date))) retour++; const m = marquer(paquet); if (m.some((l) => l.gros)) gros++; if (m.some((l) => l.serie)) serie++; paquet = []; };
+  let gros = 0, serie = 0, cur = null, paquet = [];
+  const jackpot = [], retour = [], pilepoil = [];
+  const finir = () => { if (!paquet.length) return; const i = paquet[0].iuf; if (paquet.some((l) => estJackpot(l.temps))) jackpot.push(i); if (paquet.some((l) => estPilePoil(l.temps))) pilepoil.push(i); if (retourDe(paquet.map((l) => l.date))) retour.push(i); const m = marquer(paquet); if (m.some((l) => l.gros)) gros++; if (m.some((l) => l.serie)) serie++; paquet = []; };
   for (const l of db.prepare(`SELECT h.* FROM chronos h JOIN nageurs n ON n.iuf = h.iuf WHERE ${base} ORDER BY h.iuf, h.date, h.centiemes DESC`).iterate()) {
     if (l.iuf !== cur) { finir(); cur = l.iuf; }
     paquet.push(l);
   }
   finir();
   const qualifies = Object.fromEntries(db.prepare(`SELECT q.saison, COUNT(DISTINCT q.iuf) n FROM qualifs q JOIN nageurs n ON n.iuf = q.iuf WHERE ${base} GROUP BY q.saison`).all().map((r) => [r.saison, r.n]));
-  const v = { total, records, star, gros, serie, fidele, qualifies, jackpot, retour, pilepoil };
+  // Nombres pour la rareté, listes (qui) pour la page des badges
+  const qui = { records, jackpot, retour, pilepoil };
+  const v = { total, records: records.length, star, gros, serie, fidele, qualifies, jackpot: jackpot.length, retour: retour.length, pilepoil: pilepoil.length, qui };
   cacheStats = { t: Date.now(), v };
   return v;
 }

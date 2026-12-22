@@ -39,7 +39,7 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
   <Tete surtitre={`Saison ${saison - 1} – ${saison} · ${actifs.length} nageurs en compétition`} titre="Les <em>nageurs.</em>" intro="Les nageuses et nageurs du CAO qui ont couru en compétition FFN cette saison, avec leurs records, leurs courses et leurs qualifications. Mis à jour chaque nuit." />
   <section class="section section--ecume">
     <div class="conteneur">
-      <nav class="vues"><a href="/nageurs" aria-current={vue === "saison" ? "page" : undefined}>Cette saison <b>{actifs.length}</b></a><a href="/nageurs?vue=anciens" aria-current={vue === "anciens" ? "page" : undefined}>Anciens du CAO <b>{anciens.length}</b></a><a href="/nageurs/comparer" class="vues__comparer">⇄ Comparer</a></nav>
+      <nav class="vues"><a href="/nageurs" aria-current={vue === "saison" ? "page" : undefined}>Cette saison <b>{actifs.length}</b></a><a href="/nageurs?vue=anciens" aria-current={vue === "anciens" ? "page" : undefined}>Anciens du CAO <b>{anciens.length}</b></a><a href="/nageurs/badges" class="vues__comparer">🎖 Badges</a><a href="/nageurs/comparer" class="vues__comparer">⇄ Comparer</a></nav>
       {vue === "anciens" ? <p class="note-vue">Toutes celles et ceux qui ont nagé en compétition pour le CAO et pas encore cette saison, du plus récent au plus ancien : arrêt, départ dans un autre club, ou simplement pas encore de compétition depuis le 1er septembre.</p> : null}
       <div class="outils">
         <input id="cherche" type="search" placeholder="Chercher un nageur…" aria-label="Chercher un nageur" />
