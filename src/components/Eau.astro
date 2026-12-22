@@ -27,11 +27,23 @@ float crete(vec2 p, float t){
   return v;
 }
 
-// Nageur : ligne médiane ondulante (vague des mains vers les pieds, fouet des chevilles), s = 0 au bout des doigts, 1 aux orteils
+// Nageur en coulée dauphin, s = 0 au bout des doigts, 1 aux orteils. Haut du corps : légère ondulation ; jambes :
+// chaîne articulée hanche (s = .6) → genou (.79) → cheville (.91) → orteils. Angles positifs vers le dos (le haut).
+float tronc(float s, float ph){ return .018 * smoothstep(.22, .6, s) * sin(6.2832 * .9 * s - ph); }
 float ondule(float s, float ph){
-  float env = .006 + .075 * pow(smoothstep(.28, 1., s), 1.4);
-  return env * sin(6.2832 * .95 * s - ph) + .022 * smoothstep(.84, 1., s) * sin(6.2832 * .95 * s - ph - 1.1);
+  if (s <= .6) return tronc(s, ph);
+  float yh = tronc(.6, ph);
+  float a0 = atan((tronc(.6, ph) - tronc(.59, ph)) / .01);
+  float a1 = a0 + .2 * sin(ph - 1.);                       // cuisses : battement depuis la hanche
+  float a2 = a1 + .42 * (.5 + .5 * sin(ph - 2.3));           // genou : ne plie que vers le haut, puis claque
+  float a3 = a2 + .32 * sin(ph - 3.2) - .12;                // cheville : fouet des pieds, pointes tendues
+  float y = yh + (min(s, .79) - .6) * tan(a1);
+  if (s > .79) y += (min(s, .91) - .79) * tan(a2);
+  if (s > .91) y += (s - .91) * tan(a3);
+  return y;
 }
+// Cosinus de la pente locale : garde l'épaisseur des segments inclinés
+float pente(float s, float ph){ float m = (ondule(s + .003, ph) - ondule(s - .003, ph)) / .006; return inversesqrt(1. + m * m); }
 // Demi-épaisseurs côté dos (x) et côté ventre (y), en longueurs de corps
 vec2 profil(float s){
   vec2 e = vec2(.004);                                                // bout des doigts
@@ -53,10 +65,10 @@ vec2 profil(float s){
 // Distance signée à une forme (ligne ondulante + profil), sur [a, b] seulement
 float forme(float s, float yl, float ph, float lag, float dy0, float a, float b, float maigre){
   float sc = clamp(s, a, b);
-  float dy = yl - ondule(sc + lag, ph) - dy0;
+  float dy = yl - ondule(sc, ph + lag) - dy0;
   vec2 p = profil(sc) * maigre;
   float e = dy > 0. ? p.x : p.y;
-  return s == sc ? abs(dy) - e : length(vec2(s - sc, dy)) - e;
+  return s == sc ? abs(dy) * pente(sc, ph + lag) - e : length(vec2(s - sc, dy)) - e;
 }
 void main(){
   vec2 uv = gl_FragCoord.xy / r.y;
@@ -85,7 +97,7 @@ void main(){
       col *= 1. - .28 * ombre * na;
       // Côté opposé (derrière, plus sombre) : bras décalé, jambe en léger retard
       float brasLoin = forme(s, yl, np, 0., .009, 0., .3, .85);
-      float jambeLoin = forme(s, yl, np, -.035, .008, .63, 1., .9);
+      float jambeLoin = forme(s, yl, np, -.1, .009, .63, 1., .9);
       float loin = 1. - smoothstep(-flou, flou, min(brasLoin, jambeLoin));
       col = mix(col, vec3(.004, .012, .03), loin * .7 * na);
       // Côté proche : corps entier, modelé éclairé par le haut
@@ -93,7 +105,7 @@ void main(){
       float dy = yl - ondule(sc, np);
       vec2 p = profil(sc);
       float e = dy > 0. ? p.x : p.y;
-      float dist = s == sc ? abs(dy) - e : length(vec2(s - sc, dy)) - e;
+      float dist = s == sc ? abs(dy) * pente(sc, np) - e : length(vec2(s - sc, dy)) - e;
       float corps = 1. - smoothstep(-flou, flou, dist);
       float ny = clamp(dy / max(e, .001), -1., 1.);                    // -1 ventre … 1 dos
       float lum = .25 + .75 * smoothstep(-1., 1.2, ny);
@@ -102,7 +114,24 @@ void main(){
       // Bonnet arrondi : couvre le crâne (avant et dessus de la tête), pas la nuque
       float bonnet = (1. - smoothstep(.0, .012, length(vec2((sc - .245) * 1.25, dy - .006)) - .042)) * smoothstep(.2, .215, sc);
       float maillot = smoothstep(.535, .545, sc) * (1. - smoothstep(.63, .64, sc));
-      peau = mix(peau, vec3(.22, .33, .12) * (.4 + .75 * lum), bonnet * .8);
+      // Bonnet noir en latex (reflet brillant) avec le logo CAO en blanc, lisible dans le sens de la nage
+      peau = mix(peau, vec3(.006, .008, .012) + vec3(.3, .5, .6) * pow(lum, 5.) * .55, bonnet);
+      vec2 g = vec2(-(sc - .245) * nz.w, dy - .01) / .028;
+      float px = 1.5 / (r.y * nz.z * .028);
+      float lettres = 1e3;
+      vec2 gc = g + vec2(.68, 0.);                                                  // C
+      float dc = abs(length(gc) - .36) - .085;
+      lettres = min(lettres, gc.x > .12 && abs(gc.y) < .2 ? 1e3 : dc);
+      vec2 ga = g;                                                                  // A
+      vec2 a1 = vec2(-.3, -.42), a2 = vec2(0., .42), a3 = vec2(.3, -.42);
+      vec2 pa = ga - a1, ba = a2 - a1; float da = length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.));
+      pa = ga - a3; ba = a2 - a3; da = min(da, length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)));
+      da = min(da, length(vec2(max(abs(ga.x) - .14, 0.), ga.y + .1)));
+      lettres = min(lettres, da - .075);
+      vec2 go = g - vec2(.68, 0.);                                                  // O
+      lettres = min(lettres, abs(length(go) - .36) - .085);
+      float logo = (1. - smoothstep(-px, px, lettres)) * step(.5, bonnet);
+      peau = mix(peau, vec3(.78, .86, .9) * (.45 + .55 * lum), logo * .9);
       peau = mix(peau, vec3(.01, .015, .035) + vec3(.05, .1, .16) * pow(lum, 3.), maillot * .9);
       col = mix(col, peau, corps * .9 * na);
       // Caustiques qui glissent sur le dos, liseré de lumière sur l'arête supérieure
