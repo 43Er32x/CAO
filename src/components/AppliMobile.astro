@@ -85,10 +85,7 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
   feuille.addEventListener("touchstart", (e) => { if (feuille.scrollTop <= 0) y0 = e.touches[0].clientY; }, { passive: true });
   feuille.addEventListener("touchmove", (e) => { if (y0 === null) return; const d = Math.max(0, e.touches[0].clientY - y0); feuille.style.transform = `translateY(${d}px)`; }, { passive: true });
   feuille.addEventListener("touchend", (e) => { if (y0 === null) return; const d = e.changedTouches[0].clientY - y0; feuille.style.transform = ""; y0 = null; if (d > 90) ouvrir(false); });
-  // Masquer la barre en descendant, la réafficher en remontant
-  let dernier = scrollY;
-  const barre = document.querySelector<HTMLElement>(".appli-barre")!;
-  addEventListener("scroll", () => { const y = scrollY; barre.classList.toggle("cachee", y > dernier + 4 && y > 200); if (y < dernier - 4) barre.classList.remove("cachee"); dernier = y; }, { passive: true });
+  // La barre du bas (et son bouton Menu) reste toujours visible, même en défilant
 </script>
 <style is:global>
   .appli-langues { display: inline-flex; margin-left: auto; margin-right: .6rem; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: .15rem; font: 700 .8rem var(--chrono, monospace); }
@@ -109,7 +106,6 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
     .appli-barre { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 80;
       padding: .35rem .4rem calc(.35rem + env(safe-area-inset-bottom)); background: rgba(6, 9, 16, .92); backdrop-filter: blur(18px) saturate(1.4);
       border-top: 1px solid rgba(255, 255, 255, .1); transition: transform .3s; }
-    .appli-barre.cachee { transform: translateY(110%); }
     .appli-barre a, .appli-barre button { display: flex; flex-direction: column; align-items: center; gap: .15rem; padding: .35rem 0; color: #8b95a8; text-decoration: none; background: none; border: 0; font: 600 .66rem/1 var(--corps, inherit); cursor: pointer; position: relative; -webkit-tap-highlight-color: transparent; }
     .appli-barre [aria-current="page"], .appli-barre button[aria-expanded="true"] { color: var(--soleil); }
     .appli-barre [aria-current="page"]::before { content: ""; position: absolute; top: -.35rem; left: 30%; right: 30%; height: 2px; background: var(--soleil); box-shadow: 0 0 10px var(--soleil); }
