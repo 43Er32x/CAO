@@ -39,30 +39,65 @@ void main(){
   col += lagon * c * profondeur * .55 * k + vec3(.6, .9, 1.) * c2 * profondeur * .12 * k;
   float ray = pow(max(0., sin((q.x * 1.6 - q.y * .55) * 9. + t * .25 + n(vec2(q.x * 3., t * .1)) * 2.) * .5 + .5), 10.);
   col += vec3(.5, .85, 1.) * ray * q.y * q.y * .22 * k;
-  // Nageur en coulée : silhouette le long d'une ligne ondulante (vague qui part des mains et grandit vers les pieds)
+  // Nageur en coulée, vu de profil, ventre vers le fond : ligne ondulante (vague des mains vers les pieds, fouet des chevilles)
+  // habillée de deux profils, dos et ventre, en longueurs de corps (s = 0 au bout des doigts, 1 aux orteils)
   if (nz.z > 0.) {
     vec2 d0 = uv - nz.xy;
-    float s = -d0.x * nz.w / nz.z; // 0 au bout des doigts, 1 aux orteils
+    float s = -d0.x * nz.w / nz.z;
     float yl = d0.y / nz.z;
-    if (s > -.1 && s < 2.4 && abs(yl) < .4) {
+    if (s > -.1 && s < 2.6 && abs(yl) < .5) {
       float sc = clamp(s, 0., 1.);
-      float cy = (.01 + .085 * sc * sc) * sin(6.2832 * 1.05 * sc - np);
-      float e = .017;                               // bras tendus, mains jointes
-      e = mix(e, .052, smoothstep(.20, .28, sc));   // tête entre les bras
-      e = mix(e, .040, smoothstep(.30, .33, sc));   // nuque
-      e = mix(e, .070, smoothstep(.33, .43, sc));   // épaules, buste
-      e = mix(e, .055, smoothstep(.50, .62, sc));   // taille, hanches
-      e = mix(e, .036, smoothstep(.64, .86, sc));   // jambes serrées
-      e = mix(e, .018, smoothstep(.87, .92, sc));   // chevilles
-      e = mix(e, .030, smoothstep(.93, .99, sc));   // pieds en palme
-      float dist = length(vec2(s - sc, yl - cy)) - e;
-      float corps = 1. - smoothstep(-.007, .014, dist);
+      float env = .006 + .075 * pow(smoothstep(.28, 1., sc), 1.4);
+      float cy = env * sin(6.2832 * .95 * sc - np) + .022 * smoothstep(.84, 1., sc) * sin(6.2832 * .95 * sc - np - 1.1);
+      float dos = .004, ventre = .004;                                                   // bout des doigts
+      dos = mix(dos, .015, smoothstep(.0, .06, sc));  ventre = mix(ventre, .013, smoothstep(.0, .06, sc)); // mains, avant-bras
+      dos = mix(dos, .020, smoothstep(.12, .2, sc));  ventre = mix(ventre, .016, smoothstep(.12, .2, sc)); // bras
+      dos = mix(dos, .030, smoothstep(.2, .25, sc));  ventre = mix(ventre, .050, smoothstep(.2, .26, sc)); // tête sous les bras
+      dos = mix(dos, .024, smoothstep(.28, .31, sc)); ventre = mix(ventre, .030, smoothstep(.28, .32, sc)); // nuque, cou
+      dos = mix(dos, .052, smoothstep(.31, .38, sc)); ventre = mix(ventre, .058, smoothstep(.32, .40, sc)); // omoplates, poitrine
+      dos = mix(dos, .036, smoothstep(.42, .52, sc)); ventre = mix(ventre, .047, smoothstep(.44, .54, sc)); // creux des reins, ventre
+      dos = mix(dos, .052, smoothstep(.54, .60, sc)); ventre = mix(ventre, .040, smoothstep(.55, .62, sc)); // fessiers, bassin
+      dos = mix(dos, .036, smoothstep(.62, .72, sc)); ventre = mix(ventre, .038, smoothstep(.62, .72, sc)); // cuisses
+      dos = mix(dos, .025, smoothstep(.74, .79, sc)); ventre = mix(ventre, .022, smoothstep(.74, .79, sc)); // genoux
+      dos = mix(dos, .031, smoothstep(.79, .84, sc)); ventre = mix(ventre, .022, smoothstep(.80, .85, sc)); // mollets
+      dos = mix(dos, .012, smoothstep(.86, .91, sc)); ventre = mix(ventre, .013, smoothstep(.86, .91, sc)); // chevilles
+      dos = mix(dos, .016, smoothstep(.91, .95, sc)); ventre = mix(ventre, .010, smoothstep(.91, .95, sc)); // pieds tendus
+      dos = mix(dos, .004, smoothstep(.96, 1., sc));  ventre = mix(ventre, .003, smoothstep(.96, 1., sc));  // orteils
+      float dy = yl - cy;
+      float e = dy > 0. ? dos : ventre;
+      float dist = (s == sc) ? abs(dy) - e : length(vec2(s - sc, dy)) - e;
+      float flou = .006 + .004 / max(nz.z, .2);
+      float corps = 1. - smoothstep(-flou, flou, dist);
+      // Teinte : ventre plus sombre, dos qui accroche la lumière de la surface
+      float haut = smoothstep(-e, e, dy);
+      vec3 peau = mix(vec3(.003, .014, .04), vec3(.02, .07, .16), haut);
+      col = mix(col, peau, corps * .86 * na);
+      col += lagon * c * corps * haut * .3 * na * k;
+      float liseret = (1. - smoothstep(0., .012, abs(dist))) * step(0., dy) * smoothstep(.04, .3, sc) * (1. - smoothstep(.9, 1., sc));
+      col += vec3(.45, .85, 1.) * liseret * (.25 + .5 * c) * na * k;
+      // Sillage : remous derrière les pieds
       float sw = max(s - 1., 0.);
-      float sillage = step(1., s) * exp(-sw * 2.2) * exp(-pow((yl - cy) / (.025 + sw * .13), 2.));
+      float sillage = step(1., s) * exp(-sw * 2.) * exp(-pow(dy / (.03 + sw * .14), 2.));
       float bouillon = .55 + .45 * n(vec2(s * 16. + np * .5, yl * 34.));
-      col += vec3(.45, .85, 1.) * sillage * bouillon * .2 * na * k;
-      col = mix(col, vec3(.004, .018, .05), corps * .8 * na);
-      col += lagon * c * corps * .22 * na * k;
+      col += vec3(.45, .85, 1.) * sillage * bouillon * .18 * na * k;
+    }
+    // Bulles laissées sur place derrière lui (cellules fixes dans l'eau), qui remontent en vieillissant
+    for (int j = 0; j < 2; j++) {
+      float fq = 26. + float(j) * 17.;
+      float cx = floor(uv.x * fq / nz.z * .36);
+      vec2 hb = h(vec2(cx, 3.7 + float(j) * 11.));
+      if (hb.x > -.25) {
+        float bx = (cx + .5 + hb.y * .35) * nz.z / .36 / fq;
+        float sb = -(bx - nz.x) * nz.w / nz.z;
+        float age = sb - .92;
+        if (age > 0. && age < 1.4) {
+          float by = nz.y + nz.z * (hb.y * .035 + age * age * .22 + age * .05);
+          float rb = nz.z * (.004 + .007 * (hb.x * .5 + .5)) * (1. + age * .5);
+          float db = length(uv - vec2(bx + sin(age * 11. + cx) * nz.z * .01, by));
+          float bulle = smoothstep(rb, rb * .7, db) * (.3 + .7 * smoothstep(rb * .35, rb * .85, db));
+          col += vec3(.8, .97, 1.) * bulle * exp(-age * 1.5) * .8 * na * k;
+        }
+      }
     }
   }
   col *= 1. - .35 * length(q - vec2(.5, .65));
@@ -92,7 +127,7 @@ void main(){
     const nager = (now: number) => {
       const aspect = toile.width / toile.height;
       if (!nageur && now > prochain) {
-        const sens = Math.random() < .5 ? 1 : -1, L = (innerWidth < 700 ? .3 : .36) * hasard(.85, 1.15);
+        const sens = Math.random() < .5 ? 1 : -1, L = (innerWidth < 700 ? .36 : .46) * hasard(.85, 1.15);
         const x0 = sens > 0 ? -.05 : aspect + .05, x1 = sens > 0 ? aspect + L * 2.6 : -L * 2.6;
         nageur = { debut: now, x0, dx: x1 - x0, y: hasard(.28, .68), L, sens, duree: (Math.abs(x1 - x0) / hasard(.38, .55)) * 1000 };
       }
