@@ -1,4 +1,4 @@
-/** Visuels de résultats à partager (PNG) : format portrait Instagram 1080×1350 et format aperçu de lien 1200×630. */
+/** Visuels de résultats à partager (PNG) : format carré Instagram 1080×1080 et format aperçu de lien 1200×630. */
 import sharp from "sharp";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -33,41 +33,50 @@ function lignesResultats(r, n) {
 }
 
 export function svgPortrait(r) {
-  const W = 1080, H = 1350;
-  const titre = lignes(r.titre.toUpperCase(), 17, 3);
-  let y = 250;
-  const tTitre = titre.map((l, i) => `<text x="70" y="${y + i * 112}" font-family="${F}" font-weight="900" font-style="italic" font-size="${l.length > 17 ? Math.floor((124 * 17) / l.length) : 124}" fill="${i === titre.length - 1 ? JAUNE : "#fff"}">${x(l)}</text>`).join("");
-  y += (titre.length - 1) * 112 + 70;
-  const sous = lignes(r.competition, 48, 2);
-  const tSous = sous.map((l, i) => `<text x="70" y="${y + i * 46}" font-family="${F}" font-weight="600" font-size="38" fill="${GRIS}">${x(l)}</text>`).join("");
-  y += sous.length * 46 + 40;
-  // Médailles
+  // Format Instagram carré 1:1 (1080×1080) : titre sur 2 lignes au plus, compétition sur 1 ligne, bilan, puis les meilleurs résultats
+  const W = 1080, H = 1080;
+  // Titre entier : 2 lignes en grand, sinon 3 lignes plus petites
+  let tc = 18, tp = 104, tl = 96, titre = lignes(r.titre.toUpperCase(), tc, 9);
+  if (titre.length > 2) { tc = 22; tp = 86; tl = 80; titre = lignes(r.titre.toUpperCase(), tc, 3); }
+  let y = 200;
+  const tTitre = titre.map((l, i) => `<text x="70" y="${y + i * tl}" font-family="${F}" font-weight="900" font-style="italic" font-size="${l.length > tc ? Math.floor((tp * tc) / l.length) : tp}" fill="${i === titre.length - 1 ? JAUNE : "#fff"}">${x(l)}</text>`).join("");
+  y += (titre.length - 1) * tl + 54;
+  const sous = lignes(r.competition, 52, 1);
+  const tSous = sous.map((l, i) => `<text x="70" y="${y + i * 42}" font-family="${F}" font-weight="600" font-size="34" fill="${GRIS}">${x(l)}</text>`).join("");
+  y += sous.length * 42 + 26;
+  // Médailles et records persos
   let med = "";
   const m = r.medailles, cases = [[1, m.o, "OR"], [2, m.a, "ARGENT"], [3, m.b, "BRONZE"]].filter((c) => c[1] > 0);
-  cases.forEach(([p, n, lib], i) => { const xx = 70 + i * 210; med += losange(xx, y, 190, 150, MED[p][0]) + `<text x="${xx + 95}" y="${y + 98}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="100" fill="${MED[p][1]}">${n}</text><text x="${xx + 95}" y="${y + 135}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="26" letter-spacing="3" fill="${MED[p][1]}">${lib}</text>`; });
-  if (r.records.length) { const xx = 70 + cases.length * 210; med += losange(xx, y, 250, 150, CYAN) + `<text x="${xx + 125}" y="${y + 98}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="100" fill="${NOIR}">${r.records.length}</text><text x="${xx + 125}" y="${y + 135}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="26" letter-spacing="3" fill="${NOIR}">RECORDS PERSOS</text>`; }
-  if (cases.length || r.records.length) y += 205;
-  // Lignes de résultats
-  const reste = Math.max(2, Math.floor((H - 190 - y) / 92));
-  const rows = lignesResultats(r, reste).map((p, i) => {
-    const yy = y + i * 92, med2 = MED[p.place] && p.badge !== "RP" ? MED[p.place] : [CYAN, NOIR];
-    return `<rect x="70" y="${yy + 84}" width="${W - 140}" height="2" fill="#fff" opacity=".08"/>` + losange(70, yy + 12, 74, 62, med2[0]) +
-      `<text x="107" y="${yy + 59}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${p.badge === "RP" ? 32 : 44}" fill="${med2[1]}">${p.badge}</text>` +
-      `<text x="172" y="${yy + 46}" font-family="${F}" font-weight="900" font-style="italic" font-size="46" fill="#fff">${x(r.court(p.nom).toUpperCase())}</text>` +
-      `<text x="172" y="${yy + 76}" font-family="${F}" font-weight="600" font-size="28" fill="${GRIS}">${x(epreuveCourte(p.epreuve))}${p.badge === "RP" ? x(` · ancien record ${tempsCourt(p.ancien)}`) : ""}</text>` +
-      `<text x="${W - 70}" y="${yy + 60}" text-anchor="end" font-family="${F}" font-weight="700" font-size="58" fill="${JAUNE}">${x(tempsCourt(p.temps))}</text>`;
-  }).join("");
+  cases.forEach(([p, n, lib], i) => { const xx = 70 + i * 188; med += losange(xx, y, 170, 118, MED[p][0]) + `<text x="${xx + 85}" y="${y + 76}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="78" fill="${MED[p][1]}">${n}</text><text x="${xx + 85}" y="${y + 106}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="22" letter-spacing="3" fill="${MED[p][1]}">${lib}</text>`; });
+  if (r.records.length) { const xx = 70 + cases.length * 188; med += losange(xx, y, 240, 118, CYAN) + `<text x="${xx + 120}" y="${y + 76}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="78" fill="${NOIR}">${r.records.length}</text><text x="${xx + 120}" y="${y + 106}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="22" letter-spacing="3" fill="${NOIR}">RECORDS PERSOS</text>`; }
+  if (cases.length || r.records.length) y += 150;
+  // Lignes de résultats : autant que la place le permet (3 au moins)
+  const RH = 82;
+  // Podiums d'abord, puis les records persos les plus nets pour remplir le carré
+  const vus = new Set(r.podiums.map((p) => p.iuf + p.epreuve));
+  const tous = [...r.podiums.map((p) => ({ ...p, badge: String(p.place) })),
+    ...r.records.filter((p) => !vus.has(p.iuf + p.epreuve)).sort((a, b) => (b.gain ?? 0) - (a.gain ?? 0)).map((p) => ({ ...p, badge: "RP" }))];
+  let reste = Math.max(3, Math.floor((H - 135 - y) / RH));
+  if (tous.length > reste) reste = Math.max(3, Math.floor((H - 135 - y - 30) / RH));
+  const rows = tous.slice(0, reste).map((p, i) => {
+    const yy = y + i * RH, med2 = MED[p.place] && p.badge !== "RP" ? MED[p.place] : [CYAN, NOIR];
+    return `<rect x="70" y="${yy + 76}" width="${W - 140}" height="2" fill="#fff" opacity=".08"/>` + losange(70, yy + 10, 70, 58, med2[0]) +
+      `<text x="105" y="${yy + 54}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${p.badge === "RP" ? 30 : 40}" fill="${med2[1]}">${p.badge}</text>` +
+      `<text x="164" y="${yy + 42}" font-family="${F}" font-weight="900" font-style="italic" font-size="42" fill="#fff">${x(r.court(p.nom).toUpperCase())}</text>` +
+      `<text x="164" y="${yy + 70}" font-family="${F}" font-weight="600" font-size="26" fill="${GRIS}">${x(epreuveCourte(p.epreuve))}${p.badge === "RP" ? x(` · ancien record ${tempsCourt(p.ancien)}`) : ""}</text>` +
+      `<text x="${W - 70}" y="${yy + 55}" text-anchor="end" font-family="${F}" font-weight="700" font-size="54" fill="${JAUNE}">${x(tempsCourt(p.temps))}</text>`;
+  }).join("") + (tous.length > reste ? `<text x="70" y="${y + reste * RH + 30}" font-family="${F}" font-weight="600" font-size="26" fill="${GRIS}">+ ${tous.length - reste} autre(s) sur le site</text>` : "");
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${NOIR}"/>${couloirs(W, H)}
   <polygon points="${W * 0.62},0 ${W * 0.64},0 ${W * 0.38},${H} ${W * 0.36},${H}" fill="${CYAN}" opacity=".08"/>
   <rect width="${W}" height="16" fill="${JAUNE}"/>
-  <text x="70" y="112" font-family="${F}" font-weight="700" font-size="32" letter-spacing="6" fill="${CYAN}">▶ RÉSULTATS FFN · ${x(dateFr(r.date).toUpperCase())}</text>
+  <text x="70" y="100" font-family="${F}" font-weight="700" font-size="30" letter-spacing="6" fill="${CYAN}">▶ RÉSULTATS FFN · ${x(dateFr(r.date).toUpperCase())}</text>
   ${tTitre}${tSous}${med}${rows}
-  <rect x="0" y="${H - 130}" width="${W}" height="130" fill="#000"/>
-  ${logo ? `<image x="70" y="${H - 108}" width="86" height="86" href="${logo}" xlink:href="${logo}"/>` : ""}
-  <text x="180" y="${H - 58}" font-family="${F}" font-weight="900" font-style="italic" font-size="52" fill="#fff">CAO NATATION</text>
-  <text x="180" y="${H - 24}" font-family="${F}" font-weight="600" font-size="26" fill="${GRIS}">CA Orsay · Structure FFN 514</text>
-  <text x="${W - 70}" y="${H - 52}" text-anchor="end" font-family="${F}" font-weight="700" font-size="28" fill="${JAUNE}">${r.nageurs.length} NAGEURS · ${r.courses.length} COURSES</text>
+  <rect x="0" y="${H - 120}" width="${W}" height="120" fill="#000"/>
+  ${logo ? `<image x="70" y="${H - 100}" width="80" height="80" href="${logo}" xlink:href="${logo}"/>` : ""}
+  <text x="172" y="${H - 54}" font-family="${F}" font-weight="900" font-style="italic" font-size="48" fill="#fff">CAO NATATION</text>
+  <text x="172" y="${H - 22}" font-family="${F}" font-weight="600" font-size="24" fill="${GRIS}">CA Orsay · Structure FFN 514</text>
+  <text x="${W - 70}" y="${H - 48}" text-anchor="end" font-family="${F}" font-weight="700" font-size="26" fill="${JAUNE}">${r.nageurs.length} NAGEURS · ${r.courses.length} COURSES</text>
 </svg>`;
 }
 

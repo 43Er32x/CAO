@@ -4,7 +4,7 @@
  * à un service de flux, puis on renseigne l'une de ces variables d'environnement (service cao-site) :
  *  - CAO_INSTAGRAM_FLUX   : URL d'un flux JSON (Behold.so, gratuit : https://feeds.behold.so/XXXX). Rendu natif, dans le style du site.
  *  - CAO_INSTAGRAM_WIDGET : URL d'un widget à intégrer en iframe (LightWidget, comme ffnatation.fr).
- * Sans configuration, l'accueil montre les visuels de résultats du club (format Instagram 1080×1350).
+ * Sans configuration, l'accueil montre les visuels de résultats du club (format Instagram carré 1080×1080).
  */
 const UA = "CAO-Natation-2027/1.0 (+https://cao.getyourunicorn.com)";
 let cache = { t: 0, posts: [] };
