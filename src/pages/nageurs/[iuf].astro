@@ -408,7 +408,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                     <span class="compet__date">{dateFr(c.fin)}</span>
                     <strong>{c.titre ?? c.lieu}</strong>
                     <span class="compet__lieu">{c.titre ? c.lieu : ""}{c.bassin ? ` · ${c.bassin} m` : ""}{c.niveau ? <em class="niv">{c.niveau}</em> : null}{c.club && c.club !== "CA ORSAY" ? <small class="compet__club">{c.club}</small> : null}</span>
-                    <span class="compet__res">{c.courses.length || c.chronos.length ? `${c.courses.length || c.chronos.length} course${(c.courses.length || c.chronos.length) > 1 ? "s" : ""}` : null}{c.rp ? <i class="rp-b">{c.rp} RP</i> : null}{c.incidents?.length ? <i class="dsq-b">{c.incidents.length > 1 ? `${c.incidents.length} DSQ/forfaits` : c.incidents[0].code.split(" ")[0]}</i> : null}</span>
+                    <span class="compet__res">{c.courses.length || c.chronos.length ? `${c.courses.length || c.chronos.length} course${(c.courses.length || c.chronos.length) > 1 ? "s" : ""}` : null}{c.rp ? <i class="rp-b">{c.rp} RP</i> : null}{c.incidents?.length ? <i class="dsq-b">{c.incidents.length > 1 ? `${c.incidents.length} DSQ/forfaits` : ({ DSQ: "DSQ", DQ: "DSQ", DNF: "Abandon", ABD: "Abandon", NC: "Non courue" } as any)[c.incidents[0].code] ?? "Forfait"}</i> : null}</span>
                   </summary>
                   {c.courses.length ? (
                     <ul>{c.courses.map((r: any) => <li><span class={placeCls(r.place)}>{r.place}</span><span>{r.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, "")} <small>{r.phase}</small></span><b>{sansZero(r.temps)}{r.evolution === "amelioration" ? <i class="rp-b">RP</i> : null}</b><em>{r.points ?? "–"} pts</em></li>)}</ul>
