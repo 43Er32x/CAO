@@ -1,5 +1,5 @@
 ---
-/** Fond animé : lumière sous l'eau (caustiques) en WebGL, avec repli en dégradé CSS. */
+/** Fond animé : lumière sous l'eau (caustiques) en WebGL, avec repli en dégradé CSS. De temps en temps, un nageur passe en coulée. */
 interface Props { intensite?: number }
 const { intensite = 1 } = Astro.props;
 ---
@@ -14,6 +14,7 @@ const { intensite = 1 } = Astro.props;
   const FRAG = `
 precision highp float;
 uniform vec2 r; uniform float t; uniform float k; uniform vec2 m;
+uniform vec4 nz; uniform float np; uniform float na; // nageur : tête (x, y), longueur, sens ; phase des ondulations ; opacité
 vec2 h(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return -1. + 2. * fract(sin(p) * 43758.5453); }
 float n(vec2 p){
   vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
@@ -38,6 +39,32 @@ void main(){
   col += lagon * c * profondeur * .55 * k + vec3(.6, .9, 1.) * c2 * profondeur * .12 * k;
   float ray = pow(max(0., sin((q.x * 1.6 - q.y * .55) * 9. + t * .25 + n(vec2(q.x * 3., t * .1)) * 2.) * .5 + .5), 10.);
   col += vec3(.5, .85, 1.) * ray * q.y * q.y * .22 * k;
+  // Nageur en coulée : silhouette le long d'une ligne ondulante (vague qui part des mains et grandit vers les pieds)
+  if (nz.z > 0.) {
+    vec2 d0 = uv - nz.xy;
+    float s = -d0.x * nz.w / nz.z; // 0 au bout des doigts, 1 aux orteils
+    float yl = d0.y / nz.z;
+    if (s > -.1 && s < 2.4 && abs(yl) < .4) {
+      float sc = clamp(s, 0., 1.);
+      float cy = (.01 + .085 * sc * sc) * sin(6.2832 * 1.05 * sc - np);
+      float e = .017;                               // bras tendus, mains jointes
+      e = mix(e, .052, smoothstep(.20, .28, sc));   // tête entre les bras
+      e = mix(e, .040, smoothstep(.30, .33, sc));   // nuque
+      e = mix(e, .070, smoothstep(.33, .43, sc));   // épaules, buste
+      e = mix(e, .055, smoothstep(.50, .62, sc));   // taille, hanches
+      e = mix(e, .036, smoothstep(.64, .86, sc));   // jambes serrées
+      e = mix(e, .018, smoothstep(.87, .92, sc));   // chevilles
+      e = mix(e, .030, smoothstep(.93, .99, sc));   // pieds en palme
+      float dist = length(vec2(s - sc, yl - cy)) - e;
+      float corps = 1. - smoothstep(-.007, .014, dist);
+      float sw = max(s - 1., 0.);
+      float sillage = step(1., s) * exp(-sw * 2.2) * exp(-pow((yl - cy) / (.025 + sw * .13), 2.));
+      float bouillon = .55 + .45 * n(vec2(s * 16. + np * .5, yl * 34.));
+      col += vec3(.45, .85, 1.) * sillage * bouillon * .2 * na * k;
+      col = mix(col, vec3(.004, .018, .05), corps * .8 * na);
+      col += lagon * c * corps * .22 * na * k;
+    }
+  }
   col *= 1. - .35 * length(q - vec2(.5, .65));
   gl_FragColor = vec4(col, 1.);
 }`;
@@ -57,6 +84,27 @@ void main(){
     const loc = gl.getAttribLocation(prog, "p");
     gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const uR = gl.getUniformLocation(prog, "r"), uT = gl.getUniformLocation(prog, "t"), uK = gl.getUniformLocation(prog, "k"), uM = gl.getUniformLocation(prog, "m");
+    const uNz = gl.getUniformLocation(prog, "nz"), uNp = gl.getUniformLocation(prog, "np"), uNa = gl.getUniformLocation(prog, "na");
+    // Passages du nageur : hauteur, sens, taille et vitesse tirés au hasard, un premier assez vite puis toutes les 10 à 25 s
+    const hasard = (a: number, b: number) => a + Math.random() * (b - a);
+    let nageur: null | { debut: number; duree: number; x0: number; dx: number; y: number; L: number; sens: number } = null;
+    let prochain = performance.now() + hasard(2500, 6000);
+    const nager = (now: number) => {
+      const aspect = toile.width / toile.height;
+      if (!nageur && now > prochain) {
+        const sens = Math.random() < .5 ? 1 : -1, L = (innerWidth < 700 ? .3 : .36) * hasard(.85, 1.15);
+        const x0 = sens > 0 ? -.05 : aspect + .05, x1 = sens > 0 ? aspect + L * 2.6 : -L * 2.6;
+        nageur = { debut: now, x0, dx: x1 - x0, y: hasard(.28, .68), L, sens, duree: (Math.abs(x1 - x0) / hasard(.38, .55)) * 1000 };
+      }
+      if (!nageur) { gl!.uniform4f(uNz, 0, 0, 0, 1); return; }
+      const p = (now - nageur.debut) / nageur.duree;
+      if (p >= 1) { nageur = null; prochain = now + hasard(10000, 25000); gl!.uniform4f(uNz, 0, 0, 0, 1); return; }
+      // Coulée : départ rapide qui ralentit un peu, légère remontée
+      const av = .7 * p + .3 * (1 - (1 - p) * (1 - p));
+      gl!.uniform4f(uNz, nageur.x0 + nageur.dx * av, nageur.y + .04 * p, nageur.L, nageur.sens);
+      gl!.uniform1f(uNp, ((now - nageur.debut) / 1000) * 6.2832 * 1.7);
+      gl!.uniform1f(uNa, Math.min(1, p * 8, (1 - p) * 6) * .9);
+    };
     gl.uniform1f(uK, Number(racine.dataset.intensite ?? 1));
     const souris = { x: .5, y: .5, cx: .5, cy: .5 };
     addEventListener("pointermove", (e) => { souris.x = e.clientX / innerWidth; souris.y = 1 - e.clientY / innerHeight; }, { passive: true });
@@ -70,6 +118,7 @@ void main(){
       souris.cx += (souris.x - souris.cx) * .04; souris.cy += (souris.y - souris.cy) * .04;
       gl!.uniform2f(uM, souris.cx, souris.cy);
       gl!.uniform1f(uT, 20 + (now - t0) / 1000);
+      nager(now);
       gl!.drawArrays(gl!.TRIANGLES, 0, 3);
       if (visible && !calme) id = requestAnimationFrame(boucle);
     }
