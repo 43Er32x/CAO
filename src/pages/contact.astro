@@ -11,7 +11,7 @@ let envoye = false, erreur = "";
 let v = { nom: compte?.prenom ?? "", email: compte?.email ?? "", sujet: SUJETS.find((s) => s === Astro.url.searchParams.get("sujet")) ?? SUJETS[0], message: "" };
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
-  v = { nom: String(f.get("nom") ?? "").trim().slice(0, 80), email: String(f.get("email") ?? "").trim(), sujet: String(f.get("sujet") ?? ""), message: String(f.get("message") ?? "").trim() };
+  v = { nom: compte?.prenom ?? "", email: String(f.get("email") ?? "").trim(), sujet: String(f.get("sujet") ?? ""), message: String(f.get("message") ?? "").trim() };
   if (!origineValide(Astro.request)) erreur = "Requête refusée : recharge la page et réessaie.";
   else if (String(f.get("site") ?? "")) envoye = true; // pot de miel : robot, on fait semblant
   else if (!emailValide(v.email)) erreur = "Indique une adresse e-mail valide : c'est là que le club te répondra.";
@@ -45,10 +45,7 @@ if (Astro.request.method === "POST") {
       <form class="carte formulaire" id="formulaire" method="post" action="/contact#formulaire">
         <h2>Écrire au club.</h2>
         {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
-        <div class="deux-champs">
-          <label>Prénom et nom<input name="nom" value={v.nom} maxlength="80" autocomplete="name" /></label>
-          <label>Votre e-mail<input type="email" name="email" value={v.email} required maxlength="160" autocomplete="email" placeholder="pour recevoir la réponse" /></label>
-        </div>
+        <label>Votre e-mail<input type="email" name="email" value={v.email} required maxlength="160" autocomplete="email" placeholder="pour recevoir la réponse" /></label>
         <label>Sujet<select name="sujet">{SUJETS.map((s) => <option selected={s === v.sujet}>{s}</option>)}</select></label>
         <label>Votre message<textarea name="message" rows="6" required minlength="10" maxlength="3000" data-message>{v.message}</textarea></label>
         <div class="suggest" data-suggest hidden aria-live="polite">
