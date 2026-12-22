@@ -175,7 +175,8 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
     const vueActive = !q || parVue[vueCourante] > 0 ? vueCourante : (["saison", "anciens", "favoris"].find((v) => parVue[v] > 0 && onglets.some((a) => a.dataset.vue === v)) ?? vueCourante);
     for (const a of onglets) {
       const v = a.dataset.vue!, b = a.querySelector("b")!;
-      a.classList.toggle("actif", v === vueActive);
+      // Résultats répartis sur plusieurs onglets (actifs et anciens) : tous ceux qui en contiennent s'allument
+      a.classList.toggle("actif", q ? parVue[v] > 0 && (v !== "favoris" || vueCourante === "favoris" || vueActive === "favoris") : v === vueCourante);
       b.textContent = q ? String(parVue[v]) : b.dataset.n!;
       a.href = (v === "saison" ? "/nageurs" : `/nageurs?vue=${v}`) + (q ? `${v === "saison" ? "?" : "&"}q=${encodeURIComponent(champ.value.trim())}` : "");
     }
