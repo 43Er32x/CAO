@@ -101,7 +101,7 @@ if (Astro.request.method === "POST") {
     <dialog class="vacances" id="vacances" data-cle={`cao-vacances-${vac.debut}`} aria-labelledby="vacances-titre">
       <span class="vacances__ico" aria-hidden="true">🏖</span>
       <h2 id="vacances-titre">{t("Bureau fermé pendant les vacances", "Office closed for the holidays")}</h2>
-      <p>{t(`C'est les ${nomMin} (zone C) : le bureau du club et la permanence sont fermés du ${jourLong(vac.debut)} au ${jourLong(dernierJour)} inclus.`, `It's the ${nomMin} (zone C): the club office and office hours are closed from ${jourLong(vac.debut)} to ${jourLong(dernierJour)} inclusive.`)}</p>
+      <p>{t(`C'est les ${nomMin} : le bureau du club et la permanence sont fermés du ${jourLong(vac.debut)} au ${jourLong(dernierJour)} inclus.`, `It's the ${nomMin}: the club office and office hours are closed from ${jourLong(vac.debut)} to ${jourLong(dernierJour)} inclusive.`)}</p>
       <p>{t(`Tu peux quand même nous écrire : les bénévoles répondront à partir du ${jourLong(vac.reprise)}.`, `You can still write to us: our volunteers will reply from ${jourLong(vac.reprise)}.`)}</p>
       <form method="dialog"><button class="bouton" value="ok">{t("J'ai compris", "Got it")}</button></form>
     </dialog>
