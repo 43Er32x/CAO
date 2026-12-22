@@ -83,11 +83,11 @@ export const OUTILS = [
         const qs = t.questions.map((f) => ({ ...f, score: mots.filter((m) => plat(f.q + " " + f.r).includes(m)).length })).filter((f) => !mots.length || f.score > 0);
         if (qs.length) out.push(`## ${t.titre}\n` + qs.sort((x, y) => y.score - x.score).map((f) => `Q : ${f.q}\nR : ${f.r}`).join("\n\n"));
       }
-      return (out.length ? out.join("\n\n") : "Aucune question ne correspond. Toute la FAQ : appelle faq_club sans recherche.") + `\n\nPage : https://cao.getyourunicorn.com/contact#faq · Contact : ${CLUB.email}`;
+      return (out.length ? out.join("\n\n") : "Aucune question ne correspond. Toute la FAQ : appelle faq_club sans recherche.") + `\n\nPage : https://cao.getyourunicorn.com/contact#faq · Écrire au club : https://cao.getyourunicorn.com/contact#formulaire`;
     } },
   { name: "infos_club", description: "Infos pratiques du CAO Natation : contact, permanence, calendrier de la saison (inscriptions, tests, reprise) et liste des activités avec leur public.", inputSchema: { type: "object", properties: {} },
     run: () => [
-      `${CLUB.nom} · ${CLUB.email} · pas de téléphone`,
+      `${CLUB.nom} · pas de téléphone · écrire au club : formulaire https://cao.getyourunicorn.com/contact#formulaire`,
       `Permanence : ${CLUB.permanence}, ${CLUB.permanenceLieu}`,
       "Calendrier de la saison :", ...CALENDRIER.map((x) => `- ${x.date} : ${x.titre}. ${x.texte}`),
       "Activités :", ...ACTIVITES.map((x) => `- ${x.nom} (${x.public}) : ${x.accroche} ${x.infos.join(" ; ").replace(/&amp;/g, "&")}`),

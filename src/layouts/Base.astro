@@ -122,7 +122,7 @@ const NAV_PIED = [...NAV, { href: "/calendrier", libelle: "Calendrier" }, { href
         </div>
         <div class="pied__grille">
           <div><h3>Nous trouver</h3><p>{CLUB.permanenceLieu}</p><p><strong>Permanence</strong><br />{CLUB.permanence}</p></div>
-          <div><h3>Nous écrire</h3><p><a href={`mailto:${CLUB.email}`}>{CLUB.email}</a></p><p class="reseaux">{CLUB.reseaux.map((r) => <a href={r.url} target="_blank" rel="noopener">{r.nom}</a>)}</p></div>
+          <div><h3>Nous écrire</h3><p><a href="/contact#formulaire">Formulaire de contact</a></p><p class="reseaux">{CLUB.reseaux.map((r) => <a href={r.url} target="_blank" rel="noopener">{r.nom}</a>)}</p></div>
           <div><h3>Le site</h3><p>{NAV_PIED.map((l) => <><a href={l.href}>{l.libelle}</a><br /></>)}</p></div>
         </div>
       </div>

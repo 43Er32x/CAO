@@ -1,8 +1,25 @@
 ---
+export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
 import { CLUB, FAQ_THEMES } from "../data/club";
-const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique", "École de natation", "Natation course", "Natation artistique", "Natation loisir", "Aquaform", "Water-polo", "Partenariat"];
+import { SUJETS, emailValide, enregistrerMessage } from "../lib/contact.mjs";
+import { compteCourant, origineValide, tropDEssais, ipDe } from "../lib/auth.mjs";
+Astro.response.headers.set("Cache-Control", "no-cache");
+const compte = compteCourant(Astro.cookies) as any;
+let envoye = false, erreur = "";
+let v = { nom: compte?.prenom ?? "", email: compte?.email ?? "", sujet: SUJETS.find((s) => s === Astro.url.searchParams.get("sujet")) ?? SUJETS[0], message: "" };
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  v = { nom: String(f.get("nom") ?? "").trim().slice(0, 80), email: String(f.get("email") ?? "").trim(), sujet: String(f.get("sujet") ?? ""), message: String(f.get("message") ?? "").trim() };
+  if (!origineValide(Astro.request)) erreur = "Requête refusée : recharge la page et réessaie.";
+  else if (String(f.get("site") ?? "")) envoye = true; // pot de miel : robot, on fait semblant
+  else if (!emailValide(v.email)) erreur = "Indique une adresse e-mail valide : c'est là que le club te répondra.";
+  else if (!SUJETS.includes(v.sujet)) erreur = "Choisis un sujet.";
+  else if (v.message.length < 10 || v.message.length > 3000) erreur = "Ton message doit faire entre 10 et 3 000 caractères.";
+  else if (tropDEssais(`contact:${ipDe(Astro.request, Astro.clientAddress)}`, 5)) erreur = "Trop de messages envoyés : réessaie dans quelques minutes.";
+  else { enregistrerMessage({ ...v, compteId: compte?.id }); envoye = true; }
+}
 ---
 <Base titre="Contact">
   <Tete surtitre="Contact" titre="Une <em>question ?</em>" />
@@ -14,21 +31,35 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
         <div class="carte">
           <h3>Permanence</h3>
           <p><strong>{CLUB.permanence}</strong><br />{CLUB.permanenceLieu}</p>
-          <h3>Email</h3>
-          <p><a href={`mailto:${CLUB.email}`}>{CLUB.email}</a></p>
+          <h3>Par écrit</h3>
+          <p>Avec le formulaire : votre message arrive directement aux bénévoles, avec le bon sujet, et la réponse vous parvient par e-mail.</p>
         </div>
       </div>
-      <form class="carte formulaire" id="formulaire">
+      {envoye ? (
+        <div class="carte formulaire envoye" id="formulaire" role="status">
+          <h2>Message envoyé ✓</h2>
+          <p>Merci ! Les bénévoles vous répondront à <b>{v.email}</b>, sous 7 jours en période d'inscription (la boîte est fermée pendant les vacances scolaires).</p>
+          <a class="bouton bouton--contour" href="/contact">Écrire un autre message</a>
+        </div>
+      ) : (
+      <form class="carte formulaire" id="formulaire" method="post" action="/contact#formulaire">
         <h2>Écrire au club.</h2>
-        <label>Sujet<select name="sujet">{SUJETS.map((s) => <option>{s}</option>)}</select></label>
-        <label>Votre message<textarea name="message" rows="6" required minlength="10" data-message></textarea></label>
+        {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+        <div class="deux-champs">
+          <label>Prénom et nom<input name="nom" value={v.nom} maxlength="80" autocomplete="name" /></label>
+          <label>Votre e-mail<input type="email" name="email" value={v.email} required maxlength="160" autocomplete="email" placeholder="pour recevoir la réponse" /></label>
+        </div>
+        <label>Sujet<select name="sujet">{SUJETS.map((s) => <option selected={s === v.sujet}>{s}</option>)}</select></label>
+        <label>Votre message<textarea name="message" rows="6" required minlength="10" maxlength="3000" data-message>{v.message}</textarea></label>
         <div class="suggest" data-suggest hidden aria-live="polite">
           <p class="suggest__titre">💡 La réponse est peut-être déjà là :</p>
           <div data-suggest-liste></div>
         </div>
-        <button class="bouton bouton--soleil" type="submit">Préparer l'email</button>
-        <p class="aide">Ouvre votre messagerie avec le message prêt à envoyer.</p>
+        <label class="pot" aria-hidden="true">Site web<input name="site" tabindex="-1" autocomplete="off" /></label>
+        <button class="bouton bouton--soleil" type="submit">Envoyer le message</button>
+        <p class="aide">Votre e-mail sert uniquement à vous répondre. <a href="/confidentialite">Confidentialité</a></p>
       </form>
+      )}
     </div>
   </section>
   <script type="application/json" id="faq-donnees" set:html={JSON.stringify(FAQ_THEMES.map((t) => ({ id: t.id, titre: t.titre, questions: t.questions })))} />
@@ -53,12 +84,6 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
   </section>
 </Base>
 <script>
-  const f = document.getElementById("formulaire") as HTMLFormElement;
-  f.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const d = new FormData(f);
-    location.href = `mailto:contact@cao-natation.com?subject=${encodeURIComponent("[" + d.get("sujet") + "] Question")}&body=${encodeURIComponent(String(d.get("message")))}`;
-  });
   // Suggestions en direct pendant la saisie du message (tout se passe dans le navigateur, rien n'est envoyé)
   {
     const THEMES = JSON.parse(document.getElementById("faq-donnees")!.textContent!) as { id: string; titre: string; questions: { q: string; r: string }[] }[];
@@ -69,7 +94,8 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
     const racine = (m: string) => m.length > 5 ? m.slice(0, 5) : m.replace(/[sx]$/, "");
     const INDEX = THEMES.flatMap((t) => t.questions.map((f) => ({ ...f, theme: t.id, mq: new Set(plat2(f.q).split(" ").filter((m) => m.length > 2 && !VIDES.has(m)).map(racine)), mr: new Set(plat2(f.r).split(" ").filter((m) => m.length > 2 && !VIDES.has(m)).map(racine)) })));
     const THEME_SUJET: Record<string, string> = { "Inscriptions": "inscriptions", "Questions administratives": "inscriptions", "Jardin aquatique": "activites", "École de natation": "activites", "Natation course": "activites", "Natation artistique": "activites", "Natation loisir": "activites", "Aquaform": "activites", "Water-polo": "activites" };
-    const zone = document.querySelector<HTMLTextAreaElement>("[data-message]")!, sujet = document.querySelector<HTMLSelectElement>("select[name=sujet]")!;
+    const zone = document.querySelector<HTMLTextAreaElement>("[data-message]"), sujet = document.querySelector<HTMLSelectElement>("select[name=sujet]");
+    if (zone && sujet) {
     const boite = document.querySelector<HTMLElement>("[data-suggest]")!, liste = document.querySelector<HTMLElement>("[data-suggest-liste]")!;
     const ecarte = new Set<string>();
     let minuterie = 0, dernier = "";
@@ -100,6 +126,7 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
     };
     const planifier = () => { clearTimeout(minuterie); minuterie = window.setTimeout(chercher, 250); };
     zone.addEventListener("input", planifier); sujet.addEventListener("change", planifier);
+    }
   }
   // Recherche dans la FAQ (sans accents)
   const plat = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
@@ -124,6 +151,13 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
   .formulaire label { display: grid; gap: .4rem; font-weight: 700; color: var(--fort); }
   .formulaire select, .formulaire textarea { font: inherit; padding: .8rem 1rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); }
   .formulaire select:focus, .formulaire textarea:focus { border-color: var(--ocean); outline: none; }
+  .deux-champs { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .formulaire input { font: inherit; padding: .8rem 1rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); }
+  .formulaire input:focus { border-color: var(--ocean); outline: none; }
+  .pot { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .erreur { margin: 0; padding: .8rem 1rem; border-left: 4px solid #ff5c5c; background: rgba(255, 92, 92, .1); color: var(--fort); }
+  .envoye { align-content: start; } .envoye p { color: var(--doux); line-height: 1.6; }
+  @media (max-width: 560px) { .deux-champs { grid-template-columns: 1fr; } }
   .aide { font-size: .85rem; color: #6b7aa0; margin: 0; }
   .suggest[hidden] { display: none !important; }
   .suggest { display: grid; gap: .5rem; padding: 1rem 1.1rem; border: 1px solid var(--ocean); border-left-width: 4px; border-radius: 4px; background: var(--surface); animation: sg .25s ease; }

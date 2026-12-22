@@ -1,0 +1,60 @@
+---
+/** Console : messages reçus via le formulaire de contact. */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import { db } from "../../lib/db.mjs";
+import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
+import "../../lib/contact.mjs";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect("/compte?retour=/console/messages");
+if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+let info = "";
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  const a = String(f.get("action")), id = Number(f.get("id"));
+  if (a === "traiter" && id) { db.prepare("UPDATE messages_contact SET traite_le = datetime('now'), traite_par = ? WHERE id = ?").run(compte.email, id); info = "Message classé comme traité."; }
+  if (a === "rouvrir" && id) { db.prepare("UPDATE messages_contact SET traite_le = NULL, traite_par = NULL WHERE id = ?").run(id); info = "Message remis à traiter."; }
+  if (a === "supprimer" && id) { db.prepare("DELETE FROM messages_contact WHERE id = ?").run(id); info = "Message supprimé."; }
+}
+const vue = Astro.url.searchParams.get("vue") === "traites" ? "traites" : "a-traiter";
+const msgs = db.prepare(`SELECT * FROM messages_contact WHERE traite_le IS ${vue === "traites" ? "NOT " : ""}NULL ORDER BY cree_le ${vue === "traites" ? "DESC" : "ASC"} LIMIT 300`).all() as any[];
+const nb = db.prepare("SELECT SUM(traite_le IS NULL) a, SUM(traite_le IS NOT NULL) t FROM messages_contact").get() as any;
+const repondre = (m: any) => `mailto:${m.email}?subject=${encodeURIComponent(`Re: [${m.sujet}] Votre message au CAO Natation`)}&body=${encodeURIComponent(`Bonjour${m.nom ? " " + m.nom : ""},\n\n\n\n> Votre message du ${m.cree_le.slice(0, 10)} :\n${m.message.split("\n").map((l: string) => "> " + l).join("\n")}`)}`;
+---
+<Base titre="Messages · Console">
+  <section class="section">
+    <div class="conteneur">
+      <p><a href="/console">← Console</a></p>
+      <h1>Messages reçus.</h1>
+      <nav class="vues"><a href="/console/messages" aria-current={vue === "a-traiter" ? "page" : undefined}>À traiter ({nb.a ?? 0})</a><a href="/console/messages?vue=traites" aria-current={vue === "traites" ? "page" : undefined}>Traités ({nb.t ?? 0})</a></nav>
+      {info ? <p class="msg ok">{info}</p> : null}
+      {msgs.length === 0 ? <p class="vide">{vue === "traites" ? "Aucun message traité." : "Aucun message à traiter. 🎉"}</p> : (
+        <ul class="msgs">{msgs.map((m) => (
+          <li class="m">
+            <div class="m__tete"><span class="m__sujet">{m.sujet}</span><b>{m.nom || "Sans nom"}</b><a href={`mailto:${m.email}`}>{m.email}</a>{m.compte_id ? <span class="m__compte">compte n° {m.compte_id}</span> : null}<time>{m.cree_le.slice(0, 16).replace("T", " ")}</time></div>
+            <p class="m__texte">{m.message}</p>
+            <div class="m__actions">
+              <a class="bouton bouton--soleil" href={repondre(m)}>Répondre par e-mail</a>
+              <form method="post"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="action" value={m.traite_le ? "rouvrir" : "traiter"} /><button class="bouton bouton--contour" type="submit">{m.traite_le ? "Remettre à traiter" : "Marquer traité"}</button></form>
+              <form method="post" onsubmit="return confirm('Supprimer ce message ?')"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="action" value="supprimer" /><button class="lien-discret" type="submit">Supprimer</button></form>
+              {m.traite_le ? <small>Traité le {m.traite_le.slice(0, 10)} par {m.traite_par}</small> : null}
+            </div>
+          </li>
+        ))}</ul>
+      )}
+    </div>
+  </section>
+</Base>
+<style>
+  .vues { display: flex; gap: 1rem; margin: 1rem 0 1.5rem; } .vues a { font-weight: 700; } .vues a[aria-current] { text-decoration: underline 3px var(--soleil); }
+  .msgs { list-style: none; padding: 0; display: grid; gap: 1rem; }
+  .m { padding: 1.1rem 1.3rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--ocean); }
+  .m__tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1rem; }
+  .m__sujet { font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--ocean); }
+  .m__tete time, .m__compte { color: var(--doux); font-size: .85rem; } .m__tete time { margin-left: auto; }
+  .m__texte { white-space: pre-wrap; line-height: 1.6; margin: .8rem 0 1rem; }
+  .m__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; } .m__actions small { color: var(--doux); }
+  .lien-discret { background: none; border: 0; color: var(--doux); text-decoration: underline; cursor: pointer; font: inherit; }
+  .msg.ok { padding: .7rem 1rem; background: rgba(61, 220, 132, .12); border-left: 4px solid #3ddc84; }
+</style>

@@ -210,7 +210,7 @@ export const FAQ_THEMES: { id: string; titre: string; emoji: string; questions: 
     { q: "Et la natation artistique ?", r: "7 niveaux, de Loisir à Juniors/Séniors, en grand bassin. Elle s'adresse aux enfants passés par l'École de natation ou l'Initiation. Test de niveau en septembre." },
   ] },
   { id: "club", titre: "Contacter le club", emoji: "💬", questions: [
-    { q: "Peut-on appeler le club ?", r: "Non, le club n'a pas de téléphone. Écrivez à contact@cao-natation.com ou passez à la permanence." },
+    { q: "Peut-on appeler le club ?", r: "Non, le club n'a pas de téléphone. Écrivez-nous avec le formulaire de la page Contact (en indiquant votre e-mail pour la réponse) ou passez à la permanence." },
     { q: "Où et quand est la permanence ?", r: "Lundi et vendredi, de 18 h à 20 h (hors vacances scolaires), au local du CAO : 1er étage de la piscine d'Orsay, bureau de la section natation." },
     { q: "Pourquoi le club ne répond pas tout de suite ?", r: "Le CAO Natation est une association loi 1901 gérée par une dizaine de bénévoles qui travaillent à côté. La boîte mail est fermée pendant les vacances scolaires : réponse sous 7 jours en période d'inscription." },
   ] },
