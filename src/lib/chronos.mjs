@@ -14,6 +14,19 @@ export const saisonDe = (d) => (Number(d.slice(5, 7)) >= 9 ? Number(d.slice(0, 4
 /** Tous les chronos d'un nageur, du plus ancien au plus récent, avec rp (record personnel battu ce jour-là) et mpp (meilleur actuel). */
 /** Seuils des badges de chrono : grosse progression (gain relatif sur le record perso) et série minimale */
 export const SEUIL_GROS = 0.1, SERIE_MIN = 4;
+/** Badge « Jackpot » : chrono fait d'un seul chiffre répété (33.33, 1:11.11…), au moins 4 chiffres */
+export const estJackpot = (t) => { const s = String(t ?? "").replace(/[^0-9]/g, "").replace(/^0+/, ""); return s.length >= 4 && /^(\d)\1+$/.test(s); };
+/** Badge « Le retour » : revenu en compétition après plus de 10 ans sans nager. Renvoie le plus long écart { de, a, ans } ou null */
+export const ANS_RETOUR = 10;
+export function retourDe(dates) {
+  const ds = [...dates].sort();
+  let best = null;
+  for (let i = 1; i < ds.length; i++) {
+    const ans = (new Date(ds[i]) - new Date(ds[i - 1])) / (365.25 * 864e5);
+    if (ans >= ANS_RETOUR && (!best || ans > best.ans)) best = { de: ds[i - 1], a: ds[i], ans };
+  }
+  return best;
+}
 export function chronosNageur(iuf) {
   return marquer(db.prepare("SELECT * FROM chronos WHERE iuf = ? ORDER BY date, centiemes DESC").all(iuf));
 }
@@ -78,15 +91,15 @@ export function statsBadges() {
   const fidele = [];
   for (const s of saisons.values()) for (let k = 1; k <= s.size; k++) fidele[k - 1] = (fidele[k - 1] ?? 0) + 1;
   // Grosse progression et série : même calcul que sur la fiche, nageur par nageur
-  let gros = 0, serie = 0, cur = null, paquet = [];
-  const finir = () => { if (!paquet.length) return; const m = marquer(paquet); if (m.some((l) => l.gros)) gros++; if (m.some((l) => l.serie)) serie++; paquet = []; };
+  let gros = 0, serie = 0, jackpot = 0, retour = 0, cur = null, paquet = [];
+  const finir = () => { if (!paquet.length) return; if (paquet.some((l) => estJackpot(l.temps))) jackpot++; if (retourDe(paquet.map((l) => l.date))) retour++; const m = marquer(paquet); if (m.some((l) => l.gros)) gros++; if (m.some((l) => l.serie)) serie++; paquet = []; };
   for (const l of db.prepare(`SELECT h.* FROM chronos h JOIN nageurs n ON n.iuf = h.iuf WHERE ${base} ORDER BY h.iuf, h.date, h.centiemes DESC`).iterate()) {
     if (l.iuf !== cur) { finir(); cur = l.iuf; }
     paquet.push(l);
   }
   finir();
   const qualifies = Object.fromEntries(db.prepare(`SELECT q.saison, COUNT(DISTINCT q.iuf) n FROM qualifs q JOIN nageurs n ON n.iuf = q.iuf WHERE ${base} GROUP BY q.saison`).all().map((r) => [r.saison, r.n]));
-  const v = { total, records, star, gros, serie, fidele, qualifies };
+  const v = { total, records, star, gros, serie, fidele, qualifies, jackpot, retour };
   cacheStats = { t: Date.now(), v };
   return v;
 }
