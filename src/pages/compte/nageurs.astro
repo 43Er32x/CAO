@@ -4,7 +4,7 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import Abonnement from "../../components/Abonnement.astro";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
-import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession } from "../../lib/auth.mjs";
+import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs } from "../../lib/auth.mjs";
 import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
 import { liaisonsDuCompte, qrDemande, demanderMaFiche, profilDe, majProfil, urlStrava, pseudoInstagram, bioPropre, ageDe } from "../../lib/liaisons.mjs";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
@@ -15,6 +15,9 @@ const DOSSIER_PHOTOS = join(dirname(process.env.CAO_DB ?? "/srv/cao/data/cao.db"
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte");
+// Comptes à mot de passe créés avant le second facteur obligatoire : configuration avant tout le reste
+const secu = facteurs(compte.id);
+if (secu.motDePasse && !secu.mfa) return Astro.redirect("/compte/securite");
 let message = Astro.url.searchParams.get("bienvenue") ? `Bienvenue ${compte.prenom} ! Ajoute ton premier nageur ci-dessous.` : "";
 let erreur = "";
 let nouvelleCle = "";
@@ -269,6 +272,7 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
         <h2>Mon compte.</h2>
         <dl class="compte-infos"><dt>Prénom</dt><dd>{compte.prenom}</dd><dt>E-mail</dt><dd>{compte.email}</dd></dl>
         <div class="compte-liens">
+          <a class="tuile-c" href="/compte/securite"><b>🔐 Sécurité</b><span>{secu.passkeys ? `${secu.passkeys} passkey${secu.passkeys > 1 ? "s" : ""}` : secu.totp ? "Appli d'authentification" : "Passkeys, comptes reliés"}{secu.identites ? ` · ${secu.identites} compte${secu.identites > 1 ? "s" : ""} relié${secu.identites > 1 ? "s" : ""}` : ""}</span></a>
           <a class="tuile-c" href="/compte/inscriptions"><b>📝 Mes inscriptions</b><span>Adhésions, groupes, paiements</span></a>
           <a class="tuile-c" href="/compte/commandes"><b>🛍️ Mes commandes</b><span>Boutique du club</span></a>
         </div>

@@ -1,0 +1,80 @@
+---
+/** Second facteur après le mot de passe (étape « mfa ») : passkey, code d'appli, ou code de secours. */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import Tete from "../../components/Tete.astro";
+import { etapeCourante, terminerEtape, facteurs, verifierTotp, utiliserCodeSecours, origineValide, tropDEssais, ipDe, retourSur, compteCourant } from "../../lib/auth.mjs";
+
+if (compteCourant(Astro.cookies)) return Astro.redirect("/compte/nageurs");
+const etape = etapeCourante(Astro.cookies) as any;
+if (!etape) return Astro.redirect("/compte?sso=expire");
+if (etape.nature === "config") return Astro.redirect("/compte/securite");
+const f = facteurs(etape.compte_id);
+let erreur = "";
+if (Astro.request.method === "POST") {
+  const d = await Astro.request.formData();
+  const code = String(d.get("code") ?? "");
+  const type = d.get("type") === "secours" ? "secours" : "totp";
+  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
+  else if (tropDEssais(`mfa:${etape.compte_id}`, 6) || tropDEssais(`mfa-ip:${ipDe(Astro.request, Astro.clientAddress)}`, 15)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+  else if (type === "totp" ? verifierTotp(etape.compte_id, code) : utiliserCodeSecours(etape.compte_id, code)) {
+    terminerEtape(Astro.cookies, etape.compte_id);
+    return Astro.redirect(type === "secours" ? "/compte/securite?secours=1" : retourSur(etape.retour), 303);
+  } else erreur = type === "totp" ? "Code incorrect ou déjà utilisé. Attends le suivant et réessaie." : "Code de secours incorrect ou déjà utilisé.";
+}
+Astro.response.headers.set("Cache-Control", "no-store");
+---
+<Base titre="Vérification">
+  <Tete surtitre="Connexion" titre="Encore une <em>étape.</em>" intro={`Bonjour ${etape.prenom}. Confirme que c'est bien toi avec ton second facteur.`} />
+  <section class="section section--ecume">
+    <div class="conteneur verif">
+      <div class="carte verif__carte">
+        {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+        <p class="erreur" role="alert" id="passkey-erreur" hidden></p>
+        {f.passkeys ? <button type="button" class="bouton bouton--soleil" id="passkey-mfa">Utiliser ma passkey <span class="fleche">→</span></button> : null}
+        {f.totp ? (
+          <form method="post" class="verif__form">
+            <input type="hidden" name="type" value="totp" />
+            <label>Code à 6 chiffres de ton appli d'authentification
+              <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus={!f.passkeys} />
+            </label>
+            <button class="bouton bouton--abysse" type="submit">Valider <span class="fleche">→</span></button>
+          </form>
+        ) : null}
+        <details class="verif__secours" open={!f.passkeys && !f.totp}>
+          <summary>Je n'ai plus accès à mon appareil</summary>
+          <form method="post" class="verif__form">
+            <input type="hidden" name="type" value="secours" />
+            <label>Code de secours<input name="code" autocomplete="off" placeholder="xxxx-xxxx" required /></label>
+            <button class="bouton bouton--contour" type="submit">Utiliser ce code</button>
+          </form>
+          <p class="aide">Plus de code de secours ? Écris au club depuis la page <a href="/contact">Contact</a> avec l'email de ton compte.</p>
+        </details>
+        <a class="aide" href="/compte">← Revenir à la connexion</a>
+      </div>
+    </div>
+  </section>
+</Base>
+<script>
+  import { seConnecterAvecPasskey } from "../../scripts/passkey";
+  const b = document.getElementById("passkey-mfa") as HTMLButtonElement | null;
+  const err = document.getElementById("passkey-erreur")!;
+  const lancer = async () => {
+    if (!b) return;
+    b.disabled = true; err.hidden = true;
+    try { location.href = await seConnecterAvecPasskey(); }
+    catch (e: any) { err.textContent = e.message; err.hidden = false; b.disabled = false; }
+  };
+  b?.addEventListener("click", lancer);
+</script>
+<style>
+  .verif { max-width: 560px; }
+  .verif__carte, .verif__form { display: grid; gap: 1.1rem; }
+  .verif__form label { display: grid; gap: .4rem; font-weight: 700; color: var(--fort); }
+  .verif__form input { font: inherit; font-family: var(--chrono); font-size: 1.3rem; letter-spacing: .2em; padding: .9rem 1.1rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); color: var(--fort); }
+  .verif__secours { border-top: 1px solid var(--trait); padding-top: 1rem; }
+  .verif__secours summary { cursor: pointer; color: var(--doux); font-weight: 600; }
+  .verif__secours[open] summary { margin-bottom: 1rem; }
+  .aide { color: var(--doux); font-size: .88rem; } .aide a { color: var(--lagon); }
+  .erreur { background: #ffe9e6; color: #a5281b; padding: .8rem 1rem; border-radius: 4px; font-weight: 600; margin: 0; }
+</style>

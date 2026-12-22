@@ -3,13 +3,26 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
-import { compteCourant, hashMotDePasse, verifierMotDePasse, ouvrirSession, origineValide, tropDEssais, ipDe } from "../../lib/auth.mjs";
+import BoutonsSSO from "../../components/BoutonsSSO.astro";
+import { compteCourant, hashMotDePasse, verifierMotDePasse, apresMotDePasse, origineValide, tropDEssais, ipDe } from "../../lib/auth.mjs";
+import { fournisseursActifs } from "../../lib/sso.mjs";
 
 const retourBrut = Astro.url.searchParams.get("retour") ?? "";
 const retour = /^\/[a-z]/.test(retourBrut) ? retourBrut : "/compte/nageurs";
 if (compteCourant(Astro.cookies)) return Astro.redirect(retour);
-let erreur = "", mode = Astro.url.searchParams.get("mode") === "creer" ? "creer" : "connexion";
+const MESSAGES_SSO: Record<string, string> = {
+  annule: "Connexion annulée.",
+  expire: "La connexion a expiré ou a été interrompue. Réessaie.",
+  indisponible: "Ce mode de connexion n'est pas disponible.",
+  trop: "Trop d'essais. Réessaie dans un quart d'heure.",
+  sansemail: "Ce compte ne nous a pas transmis d'adresse email : autorise l'accès à ton email, ou choisis un autre mode de connexion.",
+  email: "Un compte existe déjà avec cet email. Connecte-toi d'abord (passkey ou mot de passe), puis relie ce compte depuis « Sécurité ».",
+};
+let erreur = MESSAGES_SSO[Astro.url.searchParams.get("sso") ?? ""] ?? "";
+let mode = Astro.url.searchParams.get("mode") === "creer" ? "creer" : "connexion";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const sso = fournisseursActifs();
+const local = Astro.request.method === "POST";
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
   mode = f.get("mode") === "creer" ? "creer" : "connexion";
@@ -25,14 +38,15 @@ if (Astro.request.method === "POST") {
     else if (!f.get("accord")) erreur = "Merci d'accepter l'usage de tes données.";
     else if (db.prepare("SELECT 1 FROM comptes WHERE email = ?").get(email)) erreur = "Un compte existe déjà avec cet email : connecte-toi.";
     else {
+      // Compte à mot de passe : un second facteur (passkey ou appli) est configuré avant d'entrer
       const r = db.prepare("INSERT INTO comptes (email, prenom, hash) VALUES (?, ?, ?)").run(email, prenom, hashMotDePasse(mdp));
-      ouvrirSession(Astro.cookies, Number(r.lastInsertRowid));
-      return Astro.redirect(retour === "/compte/nageurs" ? "/compte/nageurs?bienvenue=1" : retour, 303);
+      return Astro.redirect(apresMotDePasse(Astro.cookies, Number(r.lastInsertRowid), retour === "/compte/nageurs" ? "/compte/nageurs?bienvenue=1" : retour), 303);
     }
   } else {
     const c = db.prepare("SELECT id, hash FROM comptes WHERE email = ?").get(email);
-    if (c && verifierMotDePasse(mdp, c.hash)) { ouvrirSession(Astro.cookies, c.id); return Astro.redirect(retour, 303); }
-    erreur = "Email ou mot de passe incorrect.";
+    if (c && verifierMotDePasse(mdp, c.hash)) return Astro.redirect(apresMotDePasse(Astro.cookies, c.id, retour), 303);
+    if (c && !c.hash) erreur = "Ce compte se connecte avec Google, Apple, Microsoft ou Facebook (ou une passkey), sans mot de passe.";
+    else erreur = "Email ou mot de passe incorrect.";
   }
 }
 ---
@@ -44,17 +58,36 @@ if (Astro.request.method === "POST") {
         <a href={`/compte${retour !== "/compte/nageurs" ? `?retour=${encodeURIComponent(retour)}` : ""}`} role="tab" aria-selected={mode === "connexion"}>Se connecter</a>
         <a href={`/compte?mode=creer${retour !== "/compte/nageurs" ? `&retour=${encodeURIComponent(retour)}` : ""}`} role="tab" aria-selected={mode === "creer"}>Créer un compte</a>
       </div>
-      <form method="post" class="carte espace__form">
-        <input type="hidden" name="mode" value={mode} />
-        {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
-        {mode === "creer" ? <label>Prénom<input name="prenom" autocomplete="given-name" required maxlength="40" /></label> : null}
-        <label>Email<input name="email" type="email" autocomplete="email" required /></label>
-        <label>Mot de passe<input name="mdp" type="password" autocomplete={mode === "creer" ? "new-password" : "current-password"} required minlength={mode === "creer" ? 10 : 1} /></label>
-        {mode === "creer" ? (
-          <label class="case"><input type="checkbox" name="accord" required /><span>J'accepte que mon email et la liste des nageurs que je suis soient conservés pour ce service, et je peux supprimer mon compte à tout moment.</span></label>
+      <div class="carte espace__form">
+        {erreur && !local ? <p class="erreur" role="alert">{erreur}</p> : null}
+        <p class="espace__chapeau">{mode === "creer" ? "Crée ton compte en un clic, sans nouveau mot de passe à retenir." : "Le plus simple : ton compte habituel, ou une passkey."}</p>
+        <BoutonsSSO retour={retour} verbe={mode === "creer" ? "S'inscrire avec" : "Continuer avec"} />
+        {mode === "connexion" ? (
+          <button type="button" class="bouton-passkey" id="passkey-connexion" hidden>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="9" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 21c.8-3.8 3.6-6 7-6 1.3 0 2.5.3 3.5.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="13" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M18 15.6V22m0-3h2m-2 1.8h1.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span>Se connecter avec une passkey</span>
+          </button>
         ) : null}
-        <button class="bouton bouton--abysse" type="submit">{mode === "creer" ? "Créer mon compte" : "Me connecter"} <span class="fleche">→</span></button>
-      </form>
+        <p class="erreur" role="alert" id="passkey-erreur" hidden></p>
+        <details class="local" open={!sso.length || local}>
+          <summary>{mode === "creer" ? "Créer un compte avec un email et un mot de passe" : "Se connecter avec un email et un mot de passe"}</summary>
+          <form method="post">
+            <input type="hidden" name="mode" value={mode} />
+            {erreur && local ? <p class="erreur" role="alert">{erreur}</p> : null}
+            {mode === "creer" ? <label>Prénom<input name="prenom" autocomplete="given-name" required maxlength="40" /></label> : null}
+            <label>Email<input name="email" type="email" autocomplete="email" required /></label>
+            <label>Mot de passe<input name="mdp" type="password" autocomplete={mode === "creer" ? "new-password" : "current-password"} required minlength={mode === "creer" ? 10 : 1} /></label>
+            {mode === "creer" ? (
+              <>
+                <label class="case"><input type="checkbox" name="accord" required /><span>J'accepte que mon email et la liste des nageurs que je suis soient conservés pour ce service, et je peux supprimer mon compte à tout moment.</span></label>
+                <p class="local__note">🔐 Avec un mot de passe, tu ajouteras juste après une passkey ou une appli d'authentification (Google Authenticator, Microsoft Authenticator, 1Password…) : ton compte reste protégé même si ton mot de passe fuite.</p>
+              </>
+            ) : <p class="local__note">🔐 Un second facteur (passkey ou code d'appli) te sera demandé.</p>}
+            <button class="bouton bouton--contour" type="submit">{mode === "creer" ? "Créer mon compte" : "Me connecter"} <span class="fleche">→</span></button>
+          </form>
+        </details>
+        {mode === "creer" && sso.length ? <p class="local__note">En continuant avec {sso.map((f) => f.nom).join(", ").replace(/, ([^,]*)$/, " ou $1")}, tu acceptes que ton prénom, ton email et la liste des nageurs que tu suis soient conservés pour ce service ; tu peux supprimer ton compte à tout moment.</p> : null}
+      </div>
       <ul class="espace__plus">
         <li><strong>📈 Records personnels</strong> en 25 m et 50 m, mis à jour chaque nuit depuis la FFN.</li>
         <li><strong>🔥 Progrès</strong> : chaque record battu apparaît dans ton fil.</li>
@@ -63,12 +96,33 @@ if (Astro.request.method === "POST") {
     </div>
   </section>
 </Base>
+<script>
+  import { passkeysDisponibles, seConnecterAvecPasskey } from "../../scripts/passkey";
+  const b = document.getElementById("passkey-connexion") as HTMLButtonElement | null;
+  const err = document.getElementById("passkey-erreur")!;
+  if (b && passkeysDisponibles()) {
+    b.hidden = false;
+    b.addEventListener("click", async () => {
+      b.disabled = true; err.hidden = true;
+      try { location.href = await seConnecterAvecPasskey(); }
+      catch (e: any) { err.textContent = e.message; err.hidden = false; b.disabled = false; }
+    });
+  }
+</script>
 <style>
   .espace { display: grid; grid-template-columns: minmax(0, 520px) 1fr; gap: 3rem; align-items: start; }
   .espace__onglets { grid-column: 1 / -1; display: inline-flex; gap: .4rem; background: var(--surface); padding: .4rem; border-radius: 2px; box-shadow: var(--ombre); justify-self: start; }
   .espace__onglets a { padding: .7rem 1.3rem; border-radius: 2px; text-decoration: none; font-weight: 700; color: var(--doux); }
   .espace__onglets a[aria-selected="true"] { background: var(--abysse); color: #fff; }
-  .espace__form { display: grid; gap: 1.1rem; }
+  .espace__form, .espace__form form { display: grid; gap: 1.1rem; }
+  .espace__chapeau { margin: 0; font-weight: 700; color: var(--fort); font-size: 1.1rem; }
+  .bouton-passkey { display: flex; align-items: center; justify-content: center; gap: .7rem; padding: .95rem 1.2rem; border-radius: 4px; font: inherit; font-weight: 700; font-size: 1.02rem; cursor: pointer; background: var(--soleil); color: #06080c; border: 0; transition: transform .25s var(--ressort); }
+  .bouton-passkey[hidden] { display: none; }
+  .bouton-passkey:hover { transform: translateY(-2px); } .bouton-passkey:disabled { opacity: .6; cursor: wait; }
+  .local { border-top: 1px solid var(--trait); padding-top: 1rem; margin-top: .3rem; }
+  .local summary { cursor: pointer; color: var(--doux); font-weight: 600; font-size: .95rem; }
+  .local[open] summary { margin-bottom: 1.1rem; }
+  .local__note { margin: 0; font-size: .85rem; color: var(--doux); }
   .espace__form label { display: grid; gap: .4rem; font-weight: 700; color: var(--fort); }
   .espace__form input:not([type="checkbox"]) { font: inherit; padding: .9rem 1.1rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); }
   .espace__form input:focus { border-color: var(--lagon); outline: none; box-shadow: 0 0 0 4px rgba(31,216,234,.18); }

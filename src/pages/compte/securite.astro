@@ -1,0 +1,223 @@
+---
+/**
+ * Sécurité du compte. Deux usages :
+ * - étape « config » (mot de passe correct, aucun second facteur) : configuration obligatoire d'une passkey ou d'une appli ;
+ * - compte connecté : passkeys, appli d'authentification, codes de secours, comptes Google / Apple / Microsoft / Facebook reliés.
+ */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import Tete from "../../components/Tete.astro";
+import BoutonsSSO from "../../components/BoutonsSSO.astro";
+import { db } from "../../lib/db.mjs";
+import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, retourSur } from "../../lib/auth.mjs";
+import { passkeysDuCompte } from "../../lib/passkeys.mjs";
+import { FOURNISSEURS, fournisseursActifs } from "../../lib/sso.mjs";
+
+const compte = compteCourant(Astro.cookies) as any;
+const etape = compte ? null : (etapeCourante(Astro.cookies) as any);
+if (!compte && etape?.nature === "mfa") return Astro.redirect("/compte/verification");
+if (!compte && !etape) return Astro.redirect("/compte?retour=/compte/securite");
+const config = !compte;
+const qui = compte ?? { id: etape.compte_id, email: etape.email, prenom: etape.prenom };
+const suite = config ? retourSur(etape.retour) : "/compte/securite";
+let message = "", erreur = "", codes: string[] | null = null;
+const p = Astro.url.searchParams;
+if (p.get("sso") === "lie") message = `Compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} relié : tu peux maintenant l'utiliser pour te connecter.`;
+if (p.get("sso") === "deja") erreur = `Ce compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} est déjà relié à un autre compte du site.`;
+
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  const action = String(f.get("action"));
+  const avant = facteurs(qui.id);
+  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
+  else if (action === "totp-activer") {
+    if (tropDEssais(`totp-config:${qui.id}`, 10)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+    else if (!compte && avant.mfa) erreur = "Ce compte a déjà un second facteur : connecte-toi avec.";
+    else if (!/^[A-Z2-7]{32}$/.test(String(f.get("secret")))) erreur = "Recharge la page et recommence.";
+    else if (!activerTotp(qui.id, String(f.get("secret")), String(f.get("code")))) erreur = "Ce code ne correspond pas. Vérifie l'heure de ton téléphone et tape le code affiché maintenant.";
+    else {
+      message = "Appli d'authentification activée.";
+      if (!avant.mfa) codes = nouveauxCodesSecours(qui.id);
+      if (config) terminerEtape(Astro.cookies, qui.id);
+    }
+  } else if (config) erreur = "Configure d'abord un second facteur.";
+  else if (action === "totp-desactiver") {
+    if (avant.motDePasse && !avant.passkeys) erreur = "Ajoute d'abord une passkey : un compte à mot de passe garde toujours un second facteur.";
+    else { desactiverTotp(qui.id); message = "Appli d'authentification retirée."; }
+  } else if (action === "passkey-suppr") {
+    if (avant.motDePasse && !avant.totp && avant.passkeys <= 1) erreur = "C'est ta seule passkey : active l'appli d'authentification ou ajoute une autre passkey avant de la retirer.";
+    else { db.prepare("DELETE FROM passkeys WHERE id = ? AND compte_id = ?").run(String(f.get("id")), qui.id); message = "Passkey retirée. Pense à la supprimer aussi de ton gestionnaire (iCloud, Google, 1Password…)."; }
+  } else if (action === "passkey-nom") {
+    db.prepare("UPDATE passkeys SET nom = ? WHERE id = ? AND compte_id = ?").run(String(f.get("nom") ?? "").trim().slice(0, 60) || null, String(f.get("id")), qui.id); message = "Nom enregistré.";
+  } else if (action === "codes") {
+    if (!avant.mfa) erreur = "Ajoute d'abord une passkey ou une appli d'authentification.";
+    else { codes = nouveauxCodesSecours(qui.id); message = "Nouveaux codes de secours : les anciens ne marchent plus."; }
+  } else if (action === "sso-delier") {
+    const cle = String(f.get("fournisseur"));
+    if (!avant.motDePasse && avant.identites <= 1 && !avant.passkeys) erreur = "C'est ton seul moyen de connexion : ajoute une passkey ou relie un autre compte avant de le retirer.";
+    else { db.prepare("DELETE FROM identites WHERE compte_id = ? AND fournisseur = ?").run(qui.id, cle); message = `Compte ${(FOURNISSEURS as any)[cle]?.nom ?? ""} retiré.`; }
+  }
+}
+const fa = facteurs(qui.id);
+const passkeys = passkeysDuCompte(qui.id) as any[];
+const identites = db.prepare("SELECT fournisseur, email, cree_le FROM identites WHERE compte_id = ? ORDER BY cree_le").all(qui.id) as any[];
+const reliees = new Set(identites.map((i) => i.fournisseur));
+const restants = fournisseursActifs().filter((x) => !reliees.has(x.cle)).map((x) => x.cle);
+const secret = !fa.totp && !codes ? nouveauSecretTotp() : null;
+const qr = secret ? await (await import("qrcode")).default.toString(uriTotp(secret, qui.email), { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#06080c", light: "#ffffff" } }) : null;
+const dateFr = (d: string | null) => (d ? new Date(d.replace(" ", "T") + "Z").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "jamais");
+const fini = config && !!codes; // étape franchie : il ne reste qu'à noter les codes
+const obligatoire = !config && fa.motDePasse && !fa.mfa;
+Astro.response.headers.set("Cache-Control", "no-store");
+---
+<Base titre="Sécurité du compte">
+  <Tete surtitre={config ? "Dernière étape" : "Mon espace"} titre={config ? "Protège ton <em>compte.</em>" : "Sécurité du <em>compte.</em>"}
+    intro={config ? "Un mot de passe seul, ça se devine ou ça fuite. Ajoute une passkey (le plus simple) ou une appli d'authentification : il te faudra l'un des deux à chaque connexion avec ton mot de passe." : "Tes moyens de connexion et tes seconds facteurs."} />
+  <section class="section section--ecume">
+    <div class="conteneur secu">
+      {message ? <p class="info" role="status">{message}</p> : null}
+      {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+      {p.get("secours") ? <p class="info">Tu t'es connecté avec un code de secours ({fa.codes} restant{fa.codes > 1 ? "s" : ""}). Si tu as perdu ton appareil, retire-le ci-dessous et ajoute-en un nouveau.</p> : null}
+      {obligatoire ? <p class="erreur" role="alert">Ton compte a un mot de passe mais aucun second facteur : ajoute une passkey ou une appli d'authentification pour continuer à utiliser ton espace.</p> : null}
+
+      {codes ? (
+        <div class="carte codes-bloc">
+          <h3>Tes codes de secours.</h3>
+          <p>Garde-les en lieu sûr (gestionnaire de mots de passe, papier). Chacun permet une seule connexion si tu perds ton téléphone ou ta passkey. Ils ne seront plus jamais affichés.</p>
+          <ul class="codes">{codes.map((c) => <li>{c}</li>)}</ul>
+          <div class="codes__actions">
+            <button type="button" class="bouton bouton--contour" data-copier={codes.join("\n")}>Copier les codes</button>
+            <a class="bouton bouton--soleil" href={suite}>C'est noté, continuer <span class="fleche">→</span></a>
+          </div>
+        </div>
+      ) : null}
+      <div class="carte codes-bloc" id="codes-passkey" hidden></div>
+
+      {!fini ? (
+        <div class="secu__grille" id="secu-grille" data-config={config ? "1" : "0"}>
+          <article class="carte bloc">
+            <h2>🔑 Passkeys {config ? <span class="reco">Recommandé</span> : null}</h2>
+            <p>Face ID, Touch ID, Windows Hello, empreinte ou code de ton téléphone : rien à taper, impossible à hameçonner. Elle sert aussi à te connecter sans mot de passe.</p>
+            {passkeys.length ? (
+              <ul class="liste">
+                {passkeys.map((k) => (
+                  <li>
+                    <form method="post" class="liste__nom"><input type="hidden" name="action" value="passkey-nom" /><input type="hidden" name="id" value={k.id} /><input name="nom" value={k.nom ?? ""} placeholder="Passkey sans nom" aria-label="Nom de la passkey" maxlength="60" /><button type="submit" class="mini">OK</button></form>
+                    <small>Ajoutée le {dateFr(k.cree_le)} · utilisée {k.utilise_le ? `le ${dateFr(k.utilise_le)}` : "jamais"}{k.synchro ? " · synchronisée" : ""}</small>
+                    <form method="post"><input type="hidden" name="action" value="passkey-suppr" /><input type="hidden" name="id" value={k.id} /><button type="submit" class="mini mini--danger">Retirer</button></form>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <div class="ajout">
+              <input id="passkey-nom" placeholder="Nom (ex. iPhone de Léa)" maxlength="60" aria-label="Nom de la nouvelle passkey" />
+              <button type="button" class="bouton bouton--soleil" id="passkey-ajout">{passkeys.length ? "Ajouter une autre passkey" : "Créer une passkey"} <span class="fleche">→</span></button>
+            </div>
+            <p class="erreur" role="alert" id="passkey-erreur" hidden></p>
+            <p class="aide" id="passkey-absente" hidden>Ce navigateur ne gère pas les passkeys : utilise l'appli d'authentification.</p>
+          </article>
+
+          <article class="carte bloc">
+            <h2>📱 Appli d'authentification</h2>
+            {fa.totp ? (
+              <>
+                <p>Activée. Un code à 6 chiffres de ton appli te sera demandé après ton mot de passe (si tu n'utilises pas ta passkey).</p>
+                <form method="post"><input type="hidden" name="action" value="totp-desactiver" /><button type="submit" class="bouton bouton--contour">Désactiver</button></form>
+              </>
+            ) : (
+              <>
+                <p>Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden… Scanne ce QR code, puis tape le code affiché.</p>
+                <div class="totp">
+                  <div class="totp__qr" set:html={qr} />
+                  <form method="post" class="totp__form">
+                    <input type="hidden" name="action" value="totp-activer" />
+                    <input type="hidden" name="secret" value={secret} />
+                    <details><summary>Impossible de scanner ?</summary><p class="aide">Saisis cette clé dans ton appli (compte « CAO Natation », basé sur le temps) :</p><code class="cle">{secret?.replace(/(.{4})/g, "$1 ").trim()}</code></details>
+                    <label>Code à 6 chiffres<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required /></label>
+                    <button type="submit" class="bouton bouton--abysse">Activer <span class="fleche">→</span></button>
+                  </form>
+                </div>
+              </>
+            )}
+          </article>
+
+          {!config ? (
+            <article class="carte bloc">
+              <h2>🆘 Codes de secours</h2>
+              <p>{fa.mfa ? `${fa.codes} code${fa.codes > 1 ? "s" : ""} encore utilisable${fa.codes > 1 ? "s" : ""}, chacun pour une seule connexion si tu perds ton appareil.` : "Ils seront créés avec ta première passkey ou ton appli d'authentification."}</p>
+              {fa.mfa ? <form method="post"><input type="hidden" name="action" value="codes" /><button type="submit" class="bouton bouton--contour">Générer de nouveaux codes</button></form> : null}
+            </article>
+          ) : null}
+
+          {!config ? (
+            <article class="carte bloc">
+              <h2>🔗 Connexion avec un autre compte</h2>
+              {identites.length ? (
+                <ul class="liste">
+                  {identites.map((i) => (
+                    <li><b>{(FOURNISSEURS as any)[i.fournisseur]?.nom ?? i.fournisseur}</b><small>{i.email ?? ""} · relié le {dateFr(i.cree_le)}</small>
+                      <form method="post"><input type="hidden" name="action" value="sso-delier" /><input type="hidden" name="fournisseur" value={i.fournisseur} /><button type="submit" class="mini mini--danger">Retirer</button></form></li>
+                  ))}
+                </ul>
+              ) : <p>Aucun compte relié pour l'instant.</p>}
+              {restants.length ? <BoutonsSSO lier retour="/compte/securite" verbe="Relier" exclure={[...reliees]} /> : null}
+              <p class="aide">{fa.motDePasse ? "Ton compte a aussi un mot de passe (avec second facteur obligatoire)." : "Ton compte n'a pas de mot de passe : tu te connectes avec les comptes ci-dessus ou une passkey."}</p>
+            </article>
+          ) : null}
+        </div>
+      ) : null}
+      {!config ? <p><a class="aide" href="/compte/nageurs#compte">← Mon espace</a></p> : null}
+    </div>
+  </section>
+</Base>
+<script>
+  import { ajouterPasskey, passkeysDisponibles, montrerCodes } from "../../scripts/passkey";
+  const b = document.getElementById("passkey-ajout") as HTMLButtonElement | null;
+  const err = document.getElementById("passkey-erreur");
+  if (b && !passkeysDisponibles()) { b.disabled = true; document.getElementById("passkey-absente")!.hidden = false; }
+  b?.addEventListener("click", async () => {
+    b.disabled = true; err!.hidden = true;
+    try {
+      const r = await ajouterPasskey((document.getElementById("passkey-nom") as HTMLInputElement).value);
+      const config = document.getElementById("secu-grille")?.dataset.config === "1";
+      if (r.codes) { document.getElementById("secu-grille")!.hidden = true; montrerCodes(document.getElementById("codes-passkey")!, r.codes, config ? r.retour : "/compte/securite"); }
+      else location.href = config ? r.retour : "/compte/securite";
+    } catch (e: any) { err!.textContent = e.message; err!.hidden = false; b.disabled = false; }
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((x) => x.addEventListener("click", () => navigator.clipboard?.writeText(x.dataset.copier!).then(() => { x.textContent = "Copiés ✓"; })));
+</script>
+<style>
+  .secu { display: grid; gap: 1.5rem; }
+  .secu__grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.5rem; align-items: start; }
+  .bloc { display: grid; gap: 1rem; }
+  .bloc h2 { margin: 0; font-size: 1.6rem; display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+  .bloc p { margin: 0; }
+  .reco { font: 700 .7rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; background: var(--soleil); color: #06080c; padding: .3rem .6rem; border-radius: 2px; }
+  .liste { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
+  .liste li { display: grid; grid-template-columns: 1fr auto; gap: .2rem 1rem; align-items: center; padding: .8rem 1rem; background: var(--nuit); border: 1px solid var(--trait); border-radius: 4px; }
+  .liste li small { grid-column: 1; color: var(--doux); font-size: .8rem; }
+  .liste li > form:last-child { grid-column: 2; grid-row: 1 / span 2; }
+  .liste__nom { display: flex; gap: .4rem; }
+  .liste__nom input { flex: 1; min-width: 0; font: inherit; font-weight: 700; background: transparent; border: 1px solid transparent; color: var(--fort); padding: .2rem .4rem; border-radius: 2px; }
+  .liste__nom input:focus { border-color: var(--trait-hex); outline: none; }
+  .mini { font: inherit; font-size: .8rem; font-weight: 700; padding: .35rem .7rem; border-radius: 2px; border: 1px solid var(--trait-hex); background: var(--surface); color: var(--texte); cursor: pointer; }
+  .mini--danger { color: #ff8a8a; }
+  .ajout { display: grid; gap: .6rem; }
+  .ajout input, .totp__form input:not([type="hidden"]) { font: inherit; padding: .8rem 1rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); color: var(--fort); }
+  .totp { display: grid; grid-template-columns: 170px 1fr; gap: 1.2rem; align-items: start; }
+  .totp__qr :global(svg) { width: 170px; height: 170px; display: block; border-radius: 4px; }
+  .totp__form { display: grid; gap: .8rem; }
+  .totp__form label { display: grid; gap: .4rem; font-weight: 700; color: var(--fort); }
+  .totp__form input[name="code"] { font-family: var(--chrono); font-size: 1.2rem; letter-spacing: .2em; }
+  .totp__form summary { cursor: pointer; color: var(--doux); font-size: .88rem; }
+  .cle { display: block; font-family: var(--chrono); font-size: .9rem; color: var(--soleil); word-break: break-all; margin-top: .3rem; }
+  .codes-bloc { display: grid; gap: 1rem; max-width: 640px; }
+  .codes-bloc[hidden], .secu__grille[hidden] { display: none; }
+  .codes-bloc h3 { margin: 0; font-size: 1.6rem; }
+  :global(.codes) { list-style: none; padding: 1rem; margin: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem 1.5rem; font: 700 1.15rem var(--chrono); color: var(--soleil); background: var(--nuit); border: 1px dashed var(--trait-hex); border-radius: 4px; }
+  :global(.codes__actions) { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .aide { color: var(--doux); font-size: .88rem; }
+  .info { background: rgba(0, 224, 255, .08); border-left: 3px solid var(--lagon); padding: .8rem 1rem; margin: 0; }
+  .erreur { background: #ffe9e6; color: #a5281b; padding: .8rem 1rem; border-radius: 4px; font-weight: 600; margin: 0; }
+  @media (max-width: 520px) { .totp { grid-template-columns: 1fr; } }
+</style>

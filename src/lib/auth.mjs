@@ -1,5 +1,38 @@
-import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
+import { randomBytes, scryptSync, timingSafeEqual, createHash, createHmac, createCipheriv, createDecipheriv } from "node:crypto";
 import { db } from "./db.mjs";
+
+/** Adresse publique du site : origine attendue des passkeys et des retours SSO (CAO_URL en local, ex. http://localhost:4321). */
+export const SITE = (process.env.CAO_URL ?? "https://cao.getyourunicorn.com").replace(/\/$/, "");
+export const RP_ID = new URL(SITE).hostname;
+
+/*
+ * Connexion en deux temps pour les comptes à mot de passe : le mot de passe ouvre une « étape » (cookie cao_etape,
+ * 10 min) et non une session. Étape « mfa » : passkey, code d'appli ou code de secours exigé. Étape « config » :
+ * le compte n'a encore aucun second facteur, il doit en configurer un avant d'entrer. Les connexions par passkey
+ * seule ou par SSO (Google, Apple, Microsoft, Facebook) ouvrent directement la session.
+ */
+db.exec(`
+CREATE TABLE IF NOT EXISTS identites (
+  fournisseur TEXT NOT NULL, sujet TEXT NOT NULL, compte_id INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE,
+  email TEXT, cree_le TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (fournisseur, sujet)
+);
+CREATE INDEX IF NOT EXISTS identites_compte ON identites (compte_id);
+CREATE TABLE IF NOT EXISTS passkeys (
+  id TEXT PRIMARY KEY, compte_id INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, cle BLOB NOT NULL,
+  compteur INTEGER NOT NULL DEFAULT 0, transports TEXT, nom TEXT, synchro INTEGER NOT NULL DEFAULT 0,
+  cree_le TEXT NOT NULL DEFAULT (datetime('now')), utilise_le TEXT
+);
+CREATE INDEX IF NOT EXISTS passkeys_compte ON passkeys (compte_id);
+CREATE TABLE IF NOT EXISTS codes_secours (
+  compte_id INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, empreinte TEXT NOT NULL, utilise_le TEXT,
+  PRIMARY KEY (compte_id, empreinte)
+);
+CREATE TABLE IF NOT EXISTS etapes (
+  jeton TEXT PRIMARY KEY, compte_id INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, nature TEXT NOT NULL,
+  retour TEXT, expire_le TEXT NOT NULL
+);
+`);
+for (const sql of ["ALTER TABLE comptes ADD COLUMN totp TEXT", "ALTER TABLE comptes ADD COLUMN totp_pas INTEGER", "ALTER TABLE comptes ADD COLUMN webauthn_id TEXT"]) { try { db.exec(sql); } catch {} }
 
 const COOKIE = "cao_session";
 /** Indice lisible par le navigateur (prénom uniquement, aucun secret) pour adapter l'en-tête des pages statiques. */
@@ -12,7 +45,9 @@ export function hashMotDePasse(mdp) {
   const sel = randomBytes(16);
   return `scrypt$${sel.toString("hex")}$${scryptSync(mdp, sel, 64, { N: 16384, r: 8, p: 1 }).toString("hex")}`;
 }
+/** Compte créé par SSO : hash vide, aucun mot de passe ne correspond. */
 export function verifierMotDePasse(mdp, stocke) {
+  if (!stocke?.startsWith("scrypt$")) { scryptSync(mdp, "sel-factice", 64, { N: 16384, r: 8, p: 1 }); return false; }
   const [, sel, h] = stocke.split("$");
   const calc = scryptSync(mdp, Buffer.from(sel, "hex"), 64, { N: 16384, r: 8, p: 1 });
   return timingSafeEqual(calc, Buffer.from(h, "hex"));
@@ -59,3 +94,125 @@ export function tropDEssais(cle, max = 8) {
   return e.n > max;
 }
 export const ipDe = (request, clientAddress) => request.headers.get("cf-connecting-ip") ?? clientAddress ?? "?";
+
+/* ───────────── Seconds facteurs ───────────── */
+
+export function facteurs(compteId) {
+  const c = db.prepare("SELECT hash, totp FROM comptes WHERE id = ?").get(compteId);
+  const passkeys = db.prepare("SELECT COUNT(*) n FROM passkeys WHERE compte_id = ?").get(compteId).n;
+  const codes = db.prepare("SELECT COUNT(*) n FROM codes_secours WHERE compte_id = ? AND utilise_le IS NULL").get(compteId).n;
+  const identites = db.prepare("SELECT COUNT(*) n FROM identites WHERE compte_id = ?").get(compteId).n;
+  return { motDePasse: !!c?.hash?.startsWith("scrypt$"), totp: !!c?.totp, passkeys, codes, identites, mfa: !!c?.totp || passkeys > 0 };
+}
+
+const DUREE_ETAPE_MIN = 10;
+const COOKIE_ETAPE = "cao_etape";
+/** Mot de passe correct : étape « mfa » si le compte a un second facteur, sinon « config ». Renvoie l'adresse où aller. */
+export function apresMotDePasse(cookies, compteId, retour) {
+  const nature = facteurs(compteId).mfa ? "mfa" : "config";
+  const jeton = randomBytes(32).toString("base64url");
+  db.prepare("DELETE FROM etapes WHERE expire_le < datetime('now')").run();
+  db.prepare("INSERT INTO etapes (jeton, compte_id, nature, retour, expire_le) VALUES (?, ?, ?, ?, datetime('now', ?))").run(hacher(jeton), compteId, nature, retour ?? null, `+${DUREE_ETAPE_MIN} minutes`);
+  cookies.set(COOKIE_ETAPE, jeton, { path: "/", httpOnly: true, secure: true, sameSite: "lax", maxAge: DUREE_ETAPE_MIN * 60 });
+  return nature === "mfa" ? "/compte/verification" : "/compte/securite";
+}
+export function etapeCourante(cookies) {
+  const j = cookies.get(COOKIE_ETAPE)?.value;
+  if (!j) return null;
+  return db.prepare(`SELECT e.compte_id, e.nature, e.retour, c.email, c.prenom FROM etapes e JOIN comptes c ON c.id = e.compte_id
+    WHERE e.jeton = ? AND e.expire_le > datetime('now')`).get(hacher(j)) ?? null;
+}
+export function fermerEtape(cookies) {
+  const j = cookies.get(COOKIE_ETAPE)?.value;
+  if (j) db.prepare("DELETE FROM etapes WHERE jeton = ?").run(hacher(j));
+  cookies.delete(COOKIE_ETAPE, { path: "/" });
+}
+/** Étape franchie : la vraie session s'ouvre. */
+export function terminerEtape(cookies, compteId) {
+  fermerEtape(cookies);
+  ouvrirSession(cookies, compteId);
+}
+export const retourSur = (r, defaut = "/compte/nageurs") => (typeof r === "string" && /^\/[a-z]/.test(r) && !r.startsWith("//") ? r : defaut);
+
+/* TOTP (RFC 6238 : HMAC-SHA1, 6 chiffres, 30 s). Secret chiffré en AES-256-GCM si CAO_CLE_MFA est défini. */
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const base32 = (buf) => { let bits = "", out = ""; for (const b of buf) bits += b.toString(2).padStart(8, "0"); for (let i = 0; i + 5 <= bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5), 2)]; return out; };
+const deBase32 = (s) => { let bits = ""; for (const ch of s.replace(/[=\s]/g, "").toUpperCase()) { const v = B32.indexOf(ch); if (v < 0) throw new Error("base32"); bits += v.toString(2).padStart(5, "0"); } const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2)); return Buffer.from(out); };
+const cleMfa = () => (process.env.CAO_CLE_MFA ? createHash("sha256").update(process.env.CAO_CLE_MFA).digest() : null);
+function sceller(secret) {
+  const cle = cleMfa();
+  if (!cle) return `clair:${secret}`;
+  const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", cle, iv);
+  const ct = Buffer.concat([c.update(secret, "utf8"), c.final()]);
+  return `v1:${iv.toString("base64url")}:${c.getAuthTag().toString("base64url")}:${ct.toString("base64url")}`;
+}
+function desceller(v) {
+  if (v.startsWith("clair:")) return v.slice(6);
+  const [, iv, tag, ct] = v.split(":");
+  const d = createDecipheriv("aes-256-gcm", cleMfa(), Buffer.from(iv, "base64url"));
+  d.setAuthTag(Buffer.from(tag, "base64url"));
+  return Buffer.concat([d.update(Buffer.from(ct, "base64url")), d.final()]).toString("utf8");
+}
+export const nouveauSecretTotp = () => base32(randomBytes(20));
+export const uriTotp = (secret, email) => `otpauth://totp/${encodeURIComponent(`CAO Natation:${email}`)}?secret=${secret}&issuer=${encodeURIComponent("CAO Natation")}&algorithm=SHA1&digits=6&period=30`;
+function hotp(secret, pas) {
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(pas));
+  const h = createHmac("sha1", deBase32(secret)).update(msg).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+/** Pas de temps accepté (±30 s) pour ce code, ou null. */
+export function pasTotp(secret, code, maintenant = Date.now()) {
+  const c = String(code ?? "").replace(/\D/g, "");
+  if (c.length !== 6) return null;
+  const pas = Math.floor(maintenant / 30_000);
+  for (const p of [pas, pas - 1, pas + 1]) if (timingSafeEqual(Buffer.from(hotp(secret, p)), Buffer.from(c))) return p;
+  return null;
+}
+/** Active l'appli d'authentification après vérification d'un premier code. */
+export function activerTotp(compteId, secret, code) {
+  const p = pasTotp(secret, code);
+  if (p === null) return false;
+  db.prepare("UPDATE comptes SET totp = ?, totp_pas = ? WHERE id = ?").run(sceller(secret), p, compteId);
+  return true;
+}
+/** Code d'appli pour un compte : un même code ne sert qu'une fois. */
+export function verifierTotp(compteId, code) {
+  const c = db.prepare("SELECT totp, totp_pas FROM comptes WHERE id = ?").get(compteId);
+  if (!c?.totp) return false;
+  const p = pasTotp(desceller(c.totp), code);
+  if (p === null || (c.totp_pas ?? -1) >= p) return false;
+  db.prepare("UPDATE comptes SET totp_pas = ? WHERE id = ?").run(p, compteId);
+  return true;
+}
+export const desactiverTotp = (compteId) => db.prepare("UPDATE comptes SET totp = NULL, totp_pas = NULL WHERE id = ?").run(compteId);
+
+/* Codes de secours : 10 codes à usage unique, montrés une seule fois, seule l'empreinte est gardée. */
+const normCode = (s) => String(s ?? "").toLowerCase().replace(/[^a-z2-7]/g, "");
+export function nouveauxCodesSecours(compteId) {
+  const codes = Array.from({ length: 10 }, () => base32(randomBytes(5)).toLowerCase().replace(/(.{4})(.{4})/, "$1-$2"));
+  db.prepare("DELETE FROM codes_secours WHERE compte_id = ?").run(compteId);
+  const ins = db.prepare("INSERT INTO codes_secours (compte_id, empreinte) VALUES (?, ?)");
+  for (const c of codes) ins.run(compteId, hacher(normCode(c)));
+  return codes;
+}
+export function utiliserCodeSecours(compteId, code) {
+  return db.prepare("UPDATE codes_secours SET utilise_le = datetime('now') WHERE compte_id = ? AND empreinte = ? AND utilise_le IS NULL").run(compteId, hacher(normCode(code))).changes === 1;
+}
+
+/* Défis à usage unique (passkeys), gardés en mémoire 5 minutes, reliés au navigateur par le cookie cao_defi. */
+const defis = new Map();
+export function poserDefi(cookies, valeur) {
+  const id = randomBytes(18).toString("base64url");
+  const now = Date.now();
+  for (const [k, v] of defis) if (v.t < now - 5 * 60_000) defis.delete(k);
+  defis.set(id, { t: now, valeur });
+  cookies.set("cao_defi", id, { path: "/", httpOnly: true, secure: true, sameSite: "strict", maxAge: 300 });
+}
+export function prendreDefi(cookies) {
+  const id = cookies.get("cao_defi")?.value;
+  cookies.delete("cao_defi", { path: "/" });
+  const d = id ? defis.get(id) : null;
+  if (id) defis.delete(id);
+  return d && d.t > Date.now() - 5 * 60_000 ? d.valeur : null;
+}
