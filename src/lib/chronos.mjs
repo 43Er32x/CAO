@@ -14,8 +14,6 @@ export const saisonDe = (d) => (Number(d.slice(5, 7)) >= 9 ? Number(d.slice(0, 4
 /** Tous les chronos d'un nageur, du plus ancien au plus récent, avec rp (record personnel battu ce jour-là) et mpp (meilleur actuel). */
 /** Seuils des badges de chrono : grosse progression (gain relatif sur le record perso) et série minimale */
 export const SEUIL_GROS = 0.1, SERIE_MIN = 4;
-/** Badge « Serial disqualifié » : au moins 6 disqualifications (DSQ, relais compris) avec le CAO, soit environ 1 % des nageurs */
-export const SEUIL_DSQ = 6;
 export function chronosNageur(iuf) {
   return marquer(db.prepare("SELECT * FROM chronos WHERE iuf = ? ORDER BY date, centiemes DESC").all(iuf));
 }
@@ -88,8 +86,7 @@ export function statsBadges() {
   }
   finir();
   const qualifies = Object.fromEntries(db.prepare(`SELECT q.saison, COUNT(DISTINCT q.iuf) n FROM qualifs q JOIN nageurs n ON n.iuf = q.iuf WHERE ${base} GROUP BY q.saison`).all().map((r) => [r.saison, r.n]));
-  const dsq = db.prepare(`SELECT COUNT(*) n FROM (SELECT i.iuf FROM incidents i JOIN nageurs n ON n.iuf = i.iuf WHERE ${base} AND i.code IN ('DSQ', 'DQ') GROUP BY i.iuf HAVING COUNT(*) >= ?)`).get(SEUIL_DSQ).n;
-  const v = { total, records, star, gros, serie, fidele, qualifies, dsq };
+  const v = { total, records, star, gros, serie, fidele, qualifies };
   cacheStats = { t: Date.now(), v };
   return v;
 }
