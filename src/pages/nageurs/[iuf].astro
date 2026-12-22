@@ -165,6 +165,9 @@ if (onglet === "collegues") {
     GROUP BY p.iuf ORDER BY nb DESC, fin DESC`).all(iuf) as any[];
   const debutSaisonC = `${saison - 1}-09-01`;
   const ilYaUnAn = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  // Relais nagés ensemble (le tri reste sur le nombre de compétitions)
+  const relEns = new Map((db.prepare(`SELECT b.iuf, COUNT(DISTINCT a.relais_id) n FROM relais_membres a JOIN relais_membres b ON b.relais_id = a.relais_id AND b.iuf <> a.iuf WHERE a.iuf = ? GROUP BY b.iuf`).all(iuf) as any[]).map((r) => [r.iuf, r.n]));
+  for (const c of collegues) c.relais = relEns.get(c.iuf) ?? 0;
   for (const c of collegues) { c.cetteSaison = (c.fin ?? "") >= debutSaisonC; c.actif = [c.derniere, c.cao_fin, c.fin].some((d) => (d ?? "") >= ilYaUnAn); c.periode = c.debut && c.fin ? (c.debut.slice(0, 4) === c.fin.slice(0, 4) ? c.fin.slice(0, 4) : `${c.debut.slice(0, 4)} – ${c.fin.slice(0, 4)}`) : ""; }
 }
 const nbCollSaison = collegues.filter((c) => c.cetteSaison).length;
@@ -472,7 +475,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                     <a href={`/nageurs/${c.iuf}`} class={`coll__carte coll__carte--${c.sexe ?? "x"}`}>
                       <span class="coll__avatar">{prenomDe(c.nom).slice(0, 1)}{nomDeFamille(c.nom).slice(0, 1)}</span>
                       <span class="coll__id"><strong>{prenomDe(c.nom)} {nomDeFamille(c.nom)}</strong><small>{c.annee}{c.club && c.club !== "CA ORSAY" ? ` · aujourd'hui ${c.club}` : ""}</small></span>
-                      <span class="coll__nb"><b>{c.nb}</b>compét{c.nb > 1 ? "s" : ""}. ensemble</span>
+                      <span class="coll__nb"><b>{c.nb}</b>compét{c.nb > 1 ? "s" : ""}. ensemble{c.relais ? <i class="coll__rel">{c.relais} relais</i> : null}</span>
                       <span class="coll__periode">{c.periode}{c.actif ? <em class="coll__actif"> · nage encore</em> : null}</span>
                     </a>
                     <a class="coll__cmp" href={`/nageurs/comparer?a=${n.iuf}&b=${c.iuf}&age=tous`} title={`Comparer avec ${prenomDe(c.nom)}`}>⇄</a>
@@ -685,6 +688,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .compet__liens a { color: var(--lagon); text-decoration: none; font-weight: 600; }
   .retrait { margin-top: 1.5rem; }
   .bdg--verif { border-color: #3ddc84; color: #3ddc84; }
+  .coll__rel { display: block; margin-top: .15rem; font-style: normal; font-size: .72rem; font-weight: 700; color: var(--lagon, #00c8ff); }
   .rel-best { margin: 1.2rem 0 2rem; padding: 1.1rem 1.3rem; background: var(--surface); border: 1px solid var(--trait); }
   .rel-best h3 { margin: 0 0 .6rem; }
   .rel-best ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
