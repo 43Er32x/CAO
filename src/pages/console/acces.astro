@@ -1,0 +1,83 @@
+---
+/** Console : qui peut entrer dans la console (responsables, entraîneurs). */
+export const prerender = false;
+import Console from "../../layouts/Console.astro";
+import { db } from "../../lib/db.mjs";
+import { compteCourant, estAdmin, adminServeur, origineValide } from "../../lib/auth.mjs";
+import { listeAcces } from "../../lib/console.mjs";
+import { dateFr } from "../../lib/nageur";
+
+const compte = compteCourant(Astro.cookies) as any;
+if (!compte) return Astro.redirect("/compte?retour=/console/acces");
+if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+Astro.response.headers.set("Cache-Control", "private, no-store");
+let message = "", erreur = "";
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  const a = String(f.get("action"));
+  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
+  else if (a === "ajouter") {
+    const email = String(f.get("email") ?? "").trim().toLowerCase(), role = String(f.get("role"));
+    const cible = db.prepare("SELECT id, email FROM comptes WHERE email = ? COLLATE NOCASE").get(email) as any;
+    if (!["admin", "entraineur"].includes(role)) erreur = "Rôle inconnu.";
+    else if (!cible) erreur = `Aucun compte avec l'adresse ${email}. La personne doit d'abord créer son compte sur le site (Google ou e-mail), puis tu lui donnes l'accès.`;
+    else if (adminServeur(cible.email)) erreur = "Ce compte est déjà responsable (fixé sur le serveur).";
+    else {
+      db.prepare("INSERT INTO acces_console (compte_id, role, ajoute_par) VALUES (?, ?, ?) ON CONFLICT(compte_id) DO UPDATE SET role = excluded.role, ajoute_par = excluded.ajoute_par, cree_le = datetime('now')").run(cible.id, role, compte.email);
+      message = `${cible.email} est maintenant ${role === "admin" ? "responsable" : "entraîneur"} dans la console.`;
+    }
+  } else if (a === "retirer") {
+    const id = Number(f.get("compte_id"));
+    if (id === compte.id) erreur = "Tu ne peux pas retirer ton propre accès.";
+    else { db.prepare("DELETE FROM acces_console WHERE compte_id = ?").run(id); message = "Accès retiré."; }
+  }
+}
+const acces = listeAcces();
+const ROLES: Record<string, string> = { admin: "Responsable", entraineur: "Entraîneur" };
+const SOURCES: Record<string, string> = { serveur: "Fixé sur le serveur (CAO_ADMINS)", console: "Donné dans la console", fiche: "E-mail renseigné dans Entraîneurs & groupes" };
+---
+<Console titre="Accès à la console" actif="acces">
+  <h1>Accès à la console</h1>
+  <p class="aide">Deux rôles. <b>Responsable</b> : toute la console (inscriptions, messages, boutique, notifications, accès…). <b>Entraîneur</b> : le tableau de bord et la vérification des fiches (valider ou refuser une demande de liaison, scanner le QR code). Tout accès demande une passkey ou une appli d'authentification sur le compte, et personne ne peut valider sa propre demande.</p>
+  {message ? <p class="msg ok">{message}</p> : null}
+  {erreur ? <p class="msg ko">{erreur}</p> : null}
+
+  <table class="acces">
+    <thead><tr><th>Compte</th><th>Rôle</th><th>Origine</th><th>Second facteur</th><th></th></tr></thead>
+    <tbody>{acces.map((a: any) => (
+      <tr>
+        <td><b>{a.email}</b>{a.nom ? <small>{a.nom}</small> : null}{a.compte_id === compte.id ? <small>c'est toi</small> : null}</td>
+        <td><span class={`role role--${a.role}`}>{ROLES[a.role]}</span></td>
+        <td><small>{SOURCES[a.source]}{a.source === "console" ? ` · par ${a.ajoute_par} le ${dateFr(a.cree_le.slice(0, 10))}` : ""}</small></td>
+        <td>{!a.compte_id ? <span class="ko">pas encore de compte</span> : a.mfa ? <span class="ok">🔐 oui</span> : <span class="ko">⚠️ non</span>}</td>
+        <td>{a.source === "console" && a.compte_id !== compte.id ? <form method="post"><input type="hidden" name="action" value="retirer" /><input type="hidden" name="compte_id" value={a.compte_id} /><button class="lien" onclick="return confirm('Retirer cet accès ?')">retirer</button></form> : a.source === "fiche" ? <a class="lien" href="/console/entraineurs">modifier</a> : null}</td>
+      </tr>
+    ))}</tbody>
+  </table>
+
+  <h2>Donner un accès</h2>
+  <form method="post" class="ajout">
+    <input type="hidden" name="action" value="ajouter" />
+    <label>E-mail du compte<input name="email" type="email" required placeholder="prenom.nom@exemple.fr" autocomplete="off" /></label>
+    <label>Rôle<select name="role"><option value="entraineur">Entraîneur</option><option value="admin">Responsable</option></select></label>
+    <button class="bouton bouton--soleil" type="submit">Donner l'accès</button>
+  </form>
+  <p class="aide">La personne doit avoir créé son compte sur le site avec cette adresse. Pour changer le rôle de quelqu'un, donne-lui à nouveau l'accès avec l'autre rôle.</p>
+</Console>
+<style>
+  .aide { color: var(--doux); font-size: .9rem; max-width: 75ch; }
+  .msg { padding: .8rem 1rem; } .msg.ok { background: rgba(212,255,30,.1); color: var(--soleil); } .msg.ko { background: rgba(255,42,61,.12); color: var(--corail); }
+  .ok { color: #3ddc84; } .ko { color: var(--corail); }
+  .acces { width: 100%; border-collapse: collapse; margin: 1.2rem 0 2rem; font-size: .9rem; }
+  .acces th { text-align: left; font: 700 .68rem var(--chrono); letter-spacing: .1em; text-transform: uppercase; color: var(--doux); padding: .5rem .7rem; border-bottom: 1px solid var(--trait); }
+  .acces td { padding: .75rem .7rem; border-bottom: 1px solid var(--trait); vertical-align: top; }
+  .acces td b { display: block; color: var(--fort); word-break: break-all; } .acces td small { display: block; color: var(--doux); font-size: .78rem; }
+  .role { font: 700 .7rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; padding: .2rem .5rem; border: 1px solid; }
+  .role--admin { color: var(--soleil); } .role--entraineur { color: var(--lagon); }
+  .ajout { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; padding: 1.1rem; background: #06080c; border: 1px solid var(--trait); }
+  .ajout label { display: grid; gap: .3rem; font: 700 .7rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--doux); }
+  .ajout input, .ajout select { font: 500 1rem var(--corps, inherit); padding: .65rem .8rem; border: 1px solid var(--trait); background: var(--surface); color: var(--fort); min-width: 16rem; text-transform: none; letter-spacing: 0; }
+  .ajout select { min-width: 10rem; }
+  .lien { background: none; border: 0; color: var(--lagon); text-decoration: underline; cursor: pointer; font: inherit; }
+  @media (max-width: 760px) { .acces thead { display: none; } .acces tr { display: grid; padding: .6rem 0; border-bottom: 1px solid var(--trait); } .acces td { border: 0; padding: .2rem 0; } }
+</style>

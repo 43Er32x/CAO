@@ -1,154 +1,113 @@
 ---
+/** Console du club : tableau de bord (ce qui attend une action, derniers événements). */
 export const prerender = false;
-import Base from "../../layouts/Base.astro";
-import { ACTIVITES } from "../../data/club";
+import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
-import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
-import { STATUTS, euros, placesPrises, importerComiti } from "../../lib/inscriptions.mjs";
-import { lireComitiEnLigne } from "../../lib/comiti.mjs";
-import { saisonCourante } from "../../lib/nageur";
-import { messagesNonTraites } from "../../lib/contact.mjs";
-const nbMessages = messagesNonTraites();
+import { compteCourant } from "../../lib/auth.mjs";
+import { roleConsole, compteursConsole, listeAcces } from "../../lib/console.mjs";
+import { saisonCourante, prenomDe, nomDeFamille, dateFr } from "../../lib/nageur";
 
-const compte = compteCourant(Astro.cookies);
+const compte = compteCourant(Astro.cookies) as any;
 if (!compte) return Astro.redirect("/compte?retour=/console");
-if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
-const saison = Number(Astro.url.searchParams.get("saison")) || saisonCourante() + (new Date().getMonth() >= 5 && new Date().getMonth() < 8 ? 1 : 0);
-let message = "";
-if (Astro.request.method === "POST" && origineValide(Astro.request)) {
-  const f = await Astro.request.formData();
-  const a = String(f.get("action"));
-  if (a === "statut" && Object.keys(STATUTS).includes(String(f.get("statut")))) {
-    const st = String(f.get("statut"));
-    db.prepare("UPDATE inscriptions SET statut = ?, paye_le = CASE WHEN ? = 'payee' THEN COALESCE(paye_le, datetime('now')) ELSE paye_le END, paiement = CASE WHEN ? = 'payee' THEN COALESCE(paiement, 'club') ELSE paiement END WHERE id = ?").run(st, st, st, Number(f.get("id")));
-    message = "Statut mis à jour.";
-  }
-  if (a === "groupe") {
-    db.prepare("UPDATE groupes SET places = ?, tarif = ?, actif = ?, test_requis = ? WHERE id = ?").run(Math.max(0, Number(f.get("places")) || 0), Math.round((Number(String(f.get("tarif")).replace(",", ".")) || 0) * 100), f.get("actif") ? 1 : 0, f.get("test") ? 1 : 0, Number(f.get("id")));
-    message = "Groupe enregistré.";
-  }
-  if (a === "nouveau") {
-    const nom = String(f.get("nom") ?? "").trim(), creneau = String(f.get("creneau") ?? "").trim();
-    if (nom && creneau) { db.prepare("INSERT INTO groupes (activite, nom, creneau, lieu, annee_min, annee_max, places, tarif, test_requis) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(String(f.get("activite")), nom, creneau, String(f.get("lieu") ?? "") || null, Number(f.get("min")) || null, Number(f.get("max")) || null, Number(f.get("places")) || 0, Math.round((Number(String(f.get("tarif")).replace(",", ".")) || 0) * 100), f.get("test") ? 1 : 0); message = "Groupe créé."; }
-  }
-  if (a === "comiti") {
-    try { const g = await lireComitiEnLigne(); importerComiti(g); message = `${g.length} groupe(s) natation repris de Comiti.`; } catch (e) { message = `Comiti injoignable : ${(e as Error).message}`; }
-  }
-  if (a === "promouvoir") {
-    const p = db.prepare("SELECT id FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente' ORDER BY id LIMIT 1").get(Number(f.get("id")), saison) as any;
-    if (p) { db.prepare("UPDATE inscriptions SET statut = 'a_payer' WHERE id = ?").run(p.id); message = "Place proposée au premier de la liste d'attente."; }
-  }
-}
-const filtre = Astro.url.searchParams.get("statut") ?? "";
-const inscr = db.prepare(`SELECT i.*, m.prenom, m.nom, m.naissance, m.sexe, g.nom AS groupe, c.email FROM inscriptions i JOIN membres m ON m.id = i.membre_id
-  JOIN groupes g ON g.id = i.groupe_id JOIN comptes c ON c.id = i.compte_id WHERE i.saison = ? AND (? = '' OR i.statut = ?) ORDER BY i.cree_le DESC`).all(saison, filtre, filtre) as any[];
-const groupes = (db.prepare("SELECT * FROM groupes ORDER BY actif DESC, activite, nom").all() as any[]).map((g) => ({ ...g, pris: placesPrises(g.id, saison), attente: (db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente'").get(g.id, saison) as any).n }));
-const k = db.prepare("SELECT COUNT(*) n, SUM(statut = 'payee') payees, SUM(CASE WHEN statut = 'payee' THEN montant ELSE 0 END) encaisse, SUM(statut = 'attente') attente, SUM(statut = 'a_payer') apayer, SUM(certificat_requis) certifs FROM inscriptions WHERE saison = ? AND statut != 'annulee'").get(saison) as any;
-const ACT = Object.fromEntries(ACTIVITES.map((x) => [x.slug, x]));
+// Anciens liens /console?statut=… : la liste des inscriptions a sa propre page
+if (Astro.url.searchParams.has("statut") || Astro.url.searchParams.has("saison")) return Astro.redirect(`/console/inscriptions${Astro.url.search}`, 301);
+const role = roleConsole(compte);
+if (!role) return new Response("Réservé aux responsables et aux entraîneurs du club.", { status: 403 });
 Astro.response.headers.set("Cache-Control", "private, no-store");
+const admin = role === "admin";
+const n = compteursConsole();
+const un = (sql: string, ...p: any[]) => { try { return (db.prepare(sql).get(...p) as any)?.n ?? 0; } catch { return 0; } };
+const tous = (sql: string, ...p: any[]) => { try { return db.prepare(sql).all(...p) as any[]; } catch { return []; } };
+const saison = saisonCourante();
+const chiffres = {
+  comptes: un("SELECT COUNT(*) n FROM comptes"),
+  liees: un("SELECT COUNT(*) n FROM liaisons WHERE statut = 'valide'"),
+  suivis: un("SELECT COUNT(DISTINCT compte_id) n FROM suivis"),
+  inscrits: un("SELECT COUNT(*) n FROM inscriptions WHERE saison = ? AND statut = 'payee'", saison),
+  abonnes: un("SELECT COUNT(*) n FROM abonnements"),
+  nageurs: un("SELECT COUNT(*) n FROM nageurs WHERE actif = 1 AND etoile IS NULL AND cao_fin >= ?", `${saison - 1}-09-01`),
+};
+const demandes = tous(`SELECT l.id, l.iuf, l.role, l.cree_le, l.compte_id, n.nom, c.email FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf JOIN comptes c ON c.id = l.compte_id WHERE l.statut = 'attente' ORDER BY l.cree_le LIMIT 5`);
+const messages = admin ? tous("SELECT * FROM messages_contact WHERE traite_le IS NULL ORDER BY cree_le DESC LIMIT 4") : [];
+const comptesRecents = admin ? tous("SELECT c.email, c.cree_le, (SELECT group_concat(fournisseur) FROM identites i WHERE i.compte_id = c.id) sso FROM comptes c ORDER BY c.cree_le DESC LIMIT 5") : [];
+const acces = admin ? listeAcces() : [];
+const sansMfa = acces.filter((a) => a.compte_id && !a.mfa).length;
+const ACTIONS = [
+  { n: n.liaisons, nom: "fiche(s) à vérifier", href: "/console/liaisons", tous: true },
+  { n: n.messages, nom: "message(s) à traiter", href: "/console/messages" },
+  { n: n.inscriptions, nom: "inscription(s) en cours", href: "/console/inscriptions" },
+  { n: n.boutique, nom: "commande(s) à préparer ou à remettre", href: "/console/boutique" },
+  { n: n.retraits, nom: "demande(s) de retrait de fiche", href: "/console/liaisons" },
+].filter((a) => (admin || a.tous) && a.n > 0);
+const nomC = (nom: string) => `${prenomDe(nom)} ${nomDeFamille(nom)}`;
+const quand = (d: string) => dateFr(d.slice(0, 10));
 ---
-<Base titre="Console du club">
-  <section class="console">
-    <div class="conteneur">
-      <p class="surtitre">Console du club · saison {saison - 1} – {saison}</p>
-      <h1>Inscriptions</h1>
-      {message ? <p class="msg">{message}</p> : null}
-      <div class="kpi">
-        <div><b>{k.n ?? 0}</b>inscriptions</div><div><b>{k.payees ?? 0}</b>validées</div><div><b>{euros(k.encaisse ?? 0)}</b>encaissé</div>
-        <div><b>{k.apayer ?? 0}</b>à payer</div><div><b>{k.attente ?? 0}</b>en attente</div><div><b>{k.certifs ?? 0}</b>certificats à recevoir</div>
-      </div>
-      <div class="barre">
-        <nav>{[["", "Toutes"], ...Object.entries(STATUTS)].map(([s, l]) => <a href={`/console?statut=${s}`} aria-current={filtre === s ? "page" : undefined}>{l}</a>)}</nav>
-        <span style="display:flex;gap:.5rem;flex-wrap:wrap"><a class="bouton bouton--soleil" href="/console/messages">✉️ Messages{nbMessages ? ` (${nbMessages})` : ""} →</a><a class="bouton bouton--soleil" href="/console/boutique">Boutique →</a><a class="bouton bouton--soleil" href="/console/entraineurs">Entraîneurs →</a><a class="bouton bouton--soleil" href="/console/notifications">🔔 Notifications →</a><a class="bouton bouton--soleil" href="/console/liaisons">✓ Fiches liées →</a><a class="bouton bouton--lagon" href={`/console/export.csv?saison=${saison}`}>Exporter (CSV)</a></span>
-      </div>
-      <div class="tableau">
-        <table>
-          <thead><tr><th>Réf.</th><th>Nageur</th><th>Groupe</th><th>Famille</th><th>Dossier</th><th>Montant</th><th>Statut</th></tr></thead>
-          <tbody>
-            {inscr.map((i) => (
-              <tr>
-                <td><code>{i.reference}</code></td>
-                <td><b>{i.prenom} {i.nom}</b><br /><small>{new Date(i.naissance).toLocaleDateString("fr-FR")} · {i.sexe}</small></td>
-                <td>{i.groupe}</td>
-                <td><small>{i.email}<br />Urgence : {i.contact_urgence}</small></td>
-                <td><small>{i.certificat_requis ? "📄 certificat" : "✅ santé"} · {i.droit_image ? "📸 oui" : "📸 non"}{i.autorisation_parentale ? " · ✍️" : ""}</small></td>
-                <td>{euros(i.montant)}<br /><small>{i.paiement ?? ""}</small></td>
-                <td><form method="post"><input type="hidden" name="action" value="statut" /><input type="hidden" name="id" value={i.id} />
-                  <select name="statut" onchange="this.form.submit()" aria-label="Statut">{Object.entries(STATUTS).map(([s, l]) => <option value={s} selected={s === i.statut}>{l}</option>)}</select></form></td>
-              </tr>
-            ))}
-            {inscr.length === 0 ? <tr><td colspan="7" class="vide">Aucune inscription.</td></tr> : null}
-          </tbody>
-        </table>
-      </div>
-      <h2>Groupes & créneaux</h2>
-      <form method="post" class="comiti"><input type="hidden" name="action" value="comiti" /><button class="bouton" type="submit">↻ Reprendre les groupes publiés sur Comiti</button><small>Pour la transition : groupes, créneaux, places et tarifs actuels.</small></form>
-      <div class="groupes">
-        {groupes.map((g) => (
-          <form method="post" class={`g${g.actif ? "" : " g--off"}`}>
-            <input type="hidden" name="id" value={g.id} />
-            <span class="g__act">{ACT[g.activite]?.emoji} {ACT[g.activite]?.nom ?? g.activite}{g.source !== "club" ? <em>{g.source}</em> : null}</span>
-            <strong>{g.nom}</strong>
-            <small>{g.creneau}{g.annee_min ? ` · nés ${g.annee_min}–${g.annee_max}` : ""}</small>
-            <div class="g__jauge"><i style={`width:${g.places ? Math.min(100, (g.pris / g.places) * 100) : 100}%`}></i></div>
-            <small>{g.pris}/{g.places} places · {g.attente} en attente</small>
-            <div class="g__champs">
-              <label>Places<input name="places" type="number" min="0" value={g.places} /></label>
-              <label>Tarif €<input name="tarif" inputmode="decimal" value={(g.tarif / 100).toFixed(2)} /></label>
-            </div>
-            <div class="g__cases"><label><input type="checkbox" name="test" checked={!!g.test_requis} /> test</label><label><input type="checkbox" name="actif" checked={!!g.actif} /> ouvert</label></div>
-            <div class="g__actions"><button class="bouton bouton--abysse" type="submit" name="action" value="groupe">Enregistrer</button>{g.attente > 0 ? <button class="bouton bouton--contour" type="submit" name="action" value="promouvoir">Proposer une place</button> : null}</div>
-          </form>
-        ))}
-        <form method="post" class="g g--nouveau">
-          <input type="hidden" name="action" value="nouveau" />
-          <strong>＋ Nouveau groupe</strong>
-          <label>Activité<select name="activite">{ACTIVITES.map((a) => <option value={a.slug}>{a.nom}</option>)}</select></label>
-          <label>Nom<input name="nom" required /></label>
-          <label>Créneau<input name="creneau" required placeholder="Mercredi 14h – 15h" /></label>
-          <label>Lieu<input name="lieu" /></label>
-          <div class="g__champs"><label>Nés de<input name="min" type="number" /></label><label>à<input name="max" type="number" /></label></div>
-          <div class="g__champs"><label>Places<input name="places" type="number" min="0" value="16" /></label><label>Tarif €<input name="tarif" inputmode="decimal" value="230" /></label></div>
-          <div class="g__cases"><label><input type="checkbox" name="test" /> test de niveau</label></div>
-          <button class="bouton bouton--soleil" type="submit">Créer</button>
-        </form>
-      </div>
-    </div>
+<Console titre="Tableau de bord" actif="tableau">
+  <p class="tb-sur">Saison {saison - 1} – {saison}</p>
+  <h1>Bonjour.</h1>
+  <section class="tb-actions" aria-label="À traiter">
+    {ACTIONS.length ? ACTIONS.map((a) => <a href={a.href} class="tb-action"><b>{a.n}</b><span>{a.nom}</span><i>→</i></a>) : <p class="tb-calme">✓ Rien à traiter pour l'instant.</p>}
   </section>
-</Base>
+
+  {admin ? (
+    <section class="tb-chiffres" aria-label="Chiffres clés">
+      <div><b>{chiffres.nageurs}</b><span>nageurs en compétition cette saison</span></div>
+      <div><b>{chiffres.inscrits}</b><span>inscriptions validées</span></div>
+      <div><b>{chiffres.comptes}</b><span>comptes sur le site</span></div>
+      <div><b>{chiffres.liees}</b><span>fiches liées à un compte</span></div>
+      <div><b>{chiffres.suivis}</b><span>comptes qui suivent des nageurs</span></div>
+      <div><b>{chiffres.abonnes}</b><span>appareils abonnés aux notifications</span></div>
+    </section>
+  ) : null}
+
+  <div class="tb-grille">
+    <section class="tb-bloc">
+      <h2>Fiches à vérifier <a href="/console/liaisons">Tout voir →</a></h2>
+      {demandes.length ? <ul>{demandes.map((d) => <li><a href={`/nageurs/${d.iuf}`}><b>{nomC(d.nom)}</b></a><span>{d.email} · {d.role === "nageur" ? "le nageur" : "parent"} · {quand(d.cree_le)}{d.compte_id === compte.id ? " · ta demande" : ""}</span></li>)}</ul> : <p class="tb-vide">Aucune demande en attente.</p>}
+    </section>
+    {admin ? (
+      <section class="tb-bloc">
+        <h2>Derniers messages <a href="/console/messages">Tout voir →</a></h2>
+        {messages.length ? <ul>{messages.map((m) => <li><b>{m.sujet}</b><span>{m.email} · {quand(m.cree_le)}</span></li>)}</ul> : <p class="tb-vide">Aucun message à traiter.</p>}
+      </section>
+    ) : null}
+    {admin ? (
+      <section class="tb-bloc">
+        <h2>Derniers comptes créés</h2>
+        {comptesRecents.length ? <ul>{comptesRecents.map((c) => <li><b>{c.email}</b><span>{quand(c.cree_le)}{c.sso ? ` · via ${c.sso}` : ""}</span></li>)}</ul> : <p class="tb-vide">Aucun compte.</p>}
+      </section>
+    ) : null}
+    {admin ? (
+      <section class="tb-bloc">
+        <h2>Accès à la console <a href="/console/acces">Gérer →</a></h2>
+        <ul>{acces.map((a) => <li><b>{a.email}</b><span>{a.role === "admin" ? "Responsable" : "Entraîneur"}{a.source === "serveur" ? " · fixé sur le serveur" : ""}{a.compte_id ? (a.mfa ? " · 🔐 second facteur" : " · ⚠️ sans second facteur") : " · pas encore de compte"}</span></li>)}</ul>
+        {sansMfa ? <p class="tb-alerte">⚠️ {sansMfa} accès sans passkey ni appli : la console leur demandera d'en ajouter une.</p> : null}
+      </section>
+    ) : null}
+  </div>
+</Console>
 <style>
-  .console { background: var(--surface); padding: 9rem 0 5rem; min-height: 100vh; }
-  .console h1 { font-size: clamp(2.6rem, 6vw, 4.5rem); }
-  .surtitre { color: var(--ocean); }
-  .msg { background: #dff8ee; color: #0b6b45; padding: .8rem 1.1rem; border-radius: 4px; font-weight: 600; }
-  .kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .8rem; margin: 1.5rem 0 2.5rem; }
-  .kpi div { background: var(--surface); border-radius: 4px; padding: 1.1rem 1.2rem; box-shadow: var(--ombre); color: var(--doux); font-size: .85rem; }
-  .kpi b { display: block; font-family: var(--titre); font-size: 2rem; color: var(--fort); }
-  .barre { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
-  .barre nav { display: flex; gap: .4rem; flex-wrap: wrap; }
-  .barre nav a { padding: .45rem .9rem; border-radius: 2px; background: var(--surface); color: var(--texte); text-decoration: none; font-size: .85rem; font-weight: 600; }
-  .barre nav a[aria-current] { background: var(--abysse); color: #fff; }
-  .tableau { overflow-x: auto; background: var(--surface); border-radius: 4px; box-shadow: var(--ombre); margin-bottom: 3rem; }
-  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-  th { text-align: left; padding: .9rem 1rem; background: var(--abysse); color: #fff; font-weight: 600; }
-  td { padding: .8rem 1rem; border-top: 1px solid var(--trait-hex); vertical-align: top; }
-  td small { color: var(--doux); }
-  .vide { text-align: center; color: var(--doux); padding: 2rem; }
-  select, .g input:not([type=checkbox]) { font: inherit; padding: .45rem .6rem; border-radius: 4px; border: 1.5px solid var(--trait-hex); background: var(--surface); width: 100%; }
-  .comiti { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: 1.2rem; }
-  .comiti .bouton { background: var(--abysse); color: #fff; } .comiti small { color: var(--doux); }
-  .groupes { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 1rem; }
-  .g { display: grid; gap: .5rem; align-content: start; background: var(--surface); border-radius: 4px; padding: 1.3rem; box-shadow: var(--ombre); }
-  .g--off { opacity: .55; }
-  .g--nouveau { border: 2px dashed var(--trait-hex); background: transparent; box-shadow: none; }
-  .g__act { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--doux); }
-  .g__act em { font-style: normal; margin-left: .4rem; background: var(--surface-2); padding: .05rem .4rem; border-radius: 6px; text-transform: none; }
-  .g strong { font-family: var(--titre); color: var(--fort); font-size: 1.1rem; }
-  .g small { color: var(--doux); }
-  .g__jauge { height: 8px; border-radius: 8px; background: var(--surface); overflow: hidden; }
-  .g__jauge i { display: block; height: 100%; background: linear-gradient(90deg, var(--lagon), var(--ocean)); }
-  .g__champs { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
-  .g label { display: grid; gap: .2rem; font-size: .8rem; font-weight: 600; color: var(--doux); }
-  .g__cases { display: flex; gap: 1rem; } .g__cases label { display: flex; gap: .3rem; align-items: center; }
-  .g__actions { display: flex; gap: .5rem; flex-wrap: wrap; } .g__actions .bouton { padding: .6rem 1rem; font-size: .85rem; }
+  .tb-sur { font: 700 .72rem var(--chrono); letter-spacing: .12em; text-transform: uppercase; color: var(--soleil); margin: 0 0 .4rem; }
+  .tb-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .8rem; margin: 1.2rem 0 1.6rem; }
+  .tb-action { display: flex; align-items: center; gap: .8rem; padding: 1rem 1.1rem; background: #06080c; border: 1px solid var(--trait); border-left: 4px solid var(--corail); text-decoration: none; color: var(--texte); transition: transform .2s; }
+  .tb-action:hover { transform: translateY(-2px); }
+  .tb-action b { font: 800 2rem var(--titre); color: var(--fort); line-height: 1; }
+  .tb-action span { flex: 1; font-size: .9rem; line-height: 1.3; }
+  .tb-action i { font-style: normal; color: var(--soleil); }
+  .tb-calme { grid-column: 1 / -1; margin: 0; padding: 1rem 1.2rem; background: rgba(61,220,132,.08); border-left: 4px solid #3ddc84; color: #3ddc84; font-weight: 600; }
+  .tb-chiffres { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 1px; background: var(--trait); border: 1px solid var(--trait); margin-bottom: 1.6rem; }
+  .tb-chiffres div { display: grid; gap: .2rem; padding: 1rem 1.1rem; background: var(--surface); }
+  .tb-chiffres b { font: 800 1.7rem var(--titre); color: var(--ocean); }
+  .tb-chiffres span { font-size: .8rem; color: var(--doux); line-height: 1.3; }
+  .tb-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; }
+  .tb-bloc { background: #06080c; border: 1px solid var(--trait); padding: 1.1rem 1.2rem; }
+  .tb-bloc h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; font-size: 1.15rem; margin: 0 0 .7rem; }
+  .tb-bloc h2 a { font: 600 .8rem var(--corps, inherit); color: var(--lagon); text-transform: none; font-style: normal; }
+  .tb-bloc ul { list-style: none; margin: 0; padding: 0; display: grid; }
+  .tb-bloc li { display: grid; gap: .1rem; padding: .55rem 0; border-top: 1px solid var(--trait); font-size: .88rem; }
+  .tb-bloc li:first-child { border-top: 0; }
+  .tb-bloc li b { color: var(--fort); font-weight: 600; word-break: break-all; } .tb-bloc li a { text-decoration: none; }
+  .tb-bloc li span { color: var(--doux); font-size: .8rem; }
+  .tb-vide { color: var(--doux); font-size: .88rem; margin: 0; }
+  .tb-alerte { margin: .7rem 0 0; font-size: .82rem; color: var(--corail); }
 </style>

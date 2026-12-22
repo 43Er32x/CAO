@@ -15,7 +15,7 @@ let fait = "";
 if (l && Astro.request.method === "POST" && origineValide(Astro.request)) {
   const a = String((await Astro.request.formData()).get("action"));
   if ((a === "valider" || a === "refuser") && l.statut === "attente") {
-    try { traiter(l.id, a === "valider" ? "valide" : "refuse", `${compte.email} (QR)`); }
+    try { traiter(l.id, a === "valider" ? "valide" : "refuse", `${compte.email} (QR)`, compte.id); }
     catch (e: any) { fait = "⚠️ " + e.message; }
     if (!fait) fait = a === "valider" ? "✓ Liaison validée. La personne voit maintenant la fiche comme vérifiée." : "Demande refusée.";
     l = liaisonParJeton(jeton);

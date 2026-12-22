@@ -1,6 +1,6 @@
 ---
 export const prerender = false;
-import Base from "../../layouts/Base.astro";
+import Console from "../../layouts/Console.astro";
 import VisuelProduit from "../../components/VisuelProduit.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
@@ -48,10 +48,10 @@ const aPreparer = db.prepare(`SELECT l.nom, COALESCE(l.taille, '—') taille, SU
   WHERE c.statut = 'payee' GROUP BY l.nom, l.taille ORDER BY l.nom, l.taille`).all() as any[];
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
-<Base titre="Console · boutique">
+<Console titre="Boutique" actif="boutique">
   <section class="console">
     <div class="conteneur">
-      <p class="surtitre"><a href="/console">Console du club</a> · boutique</p>
+      
       <h1>Boutique</h1>
       {message ? <p class="msg">{message}</p> : null}
       <div class="kpi">
@@ -117,7 +117,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       </div>
     </div>
   </section>
-</Base>
+</Console>
 <style>
   .console { padding: 8.5rem 0 5rem; }
   .console h1 { font-size: clamp(2.6rem, 5vw, 4rem); margin: .3rem 0 1rem; }

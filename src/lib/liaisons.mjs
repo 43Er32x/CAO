@@ -73,7 +73,7 @@ export function pseudoInstagram(v) {
   return m[1];
 }
 /** Qui peut scanner et valider : les responsables (CAO_ADMINS) et les entraîneurs dont l'adresse est renseignée dans la console */
-export const estEntraineur = (compte) => !!compte && !!db.prepare("SELECT 1 FROM entraineurs WHERE email = ? COLLATE NOCASE").get(compte.email);
+export const estEntraineur = (compte) => !!compte && (!!db.prepare("SELECT 1 FROM entraineurs WHERE email = ? COLLATE NOCASE").get(compte.email) || !!db.prepare("SELECT 1 FROM acces_console WHERE compte_id = ? AND role = 'entraineur'").get(compte.id));
 /** Demande simple depuis « Mon espace » : « c'est ma fiche » ; un compte = une fiche */
 export function demanderMaFiche(compte, nageur) {
   const autre = db.prepare("SELECT 1 FROM liaisons WHERE iuf = ? AND statut = 'valide' AND compte_id <> ?").get(nageur.iuf, compte.id);
@@ -94,7 +94,10 @@ export async function qrDemande(jeton, site) {
 }
 
 /** Code à usage unique pour un nageur, valable 30 jours ; seule l'empreinte est gardée, le code n'est affiché qu'une fois */
-export function traiter(id, statut, admin) {
+export function traiter(id, statut, admin, validateurId = null) {
+  // Personne ne valide (ni ne refuse) sa propre demande
+  if (validateurId && db.prepare("SELECT 1 FROM liaisons WHERE id = ? AND compte_id = ?").get(id, validateurId))
+    throw new Error("Tu ne peux pas traiter ta propre demande : un autre responsable ou un entraîneur doit la vérifier.");
   if (statut === "valide") {
     // Un compte = une fiche, une fiche = un compte
     const l = db.prepare("SELECT compte_id, iuf FROM liaisons WHERE id = ?").get(id);

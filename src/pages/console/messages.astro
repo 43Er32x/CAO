@@ -1,7 +1,7 @@
 ---
 /** Console : messages reçus via le formulaire de contact. */
 export const prerender = false;
-import Base from "../../layouts/Base.astro";
+import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import "../../lib/contact.mjs";
@@ -22,10 +22,9 @@ const msgs = db.prepare(`SELECT * FROM messages_contact WHERE traite_le IS ${vue
 const nb = db.prepare("SELECT SUM(traite_le IS NULL) a, SUM(traite_le IS NOT NULL) t FROM messages_contact").get() as any;
 const repondre = (m: any) => `mailto:${m.email}?subject=${encodeURIComponent(`Re: [${m.sujet}] Votre message au CAO Natation`)}&body=${encodeURIComponent(`Bonjour${m.nom ? " " + m.nom : ""},\n\n\n\n> Votre message du ${m.cree_le.slice(0, 10)} :\n${m.message.split("\n").map((l: string) => "> " + l).join("\n")}`)}`;
 ---
-<Base titre="Messages · Console">
+<Console titre="Messages" actif="messages">
   <section class="section">
     <div class="conteneur">
-      <p><a href="/console">← Console</a></p>
       <h1>Messages reçus.</h1>
       <nav class="vues"><a href="/console/messages" aria-current={vue === "a-traiter" ? "page" : undefined}>À traiter ({nb.a ?? 0})</a><a href="/console/messages?vue=traites" aria-current={vue === "traites" ? "page" : undefined}>Traités ({nb.t ?? 0})</a></nav>
       {info ? <p class="msg ok">{info}</p> : null}
@@ -45,7 +44,7 @@ const repondre = (m: any) => `mailto:${m.email}?subject=${encodeURIComponent(`Re
       )}
     </div>
   </section>
-</Base>
+</Console>
 <style>
   .vues { display: flex; gap: 1rem; margin: 1rem 0 1.5rem; } .vues a { font-weight: 700; } .vues a[aria-current] { text-decoration: underline 3px var(--soleil); }
   .msgs { list-style: none; padding: 0; display: grid; gap: 1rem; }

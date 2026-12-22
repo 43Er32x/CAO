@@ -66,7 +66,14 @@ export function fermerSession(cookies) {
   cookies.delete(INDICE, { path: "/" });
 }
 /** Responsables du club : emails listés dans CAO_ADMINS (séparés par des virgules). */
-export const estAdmin = (compte) => !!compte && (process.env.CAO_ADMINS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean).includes(compte.email.toLowerCase());
+export const adminServeur = (email) => !!email && (process.env.CAO_ADMINS ?? "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean).includes(String(email).toLowerCase());
+/** Accès à la console donnés depuis la console (« Accès ») : responsable (admin) ou entraîneur. Les CAO_ADMINS restent admins, non modifiables. */
+db.exec(`CREATE TABLE IF NOT EXISTS acces_console (
+  compte_id INTEGER PRIMARY KEY REFERENCES comptes(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK (role IN ('admin', 'entraineur')),
+  ajoute_par TEXT, cree_le TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+export const roleEnBase = (compteId) => db.prepare("SELECT role FROM acces_console WHERE compte_id = ?").get(compteId)?.role ?? null;
+export const estAdmin = (compte) => !!compte && (adminServeur(compte.email) || roleEnBase(compte.id) === "admin");
 export function compteCourant(cookies) {
   const j = cookies.get(COOKIE)?.value;
   if (!j) { if (cookies.get(INDICE)) try { cookies.delete(INDICE, { path: "/" }); } catch {} return null; }

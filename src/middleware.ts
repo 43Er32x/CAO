@@ -1,4 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
+import { compteCourant, facteurs } from "./lib/auth.mjs";
+import { roleConsole } from "./lib/console.mjs";
 
 /**
  * Version anglaise : /en/... rend la même page avec Astro.locals.langue = "en" (réécriture interne),
@@ -11,6 +13,11 @@ const prefixer = (url: string) => (NE_PAS_PREFIXER.test(url) || url.startsWith("
 export const onRequest = defineMiddleware(async (ctx, next) => {
   const p = ctx.url.pathname;
   const enAnglais = /^\/en(?:\/|$)/.test(p);
+  // Console : un responsable ou un entraîneur doit avoir une passkey ou une appli d'authentification (pas seulement Google)
+  if (/^\/console(?:\/|$)/.test(p) && !ctx.isPrerendered) {
+    const compte = compteCourant(ctx.cookies) as any;
+    if (compte && roleConsole(compte) && !facteurs(compte.id).mfa) return ctx.redirect(`/compte/securite?console=1`, 302);
+  }
   if (!enAnglais) {
     (ctx.locals as any).langue = "fr";
     // Arrivée directe (lien externe, favori) sur une page FR alors que l'anglais a été choisi

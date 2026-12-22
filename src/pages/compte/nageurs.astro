@@ -114,6 +114,9 @@ const suivis = db.prepare(`SELECT n.*, (SELECT COUNT(*) FROM perfs p WHERE p.iuf
 const fil = db.prepare(`SELECT g.*, n.nom FROM progres g JOIN suivis s ON s.iuf = g.iuf AND s.compte_id = ? JOIN nageurs n ON n.iuf = g.iuf ORDER BY g.vu_le DESC, g.date DESC LIMIT 12`).all(compte.id) as any[];
 const prenomDe = (nom: string) => nom.split(" ").filter((m) => m !== m.toUpperCase()).join(" ") || nom;
 const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")} s`;
+// Accès à la console (responsable ou entraîneur) : tuile dans « Mon compte »
+import { roleConsole } from "../../lib/console.mjs";
+const roleCompte = roleConsole(compte);
 ---
 <Base titre="Mon espace">
   <Tete surtitre="Mon espace" titre="Mes <em>nageurs.</em>" />
@@ -272,6 +275,7 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
         <h2>Mon compte.</h2>
         <dl class="compte-infos"><dt>E-mail</dt><dd>{compte.email}</dd></dl>
         <div class="compte-liens">
+          {roleCompte ? <a class="tuile-c" href="/console"><b>🗂 Console du club</b><span>{roleCompte === "admin" ? "Responsable" : "Entraîneur"}</span></a> : null}
           <a class="tuile-c" href="/compte/securite"><b>🔐 Sécurité</b><span>{secu.passkeys ? `${secu.passkeys} passkey${secu.passkeys > 1 ? "s" : ""}` : secu.totp ? "Appli d'authentification" : "Passkeys, comptes reliés"}{secu.identites ? ` · ${secu.identites} compte${secu.identites > 1 ? "s" : ""} relié${secu.identites > 1 ? "s" : ""}` : ""}</span></a>
           <a class="tuile-c" href="/compte/inscriptions"><b>📝 Mes inscriptions</b><span>Adhésions, groupes, paiements</span></a>
           <a class="tuile-c" href="/compte/commandes"><b>🛍️ Mes commandes</b><span>Boutique du club</span></a>

@@ -1,42 +1,43 @@
 ---
 /** Console : vérification des liaisons fiche ↔ compte, demandes de retrait. */
 export const prerender = false;
-import Base from "../../layouts/Base.astro";
+import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
-import { traiter, ageDe } from "../../lib/liaisons.mjs";
+import { traiter, ageDe, estEntraineur } from "../../lib/liaisons.mjs";
 import { prenomDe, nomDeFamille, dateFr } from "../../lib/nageur";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte?retour=/console/liaisons");
-if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+const admin = estAdmin(compte);
+if (!admin && !estEntraineur(compte)) return new Response("Réservé aux responsables et aux entraîneurs du club.", { status: 403 });
 let message = "", erreur = "";
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const a = String(f.get("action")), id = Number(f.get("id"));
-  if (a === "valider" && id) { try { traiter(id, "valide", compte.email); message = "Liaison validée."; } catch (e: any) { erreur = e.message; } }
-  if (a === "refuser" && id) { traiter(id, "refuse", compte.email); message = "Demande refusée."; }
-  if (a === "revoquer" && id) { db.prepare("DELETE FROM liaisons WHERE id = ?").run(id); message = "Liaison supprimée."; }
-  if (a === "masquer-retrait" && id) {
+  if (a === "valider" && id) { try { traiter(id, "valide", compte.email, compte.id); message = "Liaison validée."; } catch (e: any) { erreur = e.message; } }
+  if (a === "refuser" && id) { try { traiter(id, "refuse", compte.email, compte.id); message = "Demande refusée."; } catch (e: any) { erreur = e.message; } }
+  if (!admin) {} // les entraîneurs valident ou refusent ; révoquer et traiter les retraits restent aux responsables
+  else if (a === "revoquer" && id) { db.prepare("DELETE FROM liaisons WHERE id = ?").run(id); message = "Liaison supprimée."; }
+  if (admin && a === "masquer-retrait" && id) {
     const d = db.prepare("SELECT iuf FROM demandes_retrait WHERE id = ?").get(id) as any;
     if (d) { db.prepare("UPDATE nageurs SET masque = 1 WHERE iuf = ?").run(d.iuf); db.prepare("UPDATE demandes_retrait SET traite_le = datetime('now') WHERE id = ?").run(id); message = "Fiche masquée."; }
   }
-  if (a === "classer-retrait" && id) { db.prepare("UPDATE demandes_retrait SET traite_le = datetime('now') WHERE id = ?").run(id); message = "Demande classée sans suite."; }
+  if (admin && a === "classer-retrait" && id) { db.prepare("UPDATE demandes_retrait SET traite_le = datetime('now') WHERE id = ?").run(id); message = "Demande classée sans suite."; }
 }
 const attente = db.prepare(`SELECT l.*, n.nom, n.annee, c.prenom cprenom, c.email, c.cree_le compte_le,
     (SELECT COUNT(*) FROM liaisons x WHERE x.iuf = l.iuf AND x.statut = 'valide') deja
   FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf JOIN comptes c ON c.id = l.compte_id WHERE l.statut = 'attente' ORDER BY l.cree_le`).all() as any[];
 const valides = db.prepare(`SELECT l.*, n.nom, c.prenom cprenom, c.email FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf JOIN comptes c ON c.id = l.compte_id WHERE l.statut = 'valide' ORDER BY l.traite_le DESC LIMIT 100`).all() as any[];
-const retraits = db.prepare(`SELECT d.*, n.nom, n.masque FROM demandes_retrait d JOIN nageurs n ON n.iuf = d.iuf WHERE d.traite_le IS NULL ORDER BY d.cree_le`).all() as any[];
+const retraits = !admin ? [] : db.prepare(`SELECT d.*, n.nom, n.masque FROM demandes_retrait d JOIN nageurs n ON n.iuf = d.iuf WHERE d.traite_le IS NULL ORDER BY d.cree_le`).all() as any[];
 const nomC = (nom: string) => `${prenomDe(nom)} ${nomDeFamille(nom)}`;
 const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent (${l.parente || "lien non précisé"})`);
 ---
-<Base titre="Console · Fiches liées">
+<Console titre="Fiches liées" actif="liaisons">
   <section class="section section--ecume" style="padding-top:8rem">
     <div class="conteneur">
-      <p><a href="/console">← Console</a></p>
       <h1>Fiches liées aux comptes</h1>
-      <p class="aide">Le plus simple : le nageur montre le <b>QR code</b> affiché dans son espace, son entraîneur le scanne avec l'appareil photo de son téléphone et valide sur place. Pour que les entraîneurs puissent scanner, renseignez l'e-mail de leur compte dans <a href="/console/entraineurs">Entraîneurs</a>. Les demandes peuvent aussi être validées ici, après vérification.</p>
+      <p class="aide">Le plus simple : le nageur montre le <b>QR code</b> affiché dans son espace, son entraîneur le scanne avec l'appareil photo de son téléphone et valide sur place. Les entraîneurs qui peuvent valider sont gérés dans <a href="/console/acces">Accès à la console</a>. Personne ne peut valider sa propre demande. Les demandes peuvent aussi être validées ici, après vérification.</p>
       {message ? <p class="msg ok">{message}</p> : null}
       {erreur ? <p class="msg ko">{erreur}</p> : null}
 
@@ -52,14 +53,17 @@ const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent 
                 {l.deja ? <><dt>Attention</dt><dd><span class="ko">{l.deja} autre(s) compte(s) déjà lié(s) à cette fiche</span></dd></> : null}
               </dl>
               <div class="actions">
+                {l.compte_id === compte.id ? <p class="ko">C'est ta propre demande : un autre responsable ou un entraîneur doit la vérifier.</p> : <>
                 <form method="post"><input type="hidden" name="action" value="valider" /><input type="hidden" name="id" value={l.id} /><button class="bouton bouton--soleil" onclick="return confirm('Identité vérifiée ? Valider la liaison ?')">Valider</button></form>
                 <form method="post"><input type="hidden" name="action" value="refuser" /><input type="hidden" name="id" value={l.id} /><button class="bouton bouton--contour">Refuser</button></form>
+                </>}
               </div>
             </article>
           ))}
         </div>
       ) : <p class="aide">Aucune demande en attente.</p>}
 
+      {admin ? <>
       <h2>Demandes de retrait <span class="nb">{retraits.length}</span></h2>
       {retraits.length ? <ul class="liste">{retraits.map((d) => <li><a href={`/nageurs/${d.iuf}`}>{nomC(d.nom)}</a> · {dateFr(d.cree_le.slice(0, 10))}{d.contact ? ` · contact : ${d.contact}` : ""}{d.message ? ` · « ${d.message} »` : ""}
         <form method="post"><input type="hidden" name="action" value="masquer-retrait" /><input type="hidden" name="id" value={d.id} /><button class="lien">masquer la fiche</button></form>
@@ -67,9 +71,10 @@ const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent 
 
       <h2>Fiches liées <span class="nb">{valides.length}</span></h2>
       {valides.length ? <ul class="liste">{valides.map((l) => <li><a href={`/nageurs/${l.iuf}`}>{nomC(l.nom)}</a> ↔ {l.cprenom} ({l.email}) · {role(l)} · validé par {l.traite_par}<form method="post"><input type="hidden" name="action" value="revoquer" /><input type="hidden" name="id" value={l.id} /><button class="lien" onclick="return confirm('Supprimer cette liaison ?')">révoquer</button></form></li>)}</ul> : <p class="aide">Aucune fiche liée pour l'instant.</p>}
+      </> : null}
     </div>
   </section>
-</Base>
+</Console>
 <style>
   .aide { color: var(--doux); font-size: .9rem; max-width: 70ch; }
   .msg { padding: .8rem 1rem; } .msg.ok { background: rgba(212,255,30,.1); color: var(--soleil); } .msg.ko { background: rgba(255,42,61,.12); color: var(--corail); }

@@ -1,7 +1,7 @@
 ---
 /** Console : abonnés aux notifications et envoi manuel d'une actu du club. */
 export const prerender = false;
-import Base from "../../layouts/Base.astro";
+import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import { envoyer, nbAbonnes, THEMES } from "../../lib/notifs.mjs";
@@ -27,10 +27,9 @@ const nb = nbAbonnes() as any;
 const historique = db.prepare("SELECT * FROM notifications WHERE destinataires > 0 OR cle IS NULL ORDER BY id DESC LIMIT 30").all() as any[];
 const fmt = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 ---
-<Base titre="Console · Notifications">
+<Console titre="Notifications" actif="notifications">
   <section class="section section--ecume" style="padding-top:8rem">
     <div class="conteneur">
-      <p><a href="/console">← Console</a></p>
       <h1>Notifications</h1>
       <div class="stats">
         <div><b>{nb.n ?? 0}</b><span>appareils abonnés</span></div>
@@ -54,7 +53,7 @@ const fmt = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("f
       ) : <p class="aide">Aucun envoi pour l'instant.</p>}
     </div>
   </section>
-</Base>
+</Console>
 <style>
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .8rem; margin: 1.5rem 0; }
   .stats div { background: var(--surface); border: 1px solid var(--trait); padding: 1rem 1.2rem; }

@@ -5,7 +5,7 @@
  * un « groupe » se saisit en une fois (un entraîneur, une période, plusieurs nageurs).
  */
 export const prerender = false;
-import Base from "../../layouts/Base.astro";
+import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import "../../lib/liaisons.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
@@ -77,10 +77,10 @@ const nomNageur = (l: any) => (l.nom ? `${prenomDe(l.nom)} ${nomDeFamille(l.nom)
 const annees = Array.from({ length: anneeMax - 1979 }, (_, i) => anneeMax - i);
 const anneeCourante = new Date().getFullYear();
 ---
-<Base titre="Console · Entraîneurs">
+<Console titre="Entraîneurs" actif="entraineurs">
   <section class="console">
     <div class="conteneur">
-      <p class="surtitre"><a href="/console">Console</a> · Entraîneurs</p>
+      
       <h1>Entraîneurs <em>& groupes</em></h1>
       <p class="intro">Qui a entraîné qui, et quand. Saisis l'historique à la main : un entraîneur, une période, un groupe (facultatif) et ses nageurs. Le nom d'un entraîneur n'apparaît sur les fiches publiques que s'il est marqué « visible » (avec son accord).</p>
       {message ? <p class="ok">{message}</p> : null}
@@ -180,7 +180,7 @@ const anneeCourante = new Date().getFullYear();
       </div>
     </div>
   </section>
-</Base>
+</Console>
 <script>
   const champ = document.getElementById("cherche-n") as HTMLInputElement | null;
   const items = [...document.querySelectorAll<HTMLElement>("#liste-n li")];

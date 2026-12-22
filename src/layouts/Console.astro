@@ -1,0 +1,85 @@
+---
+/** Console du club : menu latéral (sections selon le rôle, pastilles « à traiter »), contenu de la page à droite. */
+import Base from "./Base.astro";
+import { compteCourant } from "../lib/auth.mjs";
+import { roleConsole, compteursConsole } from "../lib/console.mjs";
+interface Props { titre: string; actif: string }
+const { titre, actif } = Astro.props;
+const compte = compteCourant(Astro.cookies) as any;
+const role = roleConsole(compte);
+const n = compteursConsole();
+type Lien = { id: string; href: string; ico: string; nom: string; badge?: number; tous?: boolean };
+const GROUPES: [string, Lien[]][] = [
+  ["", [{ id: "tableau", href: "/console", ico: "◧", nom: "Tableau de bord", tous: true }]],
+  ["Le club", [
+    { id: "inscriptions", href: "/console/inscriptions", ico: "📝", nom: "Inscriptions", badge: n.inscriptions },
+    { id: "messages", href: "/console/messages", ico: "✉️", nom: "Messages", badge: n.messages },
+    { id: "boutique", href: "/console/boutique", ico: "🛍", nom: "Boutique", badge: n.boutique },
+    { id: "notifications", href: "/console/notifications", ico: "🔔", nom: "Notifications" },
+  ]],
+  ["Nageurs", [
+    { id: "liaisons", href: "/console/liaisons", ico: "✓", nom: "Fiches liées", badge: n.liaisons + (role === "admin" ? n.retraits : 0), tous: true },
+    { id: "entraineurs", href: "/console/entraineurs", ico: "🏊", nom: "Entraîneurs & groupes" },
+  ]],
+  ["Administration", [
+    { id: "acces", href: "/console/acces", ico: "🔑", nom: "Accès à la console" },
+  ]],
+];
+const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "admin" || l.tous)] as [string, Lien[]]).filter(([, l]) => l.length);
+---
+<Base titre={`Console · ${titre}`}>
+  <div class="cz">
+    <aside class="cz-menu" aria-label="Console du club">
+      <a class="cz-marque" href="/console"><b>Console</b><span>CAO Natation</span></a>
+      <nav>
+        {groupes.map(([g, liens]) => (
+          <div class="cz-g">
+            {g ? <p>{g}</p> : null}
+            {liens.map((l) => <a href={l.href} aria-current={l.id === actif ? "page" : undefined}><i aria-hidden="true">{l.ico}</i><span>{l.nom}</span>{l.badge ? <b>{l.badge}</b> : null}</a>)}
+          </div>
+        ))}
+      </nav>
+      <div class="cz-moi">
+        <span>{compte?.email}</span>
+        <em>{role === "admin" ? "Responsable" : role === "entraineur" ? "Entraîneur" : ""}</em>
+        <a href="/compte/securite">Sécurité du compte</a>
+      </div>
+    </aside>
+    <main class="cz-main"><slot /></main>
+  </div>
+</Base>
+<style is:global>
+  .cz { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; padding-top: var(--hauteur-nav, 110px); background: var(--surface); }
+  .cz-menu { position: sticky; top: var(--hauteur-nav, 110px); align-self: start; height: calc(100vh - var(--hauteur-nav, 110px)); overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; padding: 1.6rem 1rem 1.2rem; background: #06080c; border-right: 1px solid var(--trait); }
+  .cz-marque { display: grid; padding: 0 .7rem .6rem; text-decoration: none; }
+  .cz-marque b { font-family: var(--titre); font-style: italic; text-transform: uppercase; font-size: 1.5rem; color: var(--fort); line-height: 1; }
+  .cz-marque span { font: 700 .66rem var(--chrono); letter-spacing: .12em; text-transform: uppercase; color: var(--soleil); margin-top: .3rem; }
+  .cz-menu nav { display: grid; gap: 1.1rem; }
+  .cz-g { display: grid; gap: .15rem; }
+  .cz-g p { margin: 0 0 .3rem; padding: 0 .7rem; font: 700 .64rem var(--chrono); letter-spacing: .12em; text-transform: uppercase; color: var(--doux); }
+  .cz-g a { display: flex; align-items: center; gap: .65rem; padding: .55rem .7rem; border-radius: 3px; color: var(--texte); text-decoration: none; font-size: .93rem; font-weight: 600; border-left: 3px solid transparent; transition: background .15s; }
+  .cz-g a i { font-style: normal; width: 1.3rem; text-align: center; opacity: .85; }
+  .cz-g a span { flex: 1; }
+  .cz-g a b { font: 700 .72rem var(--chrono); background: var(--corail); color: #fff; border-radius: 10px; padding: .08rem .45rem; min-width: 1.1rem; text-align: center; }
+  .cz-g a:hover { background: rgba(255,255,255,.05); }
+  .cz-g a[aria-current] { background: rgba(212,255,30,.08); color: var(--fort); border-left-color: var(--soleil); }
+  .cz-moi { margin-top: auto; display: grid; gap: .2rem; padding: .9rem .7rem 0; border-top: 1px solid var(--trait); font-size: .8rem; color: var(--doux); word-break: break-all; }
+  .cz-moi em { font-style: normal; font: 700 .66rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--soleil); }
+  .cz-moi a { color: var(--lagon); }
+  .cz-main { min-width: 0; padding: 2.2rem clamp(1rem, 3vw, 2.6rem) 4rem; }
+  /* Les pages de la console gardent leurs styles, sans leurs marges d'origine (en-tête de page complète) */
+  .cz-main > section, .cz-main > div > section { padding: 0 !important; min-height: 0 !important; background: none !important; }
+  .cz-main .conteneur { width: auto !important; max-width: 1200px !important; padding: 0 !important; margin: 0 !important; }
+  .cz-main h2 { font-size: clamp(1.3rem, 2.2vw, 1.7rem); }
+  .cz-main h1 { font-size: clamp(2rem, 4vw, 3rem) !important; margin: 0 0 1rem !important; }
+  @media (max-width: 900px) {
+    .cz { grid-template-columns: 1fr; }
+    .cz-menu { position: sticky; top: var(--hauteur-nav, 90px); z-index: 20; height: auto; flex-direction: row; align-items: center; padding: .5rem; overflow-x: auto; scrollbar-width: none; border-right: 0; border-bottom: 1px solid var(--trait); }
+    .cz-marque, .cz-moi, .cz-g p { display: none; }
+    .cz-menu nav { display: flex; gap: .2rem; }
+    .cz-g { display: flex; gap: .2rem; }
+    .cz-g a { white-space: nowrap; border-left: 0; border-bottom: 3px solid transparent; padding: .5rem .7rem; }
+    .cz-g a[aria-current] { border-bottom-color: var(--soleil); }
+    .cz-main { padding-top: 1.4rem; }
+  }
+</style>

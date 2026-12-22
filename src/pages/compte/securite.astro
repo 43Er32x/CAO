@@ -22,6 +22,7 @@ const qui = compte ?? { id: etape.compte_id, email: etape.email, prenom: etape.p
 const suite = config ? retourSur(etape.retour) : "/compte/securite";
 let message = "", erreur = "", codes: string[] | null = null;
 const p = Astro.url.searchParams;
+if (p.get("console") === "1" && compte && !facteurs(compte.id).mfa) erreur = "La console du club demande une passkey ou une appli d'authentification : ajoute-en une ci-dessous, puis retourne sur la console.";
 if (p.get("sso") === "lie") message = `Compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} relié : tu peux maintenant l'utiliser pour te connecter.`;
 if (p.get("sso") === "deja") erreur = `Ce compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} est déjà relié à un autre compte du site.`;
 
