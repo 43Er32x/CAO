@@ -3,27 +3,20 @@
 interface Props { url: string; titre: string; visuel: string; compact?: boolean; carre?: boolean }
 const { url, titre, visuel, compact = false, carre = false } = Astro.props;
 const lien = new URL(url, Astro.site).href;
-const e = encodeURIComponent;
-const RESEAUX = [
-  ["WhatsApp", `https://wa.me/?text=${e(titre + " " + lien)}`],
-  ["Facebook", `https://www.facebook.com/sharer/sharer.php?u=${e(lien)}`],
-  ["X", `https://x.com/intent/post?text=${e(titre)}&url=${e(lien)}`],
-];
 ---
 <div class={`partage${compact ? " partage--compact" : ""}`} data-partage data-url={lien} data-titre={titre} data-visuel={visuel}>
   {!compact ? <img class="partage__visuel" src={visuel} alt={`Visuel à partager : ${titre}`} width="1080" height={carre ? 1080 : 1350} loading="lazy" /> : null}
   <div class="partage__actions">
-    <button type="button" class="bouton bouton--soleil" data-natif hidden>Partager l'image</button>
-    <a class="bouton bouton--verre" href={visuel + (visuel.includes("?") ? "&" : "?") + "telecharger=1"} download>Télécharger le visuel</a>
+    <a class="bouton bouton--soleil" data-natif href={visuel + (visuel.includes("?") ? "&" : "?") + "telecharger=1"} download>Télécharger le visuel</a>
     <button type="button" class="partage__insta" data-insta aria-label="Partager sur Instagram" title="Partager sur Instagram"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.2" fill="currentColor" stroke="none"/></svg></button>
-    {RESEAUX.map(([n, h]) => <a class="partage__reseau" href={h} target="_blank" rel="noopener">{n}</a>)}
   </div>
   <p class="partage__aide" data-aide>Instagram : sur téléphone, le bouton ouvre le partage de l'image, choisis Instagram (publication ou story). Sur ordinateur, le visuel est téléchargé : publie-le depuis l'appli.</p>
 </div>
 <script>
   document.querySelectorAll<HTMLElement>("[data-partage]").forEach((bloc) => {
     const { url, titre, visuel } = bloc.dataset as Record<string, string>;
-    const natif = bloc.querySelector<HTMLButtonElement>("[data-natif]")!;
+    // Un seul bouton : « Partager l'image » sur téléphone (feuille de partage), « Télécharger le visuel » ailleurs
+    const natif = bloc.querySelector<HTMLAnchorElement>("[data-natif]")!;
     // Instagram n'accepte pas de publication pré-remplie depuis un site : on passe par la feuille de partage du téléphone (image jointe)
     const insta = bloc.querySelector<HTMLButtonElement>("[data-insta]")!;
     // Instagram : feuille de partage du téléphone avec l'image (on y choisit l'appli), sinon téléchargement
@@ -38,9 +31,10 @@ const RESEAUX = [
       } catch {}
     });
     partagerVers(insta, "Instagram", "publie-le depuis l'appli Instagram (publication ou story).");
-    if (navigator.share) {
-      natif.hidden = false;
-      natif.addEventListener("click", async () => {
+    if (navigator.share && navigator.canShare?.({ files: [new File([""], "t.png", { type: "image/png" })] })) {
+      natif.textContent = "Partager l'image";
+      natif.addEventListener("click", async (ev) => {
+        ev.preventDefault();
         try {
           const blob = await (await fetch(visuel)).blob();
           const fichier = new File([blob], "cao-resultats.png", { type: "image/png" });
@@ -56,8 +50,6 @@ const RESEAUX = [
   .partage--compact { display: block; }
   .partage__visuel { width: 100%; height: auto; box-shadow: 0 30px 80px -30px #000; border: 1px solid var(--trait); }
   .partage__actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
-  .partage__reseau { font: inherit; font-weight: 700; font-size: .9rem; padding: .7rem 1.1rem; background: var(--surface-2); color: var(--texte); border: 1px solid var(--trait); text-decoration: none; cursor: pointer; clip-path: var(--biais); }
-  .partage__reseau:hover { background: var(--soleil); color: #06080c; }
   .partage__insta { display: inline-grid; place-items: center; width: 3.1rem; height: 3.1rem; padding: 0; border: 0; border-radius: 14px; cursor: pointer; color: #fff;
     background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%); box-shadow: 0 6px 18px -6px rgba(214, 36, 159, .6); transition: transform .2s, filter .2s; }
   .partage__insta:hover { transform: translateY(-2px) scale(1.04); filter: brightness(1.08); }
