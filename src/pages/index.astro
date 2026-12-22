@@ -44,6 +44,7 @@ const pseudoIG = "@" + COMPTE_IG.url.replace(/\/$/, "").split("/").pop();
 const ICONES: Record<string, string> = {
   Instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.1" fill="currentColor" stroke="none"/>',
   Facebook: '<path d="M14 8.5V7c0-.8.5-1.2 1.2-1.2H17V2.5h-2.6C11.6 2.5 10.5 4.3 10.5 7v1.5H8v3.3h2.5V21.5H14v-9.7h2.6l.4-3.3z" fill="currentColor" stroke="none"/>',
+  TikTok: '<path d="M16.6 2.5h-3.4v12.6a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V8.8a6.3 6.3 0 1 0 5.4 6.3V8.6a7.6 7.6 0 0 0 4.4 1.4V6.6a4.4 4.4 0 0 1-4.4-4.1z" fill="currentColor" stroke="none"/>',
   X: '<path d="M4 3.5h4.6l4 5.6 4.8-5.6h2.2l-6 7 6.9 9.9h-4.6l-4.3-6.1-5.3 6.1H4.1l6.5-7.5z" fill="currentColor" stroke="none"/>',
 };
 const ACTUS_ACCUEIL = [...actusAuto(3).map((a: any) => ({ date: a.date, titre: a.titre, texte: a.texte, lien: a.lien, auto: true })), ...ACTUALITES.map((n) => ({ ...n, lien: "/actualites", auto: false }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
@@ -252,6 +253,7 @@ Astro.response.headers.set("Clear-Site-Data", '"cache"');
   .reseau--instagram:hover { background: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); color: #fff; }
   .reseau--facebook:hover { background: #1877f2; color: #fff; }
   .reseau--x:hover { background: #fff; }
+  .reseau--tiktok:hover { background: #010101; color: #fff; filter: drop-shadow(-2px -2px 0 #25f4ee) drop-shadow(2px 2px 0 #fe2c55); }
   .mosaique { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
   .mosaique--portrait { grid-template-columns: repeat(3, 1fr); }
   .mosaique__case { position: relative; display: block; aspect-ratio: 1; overflow: hidden; background: var(--surface); }

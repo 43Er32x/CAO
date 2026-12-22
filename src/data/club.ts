@@ -8,6 +8,7 @@ export const CLUB = {
   siteOfficiel: "https://www.cao-natation.com",
   reseaux: [
     { nom: "Instagram", url: "https://www.instagram.com/caorsaynatation/" },
+    { nom: "TikTok", url: "https://www.tiktok.com/@caorsaynatation" },
     { nom: "Facebook", url: "https://www.facebook.com/caonatation.orsay" },
     { nom: "X", url: "https://twitter.com/CAONatation" },
   ],
