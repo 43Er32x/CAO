@@ -46,6 +46,28 @@ export async function enregistrerRelaisCompetition(idcpt, r, lireEpreuve = (idep
   return nb;
 }
 
+/**
+ * Records du club en relais : meilleur temps d'équipe par épreuve et bassin. Seuls comptent les relais complets (autant
+ * de relayeurs que l'épreuve en demande) au temps plausible (au moins 20 s par 50 m), pour écarter les relais mal lus.
+ * genre : "Dames", "Messieurs" ou "Mixtes" (vide = tous).
+ */
+export function recordsRelais({ bassin = null, genre = null } = {}) {
+  return db.prepare(`SELECT * FROM (
+      SELECT r.id, r.epreuve, r.temps, r.centiemes, r.points, c.bassin, c.date, c.lieu, c.titre,
+        ROW_NUMBER() OVER (PARTITION BY r.epreuve, c.bassin ORDER BY r.centiemes, c.date) rang
+      FROM relais r JOIN competitions c ON c.idcpt = r.idcpt
+      WHERE r.centiemes > 0 AND c.bassin IS NOT NULL AND (?1 IS NULL OR c.bassin = ?1) AND (?2 IS NULL OR r.epreuve LIKE '% ' || ?2)
+        AND (SELECT COUNT(*) FROM relais_membres m WHERE m.relais_id = r.id) = CAST(substr(r.epreuve, 1, instr(r.epreuve, 'x') - 1) AS INTEGER)
+        AND r.centiemes >= 40 * CAST(substr(r.epreuve, 1, instr(r.epreuve, 'x') - 1) AS INTEGER) * CAST(substr(r.epreuve, instr(r.epreuve, 'x') + 1, instr(r.epreuve, ' ') - instr(r.epreuve, 'x') - 1) AS INTEGER))
+    WHERE rang = 1`).all(bassin, genre);
+}
+let cacheRecordsRelais = { t: 0, ids: new Set() };
+/** Identifiants des relais qui détiennent un record du club (gardés 10 minutes). */
+export function idsRecordsRelais() {
+  if (cacheRecordsRelais.t < Date.now() - 600_000) cacheRecordsRelais = { t: Date.now(), ids: new Set(recordsRelais().map((r) => r.id)) };
+  return cacheRecordsRelais.ids;
+}
+
 /** Relais d'un nageur, du plus récent au plus ancien, avec ses équipiers */
 export function relaisDuNageur(iuf) {
   const rel = db.prepare(`SELECT r.*, m.ordre, m.partiel, m.partiel_cs, c.titre, c.lieu, c.date, c.bassin,

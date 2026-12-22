@@ -4,7 +4,7 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
-import "../../lib/relais.mjs";
+import { recordsRelais as lireRecordsRelais } from "../../lib/relais.mjs";
 import { trierEpreuves, epreuveLongue as epreuveLongueFr, NAGES } from "../../lib/chronos.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr as dateFrFr } from "../../lib/nageur";
 import { langueDe, traducteur, traduireEpreuve, traduireNage, dateLongue } from "../../lib/i18n";
@@ -38,15 +38,7 @@ const decoupe = (e: string) => { const m = /^(\d+)x(\d+) (.+?) (Dames|Messieurs|
 const nomRelais = (e: string) => { const x = decoupe(e); if (!x.n) return e; return langue === "en" ? `${x.n} × ${x.d} m ${NAGES_RELAIS_EN[x.nage] ?? x.nage}` : `${x.n} × ${x.d} m ${x.nage.toLowerCase()}`; };
 const trierRelais = (a: any, b: any) => { const x = decoupe(a.epreuve), y = decoupe(b.epreuve); return (ORDRE_NAGES.indexOf(x.nage) + 99) % 99 - (ORDRE_NAGES.indexOf(y.nage) + 99) % 99 || x.d - y.d || x.n - y.n; };
 const membresRelais = db.prepare(`SELECT m.ordre, m.iuf, m.nom, m.partiel, n.masque, n.etoile FROM relais_membres m LEFT JOIN nageurs n ON n.iuf = m.iuf WHERE m.relais_id = ? ORDER BY m.ordre`);
-const recordsRelais = (genre: string) => (db.prepare(`SELECT * FROM (
-    SELECT r.id, r.epreuve, r.temps, r.centiemes, r.points, c.date, c.lieu, c.titre,
-      ROW_NUMBER() OVER (PARTITION BY r.epreuve ORDER BY r.centiemes, c.date) rang
-    FROM relais r JOIN competitions c ON c.idcpt = r.idcpt
-    WHERE c.bassin = ? AND r.centiemes > 0 AND r.epreuve LIKE ?
-      -- Équipe complète et temps plausible (au moins 20 s par 50 m) : écarte les relais mal lus sur l'extranat
-      AND (SELECT COUNT(*) FROM relais_membres m WHERE m.relais_id = r.id) = CAST(substr(r.epreuve, 1, instr(r.epreuve, 'x') - 1) AS INTEGER)
-      AND r.centiemes >= 40 * CAST(substr(r.epreuve, 1, instr(r.epreuve, 'x') - 1) AS INTEGER) * CAST(substr(r.epreuve, instr(r.epreuve, 'x') + 1, instr(r.epreuve, ' ') - instr(r.epreuve, 'x') - 1) AS INTEGER))
-  WHERE rang = 1`).all(bassin, `% ${genre}`) as any[]).map((r) => ({ ...r, equipe: membresRelais.all(r.id) as any[] })).sort(trierRelais);
+const recordsRelais = (genre: string) => (lireRecordsRelais({ bassin, genre }) as any[]).map((r) => ({ ...r, equipe: membresRelais.all(r.id) as any[] })).sort(trierRelais);
 const relaisGenre = age ? [] : recordsRelais(sexe === "F" ? "Dames" : "Messieurs");
 const relaisMixtes = age ? [] : recordsRelais("Mixtes");
 const maj = (db.prepare("SELECT fin FROM synchros WHERE fin IS NOT NULL ORDER BY id DESC LIMIT 1").get() as any)?.fin;

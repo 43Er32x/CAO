@@ -1,16 +1,16 @@
 ---
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
-import { db, libelleIncident, enregistrerHistorique } from "../../lib/db.mjs";
+import { db, libelleIncident } from "../../lib/db.mjs";
 import { compteCourant, origineValide, estAdmin, tropDEssais, ipDe } from "../../lib/auth.mjs";
 import { lienValide, liaisonDe, ficheVerifiee, ageDe, profilDe } from "../../lib/liaisons.mjs";
-import { FFN, historique } from "../../lib/ffn.mjs";
+import { FFN } from "../../lib/ffn.mjs";
 import Progression from "../../components/Progression.astro";
 import Partage from "../../components/Partage.astro";
 import { derniereCompetitionNageur, epreuveCourte, ecart } from "../../lib/actus.mjs";
 import { groupesDuNageur } from "../../lib/groupes.mjs";
 import { chronosNageur, trierEpreuves, saisonDe, NAGES, NAGES_EN, assurerHistorique, recordsClub, badgeClub, statsBadges, rarete, estJackpot, estPilePoil, retourDe, ANS_RETOUR } from "../../lib/chronos.mjs";
-import { relaisDuNageur } from "../../lib/relais.mjs";
+import { relaisDuNageur, idsRecordsRelais } from "../../lib/relais.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr as dateFrFr, categorie, saisonCourante } from "../../lib/nageur";
 import { langueDe, traducteur, localeDe, traduireEpreuve, traduirePhase, traduireNage } from "../../lib/i18n";
 const langue = langueDe(Astro);
@@ -28,16 +28,7 @@ const compte = compteCourant(Astro.cookies);
 let message = "", erreurLien = "";
 const admin = !!compte && estAdmin(compte);
 // La fiche est lue même masquée : visible seulement pour les comptes liés et le club
-let n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND actif = 1 AND etoile IS NULL").get(iuf) as any;
-// Nageur d'un autre club trouvé par la recherche de /nageurs : fiche lue à la demande depuis l'extranat (source « recherche »,
-// jamais listée sur le site, effacée par la synchro de nuit après 30 jours si personne ne la suit)
-if (!n && /^\d{5,10}$/.test(iuf) && !db.prepare("SELECT 1 FROM nageurs WHERE iuf = ?").get(iuf)) {
-  if (tropDEssais(`fiche-ffn:${ipDe(Astro.request, Astro.clientAddress)}`, 20)) return new Response(t("Trop de fiches ouvertes d'un coup : réessaie dans un quart d'heure.", "Too many profiles opened at once: try again in 15 minutes."), { status: 429 });
-  try {
-    const h = await historique(iuf);
-    if (h.chronos?.length && h.nom && /[A-Za-z]/.test(h.nom)) { enregistrerHistorique(iuf, h, { source: "recherche" }); n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND actif = 1 AND etoile IS NULL").get(iuf); }
-  } catch {}
-}
+const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND actif = 1 AND etoile IS NULL").get(iuf) as any;
 const proprietaire = !!n && !!compte && lienValide(compte.id, iuf);
 if (!n || (n.masque && !proprietaire && !admin)) return new Response(null, { status: 404 });
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
@@ -152,7 +143,8 @@ const legDe = (r: any) => {
 };
 let relais: any[] = [], meilleursRelais: any[] = [];
 if (onglet === "relais") {
-  relais = relaisDuNageur(iuf).map((r: any) => ({ ...r, leg: legDe(r), saison: r.date ? (Number(r.date.slice(5, 7)) >= 9 ? Number(r.date.slice(0, 4)) + 1 : Number(r.date.slice(0, 4))) : null }));
+  const rcRelais = idsRecordsRelais();
+  relais = relaisDuNageur(iuf).map((r: any) => ({ ...r, rc: rcRelais.has(r.id), leg: legDe(r), saison: r.date ? (Number(r.date.slice(5, 7)) >= 9 ? Number(r.date.slice(0, 4)) + 1 : Number(r.date.slice(0, 4))) : null }));
   const best = new Map<string, any>();
   for (const r of relais) {
     if (!r.partiel_cs || !r.leg.dist) continue;
@@ -512,7 +504,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                         <span class="compet__date">{dateFr(r.date)}</span>
                         <strong>{tE(r.epreuve.replace(/ (Dames|Messieurs)$/, ""))} <small>{tP(r.phase)}</small></strong>
                         <span class="compet__lieu">{r.titre ?? r.lieu}{r.bassin ? ` · ${r.bassin} m` : ""}</span>
-                        <span class="compet__res">{r.place ? <span class={placeCls(r.place)}>{r.place}</span> : null}<b>{sansZero(r.temps ?? "")}</b>{r.partiel ? <i class="rel-moi">{relayeur(r.ordre)} · {sansZero(r.partiel)}</i> : <i class="rel-moi">{relayeur(r.ordre)}</i>}</span>
+                        <span class="compet__res">{r.place ? <span class={placeCls(r.place)}>{r.place}</span> : null}{r.rc ? <a class="rc-b" href={`/competition/records?sexe=${/Messieurs$/.test(r.epreuve) ? "M" : /Dames$/.test(r.epreuve) ? "F" : n.sexe ?? "F"}&bassin=${r.bassin}&e=${encodeURIComponent(r.epreuve)}#r-${r.epreuve.replace(/\W+/g, "-")}`} title={t("Record du CAO en relais, toujours en vigueur : voir tous les records", "CAO relay record, still standing: see all records")}>{t("RECORD CAO", "CAO RECORD")}</a> : null}<b>{sansZero(r.temps ?? "")}</b>{r.partiel ? <i class="rel-moi">{relayeur(r.ordre)} · {sansZero(r.partiel)}</i> : <i class="rel-moi">{relayeur(r.ordre)}</i>}</span>
                       </summary>
                       <ol class="rel-equipe">{r.equipe.map((m: any) => (
                         <li class={m.iuf === iuf ? "moi" : undefined}>

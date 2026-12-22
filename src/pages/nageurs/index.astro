@@ -29,7 +29,7 @@ const anciens = tous.filter((n) => n.derniere && (n.derniere < debutSaison || !a
 const saisonsAnciens = [...new Set(anciens.map((n) => saisonDe(n.derniere)))].sort((a, b) => b - a);
 const anciensTries = anciens.slice().sort((a, b) => b.derniere.localeCompare(a.derniere) || (b.top ?? 0) - (a.top ?? 0));
 const liste = vue === "anciens" ? anciensTries : actifs;
-// Toutes les fiches sont dans la page (onglet courant d'abord) : la recherche couvre les deux onglets, puis toute la FFN
+// Toutes les fiches sont dans la page (onglet courant d'abord) : la recherche couvre les deux onglets
 const autreVue = vue === "anciens" ? actifs : anciensTries;
 const groupeDe = new Map<string, string>([...actifs.map((n) => [n.iuf, "saison"] as [string, string]), ...anciens.map((n) => [n.iuf, "anciens"] as [string, string])]);
 const sansAccents = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
@@ -70,14 +70,14 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
           <h2>★ {t("Mes favoris", "My favourites")} <a href="/compte/nageurs">{t("Gérer", "Manage")} →</a></h2>
           <ul>
             {favoris.map((f) => (
-              <li><a href={`/nageurs/${f.iuf}`} class={`ffn__n ffn__n--${f.sexe ?? "x"}`}><strong>{prenomDe(f.nom)} {nomDeFamille(f.nom)}</strong><span>{f.annee}{groupeDe.get(f.iuf) === "saison" ? t(" · cette saison", " · this season") : groupeDe.get(f.iuf) === "anciens" ? t(" · ancien du CAO", " · former CAO swimmer") : f.club ? ` · ${f.club}` : ""}</span></a></li>
+              <li><a href={`/nageurs/${f.iuf}`} class={`fav__n fav__n--${f.sexe ?? "x"}`}><strong>{prenomDe(f.nom)} {nomDeFamille(f.nom)}</strong><span>{f.annee}{groupeDe.get(f.iuf) === "saison" ? t(" · cette saison", " · this season") : groupeDe.get(f.iuf) === "anciens" ? t(" · ancien du CAO", " · former CAO swimmer") : f.club ? ` · ${f.club}` : ""}</span></a></li>
             ))}
           </ul>
         </section>
       ) : null}
       {vue === "anciens" ? <p class="note-vue">{t("Toutes celles et ceux qui ont nagé en compétition pour le CAO et pas encore cette saison, du plus récent au plus ancien : arrêt, départ dans un autre club, ou simplement pas encore de compétition depuis le 1er septembre.", "Everyone who has raced for CAO but not yet this season, most recent first: they stopped, moved to another club, or simply haven't competed since 1 September.")}</p> : null}
       <div class="outils">
-        <input id="cherche" type="search" placeholder={t("Chercher un nageur, du CAO ou d'ailleurs…", "Search for a swimmer, at CAO or elsewhere…")} aria-label={t("Chercher un nageur", "Search for a swimmer")} autocomplete="off" />
+        <input id="cherche" type="search" placeholder={t("Chercher un nageur…", "Search for a swimmer…")} aria-label={t("Chercher un nageur", "Search for a swimmer")} autocomplete="off" />
         <div class="pastilles-c" role="group" aria-label={t("Filtrer par sexe", "Filter by sex")} data-groupe="sexe">
           <button type="button" data-f="" aria-pressed="true">{t("Tous", "All")}</button>
           <button type="button" data-f="F" aria-pressed="false">{t("Nageuses", "Girls & women")}</button>
@@ -127,11 +127,6 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
           );
         })}
       </ul>
-      <section class="ffn" id="ffn" hidden aria-live="polite">
-        <h2>{t("Dans toute la FFN", "Across the whole FFN")}</h2>
-        <p class="ffn__aide" id="ffn-etat"></p>
-        <ul class="ffn__liste" id="ffn-liste"></ul>
-      </section>
       {liste.length === 0 ? <p class="intro">{t("La première mise à jour est en cours : reviens dans quelques minutes.", "The first update is in progress: come back in a few minutes.")}</p> : null}
       <p class="note">{t("Données publiques de l'extranat FFN (ffn.extranat.fr). Chaque fiche permet de demander à ne plus apparaître.", "Public data from the FFN extranat (ffn.extranat.fr). Each swimmer's page lets you ask to be removed.")}</p>
     </div>
@@ -162,29 +157,6 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
     compte.textContent = en ? `${n} swimmer${n === 1 ? "" : "s"}` : `${n} nageur${n > 1 ? "s" : ""}`;
   };
   champ.addEventListener("input", maj);
-  // Recherche dans toute la FFN (extranat), en plus des fiches du club déjà dans la page
-  const blocFFN = document.getElementById("ffn")!, listeFFN = document.getElementById("ffn-liste")!, etatFFN = document.getElementById("ffn-etat")!;
-  const dansLaPage = new Set(items.map((li) => li.dataset.iuf));
-  let minuterie = 0, demande = 0;
-  const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-  const chercherFFN = async () => {
-    const q = champ.value.trim();
-    const id = ++demande;
-    if (q.length < 3) { blocFFN.hidden = true; return; }
-    blocFFN.hidden = false; etatFFN.textContent = en ? "Searching the FFN…" : "Recherche à la FFN…"; listeFFN.innerHTML = "";
-    try {
-      const r = await fetch(`/api/nageurs?q=${encodeURIComponent(q)}`);
-      const res = await r.json();
-      if (id !== demande) return;
-      if (!Array.isArray(res)) throw new Error();
-      const autres = res.filter((x: any) => !dansLaPage.has(x.iuf));
-      etatFFN.textContent = autres.length
-        ? (en ? "Swimmers licensed with the FFN, all clubs. Their page loads from the FFN on first visit." : "Nageurs licenciés à la FFN, tous clubs. Leur fiche se charge depuis la FFN à la première visite.")
-        : (en ? "No other swimmer found at the FFN." : "Aucun autre nageur trouvé à la FFN.");
-      listeFFN.innerHTML = autres.map((x: any) => `<li><a href="/nageurs/${encodeURIComponent(x.iuf)}" class="ffn__n ffn__n--${x.sexe ?? "x"}"><strong>${echapper(x.nom)}</strong><span>${x.annee ?? ""}${x.club ? " · " + echapper(x.club) : ""}</span></a></li>`).join("");
-    } catch { if (id === demande) etatFFN.textContent = en ? "FFN search unavailable, try again later." : "Recherche FFN indisponible, réessaie plus tard."; }
-  };
-  champ.addEventListener("input", () => { clearTimeout(minuterie); minuterie = window.setTimeout(chercherFFN, 400); });
   fin?.addEventListener("change", maj);
   document.querySelectorAll<HTMLButtonElement>(".pastilles-c button").forEach((b) => b.addEventListener("click", () => {
     const groupe = b.closest<HTMLElement>("[data-groupe]")!;
@@ -232,14 +204,10 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
   .favoris h2 { font-family: var(--titre); font-size: 1.3rem; color: var(--soleil); margin: 0 0 .7rem; display: flex; gap: 1rem; align-items: baseline; }
   .favoris h2 a { font-family: inherit; font-size: .85rem; color: var(--lagon); }
   .favoris ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .6rem; }
-  .favoris .ffn__n { border-left-color: var(--soleil); }
+  .favoris .fav__n { border-left-color: var(--soleil); }
   .carte-n__fav { position: absolute; top: .9rem; left: 1.2rem; color: var(--soleil); font-size: 1.2rem; text-shadow: 0 1px 4px rgba(0,0,0,.4); }
-  .ffn { margin-top: 2.5rem; }
-  .ffn h2 { font-family: var(--titre); color: var(--fort); margin: 0 0 .3rem; }
-  .ffn__aide { color: var(--doux); font-size: .9rem; margin: 0 0 1rem; }
-  .ffn__liste { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .7rem; }
-  .ffn__n { display: grid; gap: .2rem; padding: .9rem 1.1rem; background: var(--surface); border-left: 3px solid var(--lagon); text-decoration: none; color: inherit; box-shadow: var(--ombre); }
-  .ffn__n--F { border-left-color: var(--corail); }
-  .ffn__n strong { color: var(--fort); }
-  .ffn__n span { font-size: .85rem; color: var(--doux); }
+  .fav__n { display: grid; gap: .2rem; padding: .9rem 1.1rem; background: var(--surface); border-left: 3px solid var(--lagon); text-decoration: none; color: inherit; box-shadow: var(--ombre); }
+  .fav__n--F { border-left-color: var(--corail); }
+  .fav__n strong { color: var(--fort); }
+  .fav__n span { font-size: .85rem; color: var(--doux); }
 </style>
