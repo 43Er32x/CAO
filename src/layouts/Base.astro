@@ -143,6 +143,9 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
     <script>
       const entete = document.querySelector<HTMLElement>("[data-entete]")!;
       const maj = () => entete.classList.toggle("entete--defile", scrollY > 40);
+      // Hauteur réelle de l'en-tête fixe (bandeau compris) : les barres collantes des pages se placent juste dessous
+      const hauteur = () => document.documentElement.style.setProperty("--hauteur-nav", `${entete.offsetHeight}px`);
+      hauteur(); new ResizeObserver(hauteur).observe(entete);
       maj(); addEventListener("scroll", maj, { passive: true });
       const burger = document.querySelector<HTMLButtonElement>(".burger")!;
       burger.addEventListener("click", () => {

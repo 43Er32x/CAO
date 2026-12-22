@@ -709,7 +709,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .retrait p { font-size: .85rem; color: var(--doux); }
   @media (max-width: 900px) { .profil__grille, .fiche { grid-template-columns: 1fr; } .fiche aside { position: static; } .mpp__ligne { grid-template-columns: 1fr auto; } .mpp__barre { grid-column: 1 / -1; } .mpp__pts { display: none; } .compet summary { grid-template-columns: 1fr; } .compet__date, .compet__lieu { grid-row: auto; } .compet li { grid-template-columns: 2.2rem 1fr auto; } .compet li em { display: none; } }
   .profil__ailleurs { color: #cfe0ff; margin: -1rem 0 1.4rem; } .profil__ailleurs b { color: #fff; }
-  .onglets { position: sticky; top: var(--hauteur-nav, 72px); z-index: 20; background: rgba(6,8,12,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--trait); scroll-margin-top: 72px; }
+  .onglets { position: sticky; top: var(--hauteur-nav, 110px); z-index: 20; background: rgba(6,8,12,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--trait); scroll-margin-top: var(--hauteur-nav, 110px); }
   .onglets__liste { display: flex; gap: .2rem; overflow-x: auto; scrollbar-width: none; }
   .onglets__liste a { flex: none; padding: 1.05rem 1.1rem .95rem; color: var(--doux); text-decoration: none; font: 800 1.05rem var(--titre); text-transform: uppercase; font-style: italic; letter-spacing: .02em; border-bottom: 3px solid transparent; }
   .onglets__liste a:hover { color: var(--fort); }
