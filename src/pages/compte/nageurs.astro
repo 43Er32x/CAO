@@ -270,7 +270,7 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
       </div>
       <div class="panneau compte-p" data-panneau="compte">
         <h2>Mon compte.</h2>
-        <dl class="compte-infos"><dt>Prénom</dt><dd>{compte.prenom}</dd><dt>E-mail</dt><dd>{compte.email}</dd></dl>
+        <dl class="compte-infos"><dt>E-mail</dt><dd>{compte.email}</dd></dl>
         <div class="compte-liens">
           <a class="tuile-c" href="/compte/securite"><b>🔐 Sécurité</b><span>{secu.passkeys ? `${secu.passkeys} passkey${secu.passkeys > 1 ? "s" : ""}` : secu.totp ? "Appli d'authentification" : "Passkeys, comptes reliés"}{secu.identites ? ` · ${secu.identites} compte${secu.identites > 1 ? "s" : ""} relié${secu.identites > 1 ? "s" : ""}` : ""}</span></a>
           <a class="tuile-c" href="/compte/inscriptions"><b>📝 Mes inscriptions</b><span>Adhésions, groupes, paiements</span></a>

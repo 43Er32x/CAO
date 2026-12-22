@@ -10,14 +10,20 @@ const langue = langueDe(Astro);
 const t = traducteur(langue);
 const saison = saisonCourante();
 const debutSaison = `${saison - 1}-09-01`;
-const vue = Astro.url.searchParams.get("vue") === "anciens" ? "anciens" : "saison";
-const tous = db.prepare(`SELECT n.iuf, n.nom, n.annee, n.sexe, n.club, n.cao_debut,
+// Favoris : les nageurs suivis par le compte connecté (rien sans compte)
+const compte = compteCourant(Astro.cookies);
+const idsFavoris = compte ? (db.prepare("SELECT iuf FROM suivis WHERE compte_id = ?").all(compte.id) as any[]).map((r) => r.iuf) : [];
+const favori = new Set<string>(idsFavoris);
+const vueDemandee = Astro.url.searchParams.get("vue");
+const vue = vueDemandee === "anciens" ? "anciens" : vueDemandee === "favoris" && compte ? "favoris" : "saison";
+const COLONNES = `n.iuf, n.nom, n.annee, n.sexe, n.club, n.cao_debut,
   COALESCE(n.cao_fin, MAX(COALESCE((SELECT MAX(c.date) FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE r.iuf = n.iuf), ''), COALESCE((SELECT MAX(date) FROM perfs p WHERE p.iuf = n.iuf), ''))) AS derniere,
   COALESCE(n.top, (SELECT MAX(points) FROM perfs p WHERE p.iuf = n.iuf)) AS top,
   (SELECT COUNT(*) FROM chronos h WHERE h.iuf = n.iuf) AS nbc,
   (SELECT COUNT(*) FROM perfs p WHERE p.iuf = n.iuf) AS mpp,
   (SELECT COUNT(DISTINCT idcpt) FROM courses c WHERE c.iuf = n.iuf) AS compets,
-  (SELECT MAX(q.saison) FROM qualifs q WHERE q.iuf = n.iuf AND q.saison >= ?) AS qualifs
+  (SELECT MAX(q.saison) FROM qualifs q WHERE q.iuf = n.iuf AND q.saison >= ?) AS qualifs`;
+const tous = db.prepare(`SELECT ${COLONNES}
   FROM nageurs n WHERE n.actif = 1 AND n.masque = 0 AND n.etoile IS NULL AND n.maj_le IS NOT NULL AND n.nom GLOB '*[A-Za-z]*'
     AND (n.cao_fin IS NOT NULL OR n.histo_le IS NULL) ORDER BY top DESC NULLS LAST, n.nom`).all(saison - 1) as any[];
 const saisonDe = (d: string) => (Number(d.slice(5, 7)) >= 9 ? Number(d.slice(0, 4)) + 1 : Number(d.slice(0, 4)));
@@ -28,10 +34,14 @@ const actifs = tous.filter((n) => n.derniere >= debutSaison && auCAO(n));
 const anciens = tous.filter((n) => n.derniere && (n.derniere < debutSaison || !auCAO(n)));
 const saisonsAnciens = [...new Set(anciens.map((n) => saisonDe(n.derniere)))].sort((a, b) => b - a);
 const anciensTries = anciens.slice().sort((a, b) => b.derniere.localeCompare(a.derniere) || (b.top ?? 0) - (a.top ?? 0));
-const liste = vue === "anciens" ? anciensTries : actifs;
-// Toutes les fiches sont dans la page (onglet courant d'abord) : la recherche couvre les deux onglets
-const autreVue = vue === "anciens" ? actifs : anciensTries;
 const groupeDe = new Map<string, string>([...actifs.map((n) => [n.iuf, "saison"] as [string, string]), ...anciens.map((n) => [n.iuf, "anciens"] as [string, string])]);
+// Favoris hors CAO (suivis mais licenciés ailleurs) : chargés à part, visibles seulement dans l'onglet Favoris
+const favorisHors = idsFavoris.length ? (db.prepare(`SELECT ${COLONNES} FROM nageurs n WHERE n.iuf IN (${idsFavoris.map(() => "?").join(",")}) AND n.actif = 1 AND n.masque = 0 AND n.etoile IS NULL`).all(saison - 1, ...idsFavoris) as any[]).filter((n) => !groupeDe.has(n.iuf)) : [];
+const favoris = [...tous.filter((n) => favori.has(n.iuf) && groupeDe.has(n.iuf)), ...favorisHors];
+const liste = vue === "anciens" ? anciensTries : vue === "favoris" ? favoris : actifs;
+// Toutes les fiches sont dans la page (onglet courant d'abord) : la recherche couvre tous les onglets
+const dejaLa = new Set(liste.map((n) => n.iuf));
+const autreVue = [...actifs, ...anciensTries, ...favorisHors].filter((n) => !dejaLa.has(n.iuf));
 const sansAccents = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const dateFrCourte = (d: string) => d ? new Date(d).toLocaleDateString(localeDe(langue), { month: "long", year: "numeric" }) : "";
 // Dernier annuaire des qualifiés publié par la FFN (saison en cours dès sa publication, sinon la précédente)
@@ -50,11 +60,6 @@ const nomCat = (c: string) => (langue === "en" && CATS_EN[c] ? CATS_EN[c][0] : c
 const titreCat = (c: string) => (langue === "en" && CATS_EN[c] ? CATS_EN[c][1] : undefined);
 const surtitre = t(`Saison ${saison - 1} – ${saison} · ${actifs.length} nageurs en compétition`, `Season ${saison - 1} – ${saison} · ${actifs.length} swimmers competing`);
 Astro.response.headers.set("Cache-Control", "no-cache");
-// Favoris : les nageurs suivis par le compte connecté (rien sans compte)
-const compte = compteCourant(Astro.cookies);
-const favoris = compte ? (db.prepare(`SELECT n.iuf, n.nom, n.annee, n.sexe, n.club FROM suivis s JOIN nageurs n ON n.iuf = s.iuf
-  WHERE s.compte_id = ? AND n.actif = 1 AND n.etoile IS NULL ORDER BY n.nom`).all(compte.id) as any[]) : [];
-const favori = new Set(favoris.map((f) => f.iuf));
 // Photos de profil (fiches liées et vérifiées, nageurs majeurs uniquement)
 import "../../lib/liaisons.mjs";
 const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN nageurs n ON n.iuf = p.iuf
@@ -64,57 +69,59 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
   <Tete surtitre={surtitre} titre={t("Les <em>nageurs.</em>", "The <em>swimmers.</em>")} intro={t("Les nageuses et nageurs du CAO qui ont couru en compétition FFN cette saison, avec leurs records, leurs courses et leurs qualifications. Mis à jour chaque nuit.", "CAO swimmers who have raced in FFN competitions this season, with their personal bests, races and qualifications. Updated every night.")} />
   <section class="section section--ecume">
     <div class="conteneur">
-      <nav class="vues"><a href="/nageurs" aria-current={vue === "saison" ? "page" : undefined}>{t("Cette saison", "This season")} <b>{actifs.length}</b></a><a href="/nageurs?vue=anciens" aria-current={vue === "anciens" ? "page" : undefined}>{t("Anciens du CAO", "Former CAO swimmers")} <b>{anciens.length}</b></a><a href="/nageurs/badges" class="vues__comparer">🎖 Badges</a><a href="/nageurs/comparer" class="vues__comparer">⇄ {t("Comparer", "Compare")}</a></nav>
-      {favoris.length ? (
-        <section class="favoris" aria-label={t("Mes favoris", "My favourites")}>
-          <h2>★ {t("Mes favoris", "My favourites")} <a href="/compte/nageurs">{t("Gérer", "Manage")} →</a></h2>
-          <ul>
-            {favoris.map((f) => (
-              <li><a href={`/nageurs/${f.iuf}`} class={`fav__n fav__n--${f.sexe ?? "x"}`}><strong>{prenomDe(f.nom)} {nomDeFamille(f.nom)}</strong><span>{f.annee}{groupeDe.get(f.iuf) === "saison" ? t(" · cette saison", " · this season") : groupeDe.get(f.iuf) === "anciens" ? t(" · ancien du CAO", " · former CAO swimmer") : f.club ? ` · ${f.club}` : ""}</span></a></li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {vue === "anciens" ? <p class="note-vue">{t("Toutes celles et ceux qui ont nagé en compétition pour le CAO et pas encore cette saison, du plus récent au plus ancien : arrêt, départ dans un autre club, ou simplement pas encore de compétition depuis le 1er septembre.", "Everyone who has raced for CAO but not yet this season, most recent first: they stopped, moved to another club, or simply haven't competed since 1 September.")}</p> : null}
-      <div class="outils">
-        <input id="cherche" type="search" placeholder={t("Chercher un nageur…", "Search for a swimmer…")} aria-label={t("Chercher un nageur", "Search for a swimmer")} autocomplete="off" />
-        <div class="pastilles-c" role="group" aria-label={t("Filtrer par sexe", "Filter by sex")} data-groupe="sexe">
-          <button type="button" data-f="" aria-pressed="true">{t("Tous", "All")}</button>
-          <button type="button" data-f="F" aria-pressed="false">{t("Nageuses", "Girls & women")}</button>
-          <button type="button" data-f="M" aria-pressed="false">{t("Nageurs", "Boys & men")}</button>
+      <nav class="vues" aria-label={t("Listes de nageurs", "Swimmer lists")}>
+        <a href="/nageurs" aria-current={vue === "saison" ? "page" : undefined}>{t("Cette saison", "This season")} <b>{actifs.length}</b></a>
+        <a href="/nageurs?vue=anciens" aria-current={vue === "anciens" ? "page" : undefined}>{t("Anciens du CAO", "Former swimmers")} <b>{anciens.length}</b></a>
+        {compte ? <a href="/nageurs?vue=favoris" class="vues__fav" aria-current={vue === "favoris" ? "page" : undefined}>★ {t("Mes favoris", "My favourites")} <b>{favoris.length}</b></a> : null}
+      </nav>
+      <div class="filtres">
+        <div class="filtres__haut">
+          <label class="cherche">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+            <input id="cherche" type="search" placeholder={t("Chercher un nageur…", "Search for a swimmer…")} aria-label={t("Chercher un nageur", "Search for a swimmer")} autocomplete="off" />
+          </label>
+          <p class="compte-res" id="compte" aria-live="polite">{liste.length} {t("nageurs", "swimmers")}</p>
+          <a href="/nageurs/comparer" class="filtres__comparer">⇄ <span>{t("Comparer", "Compare")}</span></a>
         </div>
-        {vue === "anciens" ? null : (
-          <div class="pastilles-c" role="group" aria-label={t("Filtrer par catégorie", "Filter by age group")} data-groupe="cat">
-            <button type="button" data-f="" aria-pressed="true">{t("Toutes catégories", "All age groups")}</button>
-            {CATS.map((c) => <button type="button" data-f={c} aria-pressed="false" title={titreCat(c)}>{nomCat(c)}</button>)}
+        <div class="filtres__bas">
+          <div class="seg" role="group" aria-label={t("Filtrer par sexe", "Filter by sex")} data-groupe="sexe">
+            <button type="button" data-f="" aria-pressed="true">{t("Tous", "All")}</button>
+            <button type="button" data-f="F" aria-pressed="false">{t("Nageuses", "Women")}</button>
+            <button type="button" data-f="M" aria-pressed="false">{t("Nageurs", "Men")}</button>
           </div>
-        )}
-        {vue !== "anciens" && nbQ ? (
-          <div class="pastilles-c" role="group" aria-label={t("Filtrer les qualifiés", "Filter qualified swimmers")} data-groupe="q">
-            <button type="button" data-f="" aria-pressed="true">{t("Qualifiés ou non", "Qualified or not")}</button>
-            <button type="button" data-f="1" aria-pressed="false" title={t(`Nageurs dans l'annuaire des qualifiés FFN ${saisonQ - 1}-${saisonQ}`, `Swimmers in the FFN list of qualifiers ${saisonQ - 1}-${saisonQ}`)}>🏆 {t("Qualifiés", "Qualified")} {saisonQ - 1}-{String(saisonQ).slice(2)} ({nbQ})</button>
-          </div>
-        ) : null}
-        {vue === "anciens" ? (
-          <select id="saison-fin" aria-label={t("Dernière saison au CAO", "Last season at CAO")} class="saison-fin">
-            <option value="">{t("Toutes les saisons", "All seasons")}</option>
-            {saisonsAnciens.map((s) => <option value={s}>{t("Partis après", "Left after")} {s - 1}-{s}</option>)}
-          </select>
-        ) : null}
+          {vue === "anciens" ? null : (
+            <div class="seg" role="group" aria-label={t("Filtrer par catégorie", "Filter by age group")} data-groupe="cat">
+              <button type="button" data-f="" aria-pressed="true">{t("Toutes catégories", "All ages")}</button>
+              {CATS.map((c) => <button type="button" data-f={c} aria-pressed="false" title={titreCat(c)}>{nomCat(c)}</button>)}
+            </div>
+          )}
+          {vue === "saison" && nbQ ? (
+            <div class="seg seg--seul" role="group" data-groupe="q">
+              <button type="button" data-f="1" data-bascule aria-pressed="false" title={t(`Nageurs dans l'annuaire des qualifiés FFN ${saisonQ - 1}-${saisonQ}`, `Swimmers in the FFN list of qualifiers ${saisonQ - 1}-${saisonQ}`)}>🏆 {t("Qualifiés", "Qualified")} {saisonQ - 1}-{String(saisonQ).slice(2)} <b>{nbQ}</b></button>
+            </div>
+          ) : null}
+          {vue === "anciens" ? (
+            <select id="saison-fin" aria-label={t("Dernière saison au CAO", "Last season at CAO")} class="saison-fin">
+              <option value="">{t("Partis quand ? Toutes les saisons", "Left when? All seasons")}</option>
+              {saisonsAnciens.map((s) => <option value={s}>{t("Partis après", "Left after")} {s - 1}-{s}</option>)}
+            </select>
+          ) : null}
+        </div>
       </div>
-      <p class="compte-res" id="compte">{liste.length} {t("nageurs", "swimmers")}</p>
+      {vue === "anciens" ? <p class="note-vue">{t("Toutes celles et ceux qui ont nagé en compétition pour le CAO et pas encore cette saison, du plus récent au plus ancien : arrêt, départ dans un autre club, ou simplement pas encore de compétition depuis le 1er septembre.", "Everyone who has raced for CAO but not yet this season, most recent first: they stopped, moved to another club, or simply haven't competed since 1 September.")}</p> : null}
+      {vue === "favoris" ? <p class="note-vue">{favoris.length ? <>{t("Les nageurs que tu suis, du CAO ou d'ailleurs. ", "The swimmers you follow, from CAO or elsewhere. ")}<a href="/compte/nageurs">{t("Gérer mes favoris →", "Manage →")}</a></> : <>{t("Tu ne suis encore personne : ouvre la fiche d'un nageur et clique sur « ＋ Suivre ». ", "You don't follow anyone yet: open a swimmer's page and click “＋ Follow”. ")}<a href="/compte/nageurs">{t("Mon espace →", "My space →")}</a></>}</p> : null}
       <ul class="trombi" id="trombi">
         {[...liste, ...autreVue].map((n, i) => {
           const cat = categorie(n.annee, n.sexe, saison);
           return (
-            <li hidden={i >= liste.length} data-vue={groupeDe.get(n.iuf)} data-iuf={n.iuf} data-nom={sansAccents(n.nom)} data-q={n.qualifs && n.qualifs === saisonQ ? "1" : ""} data-sexe={n.sexe ?? ""} data-cat={cat} data-fin={n.derniere ? saisonDe(n.derniere) : ""}>
+            <li hidden={i >= liste.length} data-vue={groupeDe.get(n.iuf) ?? "autre"} data-fav={favori.has(n.iuf) ? "1" : undefined} data-iuf={n.iuf} data-nom={sansAccents(n.nom)} data-q={n.qualifs && n.qualifs === saisonQ ? "1" : ""} data-sexe={n.sexe ?? ""} data-cat={cat} data-fin={n.derniere ? saisonDe(n.derniere) : ""}>
               <a href={`/nageurs/${n.iuf}`} class={`carte-n carte-n--${n.sexe ?? "x"}`}>
                 <span class="carte-n__rang">#{i + 1}</span>
                 {favori.has(n.iuf) ? <span class="carte-n__fav" title={t("Dans tes favoris", "In your favourites")}>★</span> : null}
                 <span class="carte-n__avatar">{photos.has(n.iuf) ? <img src={photos.get(n.iuf)} alt="" width="74" height="74" loading="lazy" /> : <>{prenomDe(n.nom).slice(0, 1)}{nomDeFamille(n.nom).slice(0, 1)}</>}</span>
                 <strong>{prenomDe(n.nom)}</strong>
                 <em>{nomDeFamille(n.nom)}</em>
-                <span class="carte-n__meta">{n.annee} · {nomCat(cat)}</span>
+                <span class="carte-n__meta">{n.annee} · {nomCat(cat)}{!groupeDe.has(n.iuf) && n.club ? <> · {n.club}</> : null}</span>
                 <span class="carte-n__chiffres">
                   <span><b>{n.top ?? "–"}</b>{t("pts max", "max pts")}</span>
                   <span><b>{n.nbc || n.mpp}</b>{n.nbc ? t("chronos", "times") : t("records", "PBs")}</span>
@@ -128,6 +135,7 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
         })}
       </ul>
       {liste.length === 0 ? <p class="intro">{t("La première mise à jour est en cours : reviens dans quelques minutes.", "The first update is in progress: come back in a few minutes.")}</p> : null}
+      <a href="/nageurs/badges" class="lien-badges"><span>🎖</span><span><b>{t("Les badges des fiches", "Profile badges")}</b>{t("Records du club, fidélité, qualifications… les règles et qui les détient", "Club records, loyalty, qualifications… the rules and who holds them")}</span><em>→</em></a>
       <p class="note">{t("Données publiques de l'extranat FFN (ffn.extranat.fr). Chaque fiche permet de demander à ne plus apparaître.", "Public data from the FFN extranat (ffn.extranat.fr). Each swimmer's page lets you ask to be removed.")}</p>
     </div>
   </section>
@@ -135,7 +143,7 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
 <script>
   const items = [...document.querySelectorAll<HTMLElement>("#trombi li")];
   const champ = document.getElementById("cherche") as HTMLInputElement;
-  const vueCourante = new URLSearchParams(location.search).get("vue") === "anciens" ? "anciens" : "saison";
+  const vueCourante = document.querySelector(".vues [aria-current]")?.getAttribute("href")?.split("vue=")[1] ?? "saison";
   const sansAccents = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   const compte = document.getElementById("compte")!;
   // Sexe ET catégorie : un choix par groupe, les deux s'appliquent ensemble
@@ -148,7 +156,7 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
     let n = 0;
     for (const li of items) {
       // Sans recherche : l'onglet choisi ; avec une recherche : tous les nageurs du CAO, cette saison et anciens
-      const ok = (q ? mots.every((m) => li.dataset.nom!.includes(m)) : li.dataset.vue === vueCourante) && (!filtres.sexe || li.dataset.sexe === filtres.sexe) && (!filtres.cat || li.dataset.cat === filtres.cat) && (!filtres.q || li.dataset.q === filtres.q) && (!fin?.value || li.dataset.fin === fin.value);
+      const ok = (q ? mots.every((m) => li.dataset.nom!.includes(m)) && (li.dataset.vue !== "autre" || vueCourante === "favoris") : vueCourante === "favoris" ? li.dataset.fav === "1" : li.dataset.vue === vueCourante) && (!filtres.sexe || li.dataset.sexe === filtres.sexe) && (!filtres.cat || li.dataset.cat === filtres.cat) && (!filtres.q || li.dataset.q === filtres.q) && (!fin?.value || li.dataset.fin === fin.value);
       li.hidden = !ok; if (ok) n++;
       // Classement recalculé sur les nageurs visibles
       const rang = li.querySelector<HTMLElement>(".carte-n__rang");
@@ -158,30 +166,55 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
   };
   champ.addEventListener("input", maj);
   fin?.addEventListener("change", maj);
-  document.querySelectorAll<HTMLButtonElement>(".pastilles-c button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => b.addEventListener("click", () => {
     const groupe = b.closest<HTMLElement>("[data-groupe]")!;
-    filtres[groupe.dataset.groupe!] = b.dataset.f!;
-    groupe.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    // Bouton bascule (qualifiés) : actif / inactif ; sinon un seul choix par groupe
+    const actif = b.hasAttribute("data-bascule") ? b.getAttribute("aria-pressed") !== "true" : true;
+    filtres[groupe.dataset.groupe!] = actif ? b.dataset.f! : "";
+    groupe.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b && actif)));
     maj();
   }));
 </script>
 <style>
-  .vues { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
-  .vues a { padding: .7rem 1.2rem; background: var(--surface); color: var(--texte); text-decoration: none; font-weight: 700; clip-path: var(--biais); }
-  .vues a b { font-family: var(--chrono); color: var(--soleil); margin-left: .3rem; }
-  .vues a[aria-current] { background: var(--soleil); color: #06080c; } .vues a[aria-current] b { color: #06080c; }
-  .note-vue { color: var(--doux); max-width: 46rem; }
+  .vues { display: flex; gap: .3rem; margin-bottom: 1rem; border-bottom: 1px solid var(--trait-hex); overflow-x: auto; scrollbar-width: none; }
+  .vues a { flex: none; padding: .8rem 1.1rem; color: var(--doux); text-decoration: none; font-family: var(--titre); font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: .01em; border-bottom: 3px solid transparent; margin-bottom: -1px; transition: color .2s; }
+  .vues a:hover { color: var(--fort); }
+  .vues a b { font-family: var(--chrono); font-style: normal; font-weight: 600; font-size: .8rem; color: var(--doux); margin-left: .35rem; padding: .1rem .4rem; background: var(--surface); border-radius: 2px; }
+  .vues a[aria-current] { color: var(--fort); border-bottom-color: var(--soleil); } .vues a[aria-current] b { background: var(--soleil); color: #06080c; }
+  .vues__fav { color: var(--soleil) !important; opacity: .85; } .vues__fav[aria-current] { opacity: 1; }
+  .note-vue { color: var(--doux); max-width: 46rem; font-size: .92rem; }
+  .note-vue a { color: var(--lagon); }
   .carte-n__vu { margin-top: .8rem; font-family: var(--chrono); font-size: .72rem; color: var(--corail); }
   .carte-n__vu em { display: block; font-style: normal; color: var(--doux); margin-top: .2rem; }
-  .vues__comparer { margin-left: auto; color: var(--lagon) !important; }
-  .saison-fin { font: 600 .95rem inherit; padding: .6rem .8rem; border: 1px solid var(--trait); }
-  .outils { display: grid; gap: 1rem; margin-bottom: 1rem; }
-  #cherche { font: inherit; font-size: 1.2rem; padding: 1.1rem 1.4rem; border-radius: 2px; border: 2px solid var(--trait-hex); background: var(--surface); max-width: 520px; }
-  #cherche:focus { outline: none; border-color: var(--lagon); box-shadow: 0 0 0 5px rgba(31,216,234,.18); }
-  .pastilles-c { display: flex; flex-wrap: wrap; gap: .5rem; }
-  .pastilles-c button { font: inherit; font-weight: 600; padding: .6rem 1.1rem; border-radius: 2px; border: 1px solid var(--trait-hex); background: var(--surface); color: var(--texte); cursor: pointer; transition: all .3s var(--ressort); }
-  .pastilles-c button[aria-pressed="true"] { background: var(--soleil); color: #06080c; border-color: var(--soleil); }
-  .compte-res { font-family: var(--titre); font-weight: 700; color: var(--ocean); }
+  .filtres { position: sticky; top: var(--hauteur-nav, 110px); z-index: 15; display: grid; gap: .7rem; padding: .9rem; margin: 0 -.9rem 1rem; background: rgba(6, 8, 12, .9); backdrop-filter: blur(14px); border: 1px solid var(--trait-hex); border-radius: 4px; }
+  .filtres__haut { display: flex; align-items: center; gap: .8rem; }
+  .cherche { flex: 1; position: relative; display: block; max-width: 640px; }
+  .cherche svg { position: absolute; left: 1rem; top: 50%; translate: 0 -50%; width: 1.2rem; height: 1.2rem; fill: none; stroke: var(--doux); stroke-width: 2.2; stroke-linecap: round; pointer-events: none; }
+  #cherche { width: 100%; box-sizing: border-box; font: inherit; font-size: 1.05rem; padding: .8rem 1rem .8rem 2.9rem; border-radius: 2px; border: 1px solid var(--trait-hex); background: var(--surface); color: var(--fort); }
+  #cherche:focus { outline: none; border-color: var(--lagon); box-shadow: 0 0 0 4px rgba(31,216,234,.16); }
+  .filtres__comparer { margin-left: auto; flex: none; padding: .7rem 1rem; color: var(--lagon); text-decoration: none; font-weight: 700; border: 1px solid rgba(31,216,234,.35); border-radius: 2px; }
+  .filtres__comparer:hover { background: rgba(31,216,234,.1); }
+  .filtres__bas { display: flex; align-items: center; gap: .6rem; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
+  .seg { flex: none; display: flex; border: 1px solid var(--trait-hex); border-radius: 2px; background: var(--surface); }
+  .seg button { font: inherit; font-size: .88rem; font-weight: 600; padding: .5rem .85rem; border: 0; background: none; color: var(--doux); cursor: pointer; white-space: nowrap; transition: background .2s, color .2s; }
+  .seg button + button { border-left: 1px solid var(--trait-hex); }
+  .seg button:hover { color: var(--fort); }
+  .seg button[aria-pressed="true"] { background: var(--soleil); color: #06080c; }
+  .seg button b { font-family: var(--chrono); margin-left: .25rem; }
+  .saison-fin { flex: none; font: 600 .88rem inherit; padding: .5rem .8rem; border: 1px solid var(--trait-hex); border-radius: 2px; background: var(--surface); color: var(--texte); }
+  .compte-res { flex: none; margin: 0; font-family: var(--chrono); font-size: .85rem; color: var(--doux); }
+  .lien-badges { display: flex; align-items: center; gap: 1rem; margin-top: 2.5rem; padding: 1rem 1.3rem; max-width: 560px; background: var(--surface); border-left: 3px solid var(--soleil); text-decoration: none; color: var(--doux); font-size: .9rem; transition: transform .3s var(--ressort); }
+  .lien-badges > span:first-child { font-size: 1.6rem; }
+  .lien-badges b { display: block; color: var(--fort); font-family: var(--titre); font-size: 1.05rem; }
+  .lien-badges em { margin-left: auto; font-style: normal; color: var(--soleil); font-size: 1.3rem; }
+  .lien-badges:hover { transform: translateX(4px); }
+  @media (max-width: 700px) {
+    .filtres { position: static; margin: 0 0 1rem; padding: .7rem; }
+    .filtres__haut { flex-wrap: wrap; }
+    .cherche { flex-basis: 100%; max-width: none; }
+    .filtres__comparer { padding: .45rem .8rem; }
+    .filtres__bas { margin: 0 -.7rem; padding: 0 .7rem 1px; }
+  }
   .trombi { list-style: none; padding: 0; margin: 1.5rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1.2rem; }
   .trombi li[hidden] { display: none; }
   .carte-n { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 1.5rem; border-radius: 4px; background: var(--surface); text-decoration: none; color: inherit; box-shadow: var(--ombre); overflow: hidden; transition: transform .45s var(--ressort), box-shadow .45s; }
@@ -200,14 +233,5 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
   .carte-n__chiffres b { display: block; font-family: var(--titre); font-size: 1.25rem; color: var(--ocean); }
   .carte-n__q { position: absolute; top: 3.6rem; right: 1rem; background: var(--soleil); color: var(--abysse); font-weight: 700; font-size: .75rem; padding: .25rem .6rem; border-radius: 2px; }
   .note { color: var(--doux); font-size: .85rem; margin-top: 2.5rem; }
-  .favoris { margin: 0 0 1.8rem; }
-  .favoris h2 { font-family: var(--titre); font-size: 1.3rem; color: var(--soleil); margin: 0 0 .7rem; display: flex; gap: 1rem; align-items: baseline; }
-  .favoris h2 a { font-family: inherit; font-size: .85rem; color: var(--lagon); }
-  .favoris ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .6rem; }
-  .favoris .fav__n { border-left-color: var(--soleil); }
   .carte-n__fav { position: absolute; top: .9rem; left: 1.2rem; color: var(--soleil); font-size: 1.2rem; text-shadow: 0 1px 4px rgba(0,0,0,.4); }
-  .fav__n { display: grid; gap: .2rem; padding: .9rem 1.1rem; background: var(--surface); border-left: 3px solid var(--lagon); text-decoration: none; color: inherit; box-shadow: var(--ombre); }
-  .fav__n--F { border-left-color: var(--corail); }
-  .fav__n strong { color: var(--fort); }
-  .fav__n span { font-size: .85rem; color: var(--doux); }
 </style>
