@@ -10,7 +10,7 @@ import Partage from "../../components/Partage.astro";
 import { derniereCompetitionNageur, epreuveCourte, ecart } from "../../lib/actus.mjs";
 import { groupesDuNageur } from "../../lib/groupes.mjs";
 import { chronosNageur, trierEpreuves, saisonDe, NAGES, NAGES_EN, assurerHistorique, recordsClub, badgeClub, statsBadges, rarete, estJackpot, estPilePoil, retourDe, ANS_RETOUR } from "../../lib/chronos.mjs";
-import { relaisDuNageur, idsRecordsRelais } from "../../lib/relais.mjs";
+import { relaisDuNageur, idsRecordsRelais, recordsRelaisDe } from "../../lib/relais.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr as dateFrFr, categorie, saisonCourante } from "../../lib/nageur";
 import { langueDe, traducteur, localeDe, traduireEpreuve, traduirePhase, traduireNage } from "../../lib/i18n";
 const langue = langueDe(Astro);
@@ -92,6 +92,13 @@ const genreRC = n.sexe === "F" ? "Dames" : "Messieurs";
 const genreRCen = n.sexe === "F" ? "women's" : "men's";
 const urlRC = (epreuve: string, bassin: number, age?: number | null) => `/competition/records?sexe=${n.sexe}&bassin=${bassin}${age ? `&age=${age}` : ""}&e=${encodeURIComponent(epreuve)}#e-${epreuve.replace(/\W+/g, "-")}`;
 const nbRCabs = recordsDetenus.filter((l) => l.badge === "club").length, nbRCage = recordsDetenus.length - nbRCabs;
+// Records du club en relais : comptent pour le badge record du CAO de chaque relayeur (Dames / Messieurs ; Mixtes à part)
+const rcRelaisNageur = n.masque ? [] : (recordsRelaisDe(iuf) as any[]);
+const rcRelaisGenre = rcRelaisNageur.filter((r) => r.genre !== "Mixtes"), rcRelaisMixtes = rcRelaisNageur.filter((r) => r.genre === "Mixtes");
+const nbRCtotal = nbRCabs + rcRelaisGenre.length;
+const genreBadge = rcRelaisGenre[0]?.genre && !nbRCabs ? rcRelaisGenre[0].genre : genreRC;
+const nomRelaisCourt = (e: string) => { const m = /^(\d+)x(\d+) (.+?) (Dames|Messieurs|Mixtes?)$/.exec(e); return m ? `${m[1]}×${m[2]} ${tN(m[3].replace("Nage Libre", "Nage libre")).toLowerCase()}` : e; };
+const urlRCRelais = (r: any) => `/competition/records?sexe=${r.genre === "Dames" ? "F" : r.genre === "Messieurs" ? "M" : n.sexe ?? "F"}&bassin=${r.bassin}&e=${encodeURIComponent(r.epreuve)}#r-${r.epreuve.replace(/\W+/g, "-")}`;
 // Badges de profil : fidélité (saisons au CAO), doyen / benjamin de la saison, plus rapide qu'une star au même âge
 const saisonsCAO = new Set((db.prepare("SELECT DISTINCT substr(date, 1, 7) m FROM chronos WHERE iuf = ? AND club = 'CA ORSAY'").all(iuf) as any[]).map((r) => saisonDe(`${r.m}-01`))).size;
 const debutSaisonC = `${saison - 1}-09-01`;
@@ -242,11 +249,12 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             {profil.instagram ? <a href={`https://www.instagram.com/${profil.instagram}/`} target="_blank" rel="noopener nofollow" class="res res--insta"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1" fill="currentColor"/></svg>@{profil.instagram}</a> : null}
           </p>
         ) : null}
-        {verifiee || qualifRecente || nbRCabs || saisonsCAO || doyen || benjamin || stars.length || jackpots.length || retour || pilesPoil.length ? (
+        {verifiee || qualifRecente || nbRCtotal || rcRelaisMixtes.length || saisonsCAO || doyen || benjamin || stars.length || jackpots.length || retour || pilesPoil.length ? (
           <p class="profil__rc">
             {verifiee ? <span class="bdg bdg--verif" title={t("Fiche liée au compte du nageur ou d'un parent, identité vérifiée par le club", "Profile linked to the account of the swimmer or a parent, identity verified by the club")}>{t("✓ PROFIL VÉRIFIÉ", "✓ VERIFIED PROFILE")}</span> : null}
             {qualifRecente ? <a href="/competition" class="bdg bdg--qualif" title={en ? `In the FFN list of qualified swimmers for ${qualifRecente - 1}-${qualifRecente}: ${champsRecents.map((q) => `${q.competition} (${epreuvesQ(q)})`).join("; ")}. ${saisonsQualif.length > 1 ? `Qualified in ${saisonsQualif.length} seasons: ${saisonsQualif.map((s) => `${s - 1}-${String(s).slice(2)}`).join("; ")}. ` : ""}${rar(sb.qualifies[qualifRecente])}` : `Dans l'annuaire des qualifiés FFN ${qualifRecente - 1}-${qualifRecente} : ${champsRecents.map((q) => `${q.competition} (${JSON.parse(q.epreuves).join(", ")})`).join(" ; ")}. ${saisonsQualif.length > 1 ? `Qualifié${n.sexe === "F" ? "e" : ""} sur ${saisonsQualif.length} saisons : ${saisonsQualif.map((s) => `${s - 1}-${String(s).slice(2)}`).join(" ; ")}. ` : ""}${rar(sb.qualifies[qualifRecente])}`}>🏆 {en ? "QUALIFIED" : n.sexe === "F" ? "QUALIFIÉE" : "QUALIFIÉ"} {qualifRecente - 1}-{String(qualifRecente).slice(2)}{champsRecents.length > 1 ? t(` · ${champsRecents.length} CHAMPIONNATS`, ` · ${champsRecents.length} CHAMPIONSHIPS`) : ` · ${champsRecents[0].competition.toUpperCase()}`}</a> : null}
-            {nbRCabs ? <a href={`/competition/records?sexe=${n.sexe}`} class="rc-b" title={rar(sb.records)}>{en ? `🏅 ${nbRCabs} CAO ${genreRCen.toUpperCase()} RECORD${nbRCabs > 1 ? "S" : ""}` : <>🏅 {nbRCabs} RECORD{nbRCabs > 1 ? "S" : ""} DU CAO {genreRC.toUpperCase()}</>}</a> : null}
+            {nbRCtotal ? <a href={`/competition/records?sexe=${n.sexe}`} class="rc-b" title={`${rcRelaisGenre.length ? t(`Dont ${rcRelaisGenre.length} en relais. `, `Including ${rcRelaisGenre.length} relay record${rcRelaisGenre.length > 1 ? "s" : ""}. `) : ""}${rar(sb.records)}`}>{en ? `🏅 ${nbRCtotal} CAO ${(genreBadge === "Dames" ? "women's" : "men's").toUpperCase()} RECORD${nbRCtotal > 1 ? "S" : ""}` : <>🏅 {nbRCtotal} RECORD{nbRCtotal > 1 ? "S" : ""} DU CAO {genreBadge.toUpperCase()}</>}</a> : null}
+            {rcRelaisMixtes.length ? <a href={urlRCRelais(rcRelaisMixtes[0])} class="rc-b" title={t("Record du CAO en relais mixte", "CAO mixed relay record")}>{en ? `🏅 ${rcRelaisMixtes.length} CAO MIXED RECORD${rcRelaisMixtes.length > 1 ? "S" : ""}` : <>🏅 {rcRelaisMixtes.length} RECORD{rcRelaisMixtes.length > 1 ? "S" : ""} DU CAO MIXTE{rcRelaisMixtes.length > 1 ? "S" : ""}</>}</a> : null}
             {saisonsCAO ? <span class={`bdg bdg--fidele niv-${Math.min(saisonsCAO, 7)}`} title={en ? `${saisonsCAO} competitive season${saisonsCAO > 1 ? "s" : ""} with CAO. ${saisonsCAO} seasons or more: ${rar(sb.fidele[saisonsCAO - 1]).replace("Badge held by ", "")}` : `${saisonsCAO} saison${saisonsCAO > 1 ? "s" : ""} de compétition avec le CAO. ${saisonsCAO} saisons ou plus : ${rar(sb.fidele[saisonsCAO - 1]).replace("Badge détenu par ", "")}`}>{en ? `💙 ${saisonsCAO} SEASON${saisonsCAO > 1 ? "S" : ""} AT CAO` : <>💙 {saisonsCAO} SAISON{saisonsCAO > 1 ? "S" : ""} AU CAO</>}</span> : null}
             {doyen ? <span class="bdg bdg--age" title={en ? `The oldest CAO ${n.sexe === "F" ? "female" : "male"} swimmer competing this season. Unique badge: a single swimmer (or joint holders) out of ${sb.total}` : `${n.sexe === "F" ? "La nageuse la plus âgée" : "Le nageur le plus âgé"} du CAO en compétition cette saison. Badge unique : un${n.sexe === "F" ? "e seule nageuse" : " seul nageur"} (ou ex aequo) sur ${sb.total}`}>{en ? "🦉 CAO'S OLDEST SWIMMER" : <>🦉 {n.sexe === "F" ? "DOYENNE" : "DOYEN"} DU CAO</>}</span> : null}
             {benjamin ? <span class="bdg bdg--age" title={en ? `The youngest CAO ${n.sexe === "F" ? "female" : "male"} swimmer competing this season. Unique badge: a single swimmer (or joint holders) out of ${sb.total}` : `${n.sexe === "F" ? "La nageuse la plus jeune" : "Le nageur le plus jeune"} du CAO en compétition cette saison. Badge unique : un${n.sexe === "F" ? "e seule nageuse" : " seul nageur"} (ou ex aequo) sur ${sb.total}`}>{en ? "🐣 CAO'S YOUNGEST SWIMMER" : <>🐣 {n.sexe === "F" ? "BENJAMINE" : "BENJAMIN"} DU CAO</>}</span> : null}
@@ -337,15 +345,15 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                 ) : null}
               </div>
             ) : null}
-            {recordsDetenus.length ? (
+            {recordsDetenus.length || rcRelaisNageur.length ? (
               <div class="carte carte--rc">
                 <h3>{t("🏅 Records du club", "🏅 Club records")}</h3>
                 {en ? (
-                  <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> CAO {genreRCen} open record{nbRCabs > 1 ? "s" : ""}</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> age-group record{nbRCage > 1 ? "s" : ""}</> : null}</p>
+                  <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> CAO {genreRCen} open record{nbRCabs > 1 ? "s" : ""}</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> age-group record{nbRCage > 1 ? "s" : ""}</> : null}{(nbRCabs || nbRCage) && rcRelaisNageur.length ? " · " : null}{rcRelaisNageur.length ? <><b>{rcRelaisNageur.length}</b> relay record{rcRelaisNageur.length > 1 ? "s" : ""}</> : null}</p>
                 ) : (
-                  <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> record{nbRCabs > 1 ? "s" : ""} du CAO {genreRC} toutes catégories</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> record{nbRCage > 1 ? "s" : ""} à son âge</> : null}</p>
+                  <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> record{nbRCabs > 1 ? "s" : ""} du CAO {genreRC} toutes catégories</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> record{nbRCage > 1 ? "s" : ""} à son âge</> : null}{(nbRCabs || nbRCage) && rcRelaisNageur.length ? " · " : null}{rcRelaisNageur.length ? <><b>{rcRelaisNageur.length}</b> record{rcRelaisNageur.length > 1 ? "s" : ""} en relais</> : null}</p>
                 )}
-                <ul class="bref">{recordsDetenus.slice(0, 8).map((l) => <li><span>{tE(l.epreuve)} · {l.bassin} m{l.badge === "age" ? <small class="groupe-e">{t(` · à ${l.age} ans`, ` · at age ${l.age}`)}</small> : null}</span><b>{sansZero(l.temps)} <a class={l.badge === "club" ? "rc-b" : "rc-b rc-b--age"} href={urlRC(l.epreuve, l.bassin, l.badge === "age" ? l.age : null)}>{l.badge === "club" ? "CAO" : t(`${l.age} ANS`, `AGE ${l.age}`)}</a></b></li>)}</ul>
+                <ul class="bref">{rcRelaisNageur.map((r) => <li><span>{t("Relais", "Relay")} {nomRelaisCourt(r.epreuve)} · {r.bassin} m{r.genre === "Mixtes" ? <small class="groupe-e">{t(" · mixte", " · mixed")}</small> : null}</span><b>{sansZero(r.temps)} <a class="rc-b" href={urlRCRelais(r)}>CAO</a></b></li>)}{recordsDetenus.slice(0, Math.max(0, 8 - rcRelaisNageur.length)).map((l) => <li><span>{tE(l.epreuve)} · {l.bassin} m{l.badge === "age" ? <small class="groupe-e">{t(` · à ${l.age} ans`, ` · at age ${l.age}`)}</small> : null}</span><b>{sansZero(l.temps)} <a class={l.badge === "club" ? "rc-b" : "rc-b rc-b--age"} href={urlRC(l.epreuve, l.bassin, l.badge === "age" ? l.age : null)}>{l.badge === "club" ? "CAO" : t(`${l.age} ANS`, `AGE ${l.age}`)}</a></b></li>)}</ul>
                 <a class="lien-onglet" href={`/competition/records?sexe=${n.sexe}`}>{t("Tous les records du club →", "All club records →")}</a>
               </div>
             ) : null}

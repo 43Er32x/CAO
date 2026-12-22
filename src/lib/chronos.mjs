@@ -1,6 +1,7 @@
 /** Historique complet des chronos (table chronos) : tri des épreuves, records successifs, comparaisons. */
 import { db, enregistrerHistorique } from "./db.mjs";
 import { historique } from "./ffn.mjs";
+import { detenteursRecordsRelais } from "./relais.mjs";
 
 const NAGES_ORDRE = ["NL", "Dos", "Bra.", "Pap.", "4 N."];
 export const NAGES = { NL: "Nage libre", Dos: "Dos", "Bra.": "Brasse", "Pap.": "Papillon", "4 N.": "4 nages" };
@@ -84,6 +85,9 @@ export function statsBadges() {
       WHERE h.club = 'CA ORSAY' AND n.etoile IS NULL AND n.masque = 0 GROUP BY 1, 2, 3)
     SELECT DISTINCT h.iuf FROM chronos h JOIN nageurs n ON n.iuf = h.iuf JOIN r ON r.sexe = n.sexe AND r.epreuve = h.epreuve AND r.bassin = h.bassin AND r.cs = h.centiemes
     WHERE h.club = 'CA ORSAY' AND ${base}`).all().map((r) => r.iuf);
+  // Relayeurs d'un relais record du club : même badge
+  const dansLaBase = db.prepare(`SELECT 1 FROM nageurs n WHERE n.iuf = ? AND ${base}`);
+  for (const iuf of detenteursRecordsRelais()) if (!records.includes(iuf) && dansLaBase.get(iuf)) records.push(iuf);
   const star = db.prepare(`WITH s AS (SELECT e.sexe, h.epreuve, h.bassin, h.age, MIN(h.centiemes) cs FROM chronos h JOIN nageurs e ON e.iuf = h.iuf WHERE e.etoile IS NOT NULL GROUP BY 1, 2, 3, 4)
     SELECT COUNT(DISTINCT n.iuf) n FROM chronos h JOIN nageurs n ON n.iuf = h.iuf JOIN s ON s.sexe = n.sexe AND s.epreuve = h.epreuve AND s.bassin = h.bassin AND s.age = h.age
     WHERE ${base} AND h.centiemes < s.cs`).get().n;

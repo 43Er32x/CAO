@@ -68,6 +68,19 @@ export function idsRecordsRelais() {
   return cacheRecordsRelais.ids;
 }
 
+/** Records du club en relais auxquels un nageur a participé : [{ id, epreuve, temps, bassin, genre: "Dames" | "Messieurs" | "Mixtes" }] */
+export function recordsRelaisDe(iuf) {
+  const ids = idsRecordsRelais();
+  return recordsRelais().filter((r) => ids.has(r.id) && db.prepare("SELECT 1 FROM relais_membres WHERE relais_id = ? AND iuf = ?").get(r.id, iuf))
+    .map((r) => ({ ...r, genre: /Mixtes?$/.test(r.epreuve) ? "Mixtes" : /Dames$/.test(r.epreuve) ? "Dames" : "Messieurs" }));
+}
+/** Nageurs qui ont nagé dans un relais record du club. */
+export function detenteursRecordsRelais() {
+  const ids = [...idsRecordsRelais()];
+  if (!ids.length) return [];
+  return db.prepare(`SELECT DISTINCT iuf FROM relais_membres WHERE relais_id IN (${ids.map(() => "?").join(",")})`).all(...ids).map((r) => r.iuf);
+}
+
 /** Relais d'un nageur, du plus récent au plus ancien, avec ses équipiers */
 export function relaisDuNageur(iuf) {
   const rel = db.prepare(`SELECT r.*, m.ordre, m.partiel, m.partiel_cs, c.titre, c.lieu, c.date, c.bassin,
