@@ -21,12 +21,17 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
       <form class="carte formulaire" id="formulaire">
         <h2>Écrire au club.</h2>
         <label>Sujet<select name="sujet">{SUJETS.map((s) => <option>{s}</option>)}</select></label>
-        <label>Votre message<textarea name="message" rows="6" required minlength="10"></textarea></label>
+        <label>Votre message<textarea name="message" rows="6" required minlength="10" data-message></textarea></label>
+        <div class="suggest" data-suggest hidden aria-live="polite">
+          <p class="suggest__titre">💡 La réponse est peut-être déjà là :</p>
+          <div data-suggest-liste></div>
+        </div>
         <button class="bouton bouton--soleil" type="submit">Préparer l'email</button>
         <p class="aide">Ouvre votre messagerie avec le message prêt à envoyer.</p>
       </form>
     </div>
   </section>
+  <script type="application/json" id="faq-donnees" set:html={JSON.stringify(FAQ_THEMES.map((t) => ({ id: t.id, titre: t.titre, questions: t.questions })))} />
   <section class="section" id="faq">
     <div class="conteneur">
       <span class="surtitre">Questions fréquentes</span>
@@ -54,6 +59,48 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
     const d = new FormData(f);
     location.href = `mailto:contact@cao-natation.com?subject=${encodeURIComponent("[" + d.get("sujet") + "] Question")}&body=${encodeURIComponent(String(d.get("message")))}`;
   });
+  // Suggestions en direct pendant la saisie du message (tout se passe dans le navigateur, rien n'est envoyé)
+  {
+    const THEMES = JSON.parse(document.getElementById("faq-donnees")!.textContent!) as { id: string; titre: string; questions: { q: string; r: string }[] }[];
+    const plat2 = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/[^a-z0-9]+/g, " ");
+    const VIDES = new Set("les des une un le la de du et ou a au aux en pour par sur dans est sont pas plus que qui quoi comment quand faut il elle on je j tu vous nous mon ma mes ton ta tes votre vos notre nos ce cette ces se sa son ses bonjour merci cordialement madame monsieur svp possible avoir etre fait faire peut peux puis voudrais aimerais souhaite savoir question club cao natation quel quels quelle quelles vos info infos veux voulais besoin merci".split(" "));
+    // Synonymes : mot tapé → mots présents dans la FAQ
+    const SYN: Record<string, string> = { prix: "paiement payer", tarif: "paiement payer", cout: "paiement payer", combien: "paiement payer", cb: "carte paiement", carte: "paiement", cheque: "cheques", rembours: "paiement", telephone: "appeler telephone", appel: "appeler telephone", numero: "appeler telephone", joindre: "appeler permanence", horaire: "permanence heure", heure: "permanence", ouvert: "permanence ouvrent", bureau: "permanence", medical: "certificat", medecin: "certificat", sante: "certificat questionnaire", attestation: "attestation", facture: "attestation", bebe: "jardin age", enfant: "enfant age", fils: "enfant", fille: "enfant", ado: "age", age: "age", debutant: "debutants nager", nage: "nager", piscine: "permanence", groupe: "groupe", niveau: "niveau test", test: "test niveau", competition: "competition", triathlon: "triathlete", polo: "water polo", synchro: "artistique", aquagym: "aquaform", gym: "aquaform", inscri: "inscrire inscriptions", reinscri: "reinscriptions inscriptions place", place: "place garantie", attente: "liste attente", photo: "photo", fiche: "fiche", resultat: "resultats temps", temps: "temps resultats", chrono: "temps", supprim: "retrait fiche apparaisse", retir: "retrait fiche apparaisse", ia: "ia", mail: "repond" };
+    const racine = (m: string) => m.length > 5 ? m.slice(0, 5) : m.replace(/[sx]$/, "");
+    const INDEX = THEMES.flatMap((t) => t.questions.map((f) => ({ ...f, theme: t.id, mq: new Set(plat2(f.q).split(" ").filter((m) => m.length > 2 && !VIDES.has(m)).map(racine)), mr: new Set(plat2(f.r).split(" ").filter((m) => m.length > 2 && !VIDES.has(m)).map(racine)) })));
+    const THEME_SUJET: Record<string, string> = { "Inscriptions": "inscriptions", "Questions administratives": "inscriptions", "Jardin aquatique": "activites", "École de natation": "activites", "Natation course": "activites", "Natation artistique": "activites", "Natation loisir": "activites", "Aquaform": "activites", "Water-polo": "activites" };
+    const zone = document.querySelector<HTMLTextAreaElement>("[data-message]")!, sujet = document.querySelector<HTMLSelectElement>("select[name=sujet]")!;
+    const boite = document.querySelector<HTMLElement>("[data-suggest]")!, liste = document.querySelector<HTMLElement>("[data-suggest-liste]")!;
+    const ecarte = new Set<string>();
+    let minuterie = 0, dernier = "";
+    const chercher = () => {
+      const brut = plat2(zone.value).split(" ").filter((m) => m.length > 1 && !VIDES.has(m));
+      const mots = new Set<string>();
+      for (const m of brut) { mots.add(racine(m)); for (const [k, v] of Object.entries(SYN)) if (m.startsWith(k)) v.split(" ").forEach((s) => mots.add(racine(s))); }
+      if (zone.value.trim().length < 12 || !mots.size) { boite.hidden = true; dernier = ""; return; }
+      const th = THEME_SUJET[sujet.value];
+      const res = INDEX.map((f) => {
+        let s = 0;
+        for (const m of mots) { if (f.mq.has(m)) s += 3; else if (f.mr.has(m)) s += 1; }
+        if (s && th === f.theme) s += 1;
+        return { f, s };
+      }).filter((x) => x.s >= 3 && !ecarte.has(x.f.q)).sort((a, b) => b.s - a.s).slice(0, 3);
+      const cle = res.map((x) => x.f.q).join("|");
+      if (cle === dernier) return;
+      dernier = cle;
+      boite.hidden = !res.length;
+      liste.replaceChildren(...res.map(({ f }) => {
+        const d = document.createElement("details"); d.className = "suggest__q";
+        const s = document.createElement("summary"); s.textContent = f.q;
+        const p = document.createElement("p"); p.textContent = f.r;
+        const non = document.createElement("button"); non.type = "button"; non.className = "suggest__non"; non.textContent = "Ça ne répond pas à ma question";
+        non.addEventListener("click", () => { ecarte.add(f.q); dernier = ""; chercher(); });
+        d.append(s, p, non); return d;
+      }));
+    };
+    const planifier = () => { clearTimeout(minuterie); minuterie = window.setTimeout(chercher, 250); };
+    zone.addEventListener("input", planifier); sujet.addEventListener("change", planifier);
+  }
   // Recherche dans la FAQ (sans accents)
   const plat = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
   const champ = document.querySelector<HTMLInputElement>("[data-faq-cherche]");
@@ -78,6 +125,13 @@ const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique",
   .formulaire select, .formulaire textarea { font: inherit; padding: .8rem 1rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); }
   .formulaire select:focus, .formulaire textarea:focus { border-color: var(--ocean); outline: none; }
   .aide { font-size: .85rem; color: #6b7aa0; margin: 0; }
+  .suggest { display: grid; gap: .5rem; padding: 1rem 1.1rem; border: 1px solid var(--ocean); border-left-width: 4px; border-radius: 4px; background: var(--surface); animation: sg .25s ease; }
+  @keyframes sg { from { opacity: 0; transform: translateY(-4px); } }
+  .suggest__titre { margin: 0; font-weight: 800; color: var(--fort); }
+  .suggest__q { border-top: 1px solid var(--trait-hex); padding: .6rem 0 .2rem; }
+  .suggest__q summary { cursor: pointer; font-weight: 700; color: var(--ocean); }
+  .suggest__q p { margin: .5rem 0; color: var(--doux); line-height: 1.55; }
+  .suggest__non { background: none !important; color: var(--doux) !important; border: 0; padding: 0; font: inherit; font-size: .8rem; color: var(--doux); text-decoration: underline; cursor: pointer; }
   .faq-titre em { color: var(--ocean); }
   .faq-outils { display: grid; gap: 1rem; margin: 1.5rem 0 2rem; }
   .faq-outils input { font: inherit; padding: .9rem 1.1rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); max-width: 36rem; }
