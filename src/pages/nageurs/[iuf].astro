@@ -35,6 +35,8 @@ if (action === "masquer" && admin && ficheVerifiee(iuf)) { db.prepare("UPDATE na
   }
 }
 const maLiaison = compte ? (liaisonDe(compte.id, iuf) as any) : null;
+// Un compte = une fiche : un compte déjà lié (ou en cours de liaison) ne voit plus le bloc de liaison sur aucune fiche
+const compteLie = !!compte && !!db.prepare("SELECT 1 FROM liaisons WHERE compte_id = ? AND statut IN ('attente', 'valide')").get(compte.id);
 const estProprio = !!maLiaison && maLiaison.statut === "valide";
 const verifiee = ficheVerifiee(iuf);
 const mineur = (ageDe(n.annee) ?? 99) < 18;
@@ -419,8 +421,9 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         </div>
       ) : null}
 
+      {compteLie ? null : (
       <div class="lien-fiche" id="lier">
-        {estProprio ? null : admin && (verifiee || n.masque) ? (
+        {admin && (verifiee || n.masque) ? (
           <div class="lien-fiche__ok">
             <h3>Réglages du club</h3>
             <p>{n.masque ? "La fiche est masquée : elle n'apparaît plus sur le site (seuls le nageur et le club la voient)." : "La fiche est visible par tous. Les données restent publiques sur le site de la FFN."}</p>
@@ -443,6 +446,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           </>
         )}
       </div>
+      )}
     </div>
   </section>
 </Base>

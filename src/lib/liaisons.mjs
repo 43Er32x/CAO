@@ -20,6 +20,11 @@ CREATE TABLE IF NOT EXISTS demandes_retrait (
 // Jeton du QR code présenté au club (lisible seulement par un responsable connecté)
 for (const sql of ["ALTER TABLE liaisons ADD COLUMN jeton TEXT"]) { try { db.exec(sql); } catch {} }
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS liaisons_jeton ON liaisons (jeton)");
+// Un compte = une fiche (et une fiche = un compte) : garanti par la base
+try {
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS liaisons_un_par_compte ON liaisons (compte_id) WHERE statut = 'valide'");
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS liaisons_un_par_fiche ON liaisons (iuf) WHERE statut = 'valide'");
+} catch (e) { console.error("liaisons : index d'unicité non créé", e); }
 export const liaisonParJeton = (jeton) => /^[\w-]{20,60}$/.test(jeton ?? "") ? db.prepare(`SELECT l.*, n.nom, n.annee, n.sexe, n.club, n.cao_fin, c.prenom cprenom, c.email, c.cree_le compte_le,
     (SELECT COUNT(*) FROM liaisons x WHERE x.iuf = l.iuf AND x.statut = 'valide' AND x.id <> l.id) deja
   FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf JOIN comptes c ON c.id = l.compte_id WHERE l.jeton = ?`).get(jeton) : null;
@@ -90,5 +95,11 @@ export async function qrDemande(jeton, site) {
 
 /** Code à usage unique pour un nageur, valable 30 jours ; seule l'empreinte est gardée, le code n'est affiché qu'une fois */
 export function traiter(id, statut, admin) {
+  if (statut === "valide") {
+    // Un compte = une fiche, une fiche = un compte
+    const l = db.prepare("SELECT compte_id, iuf FROM liaisons WHERE id = ?").get(id);
+    if (l && db.prepare("SELECT 1 FROM liaisons WHERE statut = 'valide' AND id <> ? AND (compte_id = ? OR iuf = ?)").get(id, l.compte_id, l.iuf))
+      throw new Error("Impossible de valider : ce compte est déjà lié à une autre fiche, ou cette fiche à un autre compte.");
+  }
   return db.prepare("UPDATE liaisons SET statut = ?, traite_le = datetime('now'), traite_par = ? WHERE id = ?").run(statut, admin, id).changes;
 }

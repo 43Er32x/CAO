@@ -14,7 +14,7 @@ let message = "", erreur = "";
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const a = String(f.get("action")), id = Number(f.get("id"));
-  if (a === "valider" && id) { traiter(id, "valide", compte.email); message = "Liaison validée."; }
+  if (a === "valider" && id) { try { traiter(id, "valide", compte.email); message = "Liaison validée."; } catch (e: any) { erreur = e.message; } }
   if (a === "refuser" && id) { traiter(id, "refuse", compte.email); message = "Demande refusée."; }
   if (a === "revoquer" && id) { db.prepare("DELETE FROM liaisons WHERE id = ?").run(id); message = "Liaison supprimée."; }
   if (a === "masquer-retrait" && id) {
