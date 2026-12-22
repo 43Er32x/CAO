@@ -46,6 +46,11 @@ if (Astro.request.method === "POST") {
     const nag = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND etoile IS NULL AND cao_fin IS NOT NULL").get(String(f.get("iuf") ?? "").replace(/\D/g, "")) as any;
     if (!nag) erreur = "Fiche introuvable parmi les nageurs du CAO.";
     else try { demanderMaFiche(compte, nag); message = "Demande créée : montre le QR code ci-dessous à ton entraîneur."; } catch (e: any) { erreur = e.message; }
+  } else if (action === "fiche-masquer" || action === "fiche-reafficher" || action === "fiche-delier") {
+    const l = (liaisonsDuCompte(compte.id) as any[]).find((x) => x.statut === "valide");
+    if (!l) erreur = "Aucune fiche liée à ton compte.";
+    else if (action === "fiche-delier") { db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND iuf = ?").run(compte.id, l.iuf); message = "Ton compte n'est plus lié à cette fiche."; }
+    else { const m = action === "fiche-masquer" ? 1 : 0; db.prepare("UPDATE nageurs SET masque = ? WHERE iuf = ?").run(m, l.iuf); message = m ? "Fiche masquée : elle n'apparaît plus sur le site (sauf pour toi et le club)." : "Ta fiche est de nouveau visible."; }
   } else if (action === "annuler-fiche") {
     db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND statut = 'attente'").run(compte.id);
     message = "Demande annulée.";
@@ -94,6 +99,7 @@ const confJson = JSON.stringify({ mcpServers: { "cao-natation": { type: "http", 
 const maFiche = (liaisonsDuCompte(compte.id) as any[]).find((l) => l.statut !== "refuse") ?? null;
 const qrFiche = maFiche?.statut === "attente" && maFiche.jeton ? await qrDemande(maFiche.jeton, "https://cao.getyourunicorn.com") : null;
 const profil = maFiche?.statut === "valide" ? (profilDe(maFiche.iuf) as any) : null;
+const ficheMasquee = maFiche?.statut === "valide" ? !!(db.prepare("SELECT masque FROM nageurs WHERE iuf = ?").get(maFiche.iuf) as any)?.masque : false;
 const majeur = maFiche ? (ageDe(maFiche.annee) ?? 0) >= 18 : false;
 const qFiche = (Astro.url.searchParams.get("fiche") ?? "").trim();
 const proposition = Astro.url.searchParams.get("iuf")?.replace(/\D/g, "") ?? "";
@@ -159,6 +165,15 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
               <button class="bouton bouton--soleil" type="submit">Enregistrer</button>
             </form>
             {profil?.photo ? <form method="post"><input type="hidden" name="action" value="photo-suppr" /><button class="lien-discret" type="submit">Supprimer ma photo</button></form> : null}
+            <div class="mf-reglages">
+              <h3>Visibilité de ma fiche</h3>
+              <p class={ficheMasquee ? "mf-vis mf-vis--off" : "mf-vis"}>{ficheMasquee ? "🙈 Masquée : elle n'apparaît plus sur le site (seuls toi et le club la voient)." : "👀 Visible par tous sur le site."}</p>
+              <p class="petit">Les temps restent publics sur le site de la FFN.</p>
+              <div class="mf-reglages__actions">
+                <form method="post"><input type="hidden" name="action" value={ficheMasquee ? "fiche-reafficher" : "fiche-masquer"} /><button class="bouton bouton--contour" type="submit">{ficheMasquee ? "Réafficher ma fiche" : "Masquer ma fiche"}</button></form>
+                <form method="post" onsubmit="return confirm('Ne plus lier cette fiche à ton compte ? Il faudra refaire valider par un entraîneur pour la relier.')"><input type="hidden" name="action" value="fiche-delier" /><button class="lien-discret" type="submit">Délier ma fiche de mon compte</button></form>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -289,6 +304,10 @@ const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStar
     .esp-onglets .nb-o, .esp-onglets .pastille { position: absolute; top: .3rem; left: calc(50% + .7rem); }
   }
   .reglages :global(.abo) { margin: 0; }
+  .mf-reglages { margin-top: 1.6rem; padding-top: 1.3rem; border-top: 1px solid var(--trait); }
+  .mf-reglages h3 { margin: 0 0 .5rem; }
+  .mf-vis { margin: 0 0 .3rem; font-weight: 700; } .mf-vis--off { color: var(--soleil); }
+  .mf-reglages__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: .9rem; }
   .ia { max-width: 46rem; }
   .ia__intro { color: var(--doux); line-height: 1.6; }
   .ia__exemples { display: grid; gap: .45rem; margin: 1.2rem 0; padding: 0; list-style: none; }

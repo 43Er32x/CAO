@@ -26,10 +26,9 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   if (action === "retirer" && compte) { db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, iuf); message = "Retiré de ton espace."; }
   // Masquer / réafficher : réservé au nageur ou à son parent vérifié, et au club
   // Masquer : uniquement une fiche liée à un compte (sinon, demande de retrait traitée par le club)
-if (action === "masquer" && (proprietaire || (admin && ficheVerifiee(iuf)))) { db.prepare("UPDATE nageurs SET masque = 1 WHERE iuf = ?").run(iuf); n.masque = 1; message = "Fiche masquée : elle n'apparaît plus sur le site (sauf pour toi et le club)."; }
-  if (action === "reafficher" && (proprietaire || admin)) { db.prepare("UPDATE nageurs SET masque = 0 WHERE iuf = ?").run(iuf); n.masque = 0; message = "Fiche de nouveau visible."; }
-  if (action === "delier" && compte) { db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND iuf = ?").run(compte.id, iuf); message = "Ton compte n'est plus lié à cette fiche."; }
-  // Sans compte vérifié : demande de retrait transmise au club
+if (action === "masquer" && admin && ficheVerifiee(iuf)) { db.prepare("UPDATE nageurs SET masque = 1 WHERE iuf = ?").run(iuf); n.masque = 1; message = "Fiche masquée : elle n'apparaît plus sur le site (sauf pour le nageur et le club)."; }
+  if (action === "reafficher" && admin) { db.prepare("UPDATE nageurs SET masque = 0 WHERE iuf = ?").run(iuf); n.masque = 0; message = "Fiche de nouveau visible."; }
+    // Sans compte vérifié : demande de retrait transmise au club
   if (action === "retrait") {
     if (tropDEssais(`retrait:${ipDe(Astro.request)}`, 3)) erreurLien = "Trop de demandes, réessaie plus tard.";
     else { db.prepare("INSERT INTO demandes_retrait (iuf, compte_id, contact, message) VALUES (?, ?, ?, ?)").run(iuf, compte?.id ?? null, String(f.get("contact") ?? "").slice(0, 120), String(f.get("message") ?? "").slice(0, 400)); message = "Demande de retrait transmise au club, qui la traitera rapidement."; }
@@ -421,14 +420,12 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       ) : null}
 
       <div class="lien-fiche" id="lier">
-        {estProprio || (admin && (verifiee || n.masque)) ? (
+        {estProprio ? null : admin && (verifiee || n.masque) ? (
           <div class="lien-fiche__ok">
-            <h3>{estProprio ? "✓ C'est ta fiche" : "Réglages du club"}</h3>
-            <p>{n.masque ? "La fiche est masquée : elle n'apparaît plus sur le site (seuls toi et le club la voient)." : "La fiche est visible par tous. Tu peux la masquer à tout moment ; les données restent publiques sur le site de la FFN."}</p>
+            <h3>Réglages du club</h3>
+            <p>{n.masque ? "La fiche est masquée : elle n'apparaît plus sur le site (seuls le nageur et le club la voient)." : "La fiche est visible par tous. Les données restent publiques sur le site de la FFN."}</p>
             <div class="lien-fiche__actions">
-              {estProprio ? <a class="bouton bouton--soleil" href="/compte/nageurs#ma-fiche">{mineur ? "Gérer mon profil" : "Photo, Strava, Instagram"} →</a> : null}
               <form method="post"><input type="hidden" name="action" value={n.masque ? "reafficher" : "masquer"} /><button class="bouton bouton--contour" type="submit">{n.masque ? "Réafficher la fiche" : "Masquer cette fiche"}</button></form>
-              {estProprio ? <form method="post" onsubmit="return confirm('Ne plus lier cette fiche à ton compte ?')"><input type="hidden" name="action" value="delier" /><button class="lien-discret" type="submit">Délier mon compte</button></form> : null}
             </div>
           </div>
         ) : (
