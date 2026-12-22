@@ -6,6 +6,7 @@ import { db } from "../../lib/db.mjs";
 import { meilleursParEpreuve, nageursComparables, assurerHistorique, trierEpreuves, epreuveLongue, NAGES } from "../../lib/chronos.mjs";
 import { prenomDe, nomDeFamille, sansZero, dateFr, saisonCourante } from "../../lib/nageur";
 import { langueDe, traducteur, localeDe, traduireEpreuve, traduireNage } from "../../lib/i18n";
+import { compteCourant } from "../../lib/auth.mjs";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const en = langue === "en";
@@ -40,6 +41,11 @@ const etoiles = tous.filter((x) => x.etoile);
 const actuels = tous.filter((x) => !x.etoile && x.cao_fin >= debutSaison);
 const anciens = tous.filter((x) => !x.etoile && x.cao_fin < debutSaison);
 const nomCourt = (x: any) => `${prenomDe(x.nom)} ${nomDeFamille(x.nom)}`;
+// Favoris du compte connecté : proposés en premier dans la recherche
+const compte = compteCourant(Astro.cookies) as any;
+const favorisIds = compte ? new Set((db.prepare("SELECT iuf FROM suivis WHERE compte_id = ?").all(compte.id) as any[]).map((r) => r.iuf)) : new Set<string>();
+const favoris = tous.filter((x) => favorisIds.has(x.iuf));
+const opt = (x: any, sel: any) => ({ value: x.iuf, selected: x.iuf === sel?.iuf, "data-sexe": x.sexe ?? "", "data-meta": x.etoile ? etoileL(x.etoile) : [x.annee, x.club && x.club !== "CA ORSAY" ? x.club : null].filter(Boolean).join(" · ") });
 
 // Âge : « tous » (meilleurs temps de carrière) ou un âge (meilleur temps jusqu'à cet âge, pour comparer à âge égal)
 const ageMaxDe = (x: any) => (db.prepare("SELECT MAX(age) a FROM chronos WHERE iuf = ?").get(x.iuf) as any)?.a ?? null;
@@ -92,18 +98,20 @@ Astro.response.headers.set("Cache-Control", A && B ? "no-cache" : "no-cache");
         <label class="choix__n choix__n--a">{t("Nageur 1", "Swimmer 1")}
           <select name="a" required>
             <option value="">{t("Choisir…", "Choose…")}</option>
-            <optgroup label={t("CAO · cette saison", "CAO · this season")}>{actuels.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
-            <optgroup label={t("Anciens du CAO", "Former CAO swimmers")}>{anciens.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
-            <optgroup label={t("⭐ Équipe de France", "⭐ French national team")}>{etoiles.map((x) => <option value={x.iuf} selected={x.iuf === A?.iuf}>{nomCourt(x)}</option>)}</optgroup>
+            {favoris.length ? <optgroup label={t("★ Mes favoris", "★ My favourites")}>{favoris.map((x) => <option {...opt(x, A)}>{nomCourt(x)}{x.etoile ? "" : " (" + x.annee + ")"}</option>)}</optgroup> : null}
+            <optgroup label={t("CAO · cette saison", "CAO · this season")}>{actuels.map((x) => <option {...opt(x, A)}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <optgroup label={t("Anciens du CAO", "Former CAO swimmers")}>{anciens.map((x) => <option {...opt(x, A)}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <optgroup label={t("⭐ Équipe de France", "⭐ French national team")}>{etoiles.map((x) => <option {...opt(x, A)}>{nomCourt(x)}</option>)}</optgroup>
           </select>
         </label>
         <span class="choix__vs">VS</span>
         <label class="choix__n choix__n--b">{t("Nageur 2", "Swimmer 2")}
           <select name="b" required>
             <option value="">{t("Choisir…", "Choose…")}</option>
-            <optgroup label={t("⭐ Équipe de France", "⭐ French national team")}>{etoiles.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)}</option>)}</optgroup>
-            <optgroup label={t("CAO · cette saison", "CAO · this season")}>{actuels.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
-            <optgroup label={t("Anciens du CAO", "Former CAO swimmers")}>{anciens.map((x) => <option value={x.iuf} selected={x.iuf === B?.iuf}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            {favoris.length ? <optgroup label={t("★ Mes favoris", "★ My favourites")}>{favoris.map((x) => <option {...opt(x, B)}>{nomCourt(x)}{x.etoile ? "" : " (" + x.annee + ")"}</option>)}</optgroup> : null}
+            <optgroup label={t("⭐ Équipe de France", "⭐ French national team")}>{etoiles.map((x) => <option {...opt(x, B)}>{nomCourt(x)}</option>)}</optgroup>
+            <optgroup label={t("CAO · cette saison", "CAO · this season")}>{actuels.map((x) => <option {...opt(x, B)}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <optgroup label={t("Anciens du CAO", "Former CAO swimmers")}>{anciens.map((x) => <option {...opt(x, B)}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
           </select>
         </label>
         <label>{t("Bassin", "Pool")}
@@ -181,6 +189,85 @@ Astro.response.headers.set("Cache-Control", A && B ? "no-cache" : "no-cache");
 <script>
   import { tracer } from "../../scripts/courbe";
   const form = document.getElementById("choix") as HTMLFormElement | null;
+  // Recherche de nageur (remplace la longue liste déroulante) : tape un nom, un prénom ou une année
+  const sansAccents = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  const enCmp = document.documentElement.lang === "en";
+  form?.querySelectorAll<HTMLSelectElement>("select[name=a], select[name=b]").forEach((select) => {
+    const autre = form.querySelector<HTMLSelectElement>(select.name === "a" ? "select[name=b]" : "select[name=a]")!;
+    const vus = new Set<string>();
+    const entrees = [...select.querySelectorAll("option")].filter((o) => o.value).map((o) => {
+      const groupe = (o.parentElement as HTMLOptGroupElement).label ?? "";
+      const nom = o.textContent!.replace(/ \(\d{4}\)$/, "");
+      const double = vus.has(o.value); vus.add(o.value);
+      return { v: o.value, nom, groupe, meta: o.dataset.meta ?? "", sexe: o.dataset.sexe ?? "", cle: sansAccents(nom + " " + (o.dataset.meta ?? "") + " " + o.value), double };
+    });
+    const boite = document.createElement("div"); boite.className = "cb";
+    const champ = document.createElement("input");
+    champ.type = "search"; champ.autocomplete = "off"; champ.spellcheck = false;
+    champ.placeholder = enCmp ? "Name, first name or year…" : "Nom, prénom ou année…";
+    champ.setAttribute("role", "combobox"); champ.setAttribute("aria-expanded", "false"); champ.setAttribute("aria-autocomplete", "list");
+    const liste = document.createElement("ul"); liste.className = "cb__liste"; liste.setAttribute("role", "listbox"); liste.id = "cb-" + select.name; liste.hidden = true;
+    champ.setAttribute("aria-controls", liste.id);
+    const effacer = document.createElement("button"); effacer.type = "button"; effacer.className = "cb__x"; effacer.textContent = "×"; effacer.setAttribute("aria-label", enCmp ? "Clear" : "Effacer");
+    boite.append(champ, effacer, liste);
+    select.after(boite); select.hidden = true; select.tabIndex = -1;
+    const nomDe = (v: string) => entrees.find((e) => e.v === v)?.nom ?? "";
+    const remettre = () => { champ.value = nomDe(select.value); boite.classList.toggle("cb--plein", !!select.value); };
+    remettre();
+    let actif = -1, visibles: typeof entrees = [];
+    const echapper = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as Record<string, string>)[c]);
+    // Surligne les mots tapés dans le nom (comparaison sans accents, mêmes positions)
+    const surligner = (nom: string, mots: string[]) => {
+      const base = sansAccents(nom), marque = new Array(nom.length).fill(false);
+      if (base.length === nom.length) for (const m of mots) { let i = base.indexOf(m); while (i >= 0) { for (let k = i; k < i + m.length; k++) marque[k] = true; i = base.indexOf(m, i + m.length); } }
+      let out = "", ouvert = false;
+      [...nom].forEach((c, i) => { if (marque[i] !== ouvert) { out += marque[i] ? "<mark>" : "</mark>"; ouvert = marque[i]; } out += echapper(c); });
+      return out + (ouvert ? "</mark>" : "");
+    };
+    const commence = (e: { nom: string }, m: string) => sansAccents(e.nom).split(/[\s-]+/).some((w) => w.startsWith(m));
+    const afficher = () => {
+      const q = sansAccents(champ.value.trim()), mots = q.split(/\s+/).filter(Boolean);
+      const toutVoir = !q || champ.value === nomDe(select.value);
+      let res = entrees.filter((e) => !e.double && e.v !== autre.value && (toutVoir || mots.every((m) => e.cle.includes(m))));
+      const limite = toutVoir ? 80 : 40;
+      // Avec recherche : les noms qui commencent par le mot tapé passent devant, puis on regroupe par liste
+      if (!toutVoir) res = res.sort((x, y) => Number(!commence(x, mots[0])) - Number(!commence(y, mots[0])));
+      const coupe = res.length > limite;
+      visibles = res.slice(0, limite).sort((x, y) => entrees.indexOf(x) - entrees.indexOf(y));
+      let html = "", groupe = "";
+      visibles.forEach((e, i) => {
+        if (e.groupe !== groupe) { groupe = e.groupe; html += '<li class="cb__g" role="presentation">' + echapper(groupe) + "</li>"; }
+        html += '<li role="option" id="' + liste.id + "-" + i + '" data-i="' + i + '" class="cb__o cb__o--' + (e.sexe || "x") + '" aria-selected="' + (e.v === select.value) + '"><b>' + surligner(e.nom, toutVoir ? [] : mots) + "</b><small>" + echapper(e.meta) + "</small></li>";
+      });
+      if (!visibles.length) html = '<li class="cb__vide" role="presentation">' + (enCmp ? "No swimmer found" : "Aucun nageur trouvé") + "</li>";
+      else if (coupe) html += '<li class="cb__vide" role="presentation">' + (toutVoir ? (enCmp ? "Type a name to search all swimmers…" : "Tape un nom pour chercher parmi tous les nageurs…") : (enCmp ? "Keep typing to narrow down…" : "Précise ta recherche pour en voir plus…")) + "</li>";
+      liste.innerHTML = html; liste.hidden = false; champ.setAttribute("aria-expanded", "true");
+      actif = toutVoir ? -1 : 0; marquer();
+    };
+    const marquer = () => {
+      liste.querySelectorAll<HTMLElement>(".cb__o").forEach((li) => li.classList.toggle("cb__o--actif", Number(li.dataset.i) === actif));
+      const li = liste.querySelector<HTMLElement>('[data-i="' + actif + '"]');
+      if (li) { champ.setAttribute("aria-activedescendant", li.id); li.scrollIntoView({ block: "nearest" }); } else champ.removeAttribute("aria-activedescendant");
+    };
+    const fermer = () => { liste.hidden = true; champ.setAttribute("aria-expanded", "false"); };
+    const choisir = (i: number) => {
+      const e = visibles[i]; if (!e) return;
+      select.value = e.v; remettre(); fermer();
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      if (!autre.value) (autre.parentElement?.querySelector(".cb input") as HTMLInputElement | null)?.focus();
+    };
+    champ.addEventListener("focus", () => { champ.select(); afficher(); });
+    champ.addEventListener("input", afficher);
+    champ.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown") { ev.preventDefault(); if (liste.hidden) afficher(); actif = Math.min(actif + 1, visibles.length - 1); marquer(); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); actif = Math.max(actif - 1, 0); marquer(); }
+      else if (ev.key === "Enter") { ev.preventDefault(); if (actif >= 0) choisir(actif); }
+      else if (ev.key === "Escape") { fermer(); remettre(); }
+    });
+    champ.addEventListener("blur", () => setTimeout(() => { fermer(); remettre(); }, 150));
+    liste.addEventListener("mousedown", (ev) => { const li = (ev.target as HTMLElement).closest<HTMLElement>(".cb__o"); if (li) { ev.preventDefault(); choisir(Number(li.dataset.i)); } });
+    effacer.addEventListener("click", () => { select.value = ""; champ.value = ""; boite.classList.remove("cb--plein"); champ.focus(); });
+  });
   form?.addEventListener("change", (e) => {
     const cible = e.target as HTMLSelectElement;
     if (cible.name === "a" || cible.name === "b") (form.elements.namedItem("age") as HTMLSelectElement).value = "";
@@ -260,4 +347,25 @@ Astro.response.headers.set("Cache-Control", A && B ? "no-cache" : "no-cache");
   .vide { color: var(--doux); }
   @media (max-width: 900px) { .choix { grid-template-columns: 1fr 1fr; } .choix__vs { display: none; } .choix__n { grid-column: span 1; } }
   @media (max-width: 600px) { .duel__n { padding: 1rem; } .duel__score b { font-size: 2rem; } .tcomp td, .tcomp th { padding: .6rem .5rem; } .tcomp td small { font-size: .68rem; } .tcomp td:first-child small { display: none; } }
+</style>
+<style is:global>
+  /* Recherche de nageur : éléments créés en JS, styles globaux (hors portée des styles scopés d'Astro) */
+  .choix .cb { position: relative; text-transform: none; letter-spacing: 0; }
+  .choix .cb input { width: 100%; box-sizing: border-box; font: 600 1rem var(--corps, inherit); padding: .7rem 2.2rem .7rem .9rem; border: 1px solid var(--trait); background: var(--abysse, #06080c); color: var(--fort); }
+  .choix .cb input::-webkit-search-cancel-button { display: none; }
+  .choix__n--a .cb input { border-left: 3px solid var(--lagon); } .choix__n--b .cb input { border-left: 3px solid var(--corail); }
+  .choix .cb input:focus { outline: none; border-color: var(--lagon); box-shadow: 0 0 0 3px rgba(31,216,234,.15); }
+  .choix__n--b .cb input:focus { border-color: var(--corail); box-shadow: 0 0 0 3px rgba(255,107,87,.15); }
+  .choix .cb__x { position: absolute; right: .4rem; top: 50%; translate: 0 -50%; width: 1.7rem; height: 1.7rem; border: 0; background: none; color: var(--doux); font-size: 1.3rem; cursor: pointer; display: none; }
+  .choix .cb--plein .cb__x { display: block; } .cb__x:hover { color: var(--fort); }
+  .choix .cb__liste { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: min(60vh, 420px); overflow-y: auto; margin: 0; padding: 0 0 .3rem; list-style: none; background: #0b1220; border: 1px solid var(--trait); box-shadow: 0 24px 50px -20px rgba(0,0,0,.85); }
+  .choix .cb__liste[hidden] { display: none; }
+  .choix .cb__g { position: sticky; top: 0; padding: .55rem .9rem .3rem; background: #0b1220; font: 700 .68rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--soleil); }
+  .choix .cb__o { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; padding: .5rem .9rem .5rem 1.05rem; cursor: pointer; border-left: 3px solid transparent; font: 400 .95rem var(--corps, inherit); text-transform: none; letter-spacing: 0; color: var(--texte); }
+  .choix .cb__o b { font-weight: 600; color: var(--fort); } .cb__o mark { background: none; color: var(--soleil); }
+  .choix .cb__o small { color: var(--doux); font-size: .78rem; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+  .choix .cb__o--F { border-left-color: rgba(255,107,87,.5); } .choix .cb__o--M { border-left-color: rgba(31,216,234,.5); }
+  .choix .cb__o:hover, .choix .cb__o--actif { background: rgba(255,255,255,.07); }
+  .choix .cb__o[aria-selected="true"] b::after { content: " ✓"; color: var(--soleil); }
+  .choix .cb__vide { padding: .7rem .9rem; color: var(--doux); font: italic 400 .85rem var(--corps, inherit); text-transform: none; letter-spacing: 0; }
 </style>
