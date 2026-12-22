@@ -3,6 +3,7 @@ export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
 import { db } from "../lib/db.mjs";
+import { saisonCourante } from "../lib/nageur";
 const saison = (db.prepare("SELECT MAX(saison) s FROM qualifs").get() as any)?.s ?? null;
 const parCompet = saison ? db.prepare("SELECT competition, COUNT(*) nageurs FROM qualifs WHERE saison = ? GROUP BY competition ORDER BY nageurs DESC").all(saison) as any[] : [];
 const total = saison ? (db.prepare("SELECT COUNT(DISTINCT iuf) n FROM qualifs WHERE saison = ?").get(saison) as any).n : 0;
@@ -59,7 +60,7 @@ Astro.response.headers.set("Cache-Control", "no-cache");
       <ul class="med__saisons">
         {saisonsMed.map((m, i) => (
           <li data-plus={i >= 8 ? "1" : undefined} hidden={i >= 8}>
-            <span>{m.s - 1}-{String(m.s).slice(2)}</span>
+            <span>{m.s - 1}-{String(m.s).slice(2)}{m.s === saisonCourante() ? <small class="med__encours">en cours</small> : null}</span>
             <i style={`--l:${((m.o + m.a + m.b) / maxMed) * 100}%`}><em class="o" style={`flex:${m.o}`}></em><em class="a" style={`flex:${m.a}`}></em><em class="b" style={`flex:${m.b}`}></em></i>
             <b>🥇 {m.o} · 🥈 {m.a} · 🥉 {m.b}</b>
           </li>
@@ -113,5 +114,6 @@ Astro.response.headers.set("Cache-Control", "no-cache");
   .med__note { margin: 1rem 0 4rem; }
   .med__saisons li[hidden] { display: none; }
   .med__plus { margin-top: .4rem; }
+  .med__encours { display: block; font: 700 .62rem var(--chrono); text-transform: uppercase; letter-spacing: .06em; color: var(--soleil); }
   @media (max-width: 800px) { .med { gap: .5rem; } .med__t { padding: 1rem .8rem; } .med__e { font-size: 1.5rem; } .med__t strong { font-size: 2.1rem; } .med__nom { font-size: .75rem; } .med__t small { font-size: .68rem; } .med__saisons li { grid-template-columns: 4.5rem 1fr; } .med__saisons b { grid-column: 1 / -1; text-align: left; } .kpi { grid-template-columns: 1fr; } .barres li { grid-template-columns: 1fr 3rem; } .barres i { grid-column: 1 / -1; grid-row: 2; } }
 </style>
