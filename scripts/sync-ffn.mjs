@@ -12,6 +12,7 @@ import { db, enregistrerHistorique, enregistrerCompetition } from "../src/lib/db
 import { qualifs, historique, resultatsClub, relaisEpreuve } from "../src/lib/ffn.mjs";
 import { enregistrerRelaisCompetition } from "../src/lib/relais.mjs";
 import { ETOILES } from "../src/lib/etoiles.mjs";
+import "../src/lib/liaisons.mjs"; // crée la table liaisons, lue par la purge des fiches « recherche »
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAX = Number(process.env.CAO_MAX_REQUETES ?? 600);
@@ -40,7 +41,12 @@ for (const s of [saison, saison - 1, ...anciennes]) {
 }
 
 // File d'attente : nouveaux nageurs, puis les plus récents d'abord (les résultats du week-end passent avant l'histoire)
-const aLire = db.prepare(`SELECT iuf FROM nageurs WHERE masque = 0 AND etoile IS NULL AND (histo_le IS NULL
+// Fiches d'autres clubs ouvertes depuis la recherche : effacées après 30 jours, sauf si quelqu'un les suit ou les a liées
+db.prepare(`DELETE FROM nageurs WHERE source = 'recherche' AND cao_fin IS NULL AND histo_le < datetime('now', '-30 days')
+  AND iuf NOT IN (SELECT iuf FROM suivis) AND iuf NOT IN (SELECT iuf FROM liaisons)`).run();
+db.prepare("DELETE FROM chronos WHERE iuf NOT IN (SELECT iuf FROM nageurs)").run();
+const aLire = db.prepare(`SELECT iuf FROM nageurs WHERE masque = 0 AND etoile IS NULL
+    AND NOT (source = 'recherche' AND cao_fin IS NULL AND iuf NOT IN (SELECT iuf FROM suivis)) AND (histo_le IS NULL
     OR ((COALESCE(cao_fin, '') >= date('now', '-18 months') OR iuf IN (SELECT iuf FROM suivis)) AND histo_le < datetime('now', '-20 hours'))
     OR histo_le < datetime('now', '-30 days'))
   ORDER BY histo_le IS NOT NULL, cao_fin DESC`).all().map((r) => r.iuf);

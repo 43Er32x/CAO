@@ -5,6 +5,7 @@ import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
 import { prenomDe, nomDeFamille, categorie, saisonCourante } from "../../lib/nageur";
 import { langueDe, traducteur, localeDe } from "../../lib/i18n";
+import { compteCourant } from "../../lib/auth.mjs";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const saison = saisonCourante();
@@ -26,7 +27,12 @@ const auCAO = (n: any) => !n.club || n.club === "CA ORSAY";
 const actifs = tous.filter((n) => n.derniere >= debutSaison && auCAO(n));
 const anciens = tous.filter((n) => n.derniere && (n.derniere < debutSaison || !auCAO(n)));
 const saisonsAnciens = [...new Set(anciens.map((n) => saisonDe(n.derniere)))].sort((a, b) => b - a);
-const liste = vue === "anciens" ? anciens.slice().sort((a, b) => b.derniere.localeCompare(a.derniere) || (b.top ?? 0) - (a.top ?? 0)) : actifs;
+const anciensTries = anciens.slice().sort((a, b) => b.derniere.localeCompare(a.derniere) || (b.top ?? 0) - (a.top ?? 0));
+const liste = vue === "anciens" ? anciensTries : actifs;
+// Toutes les fiches sont dans la page (onglet courant d'abord) : la recherche couvre les deux onglets, puis toute la FFN
+const autreVue = vue === "anciens" ? actifs : anciensTries;
+const groupeDe = new Map<string, string>([...actifs.map((n) => [n.iuf, "saison"] as [string, string]), ...anciens.map((n) => [n.iuf, "anciens"] as [string, string])]);
+const sansAccents = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const dateFrCourte = (d: string) => d ? new Date(d).toLocaleDateString(localeDe(langue), { month: "long", year: "numeric" }) : "";
 // Dernier annuaire des qualifiés publié par la FFN (saison en cours dès sa publication, sinon la précédente)
 const saisonQ = (db.prepare("SELECT MAX(saison) s FROM qualifs").get() as any)?.s ?? null;
@@ -44,6 +50,11 @@ const nomCat = (c: string) => (langue === "en" && CATS_EN[c] ? CATS_EN[c][0] : c
 const titreCat = (c: string) => (langue === "en" && CATS_EN[c] ? CATS_EN[c][1] : undefined);
 const surtitre = t(`Saison ${saison - 1} – ${saison} · ${actifs.length} nageurs en compétition`, `Season ${saison - 1} – ${saison} · ${actifs.length} swimmers competing`);
 Astro.response.headers.set("Cache-Control", "no-cache");
+// Favoris : les nageurs suivis par le compte connecté (rien sans compte)
+const compte = compteCourant(Astro.cookies);
+const favoris = compte ? (db.prepare(`SELECT n.iuf, n.nom, n.annee, n.sexe, n.club FROM suivis s JOIN nageurs n ON n.iuf = s.iuf
+  WHERE s.compte_id = ? AND n.actif = 1 AND n.etoile IS NULL ORDER BY n.nom`).all(compte.id) as any[]) : [];
+const favori = new Set(favoris.map((f) => f.iuf));
 // Photos de profil (fiches liées et vérifiées, nageurs majeurs uniquement)
 import "../../lib/liaisons.mjs";
 const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN nageurs n ON n.iuf = p.iuf
@@ -54,9 +65,19 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
   <section class="section section--ecume">
     <div class="conteneur">
       <nav class="vues"><a href="/nageurs" aria-current={vue === "saison" ? "page" : undefined}>{t("Cette saison", "This season")} <b>{actifs.length}</b></a><a href="/nageurs?vue=anciens" aria-current={vue === "anciens" ? "page" : undefined}>{t("Anciens du CAO", "Former CAO swimmers")} <b>{anciens.length}</b></a><a href="/nageurs/badges" class="vues__comparer">🎖 Badges</a><a href="/nageurs/comparer" class="vues__comparer">⇄ {t("Comparer", "Compare")}</a></nav>
+      {favoris.length ? (
+        <section class="favoris" aria-label={t("Mes favoris", "My favourites")}>
+          <h2>★ {t("Mes favoris", "My favourites")} <a href="/compte/nageurs">{t("Gérer", "Manage")} →</a></h2>
+          <ul>
+            {favoris.map((f) => (
+              <li><a href={`/nageurs/${f.iuf}`} class={`ffn__n ffn__n--${f.sexe ?? "x"}`}><strong>{prenomDe(f.nom)} {nomDeFamille(f.nom)}</strong><span>{f.annee}{groupeDe.get(f.iuf) === "saison" ? t(" · cette saison", " · this season") : groupeDe.get(f.iuf) === "anciens" ? t(" · ancien du CAO", " · former CAO swimmer") : f.club ? ` · ${f.club}` : ""}</span></a></li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {vue === "anciens" ? <p class="note-vue">{t("Toutes celles et ceux qui ont nagé en compétition pour le CAO et pas encore cette saison, du plus récent au plus ancien : arrêt, départ dans un autre club, ou simplement pas encore de compétition depuis le 1er septembre.", "Everyone who has raced for CAO but not yet this season, most recent first: they stopped, moved to another club, or simply haven't competed since 1 September.")}</p> : null}
       <div class="outils">
-        <input id="cherche" type="search" placeholder={t("Chercher un nageur…", "Search for a swimmer…")} aria-label={t("Chercher un nageur", "Search for a swimmer")} />
+        <input id="cherche" type="search" placeholder={t("Chercher un nageur, du CAO ou d'ailleurs…", "Search for a swimmer, at CAO or elsewhere…")} aria-label={t("Chercher un nageur", "Search for a swimmer")} autocomplete="off" />
         <div class="pastilles-c" role="group" aria-label={t("Filtrer par sexe", "Filter by sex")} data-groupe="sexe">
           <button type="button" data-f="" aria-pressed="true">{t("Tous", "All")}</button>
           <button type="button" data-f="F" aria-pressed="false">{t("Nageuses", "Girls & women")}</button>
@@ -83,12 +104,13 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
       </div>
       <p class="compte-res" id="compte">{liste.length} {t("nageurs", "swimmers")}</p>
       <ul class="trombi" id="trombi">
-        {liste.map((n, i) => {
+        {[...liste, ...autreVue].map((n, i) => {
           const cat = categorie(n.annee, n.sexe, saison);
           return (
-            <li data-nom={n.nom.toLowerCase()} data-q={n.qualifs && n.qualifs === saisonQ ? "1" : ""} data-sexe={n.sexe ?? ""} data-cat={cat} data-fin={n.derniere ? saisonDe(n.derniere) : ""}>
+            <li hidden={i >= liste.length} data-vue={groupeDe.get(n.iuf)} data-iuf={n.iuf} data-nom={sansAccents(n.nom)} data-q={n.qualifs && n.qualifs === saisonQ ? "1" : ""} data-sexe={n.sexe ?? ""} data-cat={cat} data-fin={n.derniere ? saisonDe(n.derniere) : ""}>
               <a href={`/nageurs/${n.iuf}`} class={`carte-n carte-n--${n.sexe ?? "x"}`}>
                 <span class="carte-n__rang">#{i + 1}</span>
+                {favori.has(n.iuf) ? <span class="carte-n__fav" title={t("Dans tes favoris", "In your favourites")}>★</span> : null}
                 <span class="carte-n__avatar">{photos.has(n.iuf) ? <img src={photos.get(n.iuf)} alt="" width="74" height="74" loading="lazy" /> : <>{prenomDe(n.nom).slice(0, 1)}{nomDeFamille(n.nom).slice(0, 1)}</>}</span>
                 <strong>{prenomDe(n.nom)}</strong>
                 <em>{nomDeFamille(n.nom)}</em>
@@ -98,13 +120,18 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
                   <span><b>{n.nbc || n.mpp}</b>{n.nbc ? t("chronos", "times") : t("records", "PBs")}</span>
                   <span><b>{n.compets}</b>{t("compét.", "meets")}</span>
                 </span>
-                {vue === "anciens" ? <span class="carte-n__vu">{n.cao_debut && an(n.cao_debut) !== an(n.derniere) ? t(`Au CAO de ${an(n.cao_debut)} à ${an(n.derniere)}`, `At CAO from ${an(n.cao_debut)} to ${an(n.derniere)}`) : t(`Au CAO en ${dateFrCourte(n.derniere)}`, `At CAO in ${dateFrCourte(n.derniere)}`)}{n.club && n.club !== "CA ORSAY" ? <em>{t("Aujourd'hui : ", "Now: ")}{n.club}</em> : null}</span> : null}
+                {groupeDe.get(n.iuf) === "anciens" ? <span class="carte-n__vu">{n.cao_debut && an(n.cao_debut) !== an(n.derniere) ? t(`Au CAO de ${an(n.cao_debut)} à ${an(n.derniere)}`, `At CAO from ${an(n.cao_debut)} to ${an(n.derniere)}`) : t(`Au CAO en ${dateFrCourte(n.derniere)}`, `At CAO in ${dateFrCourte(n.derniere)}`)}{n.club && n.club !== "CA ORSAY" ? <em>{t("Aujourd'hui : ", "Now: ")}{n.club}</em> : null}</span> : null}
                 {n.qualifs ? <span class="carte-n__q" title={t(`Dans l'annuaire des qualifiés FFN de la saison ${n.qualifs - 1}-${n.qualifs}`, `In the FFN list of qualifiers for the ${n.qualifs - 1}-${n.qualifs} season`)}>🏆 {langue === "en" ? "Qualified" : n.sexe === "F" ? "Qualifiée" : "Qualifié"}</span> : null}
               </a>
             </li>
           );
         })}
       </ul>
+      <section class="ffn" id="ffn" hidden aria-live="polite">
+        <h2>{t("Dans toute la FFN", "Across the whole FFN")}</h2>
+        <p class="ffn__aide" id="ffn-etat"></p>
+        <ul class="ffn__liste" id="ffn-liste"></ul>
+      </section>
       {liste.length === 0 ? <p class="intro">{t("La première mise à jour est en cours : reviens dans quelques minutes.", "The first update is in progress: come back in a few minutes.")}</p> : null}
       <p class="note">{t("Données publiques de l'extranat FFN (ffn.extranat.fr). Chaque fiche permet de demander à ne plus apparaître.", "Public data from the FFN extranat (ffn.extranat.fr). Each swimmer's page lets you ask to be removed.")}</p>
     </div>
@@ -113,16 +140,20 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
 <script>
   const items = [...document.querySelectorAll<HTMLElement>("#trombi li")];
   const champ = document.getElementById("cherche") as HTMLInputElement;
+  const vueCourante = new URLSearchParams(location.search).get("vue") === "anciens" ? "anciens" : "saison";
+  const sansAccents = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   const compte = document.getElementById("compte")!;
   // Sexe ET catégorie : un choix par groupe, les deux s'appliquent ensemble
   const filtres: Record<string, string> = { sexe: "", cat: "", q: "" };
   const en = document.documentElement.lang === "en";
   const fin = document.getElementById("saison-fin") as HTMLSelectElement | null;
   const maj = () => {
-    const q = champ.value.trim().toLowerCase();
+    const q = sansAccents(champ.value.trim());
+    const mots = q.split(/\s+/).filter(Boolean);
     let n = 0;
     for (const li of items) {
-      const ok = (!q || li.dataset.nom!.includes(q)) && (!filtres.sexe || li.dataset.sexe === filtres.sexe) && (!filtres.cat || li.dataset.cat === filtres.cat) && (!filtres.q || li.dataset.q === filtres.q) && (!fin?.value || li.dataset.fin === fin.value);
+      // Sans recherche : l'onglet choisi ; avec une recherche : tous les nageurs du CAO, cette saison et anciens
+      const ok = (q ? mots.every((m) => li.dataset.nom!.includes(m)) : li.dataset.vue === vueCourante) && (!filtres.sexe || li.dataset.sexe === filtres.sexe) && (!filtres.cat || li.dataset.cat === filtres.cat) && (!filtres.q || li.dataset.q === filtres.q) && (!fin?.value || li.dataset.fin === fin.value);
       li.hidden = !ok; if (ok) n++;
       // Classement recalculé sur les nageurs visibles
       const rang = li.querySelector<HTMLElement>(".carte-n__rang");
@@ -131,6 +162,29 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
     compte.textContent = en ? `${n} swimmer${n === 1 ? "" : "s"}` : `${n} nageur${n > 1 ? "s" : ""}`;
   };
   champ.addEventListener("input", maj);
+  // Recherche dans toute la FFN (extranat), en plus des fiches du club déjà dans la page
+  const blocFFN = document.getElementById("ffn")!, listeFFN = document.getElementById("ffn-liste")!, etatFFN = document.getElementById("ffn-etat")!;
+  const dansLaPage = new Set(items.map((li) => li.dataset.iuf));
+  let minuterie = 0, demande = 0;
+  const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  const chercherFFN = async () => {
+    const q = champ.value.trim();
+    const id = ++demande;
+    if (q.length < 3) { blocFFN.hidden = true; return; }
+    blocFFN.hidden = false; etatFFN.textContent = en ? "Searching the FFN…" : "Recherche à la FFN…"; listeFFN.innerHTML = "";
+    try {
+      const r = await fetch(`/api/nageurs?q=${encodeURIComponent(q)}`);
+      const res = await r.json();
+      if (id !== demande) return;
+      if (!Array.isArray(res)) throw new Error();
+      const autres = res.filter((x: any) => !dansLaPage.has(x.iuf));
+      etatFFN.textContent = autres.length
+        ? (en ? "Swimmers licensed with the FFN, all clubs. Their page loads from the FFN on first visit." : "Nageurs licenciés à la FFN, tous clubs. Leur fiche se charge depuis la FFN à la première visite.")
+        : (en ? "No other swimmer found at the FFN." : "Aucun autre nageur trouvé à la FFN.");
+      listeFFN.innerHTML = autres.map((x: any) => `<li><a href="/nageurs/${encodeURIComponent(x.iuf)}" class="ffn__n ffn__n--${x.sexe ?? "x"}"><strong>${echapper(x.nom)}</strong><span>${x.annee ?? ""}${x.club ? " · " + echapper(x.club) : ""}</span></a></li>`).join("");
+    } catch { if (id === demande) etatFFN.textContent = en ? "FFN search unavailable, try again later." : "Recherche FFN indisponible, réessaie plus tard."; }
+  };
+  champ.addEventListener("input", () => { clearTimeout(minuterie); minuterie = window.setTimeout(chercherFFN, 400); });
   fin?.addEventListener("change", maj);
   document.querySelectorAll<HTMLButtonElement>(".pastilles-c button").forEach((b) => b.addEventListener("click", () => {
     const groupe = b.closest<HTMLElement>("[data-groupe]")!;
@@ -174,4 +228,18 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
   .carte-n__chiffres b { display: block; font-family: var(--titre); font-size: 1.25rem; color: var(--ocean); }
   .carte-n__q { position: absolute; top: 3.6rem; right: 1rem; background: var(--soleil); color: var(--abysse); font-weight: 700; font-size: .75rem; padding: .25rem .6rem; border-radius: 2px; }
   .note { color: var(--doux); font-size: .85rem; margin-top: 2.5rem; }
+  .favoris { margin: 0 0 1.8rem; }
+  .favoris h2 { font-family: var(--titre); font-size: 1.3rem; color: var(--soleil); margin: 0 0 .7rem; display: flex; gap: 1rem; align-items: baseline; }
+  .favoris h2 a { font-family: inherit; font-size: .85rem; color: var(--lagon); }
+  .favoris ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .6rem; }
+  .favoris .ffn__n { border-left-color: var(--soleil); }
+  .carte-n__fav { position: absolute; top: .9rem; left: 1.2rem; color: var(--soleil); font-size: 1.2rem; text-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .ffn { margin-top: 2.5rem; }
+  .ffn h2 { font-family: var(--titre); color: var(--fort); margin: 0 0 .3rem; }
+  .ffn__aide { color: var(--doux); font-size: .9rem; margin: 0 0 1rem; }
+  .ffn__liste { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .7rem; }
+  .ffn__n { display: grid; gap: .2rem; padding: .9rem 1.1rem; background: var(--surface); border-left: 3px solid var(--lagon); text-decoration: none; color: inherit; box-shadow: var(--ombre); }
+  .ffn__n--F { border-left-color: var(--corail); }
+  .ffn__n strong { color: var(--fort); }
+  .ffn__n span { font-size: .85rem; color: var(--doux); }
 </style>

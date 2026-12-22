@@ -1,10 +1,10 @@
 ---
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
-import { db, libelleIncident } from "../../lib/db.mjs";
+import { db, libelleIncident, enregistrerHistorique } from "../../lib/db.mjs";
 import { compteCourant, origineValide, estAdmin, tropDEssais, ipDe } from "../../lib/auth.mjs";
 import { lienValide, liaisonDe, ficheVerifiee, ageDe, profilDe } from "../../lib/liaisons.mjs";
-import { FFN } from "../../lib/ffn.mjs";
+import { FFN, historique } from "../../lib/ffn.mjs";
 import Progression from "../../components/Progression.astro";
 import Partage from "../../components/Partage.astro";
 import { derniereCompetitionNageur, epreuveCourte, ecart } from "../../lib/actus.mjs";
@@ -28,7 +28,16 @@ const compte = compteCourant(Astro.cookies);
 let message = "", erreurLien = "";
 const admin = !!compte && estAdmin(compte);
 // La fiche est lue même masquée : visible seulement pour les comptes liés et le club
-const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND actif = 1 AND etoile IS NULL").get(iuf) as any;
+let n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND actif = 1 AND etoile IS NULL").get(iuf) as any;
+// Nageur d'un autre club trouvé par la recherche de /nageurs : fiche lue à la demande depuis l'extranat (source « recherche »,
+// jamais listée sur le site, effacée par la synchro de nuit après 30 jours si personne ne la suit)
+if (!n && /^\d{5,10}$/.test(iuf) && !db.prepare("SELECT 1 FROM nageurs WHERE iuf = ?").get(iuf)) {
+  if (tropDEssais(`fiche-ffn:${ipDe(Astro.request, Astro.clientAddress)}`, 20)) return new Response(t("Trop de fiches ouvertes d'un coup : réessaie dans un quart d'heure.", "Too many profiles opened at once: try again in 15 minutes."), { status: 429 });
+  try {
+    const h = await historique(iuf);
+    if (h.chronos?.length && h.nom && /[A-Za-z]/.test(h.nom)) { enregistrerHistorique(iuf, h, { source: "recherche" }); n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND actif = 1 AND etoile IS NULL").get(iuf); }
+  } catch {}
+}
 const proprietaire = !!n && !!compte && lienValide(compte.id, iuf);
 if (!n || (n.masque && !proprietaire && !admin)) return new Response(null, { status: 404 });
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
@@ -229,7 +238,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             <span>{t("Partager", "Share")}</span>
           </button>
         </div>
-        <p class="surtitre">{n.annee} · {categorie(n.annee, n.sexe, saison, langue)}{periodeCAO ? ` · CAO ${periodeCAO}` : " · CA Orsay"}</p>
+        <p class="surtitre">{n.annee} · {categorie(n.annee, n.sexe, saison, langue)}{periodeCAO ? ` · CAO ${periodeCAO}` : n.club && n.club !== "CA ORSAY" ? ` · ${n.club}` : " · CA Orsay"}</p>
         <div class="profil__id">
           {photo ? <img class="profil__photo" src={photo} alt={t(`Photo de ${prenom}`, `Photo of ${prenom}`)} width="120" height="120" /> : null}
           <h1><span>{prenom}</span><span class="profil__nom">{nomDeFamille(n.nom)}</span></h1>

@@ -21,8 +21,9 @@ export async function rechercher(q) {
   let liste = [];
   try { liste = JSON.parse(brut); } catch { return []; }
   return liste.filter((x) => x.iuf).map((x) => {
-    const m = /^(.*?) \((\d{4})\) ([FM]) /.exec(x.ind) ?? [];
-    return { iuf: String(x.iuf), nom: m[1] ?? x.ind, annee: Number(m[2]) || null, sexe: m[3] ?? null, club: x.clb ?? "" };
+    // « NOM Prénom (2002) H FRA - CLUB » (H = homme, parfois M) ou « NOM Prénom » seul
+    const m = /^(.*?) \((\d{4})\) ([FMH])\b/.exec(x.ind) ?? [];
+    return { iuf: String(x.iuf), nom: m[1] ?? x.ind, annee: Number(m[2]) || null, sexe: m[3] === "H" ? "M" : m[3] ?? null, club: x.clb ?? "" };
   });
 }
 
