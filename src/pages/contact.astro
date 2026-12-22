@@ -3,6 +3,7 @@ export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
 import { faqThemesDe, permanenceDe } from "../data/club";
+import { vacancesEnCours } from "../data/vacances";
 import { langueDe, traducteur } from "../lib/i18n";
 import { SUJETS, emailValide, enregistrerMessage } from "../lib/contact.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe } from "../lib/auth.mjs";
@@ -11,6 +12,12 @@ const langue = langueDe(Astro);
 const t = traducteur(langue);
 const FAQ_THEMES = faqThemesDe(langue);
 const PERMANENCE = permanenceDe(langue);
+// Vacances scolaires (zone C) : bureau et permanence fermés, annoncé par une fenêtre à l'arrivée
+const vac = vacancesEnCours();
+const jourLong = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(langue === "en" ? "en-GB" : "fr-FR", { weekday: "long", day: "numeric", month: "long" });
+const dernierJour = vac ? new Date(new Date(`${vac.reprise}T12:00:00`).getTime() - 86400000).toISOString().slice(0, 10) : "";
+const nomVac = vac ? vac.nom[langue === "en" ? 1 : 0] : "";
+const nomMin = nomVac.charAt(0).toLowerCase() + nomVac.slice(1); // « vacances de Noël »
 // Libellés affichés des sujets ; la valeur envoyée reste le sujet français
 const SUJETS_EN: Record<string, string> = { "Inscriptions": "Registration", "Questions administratives": "Admin questions", "Jardin aquatique": "Water discovery", "École de natation": "Swimming school", "Natation course": "Competitive swimming", "Natation artistique": "Artistic swimming", "Natation loisir": "Leisure swimming", "Aquaform": "Aquaform", "Water-polo": "Water polo", "Devenir officiel": "Become an official", "Partenariat": "Partnership", "Don": "Donation", "Le site / mon compte": "The website / my account", "Autre": "Other" };
 const OPTIONS_SUJET = SUJETS.map((s: string) => ({ s, libelle: langue === "en" ? SUJETS_EN[s] ?? s : s, valeur: langue === "en" ? s : undefined }));
@@ -38,6 +45,7 @@ if (Astro.request.method === "POST") {
         <p><a class="lien-faq" href="#faq">{t("Voir d'abord les questions fréquentes ↓", "Check the frequently asked questions first ↓")}</a></p>
         <div class="carte">
           <h3>{t("Permanence", "Office hours")}</h3>
+          {vac ? <p class="ferme">🏖 {t(`Fermée pendant les ${nomMin}, réouverture le ${jourLong(vac.reprise)}.`, `Closed during the ${nomMin}, reopening on ${jourLong(vac.reprise)}.`)}</p> : null}
           <p><strong>{PERMANENCE.permanence}</strong><br />{PERMANENCE.lieu}</p>
           <h3>{t("Par écrit", "In writing")}</h3>
           <p>{t("Avec le formulaire : votre message arrive directement aux bénévoles, avec le bon sujet, et la réponse vous parvient par e-mail.", "With the form: your message goes straight to the volunteers, under the right subject, and the reply reaches you by email.")}</p>
@@ -89,8 +97,26 @@ if (Astro.request.method === "POST") {
       </div>
     </div>
   </section>
+  {vac ? (
+    <dialog class="vacances" id="vacances" data-cle={`cao-vacances-${vac.debut}`} aria-labelledby="vacances-titre">
+      <span class="vacances__ico" aria-hidden="true">🏖</span>
+      <h2 id="vacances-titre">{t("Bureau fermé pendant les vacances", "Office closed for the holidays")}</h2>
+      <p>{t(`C'est les ${nomMin} (zone C) : le bureau du club et la permanence sont fermés du ${jourLong(vac.debut)} au ${jourLong(dernierJour)} inclus.`, `It's the ${nomMin} (zone C): the club office and office hours are closed from ${jourLong(vac.debut)} to ${jourLong(dernierJour)} inclusive.`)}</p>
+      <p>{t(`Tu peux quand même nous écrire : les bénévoles répondront à partir du ${jourLong(vac.reprise)}.`, `You can still write to us: our volunteers will reply from ${jourLong(vac.reprise)}.`)}</p>
+      <form method="dialog"><button class="bouton" value="ok">{t("J'ai compris", "Got it")}</button></form>
+    </dialog>
+  ) : null}
 </Base>
 <script>
+  // Fenêtre « vacances » : une fois par période et par navigateur
+  const vacances = document.getElementById("vacances") as HTMLDialogElement | null;
+  if (vacances) {
+    const cle = vacances.dataset.cle!;
+    let vu = false; try { vu = localStorage.getItem(cle) === "1"; } catch {}
+    if (!vu) vacances.showModal();
+    vacances.addEventListener("close", () => { try { localStorage.setItem(cle, "1"); } catch {} });
+    vacances.addEventListener("click", (e) => { if (e.target === vacances) vacances.close(); });
+  }
   // Suggestions en direct pendant la saisie du message (tout se passe dans le navigateur, rien n'est envoyé)
   {
     const THEMES = JSON.parse(document.getElementById("faq-donnees")!.textContent!) as { id: string; titre: string; questions: { q: string; r: string }[] }[];
@@ -158,6 +184,15 @@ if (Astro.request.method === "POST") {
   });
 </script>
 <style>
+  .ferme { margin: .2rem 0 .6rem; padding: .5rem .8rem; background: rgba(255, 107, 87, .12); border-left: 3px solid var(--corail); color: var(--fort); font-size: .9rem; }
+  .vacances { max-width: 30rem; width: calc(100% - 2rem); padding: 2rem 2rem 1.6rem; border: 1px solid var(--trait-hex); border-top: 4px solid var(--soleil); border-radius: 4px; background: var(--surface); color: var(--texte); box-shadow: 0 40px 100px -30px rgba(0,0,0,.8); }
+  .vacances::backdrop { background: rgba(2, 6, 14, .7); backdrop-filter: blur(4px); }
+  .vacances[open] { animation: vac-in .45s var(--ressort); }
+  @keyframes vac-in { from { opacity: 0; transform: translateY(20px) scale(.97); } }
+  .vacances__ico { font-size: 2.4rem; }
+  .vacances h2 { font-family: var(--titre); font-style: italic; text-transform: uppercase; color: var(--fort); font-size: 1.6rem; line-height: 1.05; margin: .4rem 0 .8rem; }
+  .vacances p { margin: 0 0 .8rem; line-height: 1.55; }
+  .vacances form { margin-top: 1.2rem; }
   .contact { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; }
   .formulaire { display: grid; gap: 1rem; }
   .formulaire label { display: grid; gap: .4rem; font-weight: 700; color: var(--fort); }
