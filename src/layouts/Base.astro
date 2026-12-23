@@ -5,7 +5,8 @@ import AppliMobile from "../components/AppliMobile.astro";
 import "../styles/global.css";
 import { CLUB } from "../data/club";
 import { langueDe, traducteur } from "../lib/i18n";
-import { feteActive, particules } from "../lib/fetes.mjs";
+import { feteActive, particules, fetesDesactivees } from "../lib/fetes.mjs";
+import { compteCourant } from "../lib/auth.mjs";
 interface Props { titre?: string; description?: string; image?: string; nu?: boolean }
 const langue = langueDe(Astro);
 const t = traducteur(langue);
@@ -26,7 +27,9 @@ const NAV = [
 const NAV_PIED = [...NAV.slice(0, 5), { href: "/actualites", libelle: t("Actus", "News") }, { href: "/boutique", libelle: t("Boutique", "Shop") }, ...NAV.slice(5), { href: "/calendrier", libelle: t("Calendrier", "Calendar") }, { href: "/contact", libelle: "Contact" }];
 // Sélecteur de langue : lien absolu vers la version française (le middleware préfixe les liens relatifs en /en)
 // Thème festif (Noël, Halloween…) réglé dans la console ; ?fete=xxx pour un aperçu ; pas dans la console
-const fete = nu ? null : (feteActive(Astro.url.searchParams.get("fete")) as any);
+// (désactivés par le visiteur dans Mon espace, sauf aperçu demandé explicitement)
+const apercuFete = Astro.url.searchParams.get("fete");
+const fete = nu || (!apercuFete && fetesDesactivees((compteCourant(Astro.cookies) as any)?.id)) ? null : (feteActive(apercuFete) as any);
 const flocons = fete?.animations ? particules(fete) : [];
 // Clé de la fenêtre « une seule fois » : thème + année + message (un nouveau message la réaffiche)
 const feteCle = fete ? "cao-fete-" + fete.id + "-" + new Date().getFullYear() + "-" + [...String(fete.message)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36) : "";
@@ -115,7 +118,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
         {flocons.map((p) => <span style={`left:${p.x}%;--d:${p.d}s;--r:${p.r}s;--t:${p.t}rem;--o:${p.o}`}>{p.c}</span>)}
       </div>
     ) : null}
-    {flocons.length ? <script is:inline>try { if (localStorage.getItem("cao-fete-anim") === "0") document.documentElement.classList.add("fete-calme"); } catch {}</script> : null}
+    {fete ? <script is:inline>try { if (localStorage.getItem("cao-fete-anim") === "0") document.documentElement.classList.add("fete-calme"); if (localStorage.getItem("cao-fetes-off") === "1" && !/[?&]fete=/.test(location.search)) document.documentElement.classList.add("fetes-off"); } catch {}</script> : null}
     {fete ? (
       <dialog class="fete-pop" data-fete-pop data-cle={feteCle} data-apercu={fete.source === "apercu" ? "1" : undefined}>
         <div class="fete-pop__boite">
@@ -124,6 +127,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
           <div class="fete-pop__act">
             <button type="button" class="bouton bouton--soleil" data-fete-ok>{t("Merci !", "Thanks!")}</button>
             {flocons.length ? <button type="button" class="fete-pop__anim" data-fete-anim aria-pressed="true">{t("Couper les animations", "Turn off animations")}</button> : null}
+            <button type="button" class="fete-pop__anim" data-fetes-off>{t("Ne plus afficher les thèmes de fête", "Don't show holiday themes")}</button>
           </div>
         </div>
       </dialog>
@@ -395,6 +399,13 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
             b.addEventListener("click", function () { var calme = document.documentElement.classList.toggle("fete-calme"); try { localStorage.setItem("cao-fete-anim", calme ? "0" : "1"); } catch (e) {} lib(); });
             lib();
           }
+          var off = d.querySelector("[data-fetes-off]");
+          off.addEventListener("click", function () {
+            try { localStorage.setItem("cao-fetes-off", "1"); } catch (e) {}
+            fetch("/api/preferences", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fetes: false }) }).catch(function () {});
+            document.documentElement.classList.add("fetes-off"); fermer();
+          });
+          if (document.documentElement.classList.contains("fetes-off") && !apercu) return;
           if (!vu || apercu) setTimeout(function () { if (!document.querySelector("dialog[open]")) d.showModal(); }, 900);
         })();
       </script>
@@ -423,6 +434,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
   @keyframes fete-tombe { from { transform: translate3d(0, 0, 0) rotate(0); } 50% { transform: translate3d(2.5rem, 55vh, 0) rotate(180deg); } to { transform: translate3d(-1rem, 110vh, 0) rotate(360deg); } }
   @keyframes fete-monte { from { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(-2rem, -55vh, 0); } to { transform: translate3d(1rem, -110vh, 0); opacity: 0; } }
   .fete-calme .fete-particules { display: none; }
+  .fetes-off .fete-particules, .fetes-off .marque__fete { display: none; }
   @media (prefers-reduced-motion: reduce) { .fete-particules { display: none; } .fete-pop__anim { display: none; } .fete-pop[open], .fete-pop__emoji { animation: none; } }
   @media (max-width: 600px) { .fete-particules span:nth-child(n+9) { display: none; } }
   /* Téléphone : l'en-tête (logo) s'efface quand on descend dans la page, revient quand on remonte */

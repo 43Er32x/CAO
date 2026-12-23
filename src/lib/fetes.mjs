@@ -70,3 +70,8 @@ export function particules(f, n = 14) {
     return { c: f.particules[i % f.particules.length], x: (i * 61 + 7) % 100, d: 9 + (h % 9), r: -((i * 37) % 17), t: 0.7 + (h % 5) * 0.15, o: 0.35 + (h % 4) * 0.12 };
   });
 }
+
+// ——— Préférence du visiteur connecté : thèmes de fête désactivés ———
+try { db.exec("ALTER TABLE comptes ADD COLUMN fetes_off INTEGER NOT NULL DEFAULT 0"); } catch {}
+export const fetesDesactivees = (compteId) => !!compteId && !!db.prepare("SELECT fetes_off FROM comptes WHERE id = ?").get(compteId)?.fetes_off;
+export const reglerFetesCompte = (compteId, actives) => db.prepare("UPDATE comptes SET fetes_off = ? WHERE id = ?").run(actives ? 0 : 1, compteId);
