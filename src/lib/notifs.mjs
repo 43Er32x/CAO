@@ -50,10 +50,13 @@ export function clesVapid() {
 
 const themesValides = (t) => [...new Set((Array.isArray(t) ? t : []).filter((x) => x in THEMES))];
 
+/** Seuls les services de notification des navigateurs sont acceptés (sinon le serveur enverrait des requêtes vers n'importe quelle adresse) */
+const PUSH_HOTES = ["fcm.googleapis.com", "android.googleapis.com", ".push.apple.com", ".push.services.mozilla.com", ".notify.windows.com"];
+const serviceDePush = (e) => { try { const u = new URL(e); return u.protocol === "https:" && !u.port && PUSH_HOTES.some((h) => h.startsWith(".") ? u.hostname.endsWith(h) : u.hostname === h); } catch { return false; } };
 /** Enregistre (ou met à jour) un abonnement du navigateur */
 export function abonner(sub, themes, compteId = null) {
   const e = String(sub?.endpoint ?? ""), p = String(sub?.keys?.p256dh ?? ""), a = String(sub?.keys?.auth ?? "");
-  if (!/^https:\/\/[^\s]{10,900}$/.test(e) || !/^[\w-]{40,200}$/.test(p) || !/^[\w-]{10,100}$/.test(a)) throw new Error("abonnement invalide");
+  if (!/^https:\/\/[^\s]{10,900}$/.test(e) || !serviceDePush(e) || !/^[\w-]{40,200}$/.test(p) || !/^[\w-]{10,100}$/.test(a)) throw new Error("abonnement invalide");
   const t = themesValides(themes);
   if (!t.length) throw new Error("aucun thème");
   db.prepare(`INSERT INTO abonnements (endpoint, p256dh, auth, themes, compte_id) VALUES (?, ?, ?, ?, ?)

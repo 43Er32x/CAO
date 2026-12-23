@@ -34,9 +34,11 @@ if (Astro.request.method === "POST") {
   else if (tropDEssais(`${mode}:${ipDe(Astro.request, Astro.clientAddress)}`)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
   else if (secours) {
     // Appareil perdu : email + code de secours (usage unique) ; la sécurité est ensuite ouverte pour ajouter un nouvel appareil
-    const c = db.prepare("SELECT id FROM comptes WHERE email = ?").get(email) as any;
+    const c = db.prepare("SELECT id, hash FROM comptes WHERE email = ?").get(email) as any;
+    // Compte à mot de passe : le mot de passe est exigé en plus du code de secours
+    const mdpOk = !c?.hash?.startsWith("scrypt$") || verifierMotDePasse(String(f.get("mdp") ?? ""), c.hash);
     if (tropDEssais(`secours:${email}`, 5)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
-    else if (c && utiliserCodeSecours(c.id, String(f.get("code") ?? ""))) {
+    else if (c && mdpOk && utiliserCodeSecours(c.id, String(f.get("code") ?? ""))) {
       // Second contrôle : code envoyé à l'adresse e-mail du compte
       if (mailDisponible()) {
         const code = etapeMail(Astro.cookies, c.id, "/compte/securite?secours=1");
@@ -44,10 +46,10 @@ if (Astro.request.method === "POST") {
         return Astro.redirect("/compte/confirmation", 303);
       }
       ouvrirSession(Astro.cookies, c.id);
-      deverrouiller(Astro.cookies);
+      // Pas d'ouverture automatique de la sécurité : un autre code de secours la déverrouille au besoin
       await alerteSecurite(c.id, "code_utilise", { restants: facteurs(c.id).codes });
       return Astro.redirect("/compte/securite?secours=1", 303);
-    } else erreur = "Email ou code de secours incorrect (ou déjà utilisé).";
+    } else erreur = "Identifiants ou code de secours incorrects (ou code déjà utilisé).";
   }
   else if (mode === "creer") {
     if (!EMAIL.test(email)) erreur = "Cet email n'a pas l'air valide.";
@@ -62,8 +64,7 @@ if (Astro.request.method === "POST") {
   } else {
     const c = db.prepare("SELECT id, hash FROM comptes WHERE email = ?").get(email);
     if (c && verifierMotDePasse(mdp, c.hash)) return Astro.redirect(apresMotDePasse(Astro.cookies, c.id, retour), 303);
-    if (c && !c.hash) erreur = "Ce compte se connecte avec Google, Apple, Microsoft ou Facebook (ou une passkey), sans mot de passe.";
-    else erreur = "Email ou mot de passe incorrect.";
+    erreur = "Email ou mot de passe incorrect. (Compte créé avec Google ou une passkey ? Utilise le bouton correspondant.)";
   }
 }
 const lien = (m: string) => "/compte" + (m === "creer" ? "?mode=creer" : "") + (retour !== "/compte/nageurs" ? (m === "creer" ? "&" : "?") + "retour=" + encodeURIComponent(retour) : "");
@@ -119,6 +120,7 @@ const ssoNoms = sso.map((f: any) => f.nom).join(", ").replace(/, ([^,]*)$/, " ou
                 <input type="hidden" name="mode" value="secours" />
                 {erreur && secours ? <p class="erreur" role="alert">{erreur}</p> : null}
                 <label>Email du compte<input name="email" type="email" autocomplete="email" required /></label>
+                <label>Mot de passe <small>(si ton compte en a un)</small><input name="mdp" type="password" autocomplete="current-password" /></label>
                 <label>Code de secours<input name="code" autocomplete="off" placeholder="xxxx-xxxx" required class="code" /></label>
                 <p class="note">Chaque code ne sert qu'une fois. Un code de confirmation te sera ensuite envoyé par e-mail. Une fois connecté, ajoute un nouvel appareil et retire celui perdu dans Sécurité.</p>
                 <button class="bouton bouton--contour" type="submit">Me connecter avec ce code <span class="fleche">→</span></button>

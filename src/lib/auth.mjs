@@ -73,11 +73,13 @@ db.exec(`CREATE TABLE IF NOT EXISTS acces_console (
   ajoute_par TEXT, cree_le TEXT NOT NULL DEFAULT (datetime('now'))
 )`);
 export const roleEnBase = (compteId) => db.prepare("SELECT role FROM acces_console WHERE compte_id = ?").get(compteId)?.role ?? null;
-export const estAdmin = (compte) => !!compte && (adminServeur(compte.email) || roleEnBase(compte.id) === "admin");
+/** E-mail prouvé (Google/Apple, code envoyé par e-mail, ou accès console accordé avant la vérification) : condition pour tout rôle console */
+export const emailVerifie = (compte) => !!compte && (compte.email_verifie !== undefined ? !!compte.email_verifie : !!db.prepare("SELECT email_verifie FROM comptes WHERE id = ?").get(compte.id)?.email_verifie);
+export const estAdmin = (compte) => !!compte && emailVerifie(compte) && (adminServeur(compte.email) || roleEnBase(compte.id) === "admin");
 export function compteCourant(cookies) {
   const j = cookies.get(COOKIE)?.value;
   if (!j) { if (cookies.get(INDICE)) try { cookies.delete(INDICE, { path: "/" }); } catch {} return null; }
-  const c = db.prepare("SELECT c.id, c.email, c.prenom FROM sessions s JOIN comptes c ON c.id = s.compte_id WHERE s.jeton = ? AND s.expire_le > datetime('now')").get(hacher(j)) ?? null;
+  const c = db.prepare("SELECT c.id, c.email, c.prenom, c.email_verifie FROM sessions s JOIN comptes c ON c.id = s.compte_id WHERE s.jeton = ? AND s.expire_le > datetime('now')").get(hacher(j)) ?? null;
   try {
     if (c && !cookies.get(INDICE)) poserIndice(cookies, c.prenom); // sessions ouvertes avant l'indice
     if (!c && cookies.get(INDICE)) cookies.delete(INDICE, { path: "/" });
@@ -92,14 +94,18 @@ export function origineValide(request) {
   try { return new URL(o).host === (request.headers.get("x-forwarded-host") ?? request.headers.get("host")); } catch { return false; }
 }
 
-/** Limite simple en mémoire : n essais par clé et par quart d'heure. */
-const essais = new Map();
+/** Limite : n essais par clé et par quart d'heure, gardée en base (survit aux redémarrages), purgée au fil de l'eau. */
+db.exec("CREATE TABLE IF NOT EXISTS essais (cle TEXT PRIMARY KEY, t INTEGER NOT NULL, n INTEGER NOT NULL)");
+let dernierePurge = 0;
 export function tropDEssais(cle, max = 8) {
-  const now = Date.now(), e = essais.get(cle);
-  if (!e || now - e.t > 15 * 60_000) { essais.set(cle, { t: now, n: 1 }); return false; }
-  e.n++;
-  return e.n > max;
+  const now = Date.now(), k = String(cle).slice(0, 200);
+  if (now - dernierePurge > 60_000) { dernierePurge = now; db.prepare("DELETE FROM essais WHERE t < ?").run(now - 15 * 60_000); }
+  const e = db.prepare("SELECT t, n FROM essais WHERE cle = ?").get(k);
+  if (!e || now - e.t > 15 * 60_000) { db.prepare("INSERT OR REPLACE INTO essais (cle, t, n) VALUES (?, ?, 1)").run(k, now); return false; }
+  db.prepare("UPDATE essais SET n = n + 1 WHERE cle = ?").run(k);
+  return e.n + 1 > max;
 }
+
 export const ipDe = (request, clientAddress) => request.headers.get("cf-connecting-ip") ?? clientAddress ?? "?";
 
 /* ───────────── Seconds facteurs ───────────── */
@@ -196,15 +202,19 @@ export const desactiverTotp = (compteId) => db.prepare("UPDATE comptes SET totp 
 
 /* Codes de secours : 10 codes à usage unique, montrés une seule fois, seule l'empreinte est gardée. */
 const normCode = (s) => String(s ?? "").toLowerCase().replace(/[^a-z2-7]/g, "");
+// Empreinte des codes de secours : HMAC avec une clé du serveur (une copie de la base seule ne permet pas de les retrouver)
+const empreinteCode = (compteId, c) => { const k = cleMfa(); return k ? "h1$" + createHmac("sha256", k).update(`${compteId}:${normCode(c)}`).digest("hex") : hacher(normCode(c)); };
 export function nouveauxCodesSecours(compteId) {
   const codes = Array.from({ length: 10 }, () => base32(randomBytes(5)).toLowerCase().replace(/(.{4})(.{4})/, "$1-$2"));
   db.prepare("DELETE FROM codes_secours WHERE compte_id = ?").run(compteId);
   const ins = db.prepare("INSERT INTO codes_secours (compte_id, empreinte) VALUES (?, ?)");
-  for (const c of codes) ins.run(compteId, hacher(normCode(c)));
+  for (const c of codes) ins.run(compteId, empreinteCode(compteId, c));
   return codes;
 }
 export function utiliserCodeSecours(compteId, code) {
-  return db.prepare("UPDATE codes_secours SET utilise_le = datetime('now') WHERE compte_id = ? AND empreinte = ? AND utilise_le IS NULL").run(compteId, hacher(normCode(code))).changes === 1;
+  const maj = db.prepare("UPDATE codes_secours SET utilise_le = datetime('now') WHERE compte_id = ? AND empreinte = ? AND utilise_le IS NULL");
+  // Nouvelle empreinte (HMAC), ou ancienne (SHA-256) pour les codes générés avant
+  return maj.run(compteId, empreinteCode(compteId, code)).changes === 1 || maj.run(compteId, hacher(normCode(code))).changes === 1;
 }
 
 /* Défis à usage unique (passkeys), gardés en mémoire 5 minutes, reliés au navigateur par le cookie cao_defi. */
@@ -278,4 +288,44 @@ export function verifierCodeMail(cookies, code) {
   const ok = /^\d{6}$/.test(String(code ?? "").replace(/\s/g, "")) && timingSafeEqual(Buffer.from(hacher(String(code).replace(/\s/g, ""))), Buffer.from(e.code));
   if (!ok) { db.prepare("UPDATE etapes SET essais = essais + 1 WHERE jeton = ?").run(hacher(j)); if (e.essais + 1 >= 5) db.prepare("DELETE FROM etapes WHERE jeton = ?").run(hacher(j)); }
   return ok;
+}
+
+// ——— E-mail vérifié ———
+try { db.exec("ALTER TABLE comptes ADD COLUMN email_verifie INTEGER NOT NULL DEFAULT 0"); } catch {}
+db.exec("CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL)");
+if (!db.prepare("SELECT 1 FROM reglages WHERE cle = 'email_verifie_init'").get()) {
+  // Adresse prouvée par Google ou Apple ; accès console déjà accordés par un responsable : conservés
+  db.exec(`UPDATE comptes SET email_verifie = 1 WHERE EXISTS (SELECT 1 FROM identites i WHERE i.compte_id = comptes.id AND i.fournisseur IN ('google', 'apple') AND lower(i.email) = lower(comptes.email))
+    OR id IN (SELECT compte_id FROM acces_console)`);
+  db.prepare("INSERT OR REPLACE INTO reglages (cle, valeur) VALUES ('email_verifie_init', datetime('now'))").run();
+}
+export const marquerEmailVerifie = (compteId) => db.prepare("UPDATE comptes SET email_verifie = 1 WHERE id = ?").run(compteId);
+/** Code de vérification d'e-mail (compte connecté) : 6 chiffres, 30 minutes */
+export function codeVerifEmail(compteId) {
+  const code = String(randomBytes(4).readUInt32BE(0) % 1000000).padStart(6, "0");
+  db.prepare("DELETE FROM etapes WHERE compte_id = ? AND nature = 'verif'").run(compteId);
+  db.prepare("INSERT INTO etapes (jeton, compte_id, nature, expire_le, code) VALUES (?, ?, 'verif', datetime('now', '+30 minutes'), ?)").run(hacher(randomBytes(32).toString("base64url")), compteId, hacher(code));
+  return code;
+}
+export function confirmerEmail(compteId, code) {
+  const c = String(code ?? "").replace(/\s/g, "");
+  if (!/^\d{6}$/.test(c)) return false;
+  const e = db.prepare("SELECT jeton FROM etapes WHERE compte_id = ? AND nature = 'verif' AND code = ? AND expire_le > datetime('now')").get(compteId, hacher(c));
+  if (!e) return false;
+  db.prepare("DELETE FROM etapes WHERE jeton = ?").run(e.jeton);
+  marquerEmailVerifie(compteId);
+  return true;
+}
+/** Ferme toutes les autres sessions du compte (après retrait d'un moyen de connexion) */
+export function fermerAutresSessions(cookies, compteId) {
+  const j = cookies.get(COOKIE)?.value;
+  return db.prepare("DELETE FROM sessions WHERE compte_id = ? AND jeton <> ?").run(compteId, j ? hacher(j) : "").changes;
+}
+/** Efface tous les moyens de connexion d'un compte non vérifié (rattachement par un fournisseur qui prouve l'adresse) */
+export function reinitialiserAcces(compteId) {
+  db.prepare("UPDATE comptes SET hash = '', totp = NULL, totp_pas = NULL WHERE id = ?").run(compteId);
+  db.prepare("DELETE FROM passkeys WHERE compte_id = ?").run(compteId);
+  db.prepare("DELETE FROM codes_secours WHERE compte_id = ?").run(compteId);
+  db.prepare("DELETE FROM sessions WHERE compte_id = ?").run(compteId);
+  try { db.prepare("DELETE FROM mcp_jetons WHERE compte_id = ?").run(compteId); } catch {}
 }

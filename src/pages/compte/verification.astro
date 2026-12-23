@@ -28,7 +28,6 @@ if (Astro.request.method === "POST") {
   }
   else if (type === "totp" ? verifierTotp(etape.compte_id, code) : utiliserCodeSecours(etape.compte_id, code)) {
     terminerEtape(Astro.cookies, etape.compte_id);
-    if (type === "secours") deverrouiller(Astro.cookies);
     if (type === "secours") await alerteSecurite(etape.compte_id, "code_utilise", { restants: facteurs(etape.compte_id).codes });
     return Astro.redirect(type === "secours" ? "/compte/securite?secours=1" : retourSur(etape.retour), 303);
   } else erreur = type === "totp" ? "Code incorrect ou déjà utilisé. Attends le suivant et réessaie." : "Code de secours incorrect ou déjà utilisé.";

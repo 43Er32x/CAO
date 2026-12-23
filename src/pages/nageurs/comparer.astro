@@ -169,7 +169,7 @@ Astro.response.headers.set("Cache-Control", A && B ? "no-cache" : "no-cache");
               </div>
               <p class="aide"><span class="pastille a"></span>{donnees.noms[0]} <span class="pastille b"></span>{donnees.noms[1]} · {t("toutes leurs courses selon leur âge le jour de la course. Plus haut = plus rapide.", "all their races by age on race day. Higher = faster.")}</p>
               <figure><svg id="cmp-svg" role="img" aria-label={t("Progression comparée par âge", "Compared progress by age")}></svg></figure>
-              <script type="application/json" id="cmp-donnees" set:html={JSON.stringify(donnees)}></script>
+              <script type="application/json" id="cmp-donnees" set:html={JSON.stringify(donnees).replace(/</g, "\\u003c")}></script>
             </div>
           ) : null}
         </>

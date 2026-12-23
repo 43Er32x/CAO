@@ -53,7 +53,7 @@ const resume = Object.fromEntries(cles.map((k) => {
       <svg id="prog-svg" role="img" aria-label={t("Courbe de progression", "Progress chart")}></svg>
       <figcaption id="prog-resume"></figcaption>
     </figure>
-    <script type="application/json" id="prog-donnees" set:html={JSON.stringify({ groupes, resume })}></script>
+    <script type="application/json" id="prog-donnees" set:html={JSON.stringify({ groupes, resume }).replace(/</g, "\\u003c")}></script>
   </div>
 ) : <p class="vide">{t("Pas encore de chrono enregistré : l'historique arrive à la prochaine mise à jour.", "No times recorded yet: the history arrives with the next update.")}</p>}
 <script>

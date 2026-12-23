@@ -25,7 +25,6 @@ if (Astro.request.method === "POST") {
   else if (verifierCodeMail(Astro.cookies, f.get("code"))) {
     fermerEtape(Astro.cookies);
     ouvrirSession(Astro.cookies, etape.compte_id);
-    deverrouiller(Astro.cookies);
     await alerteSecurite(etape.compte_id, "code_utilise", { restants: facteurs(etape.compte_id).codes });
     return Astro.redirect("/compte/securite?secours=1", 303);
   } else erreur = etapeCourante(Astro.cookies) ? "Code incorrect." : "Trop d'erreurs : recommence la connexion avec un autre code de secours.";

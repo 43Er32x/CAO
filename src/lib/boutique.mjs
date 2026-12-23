@@ -145,7 +145,11 @@ export const euros = (c) => (c / 100).toLocaleString("fr-FR", { style: "currency
 export const reference = () => `CMD-${new Date().getFullYear().toString().slice(2)}-${randomBytes(3).toString("hex").toUpperCase()}`;
 
 /** Crée une commande à partir d'un panier [{id, taille, quantite}] : prix et disponibilités recalculés côté serveur. */
+export const MAX_COMMANDES_A_PAYER = 2;
 export function creerCommande(compteId, panier) {
+  // Limite les réservations non payées (chaque commande à payer bloque du stock pendant 7 jours)
+  if (db.prepare("SELECT COUNT(*) n FROM commandes WHERE compte_id = ? AND statut = 'a_payer'").get(compteId).n >= MAX_COMMANDES_A_PAYER)
+    throw new Error(`Tu as déjà ${MAX_COMMANDES_A_PAYER} commandes en attente de paiement : règle-les ou annule-les avant d'en passer une nouvelle.`);
   const lignes = [], demande = new Map();
   for (const l of Array.isArray(panier) ? panier.slice(0, 30) : []) {
     const p = db.prepare("SELECT * FROM produits WHERE id = ? AND actif = 1").get(Number(l.id));

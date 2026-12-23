@@ -91,7 +91,7 @@ if (Astro.request.method === "POST") {
       )}
     </div>
   </section>
-  <script type="application/json" id="faq-donnees" set:html={JSON.stringify(FAQ_THEMES.map((t) => ({ id: t.id, titre: t.titre, questions: t.questions })))} />
+  <script type="application/json" id="faq-donnees" set:html={JSON.stringify(FAQ_THEMES.map((t) => ({ id: t.id, titre: t.titre, questions: t.questions }))).replace(/</g, "\\u003c")} />
   <section class="section" id="faq">
     <div class="conteneur">
       <span class="surtitre">{t("Questions fréquentes", "Frequently asked questions")}</span>

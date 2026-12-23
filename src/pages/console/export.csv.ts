@@ -4,7 +4,7 @@ import { compteCourant, estAdmin } from "../../lib/auth.mjs";
 import { STATUTS } from "../../lib/inscriptions.mjs";
 export const prerender = false;
 const BOM = String.fromCharCode(0xfeff);
-const cel = (v: unknown) => { const s = String(v ?? ""); return /[";\n]|^[=+\-@]/.test(s) ? `"${s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : s; };
+const cel = (v: unknown) => { const s = String(v ?? ""); return /[";\n\r]|^[=+\-@\t\r]/.test(s) ? `"${s.replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"` : s; };
 export const GET: APIRoute = ({ cookies, url }) => {
   const compte = compteCourant(cookies);
   if (!estAdmin(compte)) return new Response("Interdit", { status: 403 });

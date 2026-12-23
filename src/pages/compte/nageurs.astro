@@ -5,7 +5,8 @@ import Abonnement from "../../components/Abonnement.astro";
 import MesMessages from "../../components/MesMessages.astro";
 import { repondreMembre } from "../../lib/contact.mjs";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
-import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs } from "../../lib/auth.mjs";
+import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs, confirmationRequise, codeVerifEmail, confirmerEmail } from "../../lib/auth.mjs";
+import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
 import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
 import { liaisonsDuCompte, qrDemande, demanderMaFiche, profilDe, majProfil, urlStrava, pseudoInstagram, bioPropre, ageDe } from "../../lib/liaisons.mjs";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
@@ -94,10 +95,23 @@ if (Astro.request.method === "POST") {
   } else if (action === "mcp-suppr") {
     supprimerJeton(compte.id, f.get("id"));
     message = "Clé révoquée : l'assistant IA qui l'utilisait n'a plus accès.";
+  } else if (action === "verif-envoyer") {
+    if (tropDEssais(`verif-mail:${compte.id}`, 3)) erreur = "Trop d'envois. Réessaie dans un quart d'heure.";
+    else if (!mailDisponible()) erreur = "L'envoi d'e-mails n'est pas encore disponible sur le site : relie plutôt ton compte Google ou Apple (Sécurité).";
+    else { const code = codeVerifEmail(compte.id); message = (await envoyerMail({ a: compte.email, sujet: "Vérifie ton adresse e-mail · CAO Natation", texte: `Bonjour,\n\nTon code de vérification CAO Natation (valable 30 minutes) :\n\n    ${code}\n\nSaisis-le dans Mon espace → Compte.\n\nCAO Natation` })) ? "Code envoyé : regarde ta boîte mail." : "L'e-mail n'a pas pu partir, réessaie."; }
+  } else if (action === "verif-code") {
+    if (tropDEssais(`verif-code:${compte.id}`, 6)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+    else if (confirmerEmail(compte.id, f.get("code"))) { message = "Adresse e-mail vérifiée ✓"; (compte as any).email_verifie = 1; }
+    else erreur = "Code incorrect ou expiré.";
   } else if (action === "supprimer-compte") {
+    // Action irréversible : identité confirmée (second facteur) et confirmation écrite
+    if (String(f.get("confirmer") ?? "").trim().toUpperCase() !== "SUPPRIMER") { erreur = "Tape SUPPRIMER pour confirmer la suppression."; }
+    else if (confirmationRequise(Astro.cookies, compte.id)) { erreur = "Confirme d'abord ton identité dans Sécurité (passkey ou code), puis reviens supprimer ton compte."; }
+    else {
     fermerSession(Astro.cookies);
     db.prepare("DELETE FROM comptes WHERE id = ?").run(compte.id);
     return Astro.redirect("/compte?supprime=1", 303);
+    }
   }
 } else if (q.length >= 4) {
   if (tropDEssais(`rch:${ipDe(Astro.request, Astro.clientAddress)}`, 30)) erreur = "Trop de recherches, réessaie dans quelques minutes.";
@@ -340,20 +354,31 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
           <ol>
             <li><b>Claude Code</b> : <code>claude mcp add --transport http cao-natation {URL_MCP} --header "Authorization: Bearer TA_CLE"</code></li>
             <li><b>Cursor, Claude Desktop, VS Code…</b> : colle la configuration ci-dessus dans le fichier de serveurs MCP (adresse + en-tête <code>Authorization: Bearer TA_CLE</code>).</li>
-            <li><b>Applis sans champ d'en-tête</b> (connecteur personnalisé de claude.ai, ChatGPT, Le Chat) : colle l'adresse avec la clé en paramètre : <code>{URL_MCP}?cle=TA_CLE</code>, sans authentification.</li>
+            <li><b>Applis sans champ d'en-tête</b> (connecteur personnalisé de claude.ai, ChatGPT, Le Chat) : colle l'adresse avec la clé en paramètre : <code>{URL_MCP}?cle=TA_CLE</code>, sans authentification. ⚠️ La clé apparaît alors dans l'adresse (historique, journaux) : réserve cette méthode aux applis qui l'exigent, et révoque la clé au moindre doute.</li>
           </ol>
           <p>Ce que l'assistant peut lire : tes temps et ceux des nageurs du club présents sur le site (données publiques FFN), tes nageurs suivis et les records du club. Il ne peut rien modifier, et n'a accès ni à ton e-mail ni à ton mot de passe. Tu peux révoquer une clé à tout moment.</p>
         </details>
       </div>
       <div class="panneau compte-p" data-panneau="compte">
         <h2>Mon compte.</h2>
-        <dl class="compte-infos"><dt>E-mail</dt><dd>{compte.email}</dd></dl>
+        <dl class="compte-infos"><dt>E-mail</dt><dd>{compte.email} {(compte as any).email_verifie ? <span class="verif-ok">✓ vérifiée</span> : <span class="verif-non">non vérifiée</span>}</dd></dl>
+        {!(compte as any).email_verifie ? (
+          <div class="verif-bloc">
+            <p>Vérifie ton adresse : c'est nécessaire pour recevoir un accès à la console, et ça protège ton compte.{mailDisponible() ? "" : " Le plus simple : relie ton compte Google ou Apple dans Sécurité."}</p>
+            {mailDisponible() ? (
+              <div class="verif-f">
+                <form method="post"><input type="hidden" name="action" value="verif-envoyer" /><button class="bouton bouton--contour" type="submit">✉️ M'envoyer un code</button></form>
+                <form method="post" class="verif-code"><input type="hidden" name="action" value="verif-code" /><input name="code" inputmode="numeric" maxlength="7" placeholder="Code reçu" required /><button class="bouton bouton--soleil" type="submit">Vérifier</button></form>
+              </div>
+            ) : <a class="bouton bouton--contour" href="/compte/securite">🔗 Relier Google ou Apple</a>}
+          </div>
+        ) : null}
         <div class="compte-liens">
           {roleCompte ? <a class="tuile-c" href="/console"><b>🗂 Console du club</b><span>{roleCompte === "admin" ? "Responsable" : "Entraîneur"}</span></a> : null}
           <a class="tuile-c" href="/compte/securite"><b>🔐 Sécurité</b><span>{secu.passkeys ? `${secu.passkeys} passkey${secu.passkeys > 1 ? "s" : ""}` : secu.totp ? "Appli d'authentification" : "Passkeys, comptes reliés"}{secu.identites ? ` · ${secu.identites} compte${secu.identites > 1 ? "s" : ""} relié${secu.identites > 1 ? "s" : ""}` : ""}</span></a>
         </div>
         <form method="post" action="/compte/deconnexion"><button class="bouton bouton--contour" type="submit">Se déconnecter</button></form>
-        <details class="danger"><summary>Supprimer mon compte</summary><form method="post"><input type="hidden" name="action" value="supprimer-compte" /><p>Ton compte, ta liste de suivi et la liaison de ta fiche seront effacés immédiatement.</p><button class="bouton bouton--contour" type="submit">Supprimer définitivement</button></form></details>
+        <details class="danger"><summary>Supprimer mon compte</summary><form method="post" class="suppr-f"><input type="hidden" name="action" value="supprimer-compte" /><p>Ton compte, ta liste de suivi et la liaison de ta fiche seront effacés immédiatement.{secu.mfa ? " Il faut d'abord confirmer ton identité dans Sécurité." : ""}</p><label>Tape <b>SUPPRIMER</b> pour confirmer<input name="confirmer" autocomplete="off" required /></label><button class="bouton bouton--contour" type="submit">Supprimer définitivement</button></form></details>
       </div>
       </div>
       </div>
@@ -373,6 +398,10 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
   .compte-liens { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .8rem; margin-bottom: 1.5rem; max-width: 40rem; }
   .tuile-c { display: grid; gap: .25rem; padding: 1rem 1.2rem; background: var(--surface); border: 1px solid var(--trait); text-decoration: none; color: var(--fort); } .tuile-c:hover { border-color: var(--soleil); } .tuile-c span { color: var(--doux); font-size: .85rem; }
   .compte-p .danger { margin-top: 2rem; }
+  .verif-ok { color: #3ddc84; font-size: .8rem; font-weight: 700; margin-left: .4rem; } .verif-non { color: var(--corail); font-size: .8rem; font-weight: 700; margin-left: .4rem; }
+  .verif-bloc { display: grid; gap: .7rem; margin: 0 0 1.5rem; padding: 1rem 1.1rem; border: 1px dashed var(--trait-hex); border-radius: 6px; max-width: 40rem; } .verif-bloc p { margin: 0; color: var(--doux); font-size: .9rem; }
+  .verif-f { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; } .verif-code { display: flex; gap: .5rem; } .verif-code input { width: 8rem; font: 1rem var(--chrono); padding: .55rem .7rem; background: var(--nuit, #06080c); color: var(--fort); border: 1px solid var(--trait); }
+  .suppr-f { display: grid; gap: .6rem; max-width: 26rem; margin-top: .6rem; } .suppr-f label { display: grid; gap: .3rem; font-size: .85rem; } .suppr-f input { padding: .55rem .7rem; background: var(--nuit, #06080c); color: var(--fort); border: 1px solid var(--trait); font: inherit; }
   .esp { padding-top: 2.5rem; }
   .mes > * { min-width: 0; }
   @media (max-width: 900px) { .mes { grid-template-columns: minmax(0, 1fr) !important; } }

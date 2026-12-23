@@ -20,12 +20,20 @@ const ref = String(Astro.params.ref);
 const jeton = Astro.url.searchParams.get("t") ?? "";
 const charger = () => db.prepare(`SELECT c.*, co.email FROM commandes c JOIN comptes co ON co.id = c.compte_id WHERE c.reference = ?`).get(ref) as any;
 let c = charger();
+// Paiement par carte en mode démonstration : aucun argent reçu, il faut encaisser au comptoir
+const demo = (x: any) => String(x?.paiement ?? "").includes("(démo)") && !String(x?.paiement ?? "").includes("encaissé au retrait");
 let ok = "", erreur = "";
 if (!c || !c.jeton || c.jeton !== jeton) erreur = "QR code invalide ou expiré : vérifie la référence dans la console.";
-else if (c.statut === "prete" && Astro.request.method === "GET") {
-  try { c = remettre(c.id, qui.id); ok = "Remise validée"; await notifierCommande(c.id, "retiree"); c = charger(); } catch (e) { erreur = (e as Error).message; }
-} else if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+else if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
+  // Remise confirmée par un clic (jamais sur simple ouverture du lien : aperçus et préchargements ne remettent rien)
+  if (String(f.get("action")) === "remettre" && c.statut === "prete") {
+    try {
+      const enDemo = demo(c);
+      if (enDemo) db.prepare("UPDATE commandes SET paiement = paiement || ' · encaissé au retrait' WHERE id = ?").run(c.id);
+      remettre(c.id, qui.id); ok = enDemo ? `Encaissé (${euros(c.total)}) et remis` : "Remise validée"; await notifierCommande(c.id, "retiree"); c = charger();
+    } catch (e) { erreur = (e as Error).message; }
+  }
   if (String(f.get("action")) === "encaisser" && c.statut === "a_payer") {
     try { remettre(c.id, qui.id, { encaisser: true }); ok = `Encaissé (${euros(c.total)}) et remis`; await notifierCommande(c.id, "retiree"); c = charger(); } catch (e) { erreur = (e as Error).message; }
   }
@@ -49,6 +57,13 @@ const quand = (d: string) => new Date(d + "Z").toLocaleString("fr-FR", { dateSty
           {c.statut === "payee" ? <p class="r r--ko">⏳ Payée mais en attente de stock : un article manque, la commande n'est pas encore prête.</p> : null}
           <p class="client">{fiche ? <a href={`/nageurs/${fiche.iuf}`}>🏊 {fiche.nom}</a> : c.email} · {euros(c.total)} · <span class="pastille">{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</span></p>
           <ul class="articles">{lignes.map((l) => <li><b>{l.quantite} ×</b> {l.nom}{l.taille ? <span> · taille {l.taille}</span> : null}</li>)}</ul>
+          {c.statut === "prete" ? (
+            <form method="post" class="encaisser">
+              <input type="hidden" name="action" value="remettre" />
+              {demo(c) ? <p class="r r--ko">⚠️ Payée en <b>mode démonstration</b> : aucun argent n'a été reçu. Encaisse <b>{euros(c.total)}</b> (chèque ou espèces) avant de remettre.</p> : <p>Payée : vérifie les articles, puis valide la remise.</p>}
+              <button class="bouton bouton--soleil" type="submit">{demo(c) ? "Encaissé et remis" : "✅ Valider la remise"}</button>
+            </form>
+          ) : null}
           {c.statut === "a_payer" ? (
             <form method="post" class="encaisser">
               <input type="hidden" name="action" value="encaisser" />

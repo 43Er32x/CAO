@@ -9,7 +9,7 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import BoutonsSSO from "../../components/BoutonsSSO.astro";
 import { db } from "../../lib/db.mjs";
-import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, retourSur, verifierMotDePasse, changerMotDePasse, verifierTotp, utiliserCodeSecours, confirmationRequise, deverrouiller, reverrouiller, finDeverrouillage, DUREE_DEVERROUILLAGE_MIN } from "../../lib/auth.mjs";
+import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, retourSur, verifierMotDePasse, changerMotDePasse, verifierTotp, utiliserCodeSecours, confirmationRequise, deverrouiller, reverrouiller, finDeverrouillage, DUREE_DEVERROUILLAGE_MIN, fermerAutresSessions } from "../../lib/auth.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { passkeysDuCompte } from "../../lib/passkeys.mjs";
 import { FOURNISSEURS, fournisseursActifs } from "../../lib/sso.mjs";
@@ -59,10 +59,10 @@ if (Astro.request.method === "POST") {
   } else if (config) erreur = "Configure d'abord un second facteur.";
   else if (action === "totp-desactiver") {
     if (avant.motDePasse && !avant.passkeys) erreur = "Ajoute d'abord une passkey : un compte à mot de passe garde toujours un second facteur.";
-    else { desactiverTotp(qui.id); message = "Appli d'authentification retirée."; await alerteSecurite(qui.id, "totp_off"); }
+    else { desactiverTotp(qui.id); fermerAutresSessions(Astro.cookies, qui.id); message = "Appli d'authentification retirée. Les autres appareils ont été déconnectés."; await alerteSecurite(qui.id, "totp_off"); }
   } else if (action === "passkey-suppr") {
     if (avant.motDePasse && !avant.totp && avant.passkeys <= 1) erreur = "C'est ta seule passkey : active l'appli d'authentification ou ajoute une autre passkey avant de la retirer.";
-    else { const pk = db.prepare("SELECT nom FROM passkeys WHERE id = ? AND compte_id = ?").get(String(f.get("id")), qui.id) as any; db.prepare("DELETE FROM passkeys WHERE id = ? AND compte_id = ?").run(String(f.get("id")), qui.id); if (pk) await alerteSecurite(qui.id, "passkey_off", { nom: pk.nom }); message = "Passkey retirée. Pense à la supprimer aussi de ton gestionnaire (iCloud, Google, 1Password…)."; }
+    else { const pk = db.prepare("SELECT nom FROM passkeys WHERE id = ? AND compte_id = ?").get(String(f.get("id")), qui.id) as any; db.prepare("DELETE FROM passkeys WHERE id = ? AND compte_id = ?").run(String(f.get("id")), qui.id); if (pk) { fermerAutresSessions(Astro.cookies, qui.id); await alerteSecurite(qui.id, "passkey_off", { nom: pk.nom }); } message = "Passkey retirée, autres appareils déconnectés. Pense à la supprimer aussi de ton gestionnaire (iCloud, Google, 1Password…)."; }
   } else if (action === "passkey-nom") {
     db.prepare("UPDATE passkeys SET nom = ? WHERE id = ? AND compte_id = ?").run(String(f.get("nom") ?? "").trim().slice(0, 60) || null, String(f.get("id")), qui.id); message = "Nom enregistré.";
   } else if (action === "codes") {
@@ -71,7 +71,7 @@ if (Astro.request.method === "POST") {
   } else if (action === "sso-delier") {
     const cle = String(f.get("fournisseur"));
     if (!avant.motDePasse && avant.identites <= 1 && !avant.passkeys) erreur = "C'est ton seul moyen de connexion : ajoute une passkey ou relie un autre compte avant de le retirer.";
-    else { db.prepare("DELETE FROM identites WHERE compte_id = ? AND fournisseur = ?").run(qui.id, cle); message = `Compte ${(FOURNISSEURS as any)[cle]?.nom ?? ""} retiré.`; await alerteSecurite(qui.id, "sso_delie", { fournisseur: cle }); }
+    else { db.prepare("DELETE FROM identites WHERE compte_id = ? AND fournisseur = ?").run(qui.id, cle); fermerAutresSessions(Astro.cookies, qui.id); message = `Compte ${(FOURNISSEURS as any)[cle]?.nom ?? ""} retiré.`; await alerteSecurite(qui.id, "sso_delie", { fournisseur: cle }); }
   } else if (action === "mdp") {
     const actuel = String(f.get("actuel") ?? ""), nouveau = String(f.get("nouveau") ?? ""), confirme = String(f.get("confirme") ?? "");
     const hash = (db.prepare("SELECT hash FROM comptes WHERE id = ?").get(qui.id) as any)?.hash;

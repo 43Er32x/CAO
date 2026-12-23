@@ -22,6 +22,7 @@ if (Astro.request.method === "POST") {
     if (!["admin", "entraineur"].includes(role)) erreur = "Rôle inconnu.";
     else if (!cible) erreur = `Aucun compte avec l'adresse ${email}. La personne doit d'abord créer son compte sur le site (Google ou e-mail), puis tu lui donnes l'accès.`;
     else if (adminServeur(cible.email)) erreur = "Ce compte est déjà responsable (fixé sur le serveur).";
+    else if (!(db.prepare("SELECT email_verifie FROM comptes WHERE id = ?").get(cible.id) as any)?.email_verifie) erreur = `L'adresse ${cible.email} n'est pas encore vérifiée : la personne doit relier son compte Google ou Apple, ou vérifier son e-mail depuis Mon espace → Compte, avant de recevoir un accès.`;
     else {
       db.prepare("INSERT INTO acces_console (compte_id, role, ajoute_par) VALUES (?, ?, ?) ON CONFLICT(compte_id) DO UPDATE SET role = excluded.role, ajoute_par = excluded.ajoute_par, cree_le = datetime('now')").run(cible.id, role, compte.email);
       message = `${cible.email} est maintenant ${role === "admin" ? "responsable" : "entraîneur"} dans la console.`;

@@ -1,3 +1,4 @@
+import { emailVerifie } from "./auth.mjs";
 /**
  * Liaison d'une fiche nageur à un compte (le nageur lui-même ou un parent), avec vérification :
  *  depuis « Mon espace », le nageur demande sa fiche et présente un QR code que son entraîneur scanne pour valider.
@@ -73,7 +74,7 @@ export function pseudoInstagram(v) {
   return m[1];
 }
 /** Qui peut scanner et valider : les responsables (CAO_ADMINS) et les entraîneurs dont l'adresse est renseignée dans la console */
-export const estEntraineur = (compte) => !!compte && (!!db.prepare("SELECT 1 FROM entraineurs WHERE email = ? COLLATE NOCASE").get(compte.email) || !!db.prepare("SELECT 1 FROM acces_console WHERE compte_id = ? AND role = 'entraineur'").get(compte.id));
+export const estEntraineur = (compte) => !!compte && emailVerifie(compte) && (!!db.prepare("SELECT 1 FROM entraineurs WHERE email = ? COLLATE NOCASE").get(compte.email) || !!db.prepare("SELECT 1 FROM acces_console WHERE compte_id = ? AND role = 'entraineur'").get(compte.id));
 /** Demande simple depuis « Mon espace » : « c'est ma fiche » ; un compte = une fiche */
 export function demanderMaFiche(compte, nageur) {
   const autre = db.prepare("SELECT 1 FROM liaisons WHERE iuf = ? AND statut = 'valide' AND compte_id <> ?").get(nageur.iuf, compte.id);
