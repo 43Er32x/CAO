@@ -258,5 +258,40 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
         }).catch(function () {});
       })();
     </script>
+    <div class="tirer" aria-hidden="true"><span>↻</span></div>
+    <script is:inline>
+      // Tirer vers le bas pour rafraîchir, dans l'appli installée (écran d'accueil) : iOS ne le propose pas hors du navigateur
+      (function () {
+        var appli = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+        if (!appli || !("ontouchstart" in window)) return;
+        var el = document.querySelector(".tirer"), y0 = null, d = 0, SEUIL = 90;
+        addEventListener("touchstart", function (e) {
+          var h = document.documentElement;
+          y0 = scrollY <= 0 && e.touches.length === 1 && !h.classList.contains("feuille-ouverte") && !e.target.closest("input, textarea, select, [data-pas-tirer]") ? e.touches[0].clientY : null; d = 0;
+        }, { passive: true });
+        addEventListener("touchmove", function (e) {
+          if (y0 === null) return;
+          d = Math.max(0, e.touches[0].clientY - y0);
+          if (scrollY > 0) { d = 0; y0 = null; }
+          var p = Math.min(d / SEUIL, 1.4);
+          el.style.transform = "translate(-50%, " + Math.min(d * .55, 70) + "px) rotate(" + p * 300 + "deg)";
+          el.style.opacity = String(Math.min(p, 1));
+          el.classList.toggle("pret", d >= SEUIL);
+        }, { passive: true });
+        addEventListener("touchend", function () {
+          if (y0 === null) return;
+          if (d >= SEUIL) { el.classList.add("charge"); location.reload(); }
+          else { el.style.transform = ""; el.style.opacity = "0"; el.classList.remove("pret"); }
+          y0 = null; d = 0;
+        });
+      })();
+    </script>
+    <style>
+      .tirer { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; z-index: 200; transform: translate(-50%, 0); opacity: 0; pointer-events: none;
+        width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--abysse, #0b1020); color: var(--soleil, #d4ff1e); border: 1px solid rgba(212,255,30,.4); box-shadow: 0 6px 20px rgba(0,0,0,.5); font: 800 1.3rem/1 sans-serif; transition: opacity .2s; }
+      .tirer.pret { background: var(--soleil, #d4ff1e); color: #000; }
+      .tirer.charge span { animation: tourne .7s linear infinite; display: block; }
+      @keyframes tourne { to { transform: rotate(360deg); } }
+    </style>
 </body>
 </html>
