@@ -119,7 +119,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
           <a class="nav__compte si-deconnecte" href="/compte" aria-label={t("Mon espace", "My account")} title={t("Mon espace", "My account")}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>{t("Mon espace", "My account")}</span></a>
           <span class="langues" role="group" aria-label={t("Langue", "Language")}>{langue === "en" ? <a href={lienFR} hreflang="fr" lang="fr" data-langue="fr">FR</a> : <b aria-current="true">FR</b>}{langue === "fr" ? <a href={lienEN} hreflang="en" lang="en" data-langue="en">EN</a> : <b aria-current="true">EN</b>}</span>
           <a class="bouton bouton--soleil nav__cta si-deconnecte" href="/inscription">{t("S'inscrire", "Join")} <span class="fleche">→</span></a>
-          <a class="bouton bouton--soleil nav__cta si-connecte" href="/compte/nageurs" data-espace data-messages>{t("Mon espace", "My account")} <span class="fleche">→</span></a>
+          <a class="bouton bouton--soleil nav__cta si-connecte" href="/compte/nageurs" data-espace>{t("Mon espace", "My account")} <span class="fleche">→</span></a>
         </nav>
         <button class="burger" aria-expanded="false" aria-controls="menu" type="button"><span class="sr">Menu</span><i></i><i></i></button>
       </div>
@@ -275,9 +275,6 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
             var vuB = d.boutiqueVu !== null && d.boutiqueVu !== undefined ? d.boutiqueVu : Number(localStorage.getItem("cao-boutique-vu") || 0);
             var nouveau = !boutique && d.boutique > vuB;
             document.querySelectorAll("[data-boutique]").forEach(function (e) { e.classList.toggle("a-voir", nouveau); });
-            // Réponse du CAO non lue dans « Mes messages »
-            document.querySelectorAll("[data-messages]").forEach(function (e) { e.classList.toggle("a-voir", (d.messages || 0) > 0); });
-            document.querySelectorAll("[data-menu-messages]").forEach(function (e) { e.classList.toggle("a-voir-msg", (d.messages || 0) > 0); });
             if (centre) { if (connu !== null && d.dernier > connu) location.reload(); connu = d.dernier; return; }
             // Compte connecté : « lu » synchronisé côté serveur entre ses appareils ; sinon, mémorisé sur l'appareil
             var aLire = d.dernier > (d.vu !== null && d.vu !== undefined ? d.vu : Number(localStorage.getItem("cao-notif-vu") || 0));

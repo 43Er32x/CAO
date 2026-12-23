@@ -50,7 +50,6 @@ const ESPACE = [
   { h: "inscriptions", l: t("Inscriptions", "Registrations"), e: "📝" },
   { h: "commandes", l: t("Commandes", "Orders"), e: "🛍️" },
   { h: "messages", l: t("Messages", "Messages"), e: "💬" },
-  { h: "notifications", l: t("Notifications", "Notifications"), e: "🔔" },
   { h: "compte", l: t("Compte", "Account"), e: "⚙️" },
 ];
 const actif = (h: string) => (h === "/" ? chemin === "/" : chemin === h || chemin.startsWith(h + "/"));
@@ -58,7 +57,7 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
 ---
 <nav class="appli-barre" aria-label={t("Navigation rapide", "Quick navigation")}>
   {ONGLETS.map((o) => <a href={o.href} data-cloche={o.i === "cloche" ? "" : undefined} aria-current={actif(o.href) ? "page" : undefined}><Fragment set:html={ico(o.i)} /><span>{o.libelle}</span></a>)}
-  <button type="button" class="appli-barre__menu" data-boutique data-menu-messages aria-expanded="false" aria-controls="appli-feuille"><Fragment set:html={ico("menu")} /><span>Menu</span></button>
+  <button type="button" class="appli-barre__menu" data-boutique aria-expanded="false" aria-controls="appli-feuille"><Fragment set:html={ico("menu")} /><span>Menu</span></button>
 </nav>
 <div class="appli-voile" data-fermer hidden></div>
 <section id="appli-feuille" class="appli-feuille" aria-label="Menu" aria-hidden="true">
@@ -73,7 +72,7 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
   </div>
   <div class="appli-espace si-connecte">
     <a class="appli-espace__titre" href="/compte/nageurs"><Fragment set:html={ico("compte")} /><b>{t("Mon espace", "My account")}</b><span class="fleche">→</span></a>
-    <div class="appli-espace__liens">{ESPACE.map((x) => <a data-messages={x.h === "messages" ? "" : undefined} href={x.h === "ma-fiche" ? "/compte/ma-fiche" : x.h === "messages" ? "/compte/messages" : `/compte/nageurs#${x.h}`} data-fermer><i>{x.e}</i>{x.l}</a>)}</div>
+    <div class="appli-espace__liens">{ESPACE.map((x) => <a href={x.h === "ma-fiche" ? "/compte/ma-fiche" : x.h === "messages" ? "/compte/messages" : `/compte/nageurs#${x.h}`} data-fermer><i>{x.e}</i>{x.l}</a>)}</div>
   </div>
   <div class="appli-feuille__ctas si-deconnecte">
     <a class="bouton bouton--contour" href="/compte"><Fragment set:html={ico("compte")} /> {t("Se connecter", "Sign in")}</a>
