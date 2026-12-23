@@ -17,7 +17,9 @@ CREATE TABLE IF NOT EXISTS notifications (
   envoyee_le TEXT NOT NULL DEFAULT (datetime('now')), destinataires INTEGER NOT NULL DEFAULT 0, reussis INTEGER NOT NULL DEFAULT 0
 );`);
 
-export const THEMES = { resultats: "Résultats du CAO", records: "Records du CAO", club: "Vie du club" };
+export const THEMES = { resultats: "Résultats du CAO", records: "Records du CAO", suivis: "Mes nageurs suivis", club: "Vie du club" };
+// Thème « suivis » : notifications personnelles (records perso, badges) des nageurs suivis par le compte lié à l'abonnement
+try { db.exec("ALTER TABLE abonnements ADD COLUMN compte_id INTEGER"); } catch {}
 const SITE = "https://cao.getyourunicorn.com";
 
 export function clesVapid() {
@@ -34,26 +36,26 @@ export function clesVapid() {
 const themesValides = (t) => [...new Set((Array.isArray(t) ? t : []).filter((x) => x in THEMES))];
 
 /** Enregistre (ou met à jour) un abonnement du navigateur */
-export function abonner(sub, themes) {
+export function abonner(sub, themes, compteId = null) {
   const e = String(sub?.endpoint ?? ""), p = String(sub?.keys?.p256dh ?? ""), a = String(sub?.keys?.auth ?? "");
   if (!/^https:\/\/[^\s]{10,900}$/.test(e) || !/^[\w-]{40,200}$/.test(p) || !/^[\w-]{10,100}$/.test(a)) throw new Error("abonnement invalide");
   const t = themesValides(themes);
   if (!t.length) throw new Error("aucun thème");
-  db.prepare(`INSERT INTO abonnements (endpoint, p256dh, auth, themes) VALUES (?, ?, ?, ?)
-    ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, themes = excluded.themes`).run(e, p, a, t.join(","));
+  db.prepare(`INSERT INTO abonnements (endpoint, p256dh, auth, themes, compte_id) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, themes = excluded.themes, compte_id = COALESCE(excluded.compte_id, compte_id)`).run(e, p, a, t.join(","), compteId);
   return t;
 }
 export const desabonner = (endpoint) => db.prepare("DELETE FROM abonnements WHERE endpoint = ?").run(String(endpoint ?? "")).changes;
 export const themesDe = (endpoint) => db.prepare("SELECT themes FROM abonnements WHERE endpoint = ?").get(String(endpoint ?? ""))?.themes?.split(",") ?? null;
-export const nbAbonnes = () => db.prepare(`SELECT COUNT(*) n, SUM(themes LIKE '%resultats%') resultats, SUM(themes LIKE '%club%') club, SUM(themes LIKE '%records%') records FROM abonnements`).get();
+export const nbAbonnes = () => db.prepare(`SELECT COUNT(*) n, SUM(themes LIKE '%resultats%') resultats, SUM(themes LIKE '%club%') club, SUM(themes LIKE '%records%') records, SUM(themes LIKE '%suivis%' AND compte_id IS NOT NULL) suivis FROM abonnements`).get();
 
 /** Envoie une notification à tous les abonnés du thème ; une même clé n'est jamais envoyée deux fois */
-export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/actualites" }) {
+export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/actualites", abonnes = null }) {
   if (!(theme in THEMES)) throw new Error("thème inconnu");
   if (cle && db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle)) return null;
   const { pub, priv } = clesVapid();
   webpush.setVapidDetails(SITE, pub, priv);
-  const subs = db.prepare("SELECT * FROM abonnements WHERE (',' || themes || ',') LIKE ?").all(`%,${theme},%`);
+  const subs = abonnes ?? db.prepare("SELECT * FROM abonnements WHERE (',' || themes || ',') LIKE ?").all(`%,${theme},%`);
   const charge = JSON.stringify({ titre, texte: texte.slice(0, 240), lien, tag: cle ?? `cao-${Date.now()}` });
   let reussis = 0;
   await Promise.all(subs.map(async (s) => {
@@ -99,7 +101,7 @@ export function contenuResultats(a) {
  */
 db.exec("CREATE TABLE IF NOT EXISTS records_notifies (cle TEXT PRIMARY KEY, centiemes INTEGER NOT NULL, iuf TEXT, temps TEXT, date TEXT, maj_le TEXT NOT NULL DEFAULT (datetime('now')))");
 try { db.exec("ALTER TABLE records_notifies ADD COLUMN nom TEXT"); } catch {}
-const tempsLisible = (t) => String(t ?? "").replace(/^00:/, "").replace(/^0(\d)/, "$1");
+export const tempsLisible = (t) => String(t ?? "").replace(/^00:/, "").replace(/^0(\d)/, "$1");
 export function recordsActuels() {
   return db.prepare(`SELECT sexe, epreuve, bassin, centiemes, temps, date, iuf, nom FROM (
     SELECT n.sexe, h.epreuve, h.bassin, h.centiemes, h.temps, h.date, h.iuf, n.nom,
@@ -108,7 +110,7 @@ export function recordsActuels() {
     WHERE h.club = 'CA ORSAY' AND n.sexe IN ('F', 'M') AND n.masque = 0 AND n.etoile IS NULL) WHERE rang = 1`).all();
 }
 /** Épreuve des chronos (« 100 Pap. », « 200 4 N. ») au format « 100m pap », « 200m 4 nages » */
-const epreuveRecord = (e) => String(e ?? "").replace(/^(\d+) /, "$1m ").replace("Pap.", "pap").replace("Bra.", "brasse").replace("4 N.", "4 nages").replace("Dos", "dos");
+export const epreuveRecord = (e) => String(e ?? "").replace(/^(\d+) /, "$1m ").replace("Pap.", "pap").replace("Bra.", "brasse").replace("4 N.", "4 nages").replace("Dos", "dos");
 /**
  * Notification d'un ou plusieurs nouveaux records du CAO d'un même nageur, du style :
  * « MONGIN Sthélyna : nouveau record du CAO » / « 100m pap (50m) en 1:03.83 · ancien record 1:04.21 »
