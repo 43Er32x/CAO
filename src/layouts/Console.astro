@@ -30,7 +30,7 @@ const GROUPES: [string, Lien[]][] = [
 ];
 const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "admin" || l.tous)] as [string, Lien[]]).filter(([, l]) => l.length);
 ---
-<Base titre={`Console · ${titre}`}>
+<Base titre={`Console · ${titre}`} nu>
   <div class="cz">
     <aside class="cz-menu" aria-label="Console du club">
       <a class="cz-marque" href="/console"><b>Console</b><span>CAO Natation</span></a>
@@ -46,14 +46,15 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
         <span>{compte?.email}</span>
         <em>{role === "admin" ? "Responsable" : role === "entraineur" ? "Entraîneur" : ""}</em>
         <a href="/compte/securite">Sécurité du compte</a>
+        <a href="/">← Retour au site</a>
       </div>
     </aside>
     <main class="cz-main"><slot /></main>
   </div>
 </Base>
 <style is:global>
-  .cz { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; padding-top: var(--hauteur-nav, 110px); background: var(--surface); }
-  .cz-menu { position: sticky; top: var(--hauteur-nav, 110px); align-self: start; height: calc(100vh - var(--hauteur-nav, 110px)); overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; padding: 1.6rem 1rem 1.2rem; background: #06080c; border-right: 1px solid var(--trait); }
+  .cz { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; padding-top: 0; background: var(--surface); }
+  .cz-menu { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; padding: 1.6rem 1rem 1.2rem; background: #06080c; border-right: 1px solid var(--trait); }
   .cz-marque { display: grid; padding: 0 .7rem .6rem; text-decoration: none; }
   .cz-marque b { font-family: var(--titre); font-style: italic; text-transform: uppercase; font-size: 1.5rem; color: var(--fort); line-height: 1; }
   .cz-marque span { font: 700 .66rem var(--chrono); letter-spacing: .12em; text-transform: uppercase; color: var(--soleil); margin-top: .3rem; }
@@ -69,6 +70,7 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
   .cz-moi { margin-top: auto; display: grid; gap: .2rem; padding: .9rem .7rem 0; border-top: 1px solid var(--trait); font-size: .8rem; color: var(--doux); word-break: break-all; }
   .cz-moi em { font-style: normal; font: 700 .66rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--soleil); }
   .cz-moi a { color: var(--lagon); }
+  .entete[hidden], .pied[hidden] { display: none !important; }
   .cz-main { min-width: 0; padding: 2.2rem clamp(1rem, 3vw, 2.6rem) 4rem; }
   /* Les pages de la console gardent leurs styles, sans leurs marges d'origine (en-tête de page complète) */
   .cz-main > section, .cz-main > div > section { padding: 0 !important; min-height: 0 !important; background: none !important; }
@@ -77,7 +79,7 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
   .cz-main h1 { font-size: clamp(2rem, 4vw, 3rem) !important; margin: 0 0 1rem !important; }
   @media (max-width: 900px) {
     .cz { grid-template-columns: 1fr; }
-    .cz-menu { position: sticky; top: var(--hauteur-nav, 90px); z-index: 20; height: auto; flex-direction: row; align-items: center; padding: .5rem; overflow-x: auto; scrollbar-width: none; border-right: 0; border-bottom: 1px solid var(--trait); }
+    .cz-menu { position: sticky; top: 0; z-index: 20; height: auto; flex-direction: row; align-items: center; padding: .5rem; overflow-x: auto; scrollbar-width: none; border-right: 0; border-bottom: 1px solid var(--trait); }
     .cz-marque, .cz-moi, .cz-g p { display: none; }
     .cz-menu nav { display: flex; gap: .2rem; }
     .cz-g { display: flex; gap: .2rem; }

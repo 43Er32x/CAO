@@ -29,7 +29,8 @@ const ONGLETS = [
   { href: "/", libelle: t("Accueil", "Home"), i: "accueil" },
   { href: "/nageurs", libelle: t("Nageurs", "Swimmers"), i: "nageurs" },
   { href: "/competition", libelle: t("Compét.", "Meets"), i: "compet" },
-  { href: "/notifications", libelle: t("Notifs", "Alerts"), i: "cloche" },
+  { href: "/notifications", libelle: t("Notifs", "Alerts"), i: "cloche", c: "si-connecte" },
+  { href: "/actualites", libelle: t("Actus", "News"), i: "actus", c: "si-deconnecte" },
 ];
 // Nageurs et Compétition sont déjà dans la barre du bas : pas de doublon dans le menu
 const TUILES = [
@@ -38,7 +39,7 @@ const TUILES = [
   { href: "/club", libelle: t("Le club", "The club"), i: "club" },
   { href: "/competition/records", libelle: "Records", i: "records" },
   { href: "/calendrier", libelle: t("Calendrier", "Calendar"), i: "calendrier" },
-  { href: "/actualites", libelle: t("Actus", "News"), i: "actus" },
+  { href: "/actualites", libelle: t("Actus", "News"), i: "actus", c: "si-connecte" },
   { href: "/boutique", libelle: t("Boutique", "Shop"), i: "boutique" },
   { href: "/partenaires", libelle: t("Partenaires", "Partners"), i: "partenaires" },
   { href: "/contact", libelle: "Contact", i: "contact" },
@@ -56,7 +57,7 @@ const actif = (h: string) => (h === "/" ? chemin === "/" : chemin === h || chemi
 const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
 ---
 <nav class="appli-barre" aria-label={t("Navigation rapide", "Quick navigation")}>
-  {ONGLETS.map((o) => <a href={o.href} data-cloche={o.i === "cloche" ? "" : undefined} aria-current={actif(o.href) ? "page" : undefined}><Fragment set:html={ico(o.i)} /><span>{o.libelle}</span></a>)}
+  {ONGLETS.map((o: any) => <a href={o.href} class={o.c} data-cloche={o.i === "cloche" ? "" : undefined} aria-current={actif(o.href) ? "page" : undefined}><Fragment set:html={ico(o.i)} /><span>{o.libelle}</span></a>)}
   <button type="button" class="appli-barre__menu" data-boutique aria-expanded="false" aria-controls="appli-feuille"><Fragment set:html={ico("menu")} /><span>Menu</span></button>
 </nav>
 <div class="appli-voile" data-fermer hidden></div>
@@ -68,7 +69,7 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
     <button type="button" class="appli-feuille__fermer" data-fermer aria-label={t("Fermer le menu", "Close menu")}>✕</button>
   </div>
   <div class="appli-tuiles">
-    {TUILES.map((t) => <a href={t.href} data-boutique={t.i === "boutique" ? "" : undefined} aria-current={actif(t.href) ? "page" : undefined}><Fragment set:html={ico(t.i)} /><span>{t.libelle}</span></a>)}
+    {TUILES.map((t: any) => <a href={t.href} class={t.c} data-boutique={t.i === "boutique" ? "" : undefined} aria-current={actif(t.href) ? "page" : undefined}><Fragment set:html={ico(t.i)} /><span>{t.libelle}</span></a>)}
   </div>
   <div class="appli-espace si-connecte">
     <a class="appli-espace__titre" href="/compte/nageurs"><Fragment set:html={ico("compte")} /><b>{t("Mon espace", "My account")}</b><span class="fleche">→</span></a>

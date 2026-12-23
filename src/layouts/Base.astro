@@ -5,10 +5,10 @@ import AppliMobile from "../components/AppliMobile.astro";
 import "../styles/global.css";
 import { CLUB } from "../data/club";
 import { langueDe, traducteur } from "../lib/i18n";
-interface Props { titre?: string; description?: string; image?: string }
+interface Props { titre?: string; description?: string; image?: string; nu?: boolean }
 const langue = langueDe(Astro);
 const t = traducteur(langue);
-const { titre, image, description = t("CA Orsay Natation : jardin aquatique, école de natation, natation course et artistique, loisir, aquaform et water-polo à Orsay, de 3 à 80 ans.", "CA Orsay Natation: water discovery, swimming school, competitive and artistic swimming, leisure swimming, aquafitness and water polo in Orsay, from age 3 to 80.") } = Astro.props;
+const { titre, image, nu = false, description = t("CA Orsay Natation : jardin aquatique, école de natation, natation course et artistique, loisir, aquaform et water-polo à Orsay, de 3 à 80 ans.", "CA Orsay Natation: water discovery, swimming school, competitive and artistic swimming, leisure swimming, aquafitness and water polo in Orsay, from age 3 to 80.") } = Astro.props;
 const titreComplet = titre ? `${titre} · ${CLUB.nom}` : `${CLUB.nom} · ${t("Nager à Orsay, de 3 à 80 ans", "Swimming in Orsay, from age 3 to 80")}`;
 // Chemin sans le préfixe /en (la page anglaise est une réécriture interne de la page française)
 const chemin = Astro.url.pathname.replace(/^\/en(?=\/|$)/, "").replace(/\/$/, "") || "/";
@@ -104,7 +104,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
     </script>
   </head>
   <body>
-    <header class="entete" data-entete>
+    <header class="entete" data-entete hidden={nu ? true : undefined}>
       <div class="avertissement"><span class="avert-long">{t("Proposition de refonte 2027, non officielle", "Unofficial 2027 redesign proposal")}</span><span class="avert-court">{t("Refonte 2027 non officielle", "Unofficial 2027 redesign")}</span> · <a href={CLUB.siteOfficiel}>{t("site actuel du club", "current club website")}</a></div>
       <div class="conteneur entete__barre">
         <a href="/" class="marque" aria-label={t("Accueil CA Orsay Natation", "CA Orsay Natation home")}>
@@ -115,7 +115,8 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
           {NAV.map((l, i) => <a href={l.href} style={`--i:${i}`} aria-current={chemin.startsWith(l.href) ? "page" : undefined}>{l.libelle}</a>)}
           <a class="nav__cloche" href="/contact" aria-label="Contact" title={t("Contact & FAQ", "Contact & FAQ")} aria-current={chemin.startsWith("/contact") ? "page" : undefined}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6 8.5 7 8.5-7"/></svg><span>Contact</span></a>
           <a class="nav__cloche nav__boutique" data-boutique href="/boutique" aria-label={t("Boutique", "Shop")} title={t("Boutique du club", "Club shop")} aria-current={chemin.startsWith("/boutique") ? "page" : undefined}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span>{t("Boutique", "Shop")}</span></a>
-          <a class="nav__cloche" href="/notifications" data-cloche aria-label={t("Notifications", "Notifications")} title={t("Notifications", "Notifications")} aria-current={chemin.startsWith("/notifications") ? "page" : undefined}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span>{t("Notifications", "Notifications")}</span></a>
+          <a class="nav__cloche si-deconnecte" href="/actualites" aria-label={t("Actualités", "News")} title={t("Actualités", "News")} aria-current={chemin.startsWith("/actualites") ? "page" : undefined}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span>{t("Actus", "News")}</span></a>
+          <a class="nav__cloche si-connecte" href="/notifications" data-cloche aria-label={t("Notifications", "Notifications")} title={t("Notifications", "Notifications")} aria-current={chemin.startsWith("/notifications") ? "page" : undefined}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span>{t("Notifications", "Notifications")}</span></a>
           <a class="nav__compte si-deconnecte" href="/compte" aria-label={t("Mon espace", "My account")} title={t("Mon espace", "My account")}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>{t("Mon espace", "My account")}</span></a>
           <span class="langues" role="group" aria-label={t("Langue", "Language")}>{langue === "en" ? <a href={lienFR} hreflang="fr" lang="fr" data-langue="fr">FR</a> : <b aria-current="true">FR</b>}{langue === "fr" ? <a href={lienEN} hreflang="en" lang="en" data-langue="en">EN</a> : <b aria-current="true">EN</b>}</span>
           <a class="bouton bouton--soleil nav__cta si-deconnecte" href="/inscription">{t("S'inscrire", "Join")} <span class="fleche">→</span></a>
@@ -125,7 +126,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       </div>
     </header>
     <main id="contenu"><slot /></main>
-    <footer class="pied grain">
+    <footer class="pied grain" hidden={nu ? true : undefined}>
       <div class="corde corde--anim" aria-hidden="true"></div>
       <div class="conteneur pied__haut">
         <div class="pied__appel">
