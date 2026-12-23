@@ -4,7 +4,7 @@ export const prerender = false;
 import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
-import { traiter, ageDe, estEntraineur } from "../../lib/liaisons.mjs";
+import { traiter, ageDe, estEntraineur, lireCsvPreapprobation, importerPreapprobations, preapprobationsEnAttente, supprimerPreapprobation } from "../../lib/liaisons.mjs";
 import { prenomDe, nomDeFamille, dateFr } from "../../lib/nageur";
 
 const compte = compteCourant(Astro.cookies);
@@ -12,8 +12,21 @@ if (!compte) return Astro.redirect("/compte?retour=/console/liaisons");
 const admin = estAdmin(compte);
 if (!admin && !estEntraineur(compte)) return new Response("Réservé aux responsables et aux entraîneurs du club.", { status: 403 });
 let message = "", erreur = "";
+let rapport: any[] = [];
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
+  if (admin && f.get("action") === "csv") {
+    const fic = f.get("fichier") as File | null;
+    let texte = String(f.get("texte") ?? "");
+    if (fic && typeof fic === "object" && fic.size) { if (fic.size > 1_000_000) erreur = "Fichier trop gros (1 Mo au plus)."; else texte = await fic.text(); }
+    if (!erreur) {
+      const lignes = lireCsvPreapprobation(texte);
+      if (!lignes.length) erreur = "Aucune ligne lue : il faut une adresse e-mail et un IUF par ligne.";
+      else if (lignes.length > 2000) erreur = "2 000 lignes au plus par import.";
+      else { rapport = importerPreapprobations(lignes, compte.email); const nb = (e: string) => rapport.filter((r) => r.etat === e).length; message = `Import terminé : ${nb("lie")} fiche(s) liée(s) tout de suite, ${nb("attente")} en attente de création de compte, ${nb("erreur")} ligne(s) en erreur.`; }
+    }
+  }
+  if (admin && f.get("action") === "preappro-suppr") { supprimerPreapprobation(f.get("id")); message = "Pré-approbation supprimée."; }
   const a = String(f.get("action")), id = Number(f.get("id"));
   if (a === "valider" && id) { try { traiter(id, "valide", compte.email, compte.id); message = "Liaison validée."; } catch (e: any) { erreur = e.message; } }
   if (a === "refuser" && id) { try { traiter(id, "refuse", compte.email, compte.id); message = "Demande refusée."; } catch (e: any) { erreur = e.message; } }
@@ -29,8 +42,10 @@ const attente = db.prepare(`SELECT l.*, n.nom, n.annee, c.prenom cprenom, c.emai
     (SELECT COUNT(*) FROM liaisons x WHERE x.iuf = l.iuf AND x.statut = 'valide') deja
   FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf JOIN comptes c ON c.id = l.compte_id WHERE l.statut = 'attente' ORDER BY l.cree_le`).all() as any[];
 const valides = db.prepare(`SELECT l.*, n.nom, c.prenom cprenom, c.email FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf JOIN comptes c ON c.id = l.compte_id WHERE l.statut = 'valide' ORDER BY l.traite_le DESC LIMIT 100`).all() as any[];
+const preappros = !admin ? [] : preapprobationsEnAttente() as any[];
 const retraits = !admin ? [] : db.prepare(`SELECT d.*, n.nom, n.masque FROM demandes_retrait d JOIN nageurs n ON n.iuf = d.iuf WHERE d.traite_le IS NULL ORDER BY d.cree_le`).all() as any[];
 const nomC = (nom: string) => `${prenomDe(nom)} ${nomDeFamille(nom)}`;
+const ETAT: Record<string, string> = { lie: "✅ liée", attente: "⏳ en attente du compte", erreur: "⚠️ erreur" };
 const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent (${l.parente || "lien non précisé"})`);
 ---
 <Console titre="Fiches liées" actif="liaisons">
@@ -64,6 +79,23 @@ const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent 
       ) : <p class="aide">Aucune demande en attente.</p>}
 
       {admin ? <>
+      <h2 id="import">Import CSV : liaisons pré-approuvées</h2>
+      <p class="aide">Une ligne par nageur : <b>adresse e-mail</b> du compte et <b>IUF</b> (numéro FFN), séparés par une virgule ou un point-virgule. Ajoute <code>parent</code> en 3<sup>e</sup> colonne si l'adresse est celle d'un parent. Si le compte existe déjà (e-mail vérifié), la fiche est liée tout de suite ; sinon elle se lie automatiquement dès que la personne crée son compte avec cette adresse et la vérifie. Aucun passage par un entraîneur. Exemple : <code>lea.martin@exemple.fr;1234567</code></p>
+      <form method="post" enctype="multipart/form-data" class="csv">
+        <input type="hidden" name="action" value="csv" />
+        <label>Fichier CSV <input type="file" name="fichier" accept=".csv,.txt,text/csv,text/plain" /></label>
+        <label>… ou colle les lignes ici <textarea name="texte" rows="4" placeholder="email;iuf"></textarea></label>
+        <button class="bouton bouton--soleil" type="submit">Importer et approuver</button>
+      </form>
+      {rapport.length ? (
+        <table class="rapport"><thead><tr><th>Ligne</th><th>E-mail</th><th>IUF</th><th>Nageur</th><th>Résultat</th></tr></thead>
+          <tbody>{rapport.map((r) => <tr class={"r-" + r.etat}><td>{r.ligne}</td><td>{r.email ?? "–"}</td><td>{r.iuf ?? "–"}</td><td>{r.nom ? nomC(r.nom) : "–"}</td><td><b>{ETAT[r.etat]}</b> <small>{r.detail}</small></td></tr>)}</tbody>
+        </table>
+      ) : null}
+      <h3 class="sous">En attente de création de compte <span class="nb">{preappros.length}</span></h3>
+      {preappros.length ? <ul class="liste">{preappros.map((p) => <li>{p.email} → {p.nom ? <a href={"/nageurs/" + p.iuf}>{nomC(p.nom)}</a> : p.iuf}{p.role === "parent" ? " · parent" : ""} · importé le {dateFr(p.cree_le.slice(0, 10))}
+        <form method="post"><input type="hidden" name="action" value="preappro-suppr" /><input type="hidden" name="id" value={p.id} /><button class="lien">retirer</button></form></li>)}</ul> : <p class="aide">Aucune.</p>}
+
       <h2>Demandes de retrait <span class="nb">{retraits.length}</span></h2>
       {retraits.length ? <ul class="liste">{retraits.map((d) => <li><a href={`/nageurs/${d.iuf}`}>{nomC(d.nom)}</a> · {dateFr(d.cree_le.slice(0, 10))}{d.contact ? ` · contact : ${d.contact}` : ""}{d.message ? ` · « ${d.message} »` : ""}
         <form method="post"><input type="hidden" name="action" value="masquer-retrait" /><input type="hidden" name="id" value={d.id} /><button class="lien">masquer la fiche</button></form>
@@ -89,6 +121,16 @@ const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent 
   .liste { list-style: none; padding: 0; display: grid; gap: .4rem; font-size: .9rem; margin-top: 1rem; }
   .liste li { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; padding: .5rem 0; border-bottom: 1px solid var(--trait); }
   .liste a { color: var(--fort); }
+  .csv { display: grid; gap: .8rem; max-width: 40rem; margin-top: 1rem; padding: 1.1rem 1.3rem; background: var(--surface); border: 1px solid var(--trait); }
+  .csv label { display: grid; gap: .35rem; font-size: .85rem; color: var(--doux); }
+  .csv textarea, .csv input[type=file] { font: inherit; color: var(--fort); background: rgba(255,255,255,.04); border: 1px solid var(--trait); padding: .5rem; }
+  .csv button { justify-self: start; }
+  .sous { margin-top: 1.6rem; font-size: 1.05rem; }
+  .rapport { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: .85rem; }
+  .rapport th, .rapport td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--trait); vertical-align: top; }
+  .rapport small { color: var(--doux); }
+  .r-lie b { color: #3ddc84; } .r-attente b { color: var(--soleil); } .r-erreur b { color: var(--corail); }
+  code { font-size: .85em; background: rgba(255,255,255,.07); padding: .05rem .3rem; }
   .lien { background: none; border: 0; color: var(--lagon); text-decoration: underline; cursor: pointer; font: inherit; }
   @media (max-width: 640px) { .demande dl { grid-template-columns: 1fr; } .demande dt { margin-top: .4rem; } }
 </style>

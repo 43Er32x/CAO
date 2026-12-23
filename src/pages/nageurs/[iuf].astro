@@ -49,10 +49,10 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   if (action === "retirer" && compte) { db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, iuf); message = t("Retiré de ton espace.", "Removed from your account."); }
   // Masquer / réafficher : réservé au nageur ou à son parent vérifié, et au club
   // Masquer : uniquement une fiche liée à un compte (sinon, demande de retrait traitée par le club)
-if (action === "masquer" && admin && ficheVerifiee(iuf)) { db.prepare("UPDATE nageurs SET masque = 1 WHERE iuf = ?").run(iuf); n.masque = 1; message = t("Fiche masquée : elle n'apparaît plus sur le site (sauf pour le nageur et le club).", "Profile hidden: it no longer appears on the site (except for the swimmer and the club)."); }
-  if (action === "reafficher" && admin) { db.prepare("UPDATE nageurs SET masque = 0 WHERE iuf = ?").run(iuf); n.masque = 0; message = t("Fiche de nouveau visible.", "Profile visible again."); }
+if (action === "masquer" && (admin || proprietaire) && ficheVerifiee(iuf)) { db.prepare("UPDATE nageurs SET masque = 1 WHERE iuf = ?").run(iuf); n.masque = 1; message = t("Fiche masquée : elle n'apparaît plus sur le site (sauf pour le nageur et le club).", "Profile hidden: it no longer appears on the site (except for the swimmer and the club)."); }
+  if (action === "reafficher" && (admin || proprietaire)) { db.prepare("UPDATE nageurs SET masque = 0 WHERE iuf = ?").run(iuf); n.masque = 0; message = t("Fiche de nouveau visible.", "Profile visible again."); }
     // Sans compte vérifié : demande de retrait transmise au club
-  if (action === "retrait") {
+  if (action === "retrait" && !ficheVerifiee(iuf)) {
     if (tropDEssais(`retrait:${ipDe(Astro.request)}`, 3)) erreurLien = t("Trop de demandes, réessaie plus tard.", "Too many requests, please try again later.");
     else { db.prepare("INSERT INTO demandes_retrait (iuf, compte_id, contact, message) VALUES (?, ?, ?, ?)").run(iuf, compte?.id ?? null, String(f.get("contact") ?? "").slice(0, 120), String(f.get("message") ?? "").slice(0, 400)); message = t("Demande de retrait transmise au club, qui la traitera rapidement.", "Removal request sent to the club, which will deal with it shortly."); }
   }
@@ -601,6 +601,15 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         </div>
       ) : null}
 
+      {proprietaire ? (
+        <div class="lien-fiche lien-fiche__ok" id="lier">
+          <h3>{t("Ta fiche, ton choix", "Your profile, your choice")}</h3>
+          <p>{n.masque ? t("Ta fiche est masquée : elle n'apparaît plus sur le site (seuls toi et le club la voyez).", "Your profile is hidden: it no longer appears on the site (only you and the club can see it).") : t("Ta fiche est visible par tous. Tu peux la masquer à tout moment ; les données restent publiques sur le site de la FFN.", "Your profile is visible to everyone. You can hide it anytime; the data remains public on the FFN website.")}</p>
+          <div class="lien-fiche__actions">
+            <form method="post"><input type="hidden" name="action" value={n.masque ? "reafficher" : "masquer"} /><button class="bouton bouton--contour" type="submit">{n.masque ? t("Réafficher ma fiche", "Show my profile again") : t("Masquer ma fiche", "Hide my profile")}</button></form>
+          </div>
+        </div>
+      ) : null}
       {compteLie ? null : (
       <div class="lien-fiche" id="lier">
         {admin && (verifiee || n.masque) ? (
@@ -615,14 +624,14 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <>
             {!verifiee ? <p class="lien-fiche__invite">{prenom}{t(", c'est ta fiche ? ", ", is this your profile? ")}<a href={`/compte/nageurs?iuf=${iuf}#ma-fiche`}>{t("Lie-la à ton compte CAO Natation →", "Link it to your CAO Natation account →")}</a></p> : null}
             {erreurLien ? <p class="lien-fiche__err" role="alert">{erreurLien}</p> : null}
-            <details class="retrait"><summary>{t("Demander le retrait de cette fiche", "Request removal of this profile")}</summary>
+            {verifiee ? null : <details class="retrait"><summary>{t("Demander le retrait de cette fiche", "Request removal of this profile")}</summary>
               <form method="post"><input type="hidden" name="action" value="retrait" />
                 <p>{t("La demande est transmise au club, qui masquera la fiche après vérification. Les données restent publiques sur le site de la FFN.", "The request is sent to the club, which will hide the profile after checking. The data remains public on the FFN website.")}</p>
                 <label>{t("Comment te joindre (facultatif)", "How to reach you (optional)")}<input name="contact" maxlength="120" /></label>
                 <label>{t("Message (facultatif)", "Message (optional)")}<textarea name="message" rows="2" maxlength="400"></textarea></label>
                 <button class="bouton bouton--contour" type="submit">{t("Demander le retrait", "Request removal")}</button>
               </form>
-            </details>
+            </details>}
           </>
         )}
       </div>

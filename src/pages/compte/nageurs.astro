@@ -12,7 +12,7 @@ import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs, confirmationRequise, codeVerifEmail, confirmerEmail, verifierTotp, utiliserCodeSecours } from "../../lib/auth.mjs";
 import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
 import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
-import { liaisonsDuCompte, qrDemande, demanderMaFiche, profilDe, majProfil, urlStrava, pseudoInstagram, bioPropre, ageDe } from "../../lib/liaisons.mjs";
+import { liaisonsDuCompte, qrDemande, demanderMaFiche, profilDe, majProfil, urlStrava, pseudoInstagram, bioPropre, ageDe, appliquerPreapprobations } from "../../lib/liaisons.mjs";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
@@ -21,6 +21,8 @@ const DOSSIER_PHOTOS = join(dirname(process.env.CAO_DB ?? "/srv/cao/data/cao.db"
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte");
+// Liaison pré-approuvée par le club (import CSV) : appliquée dès que l'e-mail du compte est vérifié
+try { appliquerPreapprobations(compte); } catch (e) { console.error("pré-approbation", e); }
 // Comptes à mot de passe créés avant le second facteur obligatoire : configuration avant tout le reste
 const secu = facteurs(compte.id);
 if (secu.motDePasse && !secu.mfa) return Astro.redirect("/compte/securite");

@@ -107,3 +107,63 @@ export function traiter(id, statut, admin, validateurId = null) {
   }
   return db.prepare("UPDATE liaisons SET statut = ?, traite_le = datetime('now'), traite_par = ? WHERE id = ?").run(statut, admin, id).changes;
 }
+
+/* ——— Pré-approbation par import CSV (e-mail, IUF) : liaison validée sans passer par un entraîneur ——— */
+db.exec(`CREATE TABLE IF NOT EXISTS liaisons_preapprouvees (
+  id INTEGER PRIMARY KEY, email TEXT NOT NULL COLLATE NOCASE, iuf TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'nageur',
+  cree_le TEXT NOT NULL DEFAULT (datetime('now')), cree_par TEXT, applique_le TEXT, compte_id INTEGER,
+  UNIQUE (email, iuf)
+)`);
+const RE_MAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+/** Lit un CSV « e-mail ; IUF [; parent] » (virgule, point-virgule ou tabulation ; en-tête facultatif ; colonnes dans n'importe quel ordre) */
+export function lireCsvPreapprobation(texte) {
+  const lignes = String(texte ?? "").replace(/^\u{FEFF}/u, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const sortie = [];
+  lignes.forEach((l, k) => {
+    const cases = l.split(/[;,\t]/).map((c) => c.trim().replace(/^"(.*)"$/, "$1").trim());
+    const email = cases.find((c) => RE_MAIL.test(c));
+    const iuf = cases.find((c) => /^\d{5,9}$/.test(c));
+    const role = cases.some((c) => /^parent$/i.test(c)) ? "parent" : "nageur";
+    if (!email && !iuf && k === 0) return; // en-tête
+    sortie.push({ ligne: k + 1, brut: l.slice(0, 120), email: email?.toLowerCase() ?? null, iuf: iuf ?? null, role });
+  });
+  return sortie;
+}
+/** Lie tout de suite un compte à une fiche (un compte = une fiche, une fiche = un compte) ; renvoie le problème éventuel */
+function lierDirect(compteId, iuf, role, par) {
+  if (db.prepare("SELECT 1 FROM liaisons WHERE statut = 'valide' AND compte_id = ? AND iuf <> ?").get(compteId, iuf)) return "Ce compte est déjà lié à une autre fiche.";
+  if (db.prepare("SELECT 1 FROM liaisons WHERE statut = 'valide' AND iuf = ? AND compte_id <> ?").get(iuf, compteId)) return "Cette fiche est déjà liée à un autre compte.";
+  db.prepare(`INSERT INTO liaisons (compte_id, iuf, role, statut, traite_le, traite_par) VALUES (?, ?, ?, 'valide', datetime('now'), ?)
+    ON CONFLICT(compte_id, iuf) DO UPDATE SET statut = 'valide', role = excluded.role, traite_le = datetime('now'), traite_par = excluded.traite_par, jeton = NULL`).run(compteId, iuf, role, par);
+  db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND iuf <> ? AND statut = 'attente'").run(compteId, iuf);
+  return null;
+}
+export function importerPreapprobations(lignes, par) {
+  const res = [];
+  for (const r of lignes) {
+    if (!r.email || !r.iuf) { res.push({ ...r, etat: "erreur", detail: !r.email ? "E-mail manquant ou invalide." : "IUF manquant (numéro FFN de 5 à 9 chiffres)." }); continue; }
+    const n = db.prepare("SELECT nom FROM nageurs WHERE iuf = ?").get(r.iuf);
+    if (!n) { res.push({ ...r, etat: "erreur", detail: "IUF inconnu : ce nageur n'est pas dans la base du club." }); continue; }
+    db.prepare("INSERT INTO liaisons_preapprouvees (email, iuf, role, cree_par) VALUES (?, ?, ?, ?) ON CONFLICT(email, iuf) DO UPDATE SET role = excluded.role, cree_par = excluded.cree_par, applique_le = NULL, compte_id = NULL").run(r.email, r.iuf, r.role, par);
+    const c = db.prepare("SELECT id, email, email_verifie FROM comptes WHERE email = ? COLLATE NOCASE").get(r.email);
+    if (c && emailVerifie(c)) {
+      const pb = lierDirect(c.id, r.iuf, r.role, `import CSV (${par})`);
+      if (pb) res.push({ ...r, nom: n.nom, etat: "erreur", detail: pb });
+      else { db.prepare("UPDATE liaisons_preapprouvees SET applique_le = datetime('now'), compte_id = ? WHERE email = ? AND iuf = ?").run(c.id, r.email, r.iuf); res.push({ ...r, nom: n.nom, etat: "lie", detail: "Compte existant : fiche liée." }); }
+    } else res.push({ ...r, nom: n.nom, etat: "attente", detail: c ? "Compte existant mais e-mail pas encore vérifié : liée dès qu'il le sera." : "Pas encore de compte : liée automatiquement à sa création." });
+  }
+  return res;
+}
+/** À l'arrivée dans Mon espace : applique la pré-approbation de l'adresse du compte (e-mail vérifié uniquement) */
+export function appliquerPreapprobations(compte) {
+  if (!compte?.email || !emailVerifie(compte)) return 0;
+  const p = db.prepare("SELECT * FROM liaisons_preapprouvees WHERE email = ? COLLATE NOCASE AND applique_le IS NULL ORDER BY id DESC").all(compte.email);
+  for (const x of p) {
+    if (lierDirect(compte.id, x.iuf, x.role, `import CSV (${x.cree_par ?? "club"})`)) continue;
+    db.prepare("UPDATE liaisons_preapprouvees SET applique_le = datetime('now'), compte_id = ? WHERE id = ?").run(compte.id, x.id);
+    return 1;
+  }
+  return 0;
+}
+export const preapprobationsEnAttente = () => db.prepare("SELECT p.*, n.nom FROM liaisons_preapprouvees p LEFT JOIN nageurs n ON n.iuf = p.iuf WHERE p.applique_le IS NULL ORDER BY p.cree_le DESC, p.id DESC").all();
+export const supprimerPreapprobation = (id) => db.prepare("DELETE FROM liaisons_preapprouvees WHERE id = ?").run(Number(id)).changes;
