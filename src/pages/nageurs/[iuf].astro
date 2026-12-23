@@ -49,6 +49,9 @@ if (action === "masquer" && admin && ficheVerifiee(iuf)) { db.prepare("UPDATE na
 }
 const maLiaison = compte ? (liaisonDe(compte.id, iuf) as any) : null;
 // Un compte = une fiche : un compte déjà lié (ou en cours de liaison) ne voit plus le bloc de liaison sur aucune fiche
+// Ma propre fiche (liée et validée à mon compte, en tant que nageur) : textes à la première personne
+const moi = !!compte && !!db.prepare("SELECT 1 FROM liaisons WHERE compte_id = ? AND iuf = ? AND statut = 'valide' AND role = 'nageur'").get(compte.id, iuf);
+const tm = (fr: string, frMoi: string, en: string, enMoi: string) => (moi ? t(frMoi, enMoi) : t(fr, en));
 const compteLie = !!compte && !!db.prepare("SELECT 1 FROM liaisons WHERE compte_id = ? AND statut IN ('attente', 'valide')").get(compte.id);
 const estProprio = !!maLiaison && maLiaison.statut === "valide";
 const verifiee = ficheVerifiee(iuf);
@@ -63,7 +66,7 @@ const ONGLETS = [
   { id: "apercu", libelle: t("Aperçu", "Overview") },
   { id: "progression", libelle: t("Progression", "Progress") },
   { id: "chronos", libelle: t("Tous les chronos", "All times") },
-  { id: "records", libelle: t("Records", "Personal bests") },
+  { id: "records", libelle: moi ? t("Mes records", "My PBs") : t("Records", "Personal bests") },
   { id: "competitions", libelle: t("Compétitions", "Competitions") },
   { id: "relais", libelle: t("Relais", "Relays") },
   { id: "collegues", libelle: t("Collègues de nage", "Teammates") },
@@ -300,12 +303,12 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <div>
             {derniere ? (
               <div class="bassin-bloc derniere">
-                <h2>{t("Sa dernière compétition", "Latest competition")}</h2>
+                <h2>{tm("Sa dernière compétition", "Ma dernière compétition", "Latest competition", "My latest competition")}</h2>
                 <p class="derniere__compet"><b>{derniere.competition}</b> · {derniere.lieu} · {dateFr(derniere.date)}</p>
                 <ul class="derniere__lignes">{derniere.lignes.map((l: any) => (
                   <li><span class={l.relais ? "place place--x" : placeCls(l.place)}>{l.place}</span><span>{tE(epreuveCourte(l.epreuve))} <small>{tP(l.phase)}</small></span><b>{sansZero(l.temps)}{l.rp ? <i class="rp-b">{t("RP", "PB")} −{ecart(l.rp.gain)}</i> : null}</b></li>
                 ))}</ul>
-                <h3 class="derniere__titre">{t("Partager ses performances", "Share their results")}</h3>
+                <h3 class="derniere__titre">{tm("Partager ses performances", "Partager mes performances", "Share their results", "Share my results")}</h3>
                 <Partage url={`/nageurs/${n.iuf}`} titre={`${derniere.titre} · CAO Natation`} visuel={`/nageurs/${n.iuf}/visuel.png?v=${versionVisuel}`} carre />
               </div>
             ) : <p class="vide">{t("Pas encore de compétition récente avec le CAO.", "No recent competition with CAO yet.")}</p>}
@@ -329,7 +332,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                 {podiums ? <li><span>{t("Podiums CAO", "CAO podiums")}</span><b>🥇 {medailles.o ?? 0} · 🥈 {medailles.a ?? 0} · 🥉 {medailles.b ?? 0}</b></li> : null}
                 {resume.clubs > 1 ? <li><span>Clubs</span><b>{resume.clubs}</b></li> : null}
               </ul>
-              <a class="lien-onglet" href="?onglet=progression">{t("Voir sa progression →", "See their progress →")}</a>
+              <a class="lien-onglet" href="?onglet=progression">{tm("Voir sa progression →", "Voir ma progression →", "See their progress →", "See my progress →")}</a>
             </div>
             {saisonsCAO || doyen || benjamin || stars.length || jackpots.length || retour || pilesPoil.length ? (
               <div class="carte carte--badges">
@@ -354,7 +357,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                 {en ? (
                   <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> CAO {genreRCen} open record{nbRCabs > 1 ? "s" : ""}</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> age-group record{nbRCage > 1 ? "s" : ""}</> : null}{(nbRCabs || nbRCage) && rcRelaisNageur.length ? " · " : null}{rcRelaisNageur.length ? <><b>{rcRelaisNageur.length}</b> relay record{rcRelaisNageur.length > 1 ? "s" : ""}</> : null}</p>
                 ) : (
-                  <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> record{nbRCabs > 1 ? "s" : ""} du CAO {genreRC} toutes catégories</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> record{nbRCage > 1 ? "s" : ""} à son âge</> : null}{(nbRCabs || nbRCage) && rcRelaisNageur.length ? " · " : null}{rcRelaisNageur.length ? <><b>{rcRelaisNageur.length}</b> record{rcRelaisNageur.length > 1 ? "s" : ""} en relais</> : null}</p>
+                  <p class="rc-resume">{nbRCabs ? <><b>{nbRCabs}</b> record{nbRCabs > 1 ? "s" : ""} du CAO {genreRC} toutes catégories</> : null}{nbRCabs && nbRCage ? " · " : null}{nbRCage ? <><b>{nbRCage}</b> record{nbRCage > 1 ? "s" : ""} à {moi ? "mon" : "son"} âge</> : null}{(nbRCabs || nbRCage) && rcRelaisNageur.length ? " · " : null}{rcRelaisNageur.length ? <><b>{rcRelaisNageur.length}</b> record{rcRelaisNageur.length > 1 ? "s" : ""} en relais</> : null}</p>
                 )}
                 <ul class="bref">{rcRelaisNageur.map((r) => <li><span>{t("Relais", "Relay")} {nomRelaisCourt(r.epreuve)} · {r.bassin} m{r.genre === "Mixtes" ? <small class="groupe-e">{t(" · mixte", " · mixed")}</small> : null}</span><b>{sansZero(r.temps)} <a class="rc-b" href={urlRCRelais(r)}>CAO</a></b></li>)}{recordsDetenus.slice(0, Math.max(0, 8 - rcRelaisNageur.length)).map((l) => <li><span>{tE(l.epreuve)} · {l.bassin} m{l.badge === "age" ? <small class="groupe-e">{t(` · à ${l.age} ans`, ` · at age ${l.age}`)}</small> : null}</span><b>{sansZero(l.temps)} <a class={l.badge === "club" ? "rc-b" : "rc-b rc-b--age"} href={urlRC(l.epreuve, l.bassin, l.badge === "age" ? l.age : null)}>{l.badge === "club" ? "CAO" : t(`${l.age} ANS`, `AGE ${l.age}`)}</a></b></li>)}</ul>
                 <a class="lien-onglet" href={`/competition/records?sexe=${n.sexe}`}>{t("Tous les records du club →", "All club records →")}</a>
@@ -383,11 +386,11 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 
       {onglet === "chronos" ? (
         <div class="chronos">
-          <h2>{t("Tous les chronos", "All times")}</h2>
+          <h2>{tm("Tous les chronos", "Tous mes chronos", "All times", "All my times")}</h2>
           {en ? (
             <p class="aide">Every FFN race by {prenom}, from most recent to oldest. <i class="rp-b">PB</i> personal best broken that day, <i class="mpp-b">★</i> current personal best, <i class="rc-b">CAO RECORD</i> club record (open or for their age) still standing, <i class="bdg-c bdg-c--gros">📈 −12%</i> big improvement (personal best improved by at least 10% in one go), <i class="bdg-c bdg-c--serie">🔥 ×4</i> on a streak (personal best broken at 4 or more competitions in a row in the event, badge shown on the latest one).</p>
           ) : (
-          <p class="aide">Chaque course FFN de {prenom}, de la plus récente à la plus ancienne. <i class="rp-b">RP</i> record personnel battu ce jour-là, <i class="mpp-b">★</i> record personnel actuel, <i class="rc-b">RECORD CAO</i> record du club (toutes catégories ou à son âge) toujours en vigueur, <i class="bdg-c bdg-c--gros">📈 −12 %</i> grosse progression (record perso amélioré d'au moins 10 % d'un coup), <i class="bdg-c bdg-c--serie">🔥 ×4</i> en série (record perso battu sur 4 compétitions d'affilée ou plus dans l'épreuve, badge posé sur la dernière).</p>
+          <p class="aide">{moi ? "Chacune de mes courses FFN" : <>Chaque course FFN de {prenom}</>}, de la plus récente à la plus ancienne. <i class="rp-b">RP</i> record personnel battu ce jour-là, <i class="mpp-b">★</i> record personnel actuel, <i class="rc-b">RECORD CAO</i> record du club (toutes catégories ou à son âge) toujours en vigueur, <i class="bdg-c bdg-c--gros">📈 −12 %</i> grosse progression (record perso amélioré d'au moins 10 % d'un coup), <i class="bdg-c bdg-c--serie">🔥 ×4</i> en série (record perso battu sur 4 compétitions d'affilée ou plus dans l'épreuve, badge posé sur la dernière).</p>
           )}
           <div class="filtres" id="filtres">
             <label>{t("Épreuve", "Event")}<select data-f="epreuve"><option value="">{t("Toutes", "All")}</option>{epreuves.map((e) => <option value={e}>{tE(e)}</option>)}</select></label>
@@ -428,7 +431,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               const liste = perfs.filter((p) => p.bassin === bassin);
               return liste.length ? (
                 <div class="bassin-bloc">
-                  <h2>{en ? `Personal bests · ${bassin} m pool` : <>Records · bassin de {bassin} m</>}</h2>
+                  <h2>{en ? `${moi ? "My personal bests" : "Personal bests"} · ${bassin} m pool` : <>{moi ? "Mes records" : "Records"} · bassin de {bassin} m</>}</h2>
                   <div class="mpp">
                     {liste.map((p) => (
                       <div class="mpp__ligne">
@@ -446,7 +449,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             {perfs.length ? null : <p class="vide">{t("Pas encore de record enregistré.", "No personal best recorded yet.")}</p>}
           </div>
           <aside>
-            <div class="carte carte--total"><span>{t("Total des points sur ses records", "Total points across their PBs")}</span><b>{totalPts.toLocaleString(localeDe(langue))}</b></div>
+            <div class="carte carte--total"><span>{tm("Total des points sur ses records", "Total des points sur mes records", "Total points across their PBs", "Total points across my PBs")}</span><b>{totalPts.toLocaleString(localeDe(langue))}</b></div>
             <div class="carte">
               <h3>{t("🔥 Derniers records battus", "🔥 Latest PBs broken")}</h3>
               {progres.length ? <ul class="liste-coches">{progres.map((g) => <li><a href={`/actualites/resultats/${g.idcpt}`} style="color:inherit;text-decoration:none">{tE(g.epreuve.replace(/ (Dames|Messieurs|Mixte)$/, ""))}{g.bassin ? ` (${g.bassin} m)` : ""} : {sansZero(g.ancien)} → <b>{sansZero(g.nouveau)}</b><br /><small>{dateFr(g.date)}</small></a></li>)}</ul> : <p class="vide">{t("Les prochains records apparaîtront ici dès leur publication.", "Upcoming PBs will appear here as soon as they are published.")}</p>}
@@ -457,7 +460,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 
       {onglet === "competitions" ? (
         <div class="bassin-bloc">
-          <h2>{t("Ses compétitions", "Competitions")}</h2>
+          <h2>{tm("Ses compétitions", "Mes compétitions", "Competitions", "My competitions")}</h2>
           {en ? (
             <p class="aide">{competitions.length} FFN competition{competitions.length > 1 ? "s" : ""}. Tap a competition to see its races.</p>
           ) : (
@@ -490,7 +493,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 
       {onglet === "relais" ? (
         <div class="bassin-bloc relais-o">
-          <h2>{t("Ses relais", "Relays")}</h2>
+          <h2>{tm("Ses relais", "Mes relais", "Relays", "My relays")}</h2>
           {relais.length ? (
             <>
               {en ? (
@@ -537,7 +540,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 
       {onglet === "collegues" ? (
         <div class="collegues">
-          <h2>{t("Collègues de nage", "Teammates")}</h2>
+          <h2>{tm("Collègues de nage", "Mes collègues de nage", "Teammates", "My teammates")}</h2>
           {en ? (
             <p class="aide">The CAO swimmers who were at the same competitions as {prenom}, from the most regular to the most occasional.</p>
           ) : (
@@ -545,7 +548,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           )}
           {groupes.length ? (
             <section class="grp">
-              <h3>{t("Ses groupes de compétition", "Competition groups")}</h3>
+              <h3>{tm("Ses groupes de compétition", "Mes groupes de compétition", "Competition groups", "My competition groups")}</h3>
               <p class="aide">{t("Déduits des compétitions et relais faits ensemble et des années de naissance (la FFN ne publie pas les groupes d'entraînement), saison par saison, de la plus récente à la plus ancienne.", "Worked out from competitions and relays swum together and from birth years (the FFN does not publish training groups), season by season, from the most recent to the oldest.")}</p>
               {groupes.map((g, i) => (
                 <details class="grp__saison" open={i === 0}>
@@ -559,7 +562,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           ) : null}
           {collegues.length ? (
             <>
-              <h3 class="grp__titre-liste">{t("Tous ses collègues", "All teammates")}</h3>
+              <h3 class="grp__titre-liste">{tm("Tous ses collègues", "Tous mes collègues", "All teammates", "All my teammates")}</h3>
               <div class="filtres-c" role="group" aria-label={t("Période", "Period")} id="filtre-coll">
                 <button type="button" data-p="" aria-pressed="true">{t("Toutes saisons ", "All seasons ")}<b>{collegues.length}</b></button>
                 <button type="button" data-p="saison" aria-pressed="false">{t("Ensemble cette saison ", "Together this season ")}<b>{nbCollSaison}</b></button>
