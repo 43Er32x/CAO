@@ -107,15 +107,17 @@ export function recordsActuels() {
     FROM chronos h JOIN nageurs n ON n.iuf = h.iuf
     WHERE h.club = 'CA ORSAY' AND n.sexe IN ('F', 'M') AND n.masque = 0 AND n.etoile IS NULL) WHERE rang = 1`).all();
 }
-/** Épreuve des chronos (« 100 Pap. », « 200 4 N. ») en version courte et lisible */
-const epreuveRecord = (e) => String(e ?? "").replace("Pap.", "pap").replace("Bra.", "brasse").replace("4 N.", "4 N").replace("Dos", "dos");
-/** Contenu de la notification d'un ou plusieurs nouveaux records du CAO d'un même nageur ; avant = ancien record { temps, iuf, nom } */
+/** Épreuve des chronos (« 100 Pap. », « 200 4 N. ») au format « 100m pap », « 200m 4 nages » */
+const epreuveRecord = (e) => String(e ?? "").replace(/^(\d+) /, "$1m ").replace("Pap.", "pap").replace("Bra.", "brasse").replace("4 N.", "4 nages").replace("Dos", "dos");
+/**
+ * Notification d'un ou plusieurs nouveaux records du CAO d'un même nageur, du style :
+ * « MONGIN Sthélyna : nouveau record du CAO » / « 100m pap (50m) en 1:03.83 · ancien record 1:04.21 »
+ */
 export function contenuRecords(rs) {
-  // Le titre commence par le nom et le prénom du nageur (format FFN : NOM Prénom)
-  const qui = rs[0].nom, dames = rs[0].sexe === "F", iuf = rs[0].iuf;
-  const titre = rs.length > 1 ? `${qui} · 🏆 ${rs.length} records du CAO !` : `${qui} · 🏆 record du CAO ${dames ? "dames" : "messieurs"}`;
-  const texte = rs.map((r) => `${epreuveRecord(r.epreuve)} (${r.bassin} m) en ${tempsLisible(r.temps)}${r.avant ? ` · ancien record ${tempsLisible(r.avant.temps)}${r.avant.iuf === iuf ? " (le sien)" : r.avant.nom ? ` (${r.avant.nom})` : ""}` : ""}`).join("\n");
-  return { titre, texte, lien: `/nageurs/${iuf}` };
+  const qui = rs[0].nom, iuf = rs[0].iuf;
+  const titre = rs.length > 1 ? `${qui} : ${rs.length} nouveaux records du CAO` : `${qui} : nouveau record du CAO`;
+  const texte = rs.map((r) => `${epreuveRecord(r.epreuve)} (${r.bassin}m) en ${tempsLisible(r.temps)}${r.avant ? ` · ancien record ${tempsLisible(r.avant.temps)}${r.avant.iuf && r.avant.iuf !== iuf && r.avant.nom ? ` (${r.avant.nom})` : ""}` : ""}`).join("\n");
+  return { titre: `🏆 ${titre}`.replace(/^🏆 /, ""), texte, lien: `/nageurs/${iuf}` };
 }
 export async function notifierRecords({ joursMax = 14 } = {}) {
   const premiere = !db.prepare("SELECT 1 FROM records_notifies LIMIT 1").get();
