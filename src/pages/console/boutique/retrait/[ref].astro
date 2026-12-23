@@ -1,0 +1,75 @@
+---
+/**
+ * Remise d'une commande au comptoir : page ouverte en scannant le QR code du client (appareil photo du téléphone).
+ * Responsable connecté + jeton du QR valide : la commande prête est remise aussitôt (statut « retirée », stock physique retiré).
+ * Commande à régler sur place : bouton « Encaissé et remis ».
+ */
+export const prerender = false;
+import Console from "../../../../layouts/Console.astro";
+import { db } from "../../../../lib/db.mjs";
+import { compteCourant, estAdmin, origineValide } from "../../../../lib/auth.mjs";
+import { STATUTS_COMMANDE, euros, remettre } from "../../../../lib/boutique.mjs";
+import { notifierCommande } from "../../../../lib/notifs-boutique.mjs";
+
+const qui = compteCourant(Astro.cookies);
+if (!qui) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`);
+if (!estAdmin(qui)) return new Response("Réservé aux responsables du club.", { status: 403 });
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const ref = String(Astro.params.ref);
+const jeton = Astro.url.searchParams.get("t") ?? "";
+const charger = () => db.prepare(`SELECT c.*, co.email FROM commandes c JOIN comptes co ON co.id = c.compte_id WHERE c.reference = ?`).get(ref) as any;
+let c = charger();
+let ok = "", erreur = "";
+if (!c || !c.jeton || c.jeton !== jeton) erreur = "QR code invalide ou expiré : vérifie la référence dans la console.";
+else if (c.statut === "prete" && Astro.request.method === "GET") {
+  try { c = remettre(c.id, qui.id); ok = "Remise validée"; await notifierCommande(c.id, "retiree"); c = charger(); } catch (e) { erreur = (e as Error).message; }
+} else if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  if (String(f.get("action")) === "encaisser" && c.statut === "a_payer") {
+    try { remettre(c.id, qui.id, { encaisser: true }); ok = `Encaissé (${euros(c.total)}) et remis`; await notifierCommande(c.id, "retiree"); c = charger(); } catch (e) { erreur = (e as Error).message; }
+  }
+}
+const lignes = c ? db.prepare("SELECT * FROM lignes_commande WHERE commande_id = ?").all(c.id) as any[] : [];
+const quand = (d: string) => new Date(d + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" });
+---
+<Console titre={`Retrait ${ref}`} actif="boutique">
+  <section class="console retrait">
+    <div class="conteneur">
+      <p class="surtitre">Boutique · remise au comptoir</p>
+      <h1 class="chrono">{ref}</h1>
+      {ok ? <p class="r r--ok">✅ {ok}</p> : null}
+      {erreur ? <p class="r r--ko">⛔ {erreur}</p> : null}
+      {c && !erreur ? (
+        <>
+          {!ok && c.statut === "retiree" ? <p class="r r--info">Déjà remise le {quand(c.retire_le ?? c.paye_le)}. Ne rien remettre de plus.</p> : null}
+          {c.statut === "annulee" ? <p class="r r--ko">⛔ Commande annulée : ne rien remettre.</p> : null}
+          {c.statut === "payee" ? <p class="r r--ko">⏳ Payée mais en attente de stock : un article manque, la commande n'est pas encore prête.</p> : null}
+          <p class="client">{c.email} · {euros(c.total)} · <span class="pastille">{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</span></p>
+          <ul class="articles">{lignes.map((l) => <li><b>{l.quantite} ×</b> {l.nom}{l.taille ? <span> · taille {l.taille}</span> : null}</li>)}</ul>
+          {c.statut === "a_payer" ? (
+            <form method="post" class="encaisser">
+              <input type="hidden" name="action" value="encaisser" />
+              <p>À régler sur place : <b>{euros(c.total)}</b> (chèque ou espèces).</p>
+              <button class="bouton bouton--soleil" type="submit">Encaissé et remis</button>
+            </form>
+          ) : null}
+        </>
+      ) : null}
+      <p><a href="/console/boutique">← Console boutique</a></p>
+    </div>
+  </section>
+</Console>
+<style>
+  .retrait .conteneur { max-width: 640px; padding-bottom: 4rem; }
+  .retrait h1 { font-size: clamp(2rem, 7vw, 3rem); margin: .2rem 0 1rem; }
+  .r { padding: 1.1rem 1.2rem; font-weight: 800; font-size: 1.25rem; margin: 0 0 1rem; }
+  .r--ok { background: #1f9d55; color: #fff; }
+  .r--ko { background: #c0392b; color: #fff; }
+  .r--info { background: #f4c430; color: #06080c; }
+  .client { color: var(--doux); }
+  .pastille { font-weight: 700; color: var(--texte); }
+  .articles { list-style: none; padding: 0; margin: 1rem 0 1.5rem; display: grid; gap: .5rem; font-size: 1.15rem; }
+  .articles li { padding: .7rem .9rem; background: var(--surface); border: 1px solid var(--trait); }
+  .articles span { color: var(--doux); }
+  .encaisser { background: var(--surface); border-left: 4px solid var(--soleil); padding: 1rem 1.2rem; margin-bottom: 1.5rem; }
+</style>

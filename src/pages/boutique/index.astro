@@ -4,7 +4,7 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import VisuelProduit from "../../components/VisuelProduit.astro";
 import { db } from "../../lib/db.mjs";
-import { CATEGORIES, euros } from "../../lib/boutique.mjs";
+import { CATEGORIES, euros, etatStock } from "../../lib/boutique.mjs";
 import { MODE_DEMO } from "../../lib/inscriptions.mjs";
 import { CLUB } from "../../data/club";
 import { langueDe, traducteur, localeDe } from "../../lib/i18n";
@@ -16,15 +16,26 @@ const nomCategorie = (k: string) => (langue === "en" ? CATEGORIES_EN[k] : undefi
 const prix = (c: number) => (langue === "en" ? (c / 100).toLocaleString(localeDe(langue), { style: "currency", currency: "EUR" }) : euros(c));
 const club: any = CLUB;
 const permanence: string = langue === "en" ? club.permanenceEn ?? CLUB.permanence : CLUB.permanence.toLowerCase();
-const produits = (db.prepare("SELECT * FROM produits WHERE actif = 1 ORDER BY ordre, id").all() as any[]).map((p) => ({
-  ...p,
-  listeTailles: p.tailles ? (JSON.parse(p.tailles) as string[]) : null,
-  epuise: p.stock !== null && p.stock <= 0,
-  peu: p.stock !== null && p.stock > 0 && p.stock <= 5,
-}));
+const produits = (db.prepare("SELECT * FROM produits WHERE actif = 1 ORDER BY ordre, id").all() as any[]).map((p) => {
+  const etat = p.suivi_stock ? etatStock(p) : null;
+  const dispo = etat ? etat.reduce((s: number, e: any) => s + e.dispo, 0) : Infinity;
+  return {
+    ...p,
+    listeTailles: p.tailles ? (JSON.parse(p.tailles) as string[]) : null,
+    dispoTaille: Object.fromEntries((etat ?? []).map((e: any) => [e.taille, e.dispo])) as Record<string, number>,
+    epuise: dispo <= 0,
+    peu: dispo > 0 && dispo <= 5,
+    // Stock affiché aux familles : quantité disponible (déjà déduite des commandes en cours)
+    stockTexte: !etat ? "" : dispo <= 0 ? t("Épuisé pour l'instant", "Out of stock for now") : p.tailles ? t(`📦 ${dispo} en stock, toutes tailles`, `📦 ${dispo} in stock, all sizes`) : t(`📦 ${dispo} en stock`, `📦 ${dispo} in stock`),
+    options: (p.tailles ? (JSON.parse(p.tailles) as string[]) : []).map((x) => {
+      const d = etat ? (etat.find((e: any) => e.taille === x)?.dispo ?? 0) : Infinity;
+      return { v: x, off: d <= 0, label: !etat ? x : d <= 0 ? `${x} · ${t("épuisé", "sold out")}` : `${x} · ${d} ${t("en stock", "in stock")}` };
+    }),
+  };
+});
 const exemples = produits.some((p) => p.source === "exemple");
 const erreur = Astro.url.searchParams.get("erreur")?.slice(0, 200) ?? "";
-Astro.response.headers.set("Cache-Control", "public, max-age=120");
+Astro.response.headers.set("Cache-Control", "public, max-age=30");
 ---
 <Base titre={t("Boutique", "Shop")} description={t("Bonnets, maillots et textiles du CA Orsay Natation, à commander en ligne et à retirer à la permanence.", "CA Orsay Natation caps, swimsuits and clothing, to order online and collect during office hours.")}>
   <Tete surtitre={t("Boutique du club", "Club shop")} titre={t("Aux couleurs <em>du CAO.</em>", "In <em>CAO colours.</em>")} intro={t(`Commande en ligne, retrait à la permanence (${permanence}). Un compte famille suffit.`, `Order online, collect during office hours (${permanence}). A family account is all you need.`)} />
@@ -50,10 +61,10 @@ Astro.response.headers.set("Cache-Control", "public, max-age=120");
                 {p.description ? <p>{p.description}</p> : null}
                 <div class="produit__achat">
                   <b class="chrono">{prix(p.prix)}</b>
-                  {tailles ? <select aria-label={t(`Taille pour ${p.nom}`, `Size for ${p.nom}`)} data-taille><option value="">{t("Taille", "Size")}</option>{tailles.map((t) => <option>{t}</option>)}</select> : null}
+                  {tailles ? <select aria-label={t(`Taille pour ${p.nom}`, `Size for ${p.nom}`)} data-taille><option value="">{t("Taille", "Size")}</option>{p.options.map((o: any) => <option value={o.v} disabled={o.off}>{o.label}</option>)}</select> : null}
                   <button type="button" class="bouton bouton--soleil" data-ajouter disabled={epuise}>{epuise ? t("Épuisé", "Sold out") : t("Ajouter", "Add")}</button>
                 </div>
-                {p.peu ? <small class="produit__stock">{t(`Plus que ${p.stock} en stock`, `Only ${p.stock} left in stock`)}</small> : null}
+                {p.stockTexte ? <small class={p.peu ? "produit__stock produit__stock--bas" : "produit__stock"}>{p.stockTexte}</small> : null}
               </div>
             </article>
           );
@@ -122,6 +133,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=120");
   if (new URLSearchParams(location.search).get("commander") && lire().length) (document.getElementById("panier-form") as HTMLFormElement).requestSubmit();
 </script>
 <style>
+  .produit__stock--bas { color: var(--corail) !important; }
   .erreur { background: rgba(255,42,61,.12); border-left: 4px solid var(--corail); padding: .8rem 1rem; color: #fff; }
   .avis { font-family: var(--chrono); font-size: .8rem; color: var(--soleil); border: 1px dashed rgba(212,255,30,.4); padding: .7rem 1rem; display: inline-block; }
   .cats { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1rem 0 1.8rem; }
@@ -142,7 +154,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=120");
   .produit__achat select.manque { border-color: var(--corail); outline: 2px solid var(--corail); }
   .produit__achat .bouton { padding: .7rem 1.2rem; font-size: 1rem; }
   .produit__achat .bouton[disabled] { opacity: .4; cursor: not-allowed; }
-  .produit__stock { color: var(--corail); font-family: var(--chrono); font-size: .72rem; }
+  .produit__stock { color: var(--doux); font-family: var(--chrono); font-size: .72rem; }
   .panier { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 60; width: min(380px, calc(100vw - 2.4rem)); background: #0b0f15; border: 1px solid var(--trait); border-top: 4px solid var(--soleil); box-shadow: 0 30px 80px -20px #000; padding: 1.1rem 1.2rem; }
   .panier__tete { display: flex; justify-content: space-between; align-items: baseline; }
   .panier__tete strong { font-family: var(--titre); font-style: italic; text-transform: uppercase; font-size: 1.5rem; color: #fff; }

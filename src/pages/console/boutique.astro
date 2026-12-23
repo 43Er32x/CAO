@@ -4,7 +4,7 @@ import Console from "../../layouts/Console.astro";
 import VisuelProduit from "../../components/VisuelProduit.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
-import { STATUTS_COMMANDE, CATEGORIES, euros, annulerCommande, importerBoutiqueComiti } from "../../lib/boutique.mjs";
+import { STATUTS_COMMANDE, CATEGORIES, euros, annulerCommande, importerBoutiqueComiti, etatStock, fixerStock, allouer, marquerPayee } from "../../lib/boutique.mjs";
 import { notifierCommande, annoncerArticle } from "../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
@@ -18,26 +18,49 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const a = String(f.get("action"));
   const id = Number(f.get("id"));
-  if (a === "statut") {
-    const st = String(f.get("statut"));
-    const avant = (db.prepare("SELECT statut FROM commandes WHERE id = ?").get(id) as any)?.statut;
-    if (st === "annulee") annulerCommande(id);
-    else if (st in STATUTS_COMMANDE) db.prepare("UPDATE commandes SET statut = ?, paye_le = CASE WHEN ? IN ('payee','prete','retiree') THEN COALESCE(paye_le, datetime('now')) ELSE paye_le END WHERE id = ?").run(st, st, id);
-    message = "Commande mise à jour.";
-    if (avant && avant !== st && st in STATUTS_COMMANDE) { await notifierCommande(id, st); message += " Le client a été notifié."; }
+  // Seuls « payée » et « annulée » se changent à la main : « prête » vient du stock, « retirée » du scan du QR code
+  if (a === "payer") {
+    const c = db.prepare("SELECT statut, paiement FROM commandes WHERE id = ?").get(id) as any;
+    if (c?.statut === "a_payer") {
+      const { evt, autres } = marquerPayee(id, c.paiement === "permanence" ? "réglé à la permanence" : "réglé (console)");
+      await notifierCommande(id, evt);
+      for (const x of autres) await notifierCommande(x, "prete");
+      message = evt === "payee_prete" ? "Commande payée et prête : le client a reçu son QR code de retrait." : "Commande payée, en attente de stock : elle passera en prête au réassort.";
+    }
+  }
+  if (a === "annuler") {
+    if (annulerCommande(id)) { await notifierCommande(id, "annulee"); message = "Commande annulée, réservation libérée. Le client a été notifié."; for (const x of allouer()) await notifierCommande(x, "prete"); }
+  }
+  if (a === "stock") {
+    const p = db.prepare("SELECT * FROM produits WHERE id = ?").get(id) as any;
+    if (p) {
+      const dispoAvant = etatStock(p).reduce((s, e) => s + e.dispo, 0);
+      const suivi = f.get("suivi") ? 1 : 0;
+      db.prepare("UPDATE produits SET suivi_stock = ? WHERE id = ?").run(suivi, id);
+      let n = 0;
+      if (suivi) for (const e of etatStock(p)) { const v = f.get(`q_${e.taille}`); if (v !== null && String(v).trim() !== "") n += fixerStock(id, e.taille, v, compte.id, String(f.get("motif") ?? "inventaire") || "inventaire") ? 1 : 0; }
+      const prets = allouer();
+      for (const x of prets) await notifierCommande(x, "prete");
+      message = suivi ? `Stock de « ${p.nom} » enregistré (${n} taille${n > 1 ? "s" : ""} modifiée${n > 1 ? "s" : ""}).` : `« ${p.nom} » : stock non suivi (illimité).`;
+      if (prets.length) message += ` ${prets.length} commande(s) passée(s) en prête, clients notifiés.`;
+      const dispoApres = etatStock({ ...p, suivi_stock: suivi }).reduce((s, e) => s + e.dispo, 0);
+      if (suivi && p.actif && p.suivi_stock && dispoAvant === 0 && dispoApres > 0) { await annoncerArticle(id, "stock"); message += " Retour en stock annoncé."; }
+    }
   }
   if (a === "produit") {
-    const ancien = db.prepare("SELECT stock, actif FROM produits WHERE id = ?").get(id) as any;
-    db.prepare("UPDATE produits SET nom = ?, description = ?, categorie = ?, prix = ?, tailles = ?, stock = ?, visuel = COALESCE(NULLIF(?, ''), visuel), actif = ?, source = 'club' WHERE id = ?")
-      .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), stock(f.get("stock")), String(f.get("visuel") ?? "").trim(), f.get("actif") ? 1 : 0, id);
+    const ancien = db.prepare("SELECT actif FROM produits WHERE id = ?").get(id) as any;
+    db.prepare("UPDATE produits SET nom = ?, description = ?, categorie = ?, prix = ?, tailles = ?, visuel = COALESCE(NULLIF(?, ''), visuel), actif = ?, source = 'club' WHERE id = ?")
+      .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), String(f.get("visuel") ?? "").trim(), f.get("actif") ? 1 : 0, id);
     message = "Article enregistré.";
     // Retour en stock (0 → disponible) ou article remis en vente : annonce aux abonnés « Boutique du club »
-    const apres = db.prepare("SELECT stock, actif FROM produits WHERE id = ?").get(id) as any;
-    if (apres?.actif && ((ancien?.stock === 0 && apres.stock !== 0) || (!ancien?.actif))) { await annoncerArticle(id, ancien?.actif ? "stock" : "nouveau"); message += " Annonce envoyée aux abonnés Boutique."; }
+    const apres = db.prepare("SELECT actif FROM produits WHERE id = ?").get(id) as any;
+    if (apres?.actif && !ancien?.actif) { await annoncerArticle(id, "nouveau"); message += " Annonce envoyée aux abonnés Boutique."; }
   }
   if (a === "nouveau" && String(f.get("nom") ?? "").trim()) {
-    const r = db.prepare("INSERT INTO produits (nom, description, categorie, prix, tailles, stock, visuel, ordre) VALUES (?, ?, ?, ?, ?, ?, ?, 99)")
-      .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), stock(f.get("stock")), String(f.get("visuel") ?? "").trim() || null);
+    const q0 = stock(f.get("stock"));
+    const r = db.prepare("INSERT INTO produits (nom, description, categorie, prix, tailles, visuel, ordre, suivi_stock) VALUES (?, ?, ?, ?, ?, ?, 99, ?)")
+      .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), String(f.get("visuel") ?? "").trim() || null, q0 === null ? 0 : 1);
+    if (q0 !== null) { const t = tailles(f.get("tailles")); for (const x of t ? JSON.parse(t) : [""]) fixerStock(Number(r.lastInsertRowid), x, q0, compte.id, "stock initial"); }
     message = "Article ajouté.";
     if (f.get("annoncer")) { const res = await annoncerArticle(Number(r.lastInsertRowid), "nouveau"); message += ` Annonce envoyée à ${res?.reussis ?? 0} appareil(s).`; }
   }
@@ -51,9 +74,10 @@ const filtre = Astro.url.searchParams.get("statut") ?? "";
 const cmds = db.prepare(`SELECT c.*, co.email, (SELECT GROUP_CONCAT(quantite || ' × ' || nom || COALESCE(' (' || taille || ')', ''), ', ') FROM lignes_commande WHERE commande_id = c.id) AS resume
   FROM commandes c JOIN comptes co ON co.id = c.compte_id WHERE (? = '' OR c.statut = ?) ORDER BY c.cree_le DESC LIMIT 300`).all(filtre, filtre) as any[];
 const k = db.prepare("SELECT COUNT(*) n, SUM(CASE WHEN statut IN ('payee','prete','retiree') THEN total ELSE 0 END) encaisse, SUM(statut = 'payee') apreparer, SUM(statut = 'prete') aretirer, SUM(statut = 'a_payer') apayer FROM commandes WHERE statut != 'annulee'").get() as any;
-const produits = db.prepare("SELECT * FROM produits ORDER BY actif DESC, ordre, id").all() as any[];
+const produits = (db.prepare("SELECT * FROM produits ORDER BY actif DESC, ordre, id").all() as any[]).map((p) => ({ ...p, etat: etatStock(p) }));
 const aPreparer = db.prepare(`SELECT l.nom, COALESCE(l.taille, '—') taille, SUM(l.quantite) q FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id
   WHERE c.statut = 'payee' GROUP BY l.nom, l.taille ORDER BY l.nom, l.taille`).all() as any[];
+const mouvements = db.prepare(`SELECT m.*, p.nom, c.reference FROM mouvements_stock m JOIN produits p ON p.id = m.produit_id LEFT JOIN commandes c ON c.id = m.commande_id ORDER BY m.id DESC LIMIT 25`).all() as any[];
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 <Console titre="Boutique" actif="boutique">
@@ -64,10 +88,10 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       {message ? <p class="msg">{message}</p> : null}
       <div class="kpi">
         <div><b>{k.n ?? 0}</b>commandes</div><div><b>{euros(k.encaisse ?? 0)}</b>encaissé</div>
-        <div><b>{k.apayer ?? 0}</b>à régler</div><div><b>{k.apreparer ?? 0}</b>à préparer</div><div><b>{k.aretirer ?? 0}</b>à retirer</div>
+        <div><b>{k.apayer ?? 0}</b>à régler</div><div><b>{k.apreparer ?? 0}</b>en attente de stock</div><div><b>{k.aretirer ?? 0}</b>à retirer</div>
       </div>
       {aPreparer.length ? (
-        <div class="prep"><h2>À préparer</h2><p>{aPreparer.map((x) => <span><b>{x.q} ×</b> {x.nom}{x.taille !== "—" ? ` (${x.taille})` : ""}</span>)}</p></div>
+        <div class="prep"><h2>Manque en stock (commandes payées)</h2><p>{aPreparer.map((x) => <span><b>{x.q} ×</b> {x.nom}{x.taille !== "—" ? ` (${x.taille})` : ""}</span>)}</p></div>
       ) : null}
       <nav class="filtres">{[["", "Toutes"], ...Object.entries(STATUTS_COMMANDE)].map(([s, l]) => <a href={`/console/boutique?statut=${s}`} aria-current={filtre === s ? "page" : undefined}>{l.split(" ·")[0].split(" :")[0]}</a>)}</nav>
       <div class="tableau">
@@ -78,8 +102,10 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               <tr>
                 <td class="chrono">{c.reference}</td><td>{new Date(c.cree_le + "Z").toLocaleDateString("fr-FR")}</td><td>{c.email}</td><td>{c.resume}</td>
                 <td class="chrono">{euros(c.total)}</td><td>{c.paiement ?? "—"}</td>
-                <td><form method="post" class="statut"><input type="hidden" name="action" value="statut" /><input type="hidden" name="id" value={c.id} />
-                  <select name="statut" onchange="this.form.requestSubmit()">{Object.entries(STATUTS_COMMANDE).map(([s, l]) => <option value={s} selected={c.statut === s}>{l.split(" ·")[0].split(" :")[0]}</option>)}</select></form></td>
+                <td class="statut"><span class={`st st--${c.statut}`}>{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE].split(" ·")[0].split(" :")[0]}</span>
+                  {c.statut === "a_payer" ? <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="id" value={c.id} /><button class="mini" type="submit">Marquer payée</button></form> : null}
+                  {["a_payer", "payee", "prete"].includes(c.statut) ? <form method="post" onsubmit="return confirm('Annuler cette commande ?')"><input type="hidden" name="action" value="annuler" /><input type="hidden" name="id" value={c.id} /><button class="mini mini--danger" type="submit">Annuler</button></form> : null}
+                  {c.statut === "retiree" && c.retire_le ? <small>remise le {new Date(c.retire_le + "Z").toLocaleDateString("fr-FR")}</small> : null}</td>
               </tr>
             ))}
           </tbody>
@@ -93,7 +119,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       </div>
       <div class="produits">
         {produits.map((p) => (
-          <form method="post" class={`p${p.actif ? "" : " p--off"}`}>
+          <div class="p-bloc"><form method="post" class={`p${p.actif ? "" : " p--off"}`}>
             <input type="hidden" name="action" value="produit" /><input type="hidden" name="id" value={p.id} />
             <div class="p__img"><VisuelProduit visuel={p.visuel} nom={p.nom} />{p.source !== "club" ? <em>{p.source}</em> : null}</div>
             <label>Nom<input name="nom" value={p.nom} required /></label>
@@ -101,12 +127,22 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             <div class="p__ligne">
               <label>Catégorie<select name="categorie">{Object.entries(CATEGORIES).map(([c, l]) => <option value={c} selected={p.categorie === c}>{l}</option>)}</select></label>
               <label>Prix €<input name="prix" inputmode="decimal" value={(p.prix / 100).toFixed(2)} /></label>
-              <label>Stock<input name="stock" type="number" min="0" value={p.stock ?? ""} placeholder="illimité" /></label>
             </div>
             <label>Tailles (séparées par des virgules)<input name="tailles" value={p.tailles ? JSON.parse(p.tailles).join(", ") : ""} placeholder="vide = taille unique" /></label>
             <label>Photo (adresse d'image)<input name="visuel" placeholder="https://…" /></label>
             <div class="p__ligne"><label class="case"><input type="checkbox" name="actif" checked={!!p.actif} /> en vente</label><button class="bouton bouton--abysse" type="submit">Enregistrer</button></div>
           </form>
+          <form method="post" class="stk">
+            <input type="hidden" name="action" value="stock" /><input type="hidden" name="id" value={p.id} />
+            <div class="stk__tete"><strong>📦 Stock · {p.nom}</strong><label class="case"><input type="checkbox" name="suivi" checked={!!p.suivi_stock} /> suivre le stock</label></div>
+            {p.suivi_stock ? (
+              <table>
+                <thead><tr><th>Taille</th><th>En main</th><th>Réservé</th><th>Dispo</th></tr></thead>
+                <tbody>{p.etat.map((e: any) => <tr class={e.dispo === 0 ? "vide" : e.dispo <= 2 ? "bas" : ""}><td>{e.taille || "unique"}</td><td><input name={`q_${e.taille}`} type="number" min="0" value={e.physique} /></td><td>{e.reserve}</td><td><b>{e.dispo}</b></td></tr>)}</tbody>
+              </table>
+            ) : <p class="aide">Non suivi : quantité illimitée. Coche « suivre le stock » puis enregistre pour saisir les quantités.</p>}
+            <div class="p__ligne">{p.suivi_stock ? <select name="motif"><option value="inventaire">Inventaire</option><option value="réassort">Réassort</option><option value="casse / perte">Casse / perte</option></select> : null}<button class="bouton bouton--contour" type="submit">Enregistrer le stock</button></div>
+          </form></div>
         ))}
         <form method="post" class="p p--nouveau">
           <input type="hidden" name="action" value="nouveau" />
@@ -116,7 +152,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <div class="p__ligne">
             <label>Catégorie<select name="categorie">{Object.entries(CATEGORIES).map(([c, l]) => <option value={c}>{l}</option>)}</select></label>
             <label>Prix €<input name="prix" inputmode="decimal" required /></label>
-            <label>Stock<input name="stock" type="number" min="0" placeholder="illimité" /></label>
+            <label>Stock initial<input name="stock" type="number" min="0" placeholder="illimité" title="Quantité par taille" /></label>
           </div>
           <label>Tailles<input name="tailles" placeholder="XS, S, M, L, XL" /></label>
           <label>Photo (adresse d'image)<input name="visuel" placeholder="https://…" /></label>
@@ -124,10 +160,31 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <button class="bouton bouton--soleil" type="submit">Ajouter</button>
         </form>
       </div>
+
+      <h2>Mouvements de stock</h2>
+      {mouvements.length ? (
+        <div class="tableau"><table>
+          <thead><tr><th>Date</th><th>Article</th><th>Taille</th><th>Mouvement</th><th>Motif</th></tr></thead>
+          <tbody>{mouvements.map((m) => <tr><td>{new Date(m.cree_le + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" })}</td><td>{m.nom}</td><td>{m.taille || "—"}</td><td class="chrono">{m.delta > 0 ? `+${m.delta}` : m.delta}</td><td>{m.motif}{m.reference ? ` · ${m.reference}` : ""}</td></tr>)}</tbody>
+        </table></div>
+      ) : <p class="aide">Aucun mouvement pour l'instant. Le stock baisse à la remise, quand tu scannes le QR code du client avec l'appareil photo du téléphone (connecté à ton compte responsable).</p>}
     </div>
   </section>
 </Console>
 <style>
+  .p-bloc { display: grid; gap: .5rem; align-content: start; }
+  .mini { font: inherit; font-size: .78rem; padding: .25rem .55rem; border: 1px solid var(--trait); background: var(--surface); color: var(--texte); cursor: pointer; }
+  .mini--danger { border-color: var(--corail); color: var(--corail); }
+  td.statut { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+  td.statut form { margin: 0; }
+  .st { font-family: var(--chrono); font-size: .72rem; font-weight: 700; text-transform: uppercase; padding: .2rem .45rem; background: var(--surface-2); }
+  .st--payee { background: #f4c430; color: #06080c; } .st--prete { background: var(--soleil); color: #06080c; } .st--retiree { background: var(--lagon); color: #06080c; } .st--annulee { background: var(--corail); color: #fff; }
+  .stk { border: 1px dashed var(--trait); padding: .8rem; display: grid; gap: .5rem; align-content: start; }
+  .stk__tete { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+  .stk table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  .stk th, .stk td { padding: .25rem .3rem; text-align: left; border-bottom: 1px solid var(--trait); }
+  .stk input[type=number] { width: 4.5rem; padding: .25rem; font: inherit; }
+  .stk tr.vide td:last-child b { color: var(--corail); } .stk tr.bas td:last-child b { color: #f4c430; }
   .console { padding: 8.5rem 0 5rem; }
   .console h1 { font-size: clamp(2.6rem, 5vw, 4rem); margin: .3rem 0 1rem; }
   .console h2 { font-size: 2rem; margin: 2.5rem 0 1rem; }

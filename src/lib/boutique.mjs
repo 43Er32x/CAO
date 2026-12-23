@@ -19,7 +19,95 @@ CREATE TABLE IF NOT EXISTS lignes_commande (
 );
 `);
 
-export const STATUTS_COMMANDE = { a_payer: "À régler", payee: "Payée · en préparation", prete: "Prête : à retirer à la permanence", retiree: "Retirée", annulee: "Annulée" };
+export const STATUTS_COMMANDE = { a_payer: "À régler", payee: "Payée · en attente de stock", prete: "Prête : à retirer à la permanence", retiree: "Retirée", annulee: "Annulée" };
+
+// ——— Stock ———
+// Stock physique par article et par taille (taille '' = taille unique) ; un article non suivi est illimité.
+// Disponible à la commande = physique − réservé (commandes à régler, payées ou prêtes). Le physique ne baisse qu'à la remise (scan du QR code).
+db.exec(`
+CREATE TABLE IF NOT EXISTS stocks (produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', quantite INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (produit_id, taille));
+CREATE TABLE IF NOT EXISTS mouvements_stock (id INTEGER PRIMARY KEY, produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', delta INTEGER NOT NULL, motif TEXT, commande_id INTEGER, compte_id INTEGER, cree_le TEXT NOT NULL DEFAULT (datetime('now')));
+`);
+for (const sql of ["ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER"]) { try { db.exec(sql); } catch {} }
+{
+  // Reprise de l'ancien stock (une colonne par article, décrémentée à la commande) : physique = ancien stock + commandes en cours
+  db.exec("CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT)");
+  if (!db.prepare("SELECT 1 FROM reglages WHERE cle = 'stock_v2'").get()) {
+    for (const p of db.prepare("SELECT id, stock FROM produits WHERE stock IS NOT NULL").all()) {
+      const enCours = db.prepare("SELECT COALESCE(SUM(l.quantite), 0) q FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id WHERE l.produit_id = ? AND c.statut IN ('a_payer','payee','prete')").get(p.id).q;
+      db.prepare("UPDATE produits SET suivi_stock = 1 WHERE id = ?").run(p.id);
+      db.prepare("INSERT OR REPLACE INTO stocks (produit_id, taille, quantite) VALUES (?, '', ?)").run(p.id, p.stock + enCours);
+    }
+    db.prepare("INSERT INTO reglages (cle, valeur) VALUES ('stock_v2', datetime('now'))").run();
+  }
+}
+const ct = (t) => t ?? "";
+export const physique = (pid, taille) => db.prepare("SELECT quantite FROM stocks WHERE produit_id = ? AND taille = ?").get(pid, ct(taille))?.quantite ?? 0;
+const reserveDe = (pid, taille, statuts = ['a_payer', 'payee', 'prete']) => db.prepare(`SELECT COALESCE(SUM(l.quantite), 0) q FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id
+  WHERE l.produit_id = ? AND COALESCE(l.taille, '') = ? AND c.statut IN (${statuts.map(() => "?").join(",")})`).get(pid, ct(taille), ...statuts).q;
+/** Disponible à la commande (Infinity si l'article n'est pas suivi) */
+export function disponible(p, taille) {
+  if (!p.suivi_stock) return Infinity;
+  return Math.max(0, physique(p.id, taille) - reserveDe(p.id, taille));
+}
+/** État du stock d'un article : une ligne par taille { taille, physique, reserve, dispo } */
+export function etatStock(p) {
+  const tailles = p.tailles ? JSON.parse(p.tailles) : [""];
+  return tailles.map((t) => { const ph = physique(p.id, t), re = reserveDe(p.id, t); return { taille: t, physique: ph, reserve: re, dispo: Math.max(0, ph - re) }; });
+}
+/** Fixe le stock physique (inventaire, réassort) en traçant le mouvement */
+export function fixerStock(pid, taille, quantite, compteId = null, motif = "inventaire") {
+  const q = Math.max(0, Math.floor(Number(quantite) || 0)), avant = physique(pid, taille);
+  if (q === avant) return 0;
+  db.prepare("INSERT INTO stocks (produit_id, taille, quantite) VALUES (?, ?, ?) ON CONFLICT(produit_id, taille) DO UPDATE SET quantite = excluded.quantite").run(pid, ct(taille), q);
+  db.prepare("INSERT INTO mouvements_stock (produit_id, taille, delta, motif, compte_id) VALUES (?, ?, ?, ?, ?)").run(pid, ct(taille), q - avant, motif, compteId);
+  return q - avant;
+}
+/** Une commande payée peut-elle être remise ? (stock physique non promis à des commandes déjà prêtes) */
+function remettable(cid) {
+  for (const l of db.prepare("SELECT l.*, p.suivi_stock FROM lignes_commande l JOIN produits p ON p.id = l.produit_id WHERE l.commande_id = ?").all(cid)) {
+    if (!l.suivi_stock) continue;
+    if (physique(l.produit_id, l.taille) - reserveDe(l.produit_id, l.taille, ["prete"]) < l.quantite) return false;
+  }
+  return true;
+}
+/** Passe en « prête » les commandes payées dont le stock est là (ordre de paiement). Renvoie les ids passés en prête. */
+export function allouer() {
+  const prets = [];
+  for (const { id } of db.prepare("SELECT id FROM commandes WHERE statut = 'payee' ORDER BY paye_le, id").all()) {
+    if (remettable(id)) { db.prepare("UPDATE commandes SET statut = 'prete' WHERE id = ? AND statut = 'payee'").run(id); prets.push(id); }
+  }
+  return prets;
+}
+/** Jeton secret du QR code de retrait */
+export function jetonRetrait(c) {
+  if (c.jeton) return c.jeton;
+  const j = randomBytes(12).toString("base64url");
+  db.prepare("UPDATE commandes SET jeton = ? WHERE id = ? AND jeton IS NULL").run(j, c.id);
+  return db.prepare("SELECT jeton FROM commandes WHERE id = ?").get(c.id).jeton;
+}
+/** Remise au comptoir (scan du QR) : retire le stock physique et clôt la commande. encaisser = règlement fait sur place. */
+export function remettre(id, compteId, { encaisser = false } = {}) {
+  const c = db.prepare("SELECT * FROM commandes WHERE id = ?").get(id);
+  if (!c) throw new Error("Commande introuvable.");
+  if (c.statut === "retiree") throw new Error("Commande déjà remise.");
+  if (c.statut === "annulee") throw new Error("Commande annulée.");
+  if (c.statut === "a_payer" && !encaisser) throw new Error("Commande pas encore réglée.");
+  if (c.statut === "payee" && !remettable(c.id)) throw new Error("Stock insuffisant pour remettre cette commande.");
+  db.exec("BEGIN");
+  try {
+    for (const l of db.prepare("SELECT l.*, p.suivi_stock FROM lignes_commande l JOIN produits p ON p.id = l.produit_id WHERE l.commande_id = ?").all(id)) {
+      if (!l.suivi_stock) continue;
+      db.prepare("INSERT INTO stocks (produit_id, taille, quantite) VALUES (?, ?, 0) ON CONFLICT DO NOTHING").run(l.produit_id, ct(l.taille));
+      db.prepare("UPDATE stocks SET quantite = MAX(0, quantite - ?) WHERE produit_id = ? AND taille = ?").run(l.quantite, l.produit_id, ct(l.taille));
+      db.prepare("INSERT INTO mouvements_stock (produit_id, taille, delta, motif, commande_id, compte_id) VALUES (?, ?, ?, 'retrait', ?, ?)").run(l.produit_id, ct(l.taille), -l.quantite, id, compteId);
+    }
+    db.prepare(`UPDATE commandes SET statut = 'retiree', retire_le = datetime('now'), retire_par = ?, paye_le = COALESCE(paye_le, datetime('now')),
+      paiement = CASE WHEN statut = 'a_payer' THEN 'réglé au retrait' ELSE paiement END WHERE id = ?`).run(compteId, id);
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
+  return db.prepare("SELECT * FROM commandes WHERE id = ?").get(id);
+}
 export const CATEGORIES = { equipement: "Équipement", textile: "Textile", accessoire: "Accessoires" };
 
 /** Articles d'exemple (le club les remplace dans sa console) : prix indicatifs, en centimes. */
@@ -41,7 +129,7 @@ export const reference = () => `CMD-${new Date().getFullYear().toString().slice(
 
 /** Crée une commande à partir d'un panier [{id, taille, quantite}] : prix et disponibilités recalculés côté serveur. */
 export function creerCommande(compteId, panier) {
-  const lignes = [];
+  const lignes = [], demande = new Map();
   for (const l of Array.isArray(panier) ? panier.slice(0, 30) : []) {
     const p = db.prepare("SELECT * FROM produits WHERE id = ? AND actif = 1").get(Number(l.id));
     const q = Math.min(10, Math.max(1, Math.floor(Number(l.quantite) || 1)));
@@ -49,7 +137,9 @@ export function creerCommande(compteId, panier) {
     const tailles = p.tailles ? JSON.parse(p.tailles) : null;
     const taille = tailles ? (tailles.includes(l.taille) ? l.taille : null) : null;
     if (tailles && !taille) throw new Error(`Choisis une taille pour « ${p.nom} ».`);
-    if (p.stock !== null && p.stock < q) throw new Error(`Plus assez de stock pour « ${p.nom} ».`);
+    const k = `${p.id}|${taille ?? ""}`; demande.set(k, (demande.get(k) ?? 0) + q);
+    const dispo = disponible(p, taille);
+    if (dispo < demande.get(k)) throw new Error(dispo > 0 ? `Plus que ${dispo} « ${p.nom}${taille ? ` (${taille})` : ""} » disponible${dispo > 1 ? "s" : ""}.` : `« ${p.nom}${taille ? ` (${taille})` : ""} » est épuisé.`);
     lignes.push({ p, q, taille });
   }
   if (!lignes.length) throw new Error("Ton panier est vide.");
@@ -61,19 +151,24 @@ export function creerCommande(compteId, panier) {
     const ins = db.prepare("INSERT INTO lignes_commande (commande_id, produit_id, nom, taille, quantite, prix) VALUES (?, ?, ?, ?, ?, ?)");
     for (const l of lignes) {
       ins.run(c.lastInsertRowid, l.p.id, l.p.nom, l.taille, l.q, l.p.prix);
-      if (l.p.stock !== null) db.prepare("UPDATE produits SET stock = stock - ? WHERE id = ?").run(l.q, l.p.id);
     }
     db.exec("COMMIT");
   } catch (e) { db.exec("ROLLBACK"); throw e; }
   return ref;
 }
 
-/** Annulation : remet le stock. */
+/** Annulation : la réservation est libérée (le stock physique n'avait pas bougé). Une commande déjà remise ne s'annule pas. */
 export function annulerCommande(id) {
   const c = db.prepare("SELECT * FROM commandes WHERE id = ?").get(id);
-  if (!c || c.statut === "annulee") return;
-  for (const l of db.prepare("SELECT * FROM lignes_commande WHERE commande_id = ?").all(id)) db.prepare("UPDATE produits SET stock = stock + ? WHERE id = ? AND stock IS NOT NULL").run(l.quantite, l.produit_id);
+  if (!c || c.statut === "annulee" || c.statut === "retiree") return false;
   db.prepare("UPDATE commandes SET statut = 'annulee' WHERE id = ?").run(id);
+  return true;
+}
+/** Paiement reçu (carte ou console) : la commande passe en payée, puis en prête si le stock est là. Renvoie l'événement à notifier. */
+export function marquerPayee(id, paiement) {
+  db.prepare("UPDATE commandes SET statut = 'payee', paiement = COALESCE(?, paiement), paye_le = COALESCE(paye_le, datetime('now')) WHERE id = ? AND statut = 'a_payer'").run(paiement ?? null, id);
+  const prets = allouer();
+  return { evt: prets.includes(Number(id)) ? "payee_prete" : "payee", autres: prets.filter((x) => x !== Number(id)) };
 }
 
 /** Articles de la section natation publiés sur la boutique Comiti (les autres sections du CAO sont ignorées). */

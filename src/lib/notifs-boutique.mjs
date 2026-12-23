@@ -15,8 +15,9 @@ function contenu(evt, c) {
   switch (evt) {
     case "a_payer": return [`🛍 Commande ${r} enregistrée`, `${t}${quoi} : à régler par carte, ou au retrait à la permanence.`];
     case "permanence": return [`🛍 Commande ${r} : règlement au retrait`, `Noté : tu régleras ${t} à la permanence (${CLUB.permanence}).`];
-    case "payee": return [`✅ Paiement reçu · commande ${r}`, `${t} réglés. Le club prépare ta commande${quoi}, tu seras prévenu quand elle sera prête.`];
-    case "prete": return [`📦 Ta commande ${r} est prête !`, `À retirer à la permanence : ${CLUB.permanence}, ${CLUB.permanenceLieu}. Présente la référence ${r}.`];
+    case "payee": return [`✅ Paiement reçu · commande ${r}`, `${t} réglés. Un article${quoi} est en cours de réassort : tu seras prévenu dès que ta commande sera prête.`];
+    case "payee_prete": return [`✅ Paiement reçu · commande ${r} prête !`, `${t} réglés. À retirer à la permanence (${CLUB.permanence}) : montre le QR code de ta commande, il valide la remise.`];
+    case "prete": return [`📦 Ta commande ${r} est prête !`, `À retirer à la permanence : ${CLUB.permanence}, ${CLUB.permanenceLieu}. Montre le QR code de ta commande : il valide la remise.`];
     case "retiree": return [`🙌 Commande ${r} retirée`, "Merci pour ton soutien au club ! À bientôt au bord des bassins."];
     case "annulee": return [`🚫 Commande ${r} annulée`, `La commande de ${t} est annulée. Une question ? Contacte le club.`];
     case "rappel": return [`⏰ Commande ${r} en attente de paiement`, `${t} restent à régler (par carte, ou au retrait à la permanence). Sans nouvelle, le club pourra l'annuler.`];

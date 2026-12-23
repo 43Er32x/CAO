@@ -9,7 +9,7 @@ import Base from "../../../../layouts/Base.astro";
 import { db } from "../../../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../../../lib/auth.mjs";
 import { MODE_DEMO } from "../../../../lib/inscriptions.mjs";
-import { euros } from "../../../../lib/boutique.mjs";
+import { euros, marquerPayee } from "../../../../lib/boutique.mjs";
 import { notifierCommande } from "../../../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
@@ -34,9 +34,8 @@ if (Astro.request.method === "POST" && origineValide(Astro.request) && MODE_DEMO
   else if (cvc.length < 3) erreur = "Cryptogramme invalide.";
   else if (carte === "4000000000000002") erreur = "Paiement refusé par la banque (carte de test « refus »). Essaie une autre carte.";
   else {
-    db.prepare("UPDATE commandes SET statut = 'payee', paiement = ?, paye_le = datetime('now') WHERE id = ? AND statut = 'a_payer'")
-      .run(`CB •••• ${carte.slice(-4)}${MODE_DEMO ? " (démo)" : ""}`, i.id);
-    await notifierCommande(i.id, "payee");
+    const { evt } = marquerPayee(i.id, `CB •••• ${carte.slice(-4)}${MODE_DEMO ? " (démo)" : ""}`);
+    await notifierCommande(i.id, evt);
     return Astro.redirect(`/boutique/commande/${ref}?paye=1`, 303);
   }
 }

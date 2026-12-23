@@ -5,7 +5,8 @@ import { CLUB } from "../../../data/club";
 import { db } from "../../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../../lib/auth.mjs";
 import { MODE_DEMO } from "../../../lib/inscriptions.mjs";
-import { STATUTS_COMMANDE, euros, annulerCommande } from "../../../lib/boutique.mjs";
+import { STATUTS_COMMANDE, euros, annulerCommande, jetonRetrait } from "../../../lib/boutique.mjs";
+import { SITE } from "../../../lib/auth.mjs";
 import { notifierCommande } from "../../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
@@ -14,7 +15,7 @@ const ref = String(Astro.params.ref);
 const charger = () => db.prepare("SELECT * FROM commandes WHERE reference = ? AND compte_id = ?").get(ref, compte.id) as any;
 let c = charger();
 if (!c) return new Response(null, { status: 404 });
-let message = Astro.url.searchParams.get("nouvelle") ? "Commande enregistrée." : Astro.url.searchParams.get("paye") ? "Paiement accepté : le club prépare ta commande, tu seras prévenu quand elle sera prête." : "";
+let message = Astro.url.searchParams.get("nouvelle") ? "Commande enregistrée." : Astro.url.searchParams.get("paye") ? "Paiement accepté, merci !" : "";
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
@@ -27,6 +28,9 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   c = charger();
 }
 const lignes = db.prepare("SELECT * FROM lignes_commande WHERE commande_id = ?").all(c.id) as any[];
+// QR code de retrait : commande prête, ou à régler sur place ; scanné par un responsable, il valide la remise et retire le stock
+const avecQr = c.statut === "prete" || (c.statut === "a_payer" && c.paiement === "permanence");
+const qr = avecQr ? await (await import("qrcode")).default.toString(`${SITE}/console/boutique/retrait/${c.reference}?t=${jetonRetrait(c)}`, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#06080c", light: "#ffffff" } }) : null;
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 <Base titre={`Commande ${c.reference}`}>
@@ -49,6 +53,16 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <form method="post"><input type="hidden" name="action" value="annuler" /><button class="lien-annuler" type="submit">Annuler la commande</button></form>
         </div>
       ) : null}
+      {qr ? (
+        <div class="cmd__qr">
+          <div class="cmd__qr-img" set:html={qr} />
+          <div>
+            <h2>{c.statut === "prete" ? "Ta commande est prête" : "Ton QR code de retrait"}</h2>
+            <p>Montre ce QR code à la permanence : le responsable le scanne, ce qui valide la remise{c.statut === "a_payer" ? ` après ton règlement de ${euros(c.total)} sur place` : ""}.</p>
+            <p class="chrono">{c.reference}</p>
+          </div>
+        </div>
+      ) : c.statut === "payee" ? <p class="cmd__attente">⏳ Un article est en cours de réassort : tu recevras une notification avec ton QR code de retrait dès que ta commande sera prête.</p> : c.statut === "retiree" && c.retire_le ? <p class="cmd__attente">✅ Remise le {new Date(c.retire_le + "Z").toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" })}.</p> : null}
       <div class="cmd__retrait">
         <h2>Retrait</h2>
         <p><b>{CLUB.permanenceLieu}</b><br />{CLUB.permanence}</p>
@@ -77,6 +91,12 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .cmd__lignes tfoot .chrono { color: var(--soleil); }
   .cmd__payer { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; margin-bottom: 2rem; }
   .lien-annuler { background: none; border: 0; color: var(--doux); text-decoration: underline; cursor: pointer; font: inherit; }
+  .cmd__qr { display: flex; gap: 1.4rem; align-items: center; flex-wrap: wrap; background: #fff; color: #06080c; padding: 1.2rem; margin-bottom: 1.5rem; border-left: 6px solid var(--soleil); }
+  .cmd__qr-img :global(svg) { width: 210px; height: 210px; display: block; }
+  .cmd__qr h2 { font-size: 1.5rem; margin: 0 0 .4rem; color: #06080c; }
+  .cmd__qr p { margin: .3rem 0; max-width: 34ch; }
+  .cmd__qr .chrono { font-weight: 800; letter-spacing: .05em; }
+  .cmd__attente { background: var(--surface); border: 1px solid var(--trait); padding: .9rem 1rem; }
   .cmd__retrait { background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--lagon); padding: 1.2rem 1.4rem; margin-bottom: 1.5rem; }
   .cmd__retrait h2 { font-size: 1.5rem; margin: 0 0 .5rem; }
 </style>
