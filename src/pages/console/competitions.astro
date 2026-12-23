@@ -1,0 +1,213 @@
+---
+/** Console : compétitions du club et convocations (sélection des nageurs, épreuves, envoi, suivi des réponses). */
+export const prerender = false;
+import Console from "../../layouts/Console.astro";
+import { compteCourant, estAdmin, origineValide, tropDEssais } from "../../lib/auth.mjs";
+import { estEntraineur } from "../../lib/liaisons.mjs";
+import { groupesJoignables, nageursJoignables } from "../../lib/messagerie.mjs";
+import { competsAVenir, competsPassees, compet, convocationsDe, enregistrerCompet, majConvoques, envoyerConvocations, annulerCompet, supprimerCompet, peutModifier, STATUTS } from "../../lib/convocations.mjs";
+
+const compte = compteCourant(Astro.cookies) as any;
+if (!compte) return Astro.redirect("/compte?retour=/console/competitions");
+const admin = estAdmin(compte);
+if (!admin && !estEntraineur(compte)) return new Response("Réservé aux entraîneurs et aux responsables du club.", { status: 403 });
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const p = Astro.url.searchParams;
+let info = p.get("ok") ?? "", erreur = "";
+let id = Number(p.get("id")) || 0;
+const nouveau = p.get("nouveau") === "1";
+const ok = (m: string, cid = id, suite = "") => Astro.redirect(`/console/competitions?id=${cid}&ok=${encodeURIComponent(m)}${suite}`, 303);
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  const a = String(f.get("action"));
+  try {
+    if (a === "enregistrer") { const nid = enregistrerCompet(compte, Object.fromEntries(f)); return ok(id ? "Compétition mise à jour." : "Compétition créée : choisis maintenant les nageurs convoqués.", nid); }
+    if (a === "convoques") {
+      const iufs = f.getAll("iuf").map(String);
+      const n = majConvoques(compte, id, iufs.map((i) => ({ iuf: i, epreuves: f.get("ep-" + i) })));
+      return ok(`${n} nageur${n > 1 ? "s" : ""} dans la sélection. Pense à envoyer les convocations.`);
+    }
+    if (a === "envoyer" || a === "relancer") {
+      if (tropDEssais(`convoc-envoi:${compte.id}`, 20)) throw new Error("Trop d'envois d'affilée : réessaie dans un quart d'heure.");
+      const r = await envoyerConvocations(compte, id, { relance: a === "relancer" });
+      if (!r.total) throw new Error(a === "relancer" ? "Personne à relancer." : "Toutes les convocations sont déjà envoyées.");
+      return ok(`${a === "relancer" ? "Relance" : "Convocations"} : ${r.joints}/${r.total} famille${r.total > 1 ? "s" : ""} prévenue${r.joints > 1 ? "s" : ""}${r.sansCompte.length ? ` (sans compte lié : ${r.sansCompte.join(", ")})` : ""}.`);
+    }
+    if (a === "annuler" || a === "retablir") { annulerCompet(compte, id, a === "annuler"); return ok(a === "annuler" ? "Compétition annulée : elle apparaît barrée dans l'agenda des familles." : "Compétition rétablie."); }
+    if (a === "supprimer") { supprimerCompet(compte, id); return Astro.redirect(`/console/competitions?ok=${encodeURIComponent("Compétition supprimée.")}`, 303); }
+  } catch (e) { erreur = (e as Error).message; }
+}
+const c = id ? (compet(id) as any) : null;
+let modifiable = false;
+if (c) { try { peutModifier(compte, c.id); modifiable = true; } catch {} }
+const convs = c ? (convocationsDe(c.id) as any[]) : [];
+const dejaConv = new Map(convs.map((v) => [v.iuf, v]));
+const groupes = groupesJoignables(compte) as any[];
+const nageurs = nageursJoignables(compte) as any[];
+const parGroupe = groupes.map((g) => ({ ...g, nageurs: nageurs.filter((n) => n.groupes.includes(g.nom)) })).filter((g) => g.nageurs.length);
+const aVenir = competsAVenir() as any[];
+const passees = competsPassees() as any[];
+const nonEnvoyees = convs.filter((v) => !v.envoyee_le).length;
+const sansReponse = convs.filter((v) => v.envoyee_le && v.statut === "attente").length;
+const cpt = { oui: convs.filter((v) => v.statut === "oui").length, non: convs.filter((v) => v.statut === "non").length };
+const jour = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+const periode = (x: any) => (x.debut === x.fin ? jour(x.debut) : jour(x.debut) + " → " + jour(x.fin));
+const edition = nouveau || (c && modifiable && p.get("edit") === "1");
+const v0 = edition && c ? c : ({} as any);
+const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+---
+<Console titre="Compétitions" actif="competitions">
+  <section class="section">
+    <div class="conteneur">
+      <h1>Compétitions.</h1>
+      <p class="intro">Crée une compétition, sélectionne les nageurs et leurs épreuves, puis envoie les convocations : chaque famille reçoit une notification et confirme présence ou absence depuis <b>Mon espace → Agenda</b>. Rappel automatique la veille.</p>
+      {info ? <p class="msg ok" role="status">{info}</p> : null}
+      {erreur ? <p class="msg ko" role="alert">{erreur}</p> : null}
+      <div class:list={["deux", { "deux--ouvert": !!c || nouveau }]}>
+        <aside class="liste">
+          <a class="bouton bouton--soleil nv" href="?nouveau=1">＋ Nouvelle compétition</a>
+          <h2 class="liste__titre">À venir</h2>
+          {aVenir.length === 0 ? <p class="vide">Aucune compétition à venir.</p> : (
+            <ul>{aVenir.map((x) => (
+              <li><a href={"?id=" + x.id} aria-current={c?.id === x.id ? "page" : undefined} class:list={{ barre: x.annulee }}>
+                <span class="l1"><b>{x.titre}</b><time>{periode(x)}</time></span>
+                <span class="l3">{x.lieu ?? ""}{x.nb ? <> · <span class="ok-c">✅ {x.oui}</span> <span class="ko-c">❌ {x.non}</span>{x.attente ? <span class="at-c"> ⏳ {x.attente}</span> : null} / {x.nb}</> : " · aucun convoqué"}</span>
+              </a></li>
+            ))}</ul>
+          )}
+          {passees.length ? <details class="passees"><summary>Passées</summary><ul>{passees.map((x) => <li><a href={"?id=" + x.id}><span class="l1"><b>{x.titre}</b><time>{periode(x)}</time></span></a></li>)}</ul></details> : null}
+        </aside>
+
+        {edition ? (
+          <div class="panneau-c">
+            <a class="retour" href="/console/competitions">← Liste</a>
+            <h2>{c ? "Modifier la compétition" : "Nouvelle compétition"}</h2>
+            <form method="post" class="f">
+              <input type="hidden" name="action" value="enregistrer" /><input type="hidden" name="id" value={c?.id ?? ""} />
+              <label class="ch l2">Nom<input name="titre" required maxlength="120" value={v0.titre ?? ""} placeholder="Ex. : Interclubs départementaux" /></label>
+              <label class="ch">Début<input type="date" name="debut" required value={v0.debut ?? ""} min={c ? undefined : aujourdhui} /></label>
+              <label class="ch">Fin <small>(si plusieurs jours)</small><input type="date" name="fin" value={v0.fin && v0.fin !== v0.debut ? v0.fin : ""} /></label>
+              <label class="ch">Piscine / ville<input name="lieu" maxlength="120" value={v0.lieu ?? ""} placeholder="Ex. : Piscine de Massy" /></label>
+              <label class="ch">Adresse <small>(lien vers le plan)</small><input name="adresse" maxlength="200" value={v0.adresse ?? ""} /></label>
+              <label class="ch">Bassin<select name="bassin"><option value="">–</option><option value="25" selected={v0.bassin === 25}>25 m</option><option value="50" selected={v0.bassin === 50}>50 m</option></select></label>
+              <label class="ch">Réponse avant le<input type="date" name="limite" value={v0.limite ?? ""} /></label>
+              <label class="ch l2">Rendez-vous<input name="rdv" maxlength="200" value={v0.rdv ?? ""} placeholder="Ex. : samedi 13 h 15 devant la piscine, échauffement 13 h 30" /></label>
+              <label class="ch l2">Infos pour les familles<textarea name="infos" rows="4" maxlength="2000" placeholder="Ex. : prévoir le bonnet du club, une collation, 2 € pour l'entrée des accompagnateurs…">{v0.infos ?? ""}</textarea></label>
+              <div class="l2 pied"><button class="bouton bouton--soleil" type="submit">{c ? "Enregistrer" : "Créer"}</button>{c ? <a class="mini" href={"?id=" + c.id}>Annuler</a> : null}</div>
+            </form>
+          </div>
+        ) : c ? (
+          <div class="panneau-c">
+            <a class="retour" href="/console/competitions">← Liste</a>
+            <div class="c-tete">
+              <div>
+                <h2 class:list={{ barre: c.annulee }}>{c.titre}</h2>
+                <p class="qui">{periode(c)}{c.lieu ? " · " + c.lieu : ""}{c.bassin ? " · " + c.bassin + " m" : ""}{c.limite ? " · réponse avant le " + jour(c.limite) : ""}{c.annulee ? " · ANNULÉE" : ""}</p>
+                {c.rdv ? <p class="qui">🕐 {c.rdv}</p> : null}
+              </div>
+              {modifiable ? <a class="mini" href={"?id=" + c.id + "&edit=1"}>✏️ Modifier</a> : null}
+            </div>
+            {convs.length ? (
+              <>
+                <div class="bilan"><span class="ok-c">✅ {cpt.oui} présent{cpt.oui > 1 ? "s" : ""}</span><span class="ko-c">❌ {cpt.non} absent{cpt.non > 1 ? "s" : ""}</span><span class="at-c">⏳ {sansReponse} sans réponse</span>{nonEnvoyees ? <span>✉️ {nonEnvoyees} pas encore envoyée{nonEnvoyees > 1 ? "s" : ""}</span> : null}</div>
+                <table class="cz-table rep">
+                  <thead><tr><th>Nageur</th><th>Épreuves</th><th>Réponse</th><th>Mot de la famille</th></tr></thead>
+                  <tbody>{convs.map((v) => (
+                    <tr><td><b>{v.nom}</b>{v.comptes ? null : <small class="sc"> · sans compte</small>}</td><td>{v.epreuves ?? "–"}</td>
+                      <td><span class={"st st--" + v.statut}>{v.envoyee_le ? STATUTS[v.statut as keyof typeof STATUTS] : "non envoyée"}</span></td><td>{v.commentaire ?? ""}</td></tr>
+                  ))}</tbody>
+                </table>
+              </>
+            ) : null}
+            {modifiable && !c.annulee ? (
+              <div class="actions">
+                {nonEnvoyees ? <form method="post"><input type="hidden" name="action" value="envoyer" /><button class="bouton bouton--soleil" type="submit">📨 Envoyer {nonEnvoyees} convocation{nonEnvoyees > 1 ? "s" : ""}</button></form> : null}
+                {sansReponse ? <form method="post"><input type="hidden" name="action" value="relancer" /><button class="bouton bouton--contour" type="submit">⏰ Relancer {sansReponse} sans réponse</button></form> : null}
+              </div>
+            ) : null}
+            {modifiable && !c.annulee ? (
+              <details class="selection" open={convs.length === 0 ? true : undefined}>
+                <summary>👥 Sélection des nageurs ({convs.length})</summary>
+                <form method="post" class="sel">
+                  <input type="hidden" name="action" value="convoques" />
+                  <input type="search" class="filtre" placeholder="🔎 Filtrer…" data-filtre />
+                  {parGroupe.length === 0 ? <p class="vide">Aucun nageur dans tes groupes de la saison.</p> : null}
+                  {parGroupe.map((g) => (
+                    <fieldset>
+                      <legend><label><input type="checkbox" data-tout={g.id} /> {g.nom}</label> <small>{g.nageurs.length}</small></legend>
+                      {g.nageurs.map((n: any) => (
+                        <div class="nag" data-nom={n.nom.toLowerCase()}>
+                          <label><input type="checkbox" name="iuf" value={n.iuf} data-g={g.id} checked={dejaConv.has(n.iuf)} /> {n.nom}{n.comptes ? null : <small class="sc"> · sans compte</small>}</label>
+                          <input class="ep" name={"ep-" + n.iuf} value={dejaConv.get(n.iuf)?.epreuves ?? ""} placeholder="Épreuves : 50 NL, 100 Dos" maxlength="200" />
+                        </div>
+                      ))}
+                    </fieldset>
+                  ))}
+                  <div class="pied"><small data-compte></small><button class="bouton bouton--soleil" type="submit">Enregistrer la sélection</button></div>
+                </form>
+              </details>
+            ) : null}
+            {modifiable ? (
+              <div class="danger">
+                <form method="post"><input type="hidden" name="action" value={c.annulee ? "retablir" : "annuler"} /><button class="mini" type="submit">{c.annulee ? "Rétablir la compétition" : "Annuler la compétition"}</button></form>
+                <form method="post" onsubmit="return confirm('Supprimer cette compétition et toutes ses convocations ?')"><input type="hidden" name="action" value="supprimer" /><button class="mini mini--danger" type="submit">Supprimer</button></form>
+              </div>
+            ) : <p class="qui">Créée par un autre entraîneur : lecture seule.</p>}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  </section>
+</Console>
+<script>
+  const maj = () => { const el = document.querySelector<HTMLElement>("[data-compte]"); if (el) { const n = new Set([...document.querySelectorAll<HTMLInputElement>('input[name="iuf"]:checked')].map((i) => i.value)).size; el.textContent = n + " sélectionné" + (n > 1 ? "s" : ""); } };
+  document.querySelectorAll<HTMLInputElement>("[data-tout]").forEach((t) => t.addEventListener("change", () => { document.querySelectorAll<HTMLInputElement>('input[data-g="' + t.dataset.tout + '"]').forEach((i) => { if (!i.closest<HTMLElement>(".nag")!.hidden) i.checked = t.checked; }); maj(); }));
+  document.querySelectorAll<HTMLInputElement>('input[name="iuf"]').forEach((i) => i.addEventListener("change", () => { document.querySelectorAll<HTMLInputElement>('input[name="iuf"][value="' + i.value + '"]').forEach((j) => (j.checked = i.checked)); maj(); }));
+  // Saisir des épreuves coche le nageur
+  document.querySelectorAll<HTMLInputElement>("input.ep").forEach((e) => e.addEventListener("input", () => { const c = e.closest(".nag")!.querySelector<HTMLInputElement>('input[name="iuf"]')!; if (e.value.trim() && !c.checked) { c.checked = true; c.dispatchEvent(new Event("change")); } }));
+  document.querySelector<HTMLInputElement>("[data-filtre]")?.addEventListener("input", (ev) => { const q = (ev.target as HTMLInputElement).value.trim().toLowerCase(); document.querySelectorAll<HTMLElement>(".nag").forEach((l) => (l.hidden = !!q && !l.dataset.nom!.includes(q))); });
+  maj();
+</script>
+<style>
+  .intro { color: var(--doux); max-width: 54rem; margin: .4rem 0 1.2rem; }
+  .msg { padding: .7rem 1rem; } .msg.ok { background: rgba(61, 220, 132, .12); border-left: 4px solid #3ddc84; } .msg.ko { background: rgba(255, 42, 61, .12); border-left: 4px solid var(--corail); }
+  .deux { display: grid; grid-template-columns: minmax(250px, 330px) 1fr; gap: 1rem; align-items: start; }
+  .nv { justify-content: center; width: 100%; margin-bottom: 1rem; }
+  .liste__titre { font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--doux); margin: 0 0 .5rem; }
+  .liste ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+  .liste li a { display: grid; gap: .2rem; padding: .7rem .85rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--ocean); color: var(--texte); text-decoration: none; }
+  .liste li a[aria-current] { background: var(--surface-2); border-left-color: var(--soleil); }
+  .barre { text-decoration: line-through; opacity: .7; }
+  .l1 { display: flex; justify-content: space-between; gap: .5rem; } .l1 b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .l1 time { color: var(--doux); font-size: .75rem; white-space: nowrap; }
+  .l3 { color: var(--doux); font-size: .82rem; }
+  .ok-c { color: #3ddc84; } .ko-c { color: var(--corail); } .at-c { color: var(--soleil); }
+  .passees { margin-top: 1rem; } .passees summary { cursor: pointer; color: var(--doux); font-weight: 700; margin-bottom: .5rem; }
+  .vide { color: var(--doux); }
+  .panneau-c { background: var(--surface); border: 1px solid var(--trait); padding: 1rem 1.2rem 1.2rem; min-width: 0; display: grid; gap: 1rem; }
+  .panneau-c h2 { font-size: 1.6rem; margin: 0; }
+  .c-tete { display: flex; justify-content: space-between; gap: 1rem; align-items: start; }
+  .qui { color: var(--doux); font-size: .9rem; margin: .2rem 0 0; }
+  .retour { display: none; color: var(--lagon); text-decoration: none; font-weight: 700; }
+  .f { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; } .l2 { grid-column: 1 / -1; }
+  .ch { display: grid; gap: .3rem; font-weight: 700; font-size: .88rem; } .ch small { font-weight: 400; color: var(--doux); }
+  .ch input, .ch select, .ch textarea, .filtre, .ep { font: inherit; font-weight: 400; padding: .55rem .7rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); color-scheme: dark; min-width: 0; }
+  .pied { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; } .pied small { color: var(--doux); }
+  .bilan { display: flex; gap: 1rem; flex-wrap: wrap; font-weight: 700; }
+  .rep { width: 100%; border-collapse: collapse; font-size: .9rem; } .rep th, .rep td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--trait); } .rep th { color: var(--doux); font-size: .75rem; text-transform: uppercase; }
+  .st { font-weight: 700; font-size: .82rem; } .st--oui { color: #3ddc84; } .st--non { color: var(--corail); } .st--attente { color: var(--soleil); }
+  .sc { color: var(--doux); }
+  .actions { display: flex; gap: .6rem; flex-wrap: wrap; }
+  .selection { border-top: 1px solid var(--trait); padding-top: .8rem; } .selection summary { cursor: pointer; font-weight: 800; }
+  .sel { display: grid; gap: .8rem; margin-top: .8rem; }
+  .sel fieldset { border: 1px solid var(--trait); padding: .5rem .8rem .8rem; margin: 0; display: grid; gap: .35rem; }
+  .sel legend { font-weight: 800; padding: 0 .3rem; } .sel legend small { color: var(--doux); font-family: var(--chrono); }
+  .nag { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 14rem); gap: .5rem; align-items: center; } .nag label { display: flex; gap: .4rem; align-items: center; font-size: .92rem; }
+  .nag[hidden] { display: none; } .ep { font-size: .82rem; padding: .35rem .55rem; }
+  .danger { display: flex; gap: .5rem; flex-wrap: wrap; border-top: 1px solid var(--trait); padding-top: .8rem; }
+  .mini { font: inherit; font-size: .8rem; padding: .3rem .65rem; border: 1px solid var(--trait); background: var(--surface-2, var(--surface)); color: var(--texte); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .mini--danger { border-color: var(--corail); color: var(--corail); }
+  @media (max-width: 860px) {
+    .deux { grid-template-columns: 1fr; } .deux--ouvert .liste { display: none; } .retour { display: inline-block; }
+    .f { grid-template-columns: 1fr; } .nag { grid-template-columns: 1fr; }
+  }
+</style>

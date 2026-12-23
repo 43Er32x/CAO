@@ -4,7 +4,8 @@
  */
 import { db } from "./db.mjs";
 import { estAdmin } from "./auth.mjs";
-import { saisonCourante } from "./nageur";
+// Saison = année de fin (2027 pour 2026-2027) ; défini ici pour rester utilisable hors d'Astro (script de synchro)
+const saisonCourante = () => { const n = new Date(); return n.getMonth() >= 8 ? n.getFullYear() + 1 : n.getFullYear(); };
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS coach_fils (

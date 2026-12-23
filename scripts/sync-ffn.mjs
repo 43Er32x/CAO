@@ -86,6 +86,8 @@ try { notes.push(await (await import("../src/lib/notifs.mjs")).notifierResultats
 try { notes.push(await (await import("../src/lib/notifs.mjs")).notifierRecords()); } catch (e) { notes.push(`records : ${e.message}`); }
 // Abonnés « Mes nageurs suivis » : records perso et nouveaux badges des nageurs suivis ou liés à leur compte
 try { notes.push(await (await import("../src/lib/notifs-perso.mjs")).notifierSuivis()); } catch (e) { notes.push(`suivis : ${e.message}`); }
+// Objectifs personnels atteints : notification au nageur et à ses parents
+try { notes.push(await (await import("../src/lib/objectifs.mjs")).verifierObjectifs()); } catch (e) { notes.push(`objectifs : ${e.message}`); }
 // Sécurité : rappel hebdomadaire (3 au plus) aux comptes sans second facteur
 try { notes.push(await (await import("../src/lib/notifs-securite.mjs")).rappelsMfa()); } catch (e) { notes.push(`sécurité : ${e.message}`); }
 // Boutique : relance des commandes non réglées depuis 5 jours

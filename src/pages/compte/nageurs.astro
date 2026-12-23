@@ -5,6 +5,8 @@ import Abonnement from "../../components/Abonnement.astro";
 import MesMessages from "../../components/MesMessages.astro";
 import { repondreFamille, nonLusFamille } from "../../lib/messagerie.mjs";
 import { fetesDesactivees, reglerFetesCompte } from "../../lib/fetes.mjs";
+import MonAgenda from "../../components/MonAgenda.astro";
+import { repondre as repondreConvoc, jetonAgenda, aRepondre } from "../../lib/convocations.mjs";
 import { repondreMembre } from "../../lib/contact.mjs";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs, confirmationRequise, codeVerifEmail, confirmerEmail, verifierTotp, utiliserCodeSecours } from "../../lib/auth.mjs";
@@ -27,6 +29,8 @@ let erreur = "";
 let nouvelleCle = "";
 const msgId = Number(Astro.url.searchParams.get("msg")) || 0;
 const coachFil = Number(Astro.url.searchParams.get("coach")) || 0;
+const convocFocus = Number(Astro.url.searchParams.get("convoc")) || 0;
+let agInfo = Astro.url.searchParams.get("rep") === "oui" ? "Présence confirmée ✓ L'entraîneur est prévenu." : Astro.url.searchParams.get("rep") === "non" ? "Absence signalée. L'entraîneur est prévenu." : Astro.url.searchParams.get("rep") === "lien" ? "Nouveau lien d'agenda créé : réabonne tes agendas." : "", agErreur = "";
 let msgInfo = Astro.url.searchParams.get("envoye") ? (coachFil ? "Réponse envoyée à l'entraîneur ✓" : "Réponse envoyée au club ✓") : "", msgErreur = "";
 const URL_MCP = "https://cao.getyourunicorn.com/mcp";
 let resultats: Awaited<ReturnType<typeof rechercher>> = [];
@@ -41,6 +45,12 @@ if (Astro.request.method === "POST") {
     if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = "Trop de messages d'affilée : réessaie dans un quart d'heure.";
     else try { repondreMembre(idm, compte.id, f.get("texte")); return Astro.redirect(`/compte/nageurs?msg=${idm}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = e.message; }
   }
+  else if (action === "convoc-repondre") {
+    const cid = Number(f.get("compet")) || 0, st = String(f.get("statut"));
+    if (tropDEssais(`convoc:${compte.id}`, 30)) agErreur = "Trop de réponses d'affilée : réessaie plus tard.";
+    else try { await repondreConvoc(compte.id, cid, String(f.get("iuf") ?? ""), st, f.get("commentaire")); return Astro.redirect(`/compte/nageurs?convoc=${cid}&rep=${st}#agenda`, 303); } catch (e: any) { agErreur = e.message; }
+  }
+  else if (action === "agenda-jeton") { jetonAgenda(compte.id, true); return Astro.redirect("/compte/nageurs?rep=lien#agenda", 303); }
   else if (action === "pref-fetes") {
     reglerFetesCompte(compte.id, f.get("fetes") === "1");
     return Astro.redirect("/compte/nageurs?pref=1#compte", 303);
@@ -163,6 +173,7 @@ const mesCommandes = db.prepare(`SELECT c.*, (SELECT GROUP_CONCAT(quantite || ' 
   FROM commandes c WHERE compte_id = ? ORDER BY cree_le DESC`).all(compte.id) as any[];
 const prenomAff = (maFiche ? prenomDe(maFiche.nom) : "") || (compte as any).prenom || String(compte.email).split("@")[0];
 const photoAff = maFiche?.statut === "valide" && profil?.photo && majeur ? `/nageurs/photo/${maFiche.iuf}.webp?v=${profil.photo}` : null;
+const nbConvoc = aRepondre(compte.id);
 const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compteCourant(Astro.cookies) as any)?.id ?? 0) + nonLusFamille(compte.id);
 ---
 <Base titre="Mon espace">
@@ -189,6 +200,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
         <a href="#suivis" data-onglet="suivis"><i>⭐</i> Suivis{suivis.length ? <span class="nb-o">{suivis.length}</span> : null}</a>
         <a href="#inscriptions" data-onglet="inscriptions"><i>📝</i> <span class="l-long">Inscriptions</span><span class="l-court">Inscrip.</span>{aRegler ? <span class="pastille">{aRegler}</span> : mesInscriptions.length ? <span class="nb-o">{mesInscriptions.length}</span> : null}</a>
         <a href="#commandes" data-onglet="commandes"><i>🛍️</i> <span class="l-long">Commandes</span><span class="l-court">Achats</span>{mesCommandes.length ? <span class="nb-o">{mesCommandes.length}</span> : null}</a>
+        <a href="#agenda" data-onglet="agenda"><i>📅</i> Agenda{nbConvoc ? <span class="pastille">{nbConvoc}</span> : null}</a>
         <a href="#messages" data-onglet="messages"><i>💬</i> Messages{msgNonLus ? <span class="pastille">{msgNonLus}</span> : null}</a>
         <a href="#notifications" data-onglet="notifications"><i>🔔</i> <span class="l-long">Notifications</span><span class="l-court">Notifs</span></a>
         <a href="#assistant" data-onglet="assistant"><i>🤖</i> <span class="l-long">Assistant IA</span><span class="l-court">IA</span></a>
@@ -320,6 +332,10 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
           </ul>
         )}
         <a class="bouton bouton--soleil" href="/boutique">🛍️ Boutique du club</a>
+      </div>
+      <div class="panneau" data-panneau="agenda">
+        <h2>Mon agenda.</h2>
+        <MonAgenda compteId={compte.id} focus={convocFocus} info={agInfo} erreur={agErreur} />
       </div>
       <div class="panneau msg-p" data-panneau="messages">
         <h2>Mes messages.</h2>
@@ -630,7 +646,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
   if (zone && cpt) zone.addEventListener("input", () => { const n = [...zone.value].length; cpt.textContent = `${n}/140`; cpt.classList.toggle("plein", n >= 140); });
 </script>
 <script>
-  const ONGLETS = ["ma-fiche", "suivis", "inscriptions", "commandes", "messages", "notifications", "assistant", "compte"];
+  const ONGLETS = ["ma-fiche", "suivis", "inscriptions", "commandes", "agenda", "messages", "notifications", "assistant", "compte"];
   document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((b) => b.addEventListener("click", async () => {
     const t = b.dataset.copier!, avant = b.textContent;
     try { await navigator.clipboard.writeText(t); } catch { const z = Object.assign(document.createElement("textarea"), { value: t }); document.body.append(z); z.select(); document.execCommand("copy"); z.remove(); }

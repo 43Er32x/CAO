@@ -1,0 +1,114 @@
+---
+/** Mon espace → Agenda : convocations aux compétitions (réponse présent/absent), qualifications FFN, abonnement iCal. */
+import { agendaDuCompte, qualifsDuCompte, jetonAgenda } from "../lib/convocations.mjs";
+interface Props { compteId: number; focus?: number; info?: string; erreur?: string }
+const { compteId, focus = 0, info = "", erreur = "" } = Astro.props;
+const vs = agendaDuCompte(compteId) as any[];
+const passees = agendaDuCompte(compteId, { passees: true }) as any[];
+const qualifs = (await qualifsDuCompte(compteId)) as any[];
+const jeton = jetonAgenda(compteId);
+const base = (Astro.site?.href ?? Astro.url.origin + "/").replace(/\/$/, "");
+const ics = base + "/compte/agenda.ics?k=" + jeton;
+const webcal = ics.replace(/^https?:/, "webcal:");
+const gcal = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(webcal);
+const plusieurs = new Set([...vs, ...qualifs].map((v) => v.iuf)).size > 1;
+const jourL = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+const periode = (v: any) => (v.debut === v.fin ? jourL(v.debut) : "du " + jourL(v.debut) + " au " + jourL(v.fin));
+const jj = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric" });
+const mm = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { month: "short" }).replace(".", "");
+const limiteTxt = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+const carte = (v: any) => "convoc-" + v.compet_id + "-" + v.iuf;
+const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(v.adresse || v.lieu || "");
+---
+<div class="ag">
+  {info ? <p class="ag__ok" role="status">{info}</p> : null}
+  {erreur ? <p class="ag__ko" role="alert">{erreur}</p> : null}
+  {vs.length === 0 && qualifs.length === 0 ? <p class="vide">Aucune compétition à venir pour l'instant. Quand un entraîneur te convoque, la convocation arrive ici (avec une notification) et tu confirmes ta présence en un clic.</p> : null}
+  <ol class="ag__liste">
+    {vs.map((v) => (
+      <li class:list={["ag__c", "ag__c--" + (v.annulee ? "annulee" : v.statut), { focus: focus === v.compet_id }]} id={carte(v)}>
+        <span class="ag__date"><b>{jj(v.debut)}</b>{mm(v.debut)}</span>
+        <div class="ag__corps">
+          <p class="ag__sur">📋 Convocation{plusieurs ? " · " + v.nom : ""}{v.annulee ? " · ANNULÉE" : ""}</p>
+          <h3>{v.titre}</h3>
+          <p class="ag__meta">{periode(v)}{v.lieu ? <> · <a href={plan(v)} target="_blank" rel="noopener">📍 {v.lieu}</a></> : null}{v.bassin ? " · bassin " + v.bassin + " m" : ""}</p>
+          {v.epreuves ? <p class="ag__ep"><b>Épreuves :</b> {v.epreuves}</p> : null}
+          {v.rdv ? <p class="ag__ep"><b>Rendez-vous :</b> {v.rdv}</p> : null}
+          {v.infos ? <p class="ag__infos">{v.infos}</p> : null}
+          {v.annulee ? null : (
+            <form method="post" class="ag__rep">
+              <input type="hidden" name="action" value="convoc-repondre" /><input type="hidden" name="compet" value={v.compet_id} /><input type="hidden" name="iuf" value={v.iuf} />
+              <p class="ag__statut">{v.statut === "oui" ? "✅ Présence confirmée" : v.statut === "non" ? "❌ Absence signalée" : "⏳ Réponds" + (v.limite ? " avant le " + limiteTxt(v.limite) : "") + " :"}{v.commentaire ? <small> · « {v.commentaire} »</small> : null}</p>
+              <input name="commentaire" maxlength="300" placeholder="Un mot pour l'entraîneur (facultatif)" value={v.commentaire ?? ""} />
+              <div class="ag__btns">
+                <button class:list={["bouton", v.statut === "oui" ? "bouton--soleil" : "bouton--contour"]} name="statut" value="oui" type="submit">✅ Présent</button>
+                <button class:list={["bouton", "bouton--contour", { actif: v.statut === "non" }]} name="statut" value="non" type="submit">❌ Absent</button>
+              </div>
+            </form>
+          )}
+        </div>
+      </li>
+    ))}
+    {qualifs.map((q) => (
+      <li class="ag__c ag__c--qualif">
+        <span class="ag__date"><b>{jj(q.debut)}</b>{mm(q.debut)}</span>
+        <div class="ag__corps">
+          <p class="ag__sur">🏅 Qualifié(e) · liste FFN{plusieurs ? " · " + q.nom : ""}</p>
+          <h3>{q.titre}</h3>
+          <p class="ag__meta">{periode(q)}{q.lieu ? " · " + q.lieu : ""}</p>
+          {q.epreuves ? <p class="ag__ep"><b>Épreuves :</b> {q.epreuves}</p> : null}
+        </div>
+      </li>
+    ))}
+  </ol>
+  <div class="ag__abo">
+    <h3>📆 Dans mon agenda</h3>
+    <p>Abonne ton agenda : les convocations (sauf celles où tu es absent) s'y ajoutent et se mettent à jour toutes seules.</p>
+    <div class="ag__abo-b">
+      <a class="bouton bouton--soleil" href={webcal}>🍎 iPhone / Mac / Outlook</a>
+      <a class="bouton bouton--contour" href={gcal} target="_blank" rel="noopener">Google Agenda</a>
+      <button class="bouton bouton--contour" type="button" data-copier={ics}>Copier le lien</button>
+    </div>
+    <form method="post" onsubmit="return confirm('Créer un nouveau lien ? L\'ancien ne marchera plus (il faudra réabonner tes agendas).')"><input type="hidden" name="action" value="agenda-jeton" /><button class="ag__lien" type="submit">Lien partagé par erreur ? En créer un nouveau</button></form>
+  </div>
+  {passees.length ? (
+    <details class="ag__passees"><summary>Compétitions passées ({passees.length})</summary>
+      <ul>{passees.map((v) => <li>{new Date(v.debut + "T12:00:00").toLocaleDateString("fr-FR")} · <b>{v.titre}</b>{plusieurs ? " · " + v.nom : ""} · {v.statut === "oui" ? "présent" : v.statut === "non" ? "absent" : "sans réponse"}</li>)}</ul>
+    </details>
+  ) : null}
+</div>
+<script>
+  document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((b) => b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copier!); b.textContent = "Lien copié ✓"; } catch { prompt("Copie ce lien :", b.dataset.copier); }
+  }));
+  document.querySelector(".ag__c.focus")?.scrollIntoView({ block: "center" });
+</script>
+<style>
+  .ag { display: grid; gap: 1.2rem; }
+  .ag__ok { background: rgba(61, 220, 132, .12); border-left: 4px solid #3ddc84; padding: .6rem .9rem; margin: 0; }
+  .ag__ko { background: rgba(255, 42, 61, .12); border-left: 4px solid var(--corail); padding: .6rem .9rem; margin: 0; }
+  .vide { color: var(--doux); }
+  .ag__liste { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
+  .ag__c { display: grid; grid-template-columns: 4.2rem 1fr; gap: 1rem; padding: 1rem 1.1rem; background: var(--surface-2, var(--surface)); border: 1px solid var(--trait); border-left: 5px solid var(--soleil); }
+  .ag__c--oui { border-left-color: #3ddc84; } .ag__c--non { border-left-color: var(--corail); opacity: .8; } .ag__c--annulee { border-left-color: var(--doux); opacity: .6; } .ag__c--qualif { border-left-color: var(--ocean, #00e0ff); }
+  .ag__c.focus { outline: 2px solid var(--soleil); }
+  .ag__date { display: grid; justify-items: center; align-content: start; font: 700 .75rem var(--chrono); text-transform: uppercase; color: var(--doux); }
+  .ag__date b { font: 400 2.1rem var(--titre, inherit); color: var(--texte); line-height: 1; }
+  .ag__corps { display: grid; gap: .35rem; min-width: 0; }
+  .ag__sur { margin: 0; font: 700 .7rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--soleil); }
+  .ag__c--qualif .ag__sur { color: var(--ocean, #00e0ff); }
+  .ag__corps h3 { margin: 0; font-size: 1.25rem; }
+  .ag__meta, .ag__ep { margin: 0; color: var(--doux); font-size: .9rem; } .ag__ep b { color: var(--texte); } .ag__meta a { color: var(--lagon); text-decoration: none; }
+  .ag__infos { margin: 0; white-space: pre-wrap; font-size: .9rem; }
+  .ag__rep { display: grid; gap: .5rem; margin-top: .5rem; padding-top: .7rem; border-top: 1px solid var(--trait); }
+  .ag__statut { margin: 0; font-weight: 700; } .ag__statut small { font-weight: 400; color: var(--doux); }
+  .ag__rep input { font: inherit; font-size: .9rem; padding: .5rem .7rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); }
+  .ag__btns { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .ag__btns .actif { background: var(--corail); border-color: var(--corail); color: #fff; }
+  .ag__abo { padding: 1rem 1.1rem; border: 1px dashed var(--trait); display: grid; gap: .6rem; }
+  .ag__abo h3 { margin: 0; } .ag__abo p { margin: 0; color: var(--doux); font-size: .9rem; }
+  .ag__abo-b { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .ag__lien { background: none; border: 0; padding: 0; color: var(--doux); text-decoration: underline; font: inherit; font-size: .8rem; cursor: pointer; }
+  .ag__passees summary { cursor: pointer; font-weight: 700; } .ag__passees ul { color: var(--doux); padding-left: 1.2rem; }
+  @media (max-width: 560px) { .ag__c { grid-template-columns: 1fr; } .ag__date { justify-items: start; grid-auto-flow: column; gap: .4rem; align-items: baseline; } .ag__date b { font-size: 1.5rem; } }
+</style>

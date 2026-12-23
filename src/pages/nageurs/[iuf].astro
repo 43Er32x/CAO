@@ -14,6 +14,8 @@ import { relaisDuNageur, idsRecordsRelais, recordsRelaisDe } from "../../lib/rel
 import { prenomDe, nomDeFamille, sansZero, dateFr as dateFrFr, categorie, saisonCourante } from "../../lib/nageur";
 import { langueDe, traducteur, localeDe, traduireEpreuve, traduirePhase, traduireNage } from "../../lib/i18n";
 import { entraineursDuNageur } from "../../lib/groupes-saison.mjs";
+import Objectifs from "../../components/Objectifs.astro";
+import { ajouterObjectif, retirerObjectif, peutGerer, verifierObjectifs } from "../../lib/objectifs.mjs";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const en = langue === "en";
@@ -32,9 +34,17 @@ const admin = !!compte && estAdmin(compte);
 const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND actif = 1 AND etoile IS NULL").get(iuf) as any;
 const proprietaire = !!n && !!compte && lienValide(compte.id, iuf);
 if (!n || (n.masque && !proprietaire && !admin)) return new Response(null, { status: 404 });
+let objInfo = Astro.url.searchParams.get("obj") === "ok" ? t("Objectif fixé. À toi de jouer !", "Goal set. Go for it!") : "", objErreur = "";
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
+  if ((action === "obj-ajouter" || action === "obj-retirer") && compte) {
+    try {
+      if (tropDEssais(`obj:${compte.id}`, 30)) throw new Error(t("Trop de changements d'affilée, réessaie plus tard.", "Too many changes, try again later."));
+      if (action === "obj-ajouter") { ajouterObjectif(compte.id, iuf, String(f.get("epreuve")), f.get("bassin"), f.get("temps")); return Astro.redirect(`/nageurs/${iuf}?obj=ok#objectifs`, 303); }
+      retirerObjectif(compte.id, f.get("id")); return Astro.redirect(`/nageurs/${iuf}#objectifs`, 303);
+    } catch (e) { objErreur = (e as Error).message; }
+  }
   if (action === "suivre" && compte) { db.prepare("INSERT OR IGNORE INTO suivis (compte_id, iuf) VALUES (?, ?)").run(compte.id, iuf); message = t("Ajouté à ton espace : tu verras ses progrès dans « Mes nageurs ».", "Added to your account: you'll see their progress in “My swimmers”."); }
   if (action === "retirer" && compte) { db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, iuf); message = t("Retiré de ton espace.", "Removed from your account."); }
   // Masquer / réafficher : réservé au nageur ou à son parent vérifié, et au club
@@ -52,6 +62,9 @@ const maLiaison = compte ? (liaisonDe(compte.id, iuf) as any) : null;
 // Ma propre fiche (liée et validée à mon compte, en tant que nageur) : textes à la première personne
 const moi = !!compte && !!db.prepare("SELECT 1 FROM liaisons WHERE compte_id = ? AND iuf = ? AND statut = 'valide' AND role = 'nageur'").get(compte.id, iuf);
 const tm = (fr: string, frMoi: string, en: string, enMoi: string) => (moi ? t(frMoi, enMoi) : t(fr, en));
+// Objectifs personnels : nageur ou parent dont la fiche est liée (objectifs atteints vérifiés à l'affichage aussi)
+const gereObjectifs = !!compte && peutGerer(compte.id, iuf);
+if (gereObjectifs) await verifierObjectifs();
 const compteLie = !!compte && !!db.prepare("SELECT 1 FROM liaisons WHERE compte_id = ? AND statut IN ('attente', 'valide')").get(compte.id);
 const estProprio = !!maLiaison && maLiaison.statut === "valide";
 const verifiee = ficheVerifiee(iuf);
@@ -298,6 +311,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 
   <section class="section section--ecume onglet">
     <div class="conteneur">
+      {onglet === "apercu" && gereObjectifs ? <Objectifs iuf={iuf} moi={moi} prenom={prenom} info={objInfo} erreur={objErreur} /> : null}
       {onglet === "apercu" ? (
         <div class="fiche">
           <div>
