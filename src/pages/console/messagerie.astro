@@ -1,0 +1,237 @@
+---
+/** Console : messagerie des entraîneurs avec leurs nageurs (un nageur, un groupe ou une liste de diffusion perso). */
+export const prerender = false;
+import Console from "../../layouts/Console.astro";
+import { compteCourant, estAdmin, origineValide, tropDEssais } from "../../lib/auth.mjs";
+import { estEntraineur } from "../../lib/liaisons.mjs";
+import { groupesJoignables, nageursJoignables, listesDuCoach, membresListe, enregistrerListe, supprimerListe, envoyerCoach, filsDuCoach, filCoach, msgsDuFil, marquerLuCoach, nomNageur, comptesDuNageur, signatureCoach } from "../../lib/messagerie.mjs";
+
+const compte = compteCourant(Astro.cookies) as any;
+if (!compte) return Astro.redirect("/compte?retour=/console/messagerie");
+if (!estAdmin(compte) && !estEntraineur(compte)) return new Response("Réservé aux entraîneurs et aux responsables du club.", { status: 403 });
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const p = Astro.url.searchParams;
+let info = p.get("ok") ?? "", erreur = "";
+let filId = Number(p.get("fil")) || 0;
+let vue = p.get("vue") === "listes" ? "listes" : filId ? "fil" : "nouveau";
+let editId = Number(p.get("liste")) || 0;
+let brouillon = "", cibleChoisie = p.get("a") ?? "";
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  const a = String(f.get("action"));
+  try {
+    if (a === "envoyer" || a === "repondre") {
+      if (tropDEssais(`coach-envoi:${compte.id}`, 30)) throw new Error("Trop d'envois d'affilée : réessaie dans un quart d'heure.");
+      const cible = String(f.get("cible") ?? "");
+      brouillon = String(f.get("texte") ?? ""); cibleChoisie = cible;
+      const r = await envoyerCoach(compte, cible, f.get("texte"));
+      const msg = r.total === 1 ? (r.joints ? "Message envoyé ✓" : `Message enregistré, mais ${r.sansCompte[0]} n'a pas de compte lié : il ne le verra qu'une fois sa fiche liée.`)
+        : `Envoyé à ${r.nom} : ${r.joints}/${r.total} nageurs prévenus${r.sansCompte.length ? ` (sans compte : ${r.sansCompte.slice(0, 8).join(", ")}${r.sansCompte.length > 8 ? "…" : ""})` : ""}.`;
+      if (a === "repondre") return Astro.redirect(`/console/messagerie?fil=${Number(f.get("fil"))}&ok=${encodeURIComponent(msg)}`, 303);
+      return Astro.redirect(`/console/messagerie?ok=${encodeURIComponent(msg)}`, 303);
+    }
+    if (a === "liste-enregistrer") {
+      const id = enregistrerListe(compte, f.get("id"), f.get("nom"), f.getAll("iuf"));
+      return Astro.redirect(`/console/messagerie?vue=listes&ok=${encodeURIComponent("Liste enregistrée ✓")}`, 303);
+    }
+    if (a === "liste-supprimer") { supprimerListe(compte, f.get("id")); return Astro.redirect(`/console/messagerie?vue=listes&ok=${encodeURIComponent("Liste supprimée.")}`, 303); }
+  } catch (e) { erreur = (e as Error).message; }
+}
+const groupes = groupesJoignables(compte) as any[];
+const nageurs = nageursJoignables(compte) as any[];
+const listes = listesDuCoach(compte.id) as any[];
+const fils = filsDuCoach(compte.id) as any[];
+const fil = filId ? (filCoach(compte.id, filId) as any) : null;
+if (filId && !fil) vue = "nouveau";
+const msgs = fil ? (msgsDuFil(fil.id) as any[]) : [];
+if (fil) marquerLuCoach(fil.id);
+const nomFil = fil ? nomNageur(fil.iuf) : "";
+const comptesFil = fil ? comptesDuNageur(fil.iuf).length : 0;
+const edit = vue === "listes" && editId ? listes.find((l) => l.id === editId) : null;
+const membresEdit = new Set(edit ? membresListe(edit.id) : []);
+const parGroupe = groupes.map((g) => ({ ...g, nageurs: nageurs.filter((n) => n.groupes.includes(g.nom)) }));
+const quand = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+const admin = estAdmin(compte);
+const signature = signatureCoach(compte);
+---
+<Console titre="Messagerie" actif="messagerie">
+  <section class="section">
+    <div class="conteneur">
+      <h1>Messagerie.</h1>
+      <p class="intro">Écris à un nageur ou à tout un groupe. Le nageur et ses parents (comptes liés à sa fiche ou qui l'ont inscrit) reçoivent une notification et lisent le message dans <b>Mon espace → Messages</b>. Les réponses n'arrivent qu'à toi.</p>
+      {info ? <p class="msg ok" role="status">{info}</p> : null}
+      {erreur ? <p class="msg ko" role="alert">{erreur}</p> : null}
+      {groupes.length === 0 ? <p class="msg ko">Aucun groupe de la saison ne t'est attribué : demande à un responsable de t'indiquer comme entraîneur d'un groupe (Entraîneurs &amp; effectifs).</p> : null}
+      <div class:list={["deux", { "deux--ouvert": vue !== "nouveau" || !!p.get("a") }]}>
+        <aside class="liste">
+          <div class="liste__actions">
+            <a class="bouton bouton--soleil" href="/console/messagerie" aria-current={vue === "nouveau" ? "page" : undefined}>✏️ Nouveau message</a>
+            <a class="bouton bouton--contour" href="/console/messagerie?vue=listes" aria-current={vue === "listes" ? "page" : undefined}>📋 Mes listes <b>{listes.length}</b></a>
+          </div>
+          <h2 class="liste__titre">Conversations</h2>
+          {fils.length === 0 ? <p class="vide">Aucune conversation pour l'instant.</p> : (
+            <ul>{fils.map((x) => (
+              <li><a href={`?fil=${x.id}`} aria-current={fil?.id === x.id ? "page" : undefined} class:list={{ relance: x.non_lus > 0 }}>
+                <span class="l1"><b>{x.nom}</b><time>{quand(x.dernier_le)}</time></span>
+                <span class="l3">{x.non_lus ? <em class="nl">{x.non_lus} nouveau{x.non_lus > 1 ? "x" : ""}</em> : null}{String(x.dernier ?? "").slice(0, 90)}</span>
+              </a></li>
+            ))}</ul>
+          )}
+        </aside>
+
+        {vue === "fil" && fil ? (
+          <div class="echange">
+            <div class="echange__tete">
+              <a class="retour" href="/console/messagerie">← Liste</a>
+              <h2>{nomFil}</h2>
+              <p class="qui">{/^m\d+$/.test(fil.iuf) ? <span>Inscrit sans fiche FFN</span> : <a href={`/nageurs/${fil.iuf}`}>🏊 Fiche du nageur</a>}<span>· {comptesFil ? `${comptesFil} compte${comptesFil > 1 ? "s" : ""} prévenu${comptesFil > 1 ? "s" : ""}` : "⚠️ aucun compte lié : il ne voit pas encore les messages"}</span></p>
+            </div>
+            <ol class="bulles">
+              {msgs.map((m) => (
+                <li class:list={["bulle", m.auteur === "coach" ? "bulle--moi" : "bulle--eux"]}>
+                  {m.diffusion ? <span class="diff">📢 {m.diffusion}</span> : null}
+                  <p>{m.texte}</p>
+                  <small>{m.auteur === "coach" ? (m.compte_id === compte.id ? "Toi" : m.signature) : (m.signature || "Famille")} · {quand(m.cree_le)}{m.auteur === "coach" && m.lu_le ? " · lu ✓" : ""}</small>
+                </li>
+              ))}
+            </ol>
+            <form method="post" class="repondre">
+              <input type="hidden" name="action" value="repondre" /><input type="hidden" name="fil" value={fil.id} /><input type="hidden" name="cible" value={`n:${fil.iuf}`} />
+              <textarea name="texte" rows="4" required maxlength="5000" placeholder={`Écrire à ${nomFil}…`} id="rep-texte"></textarea>
+              <div class="repondre__pied"><small>Signé « {signature} » · Ctrl+Entrée pour envoyer</small><button class="bouton bouton--soleil" type="submit">Envoyer</button></div>
+            </form>
+          </div>
+        ) : vue === "listes" ? (
+          <div class="echange">
+            <a class="retour" href="/console/messagerie">← Liste</a>
+            <h2>Mes listes de diffusion.</h2>
+            <p class="qui">Les groupes de la saison sont déjà des listes toutes prêtes. Crée ici tes propres listes (sélection pour une compétition, un stage, les relayeurs…).</p>
+            {listes.length ? (
+              <ul class="listes">{listes.map((l) => (
+                <li>
+                  <span><b>{l.nom}</b><small>{l.nb} nageur{l.nb > 1 ? "s" : ""}</small></span>
+                  <span class="listes__act">
+                    <a class="mini" href={`?a=l:${l.id}`}>✏️ Écrire</a>
+                    <a class="mini" href={`?vue=listes&liste=${l.id}#editeur`}>Modifier</a>
+                    <form method="post" onsubmit="return confirm('Supprimer cette liste ? (les messages déjà envoyés restent)')"><input type="hidden" name="action" value="liste-supprimer" /><input type="hidden" name="id" value={l.id} /><button class="mini mini--danger" type="submit">Supprimer</button></form>
+                  </span>
+                </li>
+              ))}</ul>
+            ) : null}
+            <form method="post" class="editeur" id="editeur">
+              <input type="hidden" name="action" value="liste-enregistrer" /><input type="hidden" name="id" value={edit?.id ?? ""} />
+              <h3>{edit ? `Modifier « ${edit.nom} »` : "Nouvelle liste"}</h3>
+              <label class="ch">Nom de la liste<input name="nom" required maxlength="60" value={edit?.nom ?? ""} placeholder="Ex. : Sélection interclubs" /></label>
+              <input type="search" class="filtre" placeholder="🔎 Filtrer les nageurs…" data-filtre />
+              <div class="choix">
+                {parGroupe.map((g) => g.nageurs.length ? (
+                  <fieldset>
+                    <legend><label><input type="checkbox" data-tout={g.id} /> {g.nom}</label> <small>{g.nageurs.length}</small></legend>
+                    {g.nageurs.map((n: any) => <label class="nag" data-nom={n.nom.toLowerCase()}><input type="checkbox" name="iuf" value={n.iuf} data-g={g.id} checked={membresEdit.has(n.iuf)} /> {n.nom}{n.comptes ? null : <small title="Pas de compte lié"> · sans compte</small>}</label>)}
+                  </fieldset>
+                ) : null)}
+              </div>
+              <div class="repondre__pied"><small data-compte>0 sélectionné</small><button class="bouton bouton--soleil" type="submit">{edit ? "Enregistrer" : "Créer la liste"}</button></div>
+            </form>
+          </div>
+        ) : (
+          <div class="echange">
+            <a class="retour" href="/console/messagerie">← Liste</a>
+            <h2>Nouveau message.</h2>
+            <form method="post" class="repondre repondre--nouveau">
+              <input type="hidden" name="action" value="envoyer" />
+              <label class="ch">Destinataires
+                <select name="cible" required data-cible>
+                  <option value="">Choisir…</option>
+                  {groupes.length ? <optgroup label={admin ? "Groupes de la saison" : "Mes groupes"}>{groupes.map((g) => <option value={`g:${g.id}`} selected={cibleChoisie === `g:${g.id}`} data-nb={g.nb}>📢 {g.nom} ({g.nb}){g.entraineur && admin ? ` · ${g.entraineur}` : ""}</option>)}</optgroup> : null}
+                  {listes.length ? <optgroup label="Mes listes">{listes.map((l) => <option value={`l:${l.id}`} selected={cibleChoisie === `l:${l.id}`} data-nb={l.nb}>📋 {l.nom} ({l.nb})</option>)}</optgroup> : null}
+                  {nageurs.length ? <optgroup label="Un nageur">{nageurs.map((n) => <option value={`n:${n.iuf}`} selected={cibleChoisie === `n:${n.iuf}`}>👤 {n.nom} · {n.groupes.join(", ")}{n.comptes ? "" : " (sans compte)"}</option>)}</optgroup> : null}
+                </select>
+              </label>
+              <p class="aide" data-aide hidden>📢 Envoi groupé : chacun le reçoit dans sa conversation avec toi, et les réponses restent privées.</p>
+              <label class="ch">Message<textarea name="texte" rows="7" required maxlength="5000" id="rep-texte" placeholder="Ex. : Rappel : entraînement décalé à 18 h 30 mercredi, pensez au bonnet du club.">{brouillon}</textarea></label>
+              <div class="repondre__pied"><small>Signé « {signature} »</small><button class="bouton bouton--soleil" type="submit">📨 Envoyer</button></div>
+            </form>
+          </div>
+        )}
+      </div>
+    </div>
+  </section>
+</Console>
+<script>
+  const ta = document.getElementById("rep-texte") as HTMLTextAreaElement | null;
+  ta?.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) (ta.form as HTMLFormElement).requestSubmit(); });
+  document.querySelector(".bulles li:last-child")?.scrollIntoView({ block: "nearest" });
+  // Envoi groupé : confirmation avec le nombre de destinataires
+  const sel = document.querySelector<HTMLSelectElement>("[data-cible]"), aide = document.querySelector<HTMLElement>("[data-aide]");
+  const majAide = () => { if (sel && aide) aide.hidden = !/^[gl]:/.test(sel.value); };
+  sel?.addEventListener("change", majAide); majAide();
+  sel?.form?.addEventListener("submit", (e) => {
+    const o = sel.selectedOptions[0];
+    if (/^[gl]:/.test(sel.value) && !confirm(`Envoyer ce message à ${o.dataset.nb} nageurs (${o.textContent!.replace(/^\S+\s/, "").replace(/\s\(.*$/, "")}) ?`)) e.preventDefault();
+  });
+  // Éditeur de liste : tout cocher par groupe, filtre, compteur
+  const compteur = document.querySelector<HTMLElement>("[data-compte]");
+  const maj = () => { if (compteur) { const n = new Set([...document.querySelectorAll<HTMLInputElement>('input[name="iuf"]:checked')].map((i) => i.value)).size; compteur.textContent = `${n} sélectionné${n > 1 ? "s" : ""}`; } };
+  document.querySelectorAll<HTMLInputElement>("[data-tout]").forEach((t) => t.addEventListener("change", () => { document.querySelectorAll<HTMLInputElement>(`input[data-g="${t.dataset.tout}"]`).forEach((i) => { if (!i.closest<HTMLElement>(".nag")!.hidden) i.checked = t.checked; }); maj(); }));
+  document.querySelectorAll<HTMLInputElement>('input[name="iuf"]').forEach((i) => i.addEventListener("change", () => {
+    document.querySelectorAll<HTMLInputElement>(`input[name="iuf"][value="${i.value}"]`).forEach((j) => (j.checked = i.checked)); maj();
+  }));
+  document.querySelector<HTMLInputElement>("[data-filtre]")?.addEventListener("input", (e) => {
+    const q = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    document.querySelectorAll<HTMLElement>(".nag").forEach((l) => (l.hidden = !!q && !l.dataset.nom!.includes(q)));
+  });
+  maj();
+</script>
+<style>
+  .intro { color: var(--doux); max-width: 52rem; margin: .4rem 0 1.2rem; }
+  .msg { padding: .7rem 1rem; } .msg.ok { background: rgba(61, 220, 132, .12); border-left: 4px solid #3ddc84; } .msg.ko { background: rgba(255, 42, 61, .12); border-left: 4px solid var(--corail); }
+  .deux { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 1rem; align-items: start; }
+  .liste__actions { display: grid; gap: .45rem; margin-bottom: 1rem; }
+  .liste__actions .bouton { justify-content: center; } .liste__actions b { font-family: var(--chrono); margin-left: .3rem; }
+  .liste__titre { font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--doux); margin: 0 0 .5rem; }
+  .liste ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; max-height: 65vh; overflow: auto; }
+  .liste li a { display: grid; gap: .2rem; padding: .7rem .85rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--ocean); color: var(--texte); text-decoration: none; }
+  .liste li a[aria-current] { background: var(--surface-2); border-left-color: var(--soleil); }
+  .liste li a.relance { border-left-color: #ff2a3d; }
+  .l1 { display: flex; justify-content: space-between; gap: .5rem; } .l1 b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .l1 time { color: var(--doux); font-size: .75rem; white-space: nowrap; }
+  .l3 { color: var(--doux); font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nl { font-style: normal; color: #fff; background: #ff2a3d; border-radius: 99px; font-size: .7rem; padding: .05rem .45rem; margin-right: .4rem; font-weight: 700; }
+  .vide { color: var(--doux); }
+  .echange { background: var(--surface); border: 1px solid var(--trait); padding: 1rem 1.2rem 1.2rem; min-width: 0; }
+  .echange h2 { font-size: 1.6rem; margin: .2rem 0 .3rem; }
+  .qui { color: var(--doux); font-size: .88rem; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: .3rem .5rem; } .qui a { color: var(--lagon); font-weight: 700; text-decoration: none; }
+  .retour { display: none; color: var(--lagon); text-decoration: none; font-weight: 700; margin-bottom: .4rem; }
+  .bulles { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .6rem; max-height: 55vh; overflow: auto; }
+  .bulle { max-width: 85%; padding: .7rem .9rem; }
+  .bulle p { margin: 0 0 .3rem; white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
+  .bulle small { color: var(--doux); font-size: .74rem; }
+  .diff { display: block; font: 700 .68rem var(--chrono); text-transform: uppercase; letter-spacing: .06em; color: var(--soleil); margin-bottom: .3rem; }
+  .bulle--eux { justify-self: start; background: rgba(0, 224, 255, .08); border: 1px solid rgba(0, 224, 255, .3); }
+  .bulle--moi { justify-self: end; background: rgba(212, 255, 30, .08); border: 1px solid rgba(212, 255, 30, .35); }
+  .repondre { display: grid; gap: .7rem; border-top: 1px solid var(--trait); padding-top: .9rem; }
+  .repondre--nouveau { border-top: 0; padding-top: .3rem; }
+  .ch { display: grid; gap: .35rem; font-weight: 700; font-size: .9rem; }
+  .repondre textarea, .ch select, .ch input, .filtre { font: inherit; font-weight: 400; padding: .65rem .8rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); color-scheme: dark; }
+  .repondre textarea { resize: vertical; min-height: 6rem; }
+  .aide { margin: 0; color: var(--doux); font-size: .85rem; }
+  .repondre__pied { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; } .repondre__pied small { color: var(--doux); }
+  .listes { list-style: none; padding: 0; margin: 0 0 1.4rem; display: grid; gap: .4rem; }
+  .listes li { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .6rem .8rem; border: 1px solid var(--trait); background: var(--surface-2, var(--surface)); }
+  .listes li > span:first-child { display: grid; } .listes small { color: var(--doux); font-size: .8rem; }
+  .listes__act { display: flex; gap: .35rem; align-items: center; }
+  .mini { font: inherit; font-size: .8rem; padding: .3rem .65rem; border: 1px solid var(--trait); background: var(--surface); color: var(--texte); cursor: pointer; text-decoration: none; }
+  .mini--danger { border-color: var(--corail); color: var(--corail); }
+  .editeur { display: grid; gap: .8rem; border-top: 1px solid var(--trait); padding-top: 1rem; }
+  .editeur h3 { margin: 0; font-size: 1.2rem; }
+  .choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .7rem; max-height: 50vh; overflow: auto; }
+  .choix fieldset { border: 1px solid var(--trait); padding: .5rem .7rem .7rem; margin: 0; display: grid; gap: .25rem; align-content: start; }
+  .choix legend { font-weight: 800; padding: 0 .3rem; } .choix legend small { color: var(--doux); font-family: var(--chrono); }
+  .nag { font-size: .9rem; display: flex; gap: .4rem; align-items: center; } .nag small { color: var(--doux); }
+  .nag[hidden] { display: none; }
+  @media (max-width: 860px) {
+    .deux { grid-template-columns: 1fr; }
+    .deux--ouvert .liste { display: none; }
+    .retour { display: inline-block; }
+  }
+</style>

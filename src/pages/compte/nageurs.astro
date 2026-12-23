@@ -3,6 +3,7 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Abonnement from "../../components/Abonnement.astro";
 import MesMessages from "../../components/MesMessages.astro";
+import { repondreFamille, nonLusFamille } from "../../lib/messagerie.mjs";
 import { repondreMembre } from "../../lib/contact.mjs";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs, confirmationRequise, codeVerifEmail, confirmerEmail, verifierTotp, utiliserCodeSecours } from "../../lib/auth.mjs";
@@ -24,7 +25,8 @@ let message = Astro.url.searchParams.get("bienvenue") ? `Bienvenue ! Ajoute ton 
 let erreur = "";
 let nouvelleCle = "";
 const msgId = Number(Astro.url.searchParams.get("msg")) || 0;
-let msgInfo = Astro.url.searchParams.get("envoye") ? "Réponse envoyée au club ✓" : "", msgErreur = "";
+const coachFil = Number(Astro.url.searchParams.get("coach")) || 0;
+let msgInfo = Astro.url.searchParams.get("envoye") ? (coachFil ? "Réponse envoyée à l'entraîneur ✓" : "Réponse envoyée au club ✓") : "", msgErreur = "";
 const URL_MCP = "https://cao.getyourunicorn.com/mcp";
 let resultats: Awaited<ReturnType<typeof rechercher>> = [];
 const q = (Astro.url.searchParams.get("q") ?? "").trim();
@@ -37,6 +39,11 @@ if (Astro.request.method === "POST") {
     const idm = Number(f.get("id")) || 0;
     if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = "Trop de messages d'affilée : réessaie dans un quart d'heure.";
     else try { repondreMembre(idm, compte.id, f.get("texte")); return Astro.redirect(`/compte/nageurs?msg=${idm}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = e.message; }
+  }
+  else if (action === "coach-repondre") {
+    const idf = Number(f.get("id")) || 0;
+    if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = "Trop de messages d'affilée : réessaie dans un quart d'heure.";
+    else try { await repondreFamille(compte.id, idf, f.get("texte"), compte.prenom); return Astro.redirect(`/compte/nageurs?coach=${idf}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = e.message; }
   }
   else if (action === "suivre") {
     const iuf = String(f.get("iuf") ?? "").replace(/\D/g, "");
@@ -151,7 +158,7 @@ const mesCommandes = db.prepare(`SELECT c.*, (SELECT GROUP_CONCAT(quantite || ' 
   FROM commandes c WHERE compte_id = ? ORDER BY cree_le DESC`).all(compte.id) as any[];
 const prenomAff = (maFiche ? prenomDe(maFiche.nom) : "") || (compte as any).prenom || String(compte.email).split("@")[0];
 const photoAff = maFiche?.statut === "valide" && profil?.photo && majeur ? `/nageurs/photo/${maFiche.iuf}.webp?v=${profil.photo}` : null;
-const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compteCourant(Astro.cookies) as any)?.id ?? 0);
+const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compteCourant(Astro.cookies) as any)?.id ?? 0) + nonLusFamille(compte.id);
 ---
 <Base titre="Mon espace">
   <section class="esp">
@@ -311,7 +318,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
       </div>
       <div class="panneau msg-p" data-panneau="messages">
         <h2>Mes messages.</h2>
-        <MesMessages compteId={compte.id} id={msgId} info={msgInfo} erreur={msgErreur} />
+        <MesMessages compteId={compte.id} id={msgId} coach={coachFil} info={msgInfo} erreur={msgErreur} />
       </div>
       <div class="reglages panneau" data-panneau="notifications">
         <h2>Mes notifications.</h2>

@@ -1,20 +1,42 @@
 ---
 /** Mes échanges avec le club, intégrés à l'onglet « Messages » de Mon espace (?msg=ID ouvre une conversation). */
 import { echangesDuCompte, message, fil, marquerLu } from "../lib/contact.mjs";
+import { filsDeFamille, msgsDuFil, marquerLuFamille } from "../lib/messagerie.mjs";
 import { langueDe, traducteur } from "../lib/i18n";
-interface Props { compteId: number; id: number; info?: string; erreur?: string }
-const { compteId, id, info = "", erreur = "" } = Astro.props;
+interface Props { compteId: number; id: number; coach?: number; info?: string; erreur?: string }
+const { compteId, id, coach = 0, info = "", erreur = "" } = Astro.props;
+// Conversations avec les entraîneurs (un fil par entraîneur et par nageur de la famille)
+const filsCoach = filsDeFamille(compteId) as any[];
+const filC = coach ? filsCoach.find((f) => f.id === coach) ?? null : null;
+const msgsC = filC ? (msgsDuFil(filC.id) as any[]) : [];
+if (filC) marquerLuFamille(filC.id);
+const plusieursNageurs = new Set(filsCoach.map((f) => f.iuf)).size > 1;
 const t = traducteur(langueDe(Astro));
 const echanges = echangesDuCompte(compteId) as any[];
 const m = id ? (message(id) as any) : null;
-const ouvert = m && m.compte_id === compteId ? m : null;
+const ouvert = !filC && m && m.compte_id === compteId ? m : null;
 const reponses = ouvert ? (fil(ouvert.id) as any[]) : [];
 if (ouvert) marquerLu(ouvert.id);
 const quand = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const lienMsg = (i: number) => "/compte/nageurs?msg=" + i + "#messages";
+const lienCoach = (i: number) => "/compte/nageurs?coach=" + i + "#messages";
+const ouvertQuelconque = !!(ouvert || filC);
 ---
-<div class:list={["msgs__grille", { "msgs__grille--fil": !!ouvert }]} data-msgs={ouvert ? String(ouvert.id) : ""}>
+<div class:list={["msgs__grille", { "msgs__grille--fil": ouvertQuelconque }]} data-msgs={ouvert ? String(ouvert.id) : filC ? "c" + filC.id : ""}>
   <aside class="liste">
+    {filsCoach.length ? (
+      <>
+        <h3 class="liste__titre">🏊 {t("Mes entraîneurs", "My coaches")}</h3>
+        <ul>{filsCoach.map((f) => (
+          <li><a href={lienCoach(f.id)} aria-current={filC?.id === f.id ? "page" : undefined} class:list={{ nonlu: f.non_lus > 0 && filC?.id !== f.id }}>
+            <span class="liste__sujet">{(f.signature ?? t("Entraîneur", "Coach")).replace(/ · entraîneur$/, "")}{f.non_lus && filC?.id !== f.id ? <b class="pastille-msg">{f.non_lus}</b> : null}</span>
+            <span class="liste__extrait">{String(f.dernier ?? "").slice(0, 80)}</span>
+            <span class="liste__meta">{quand(f.dernier_le)}{plusieursNageurs ? ` · ${f.nom}` : ""}</span>
+          </a></li>
+        ))}</ul>
+        <h3 class="liste__titre">✉️ {t("Le club", "The club")}</h3>
+      </>
+    ) : null}
     <a class="bouton bouton--soleil nouveau" href="/contact#formulaire">✉️ {t("Nouveau message", "New message")}</a>
     {echanges.length === 0 ? <p class="vide">{t("Aucun échange pour l'instant. Écris au club depuis la page Contact : la réponse s'affichera ici.", "No conversations yet. Write to the club from the Contact page: the reply will show up here.")}</p> : (
       <ul>{echanges.map((e) => (
@@ -26,7 +48,28 @@ const lienMsg = (i: number) => "/compte/nageurs?msg=" + i + "#messages";
       ))}</ul>
     )}
   </aside>
-  {ouvert ? (
+  {filC ? (
+    <div class="fil-msg">
+      <div class="fil__tete"><a class="retour" href="/compte/nageurs#messages">← {t("Mes échanges", "My conversations")}</a><h3>{(msgsC.findLast((x) => x.auteur === "coach")?.signature ?? t("Entraîneur", "Coach"))}</h3>{plusieursNageurs ? <p class="fil__pour">{t("Pour", "For")} {filC.nom}</p> : null}</div>
+      <ol class="bulles">
+        {msgsC.map((r) => (
+          <li class:list={["bulle", r.auteur === "coach" ? "bulle--club" : "bulle--moi"]}>
+            {r.diffusion ? <span class="diff">📢 {r.diffusion}</span> : null}
+            <p>{r.texte}</p><small>{r.auteur === "coach" ? r.signature : r.compte_id === compteId ? t("Toi", "You") : (r.signature || t("Famille", "Family"))} · {quand(r.cree_le)}</small>
+          </li>
+        ))}
+      </ol>
+      {info ? <p class="ok" role="status">{info}</p> : null}
+      {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+      <form method="post" class="repondre" id="fin">
+        <input type="hidden" name="action" value="coach-repondre" />
+        <input type="hidden" name="id" value={filC.id} />
+        <label for="texte-msg">{t("Répondre à l'entraîneur", "Reply to the coach")} <small class="prive">{t("(lui seul lit ta réponse)", "(only they read your reply)")}</small></label>
+        <textarea id="texte-msg" name="texte" rows="4" maxlength="5000" required placeholder={t("Ton message…", "Your message…")}></textarea>
+        <button class="bouton bouton--soleil" type="submit">{t("Envoyer", "Send")}</button>
+      </form>
+    </div>
+  ) : ouvert ? (
     <div class="fil-msg">
       <div class="fil__tete"><a class="retour" href="/compte/nageurs#messages">← {t("Mes échanges", "My conversations")}</a><h3>{ouvert.sujet}</h3></div>
       <ol class="bulles">
@@ -58,6 +101,10 @@ const lienMsg = (i: number) => "/compte/nageurs?msg=" + i + "#messages";
   .msgs__grille { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 1.2rem; align-items: start; }
   .msgs__grille:not(.msgs__grille--fil) { grid-template-columns: minmax(0, 560px); }
   .liste { display: grid; gap: .8rem; }
+  .liste__titre { font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--doux); margin: .4rem 0 -.3rem; }
+  .diff { display: block; font: 700 .68rem var(--chrono); text-transform: uppercase; letter-spacing: .06em; color: var(--soleil); margin-bottom: .3rem; }
+  .fil__pour { margin: -.7rem 0 1rem; color: var(--doux); font-size: .88rem; }
+  .prive { font-weight: 400; color: var(--doux); }
   .nouveau { justify-content: center; }
   .liste ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
   .liste a:not(.bouton) { display: grid; gap: .2rem; padding: .75rem .9rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--trait); color: var(--texte); text-decoration: none; }

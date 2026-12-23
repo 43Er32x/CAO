@@ -3,6 +3,7 @@
 import Base from "./Base.astro";
 import { compteCourant } from "../lib/auth.mjs";
 import { roleConsole, compteursConsole } from "../lib/console.mjs";
+import { nonLusCoach } from "../lib/messagerie.mjs";
 interface Props { titre: string; actif: string }
 const { titre, actif } = Astro.props;
 const compte = compteCourant(Astro.cookies) as any;
@@ -20,6 +21,7 @@ const GROUPES: [string, Lien[]][] = [
   ]],
   ["Nageurs", [
     { id: "liaisons", href: "/console/liaisons", ico: "✓", nom: "Fiches liées", badge: n.liaisons + (role === "admin" ? n.retraits : 0), tous: true },
+    { id: "messagerie", href: "/console/messagerie", ico: "💬", nom: "Messagerie", badge: compte ? nonLusCoach(compte.id) : 0, tous: true },
     { id: "tests", href: "/console/tests", ico: "🏅", nom: "Tests de niveau", badge: n.tests, tous: true },
     { id: "creneaux", href: "/console/creneaux", ico: "🗓", nom: "Groupes & créneaux" },
     { id: "entraineurs", href: "/console/entraineurs", ico: "🏊", nom: "Entraîneurs & effectifs" },

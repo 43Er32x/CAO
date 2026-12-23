@@ -1,0 +1,164 @@
+/**
+ * Messagerie entraîneurs ↔ nageurs : une conversation par entraîneur et par nageur (le nageur et ses parents liés la voient),
+ * envoi individuel ou par liste de diffusion (groupe de la saison ou liste perso). Les réponses arrivent en privé à l'entraîneur.
+ */
+import { db } from "./db.mjs";
+import { estAdmin } from "./auth.mjs";
+import { saisonCourante } from "./nageur";
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS coach_fils (
+  id INTEGER PRIMARY KEY, coach_id INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, iuf TEXT NOT NULL,
+  cree_le TEXT NOT NULL DEFAULT (datetime('now')), dernier_le TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE (coach_id, iuf)
+);
+CREATE TABLE IF NOT EXISTS coach_msgs (
+  id INTEGER PRIMARY KEY, fil_id INTEGER NOT NULL REFERENCES coach_fils(id) ON DELETE CASCADE,
+  auteur TEXT NOT NULL CHECK (auteur IN ('coach', 'famille')), compte_id INTEGER, signature TEXT, texte TEXT NOT NULL,
+  diffusion TEXT, cree_le TEXT NOT NULL DEFAULT (datetime('now')), lu_le TEXT
+);
+CREATE INDEX IF NOT EXISTS coach_msgs_fil ON coach_msgs (fil_id);
+CREATE TABLE IF NOT EXISTS listes_diffusion (
+  id INTEGER PRIMARY KEY, coach_id INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, nom TEXT NOT NULL, cree_le TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS listes_diffusion_membres (
+  liste_id INTEGER NOT NULL REFERENCES listes_diffusion(id) ON DELETE CASCADE, iuf TEXT NOT NULL, PRIMARY KEY (liste_id, iuf)
+);
+`);
+
+const fiche = (compte) => (compte?.email ? db.prepare("SELECT * FROM entraineurs WHERE email = ? COLLATE NOCASE").get(compte.email) : null);
+export const signatureCoach = (compte) => `${fiche(compte)?.nom || compte.prenom || "Ton entraîneur"} · entraîneur`;
+
+/** Groupes de la saison que le compte peut joindre : tous pour un responsable, les siens pour un entraîneur */
+export function groupesJoignables(compte) {
+  const saison = saisonCourante();
+  const tous = db.prepare(`SELECT g.id, g.nom, g.creneau, g.entraineur_id, g.groupe_insc, e.nom entraineur, (SELECT COUNT(*) FROM groupes_saison_membres m WHERE m.groupe_id = g.id) nb
+    FROM groupes_saison g LEFT JOIN entraineurs e ON e.id = g.entraineur_id WHERE g.saison = ? ORDER BY g.nom`).all(saison);
+  if (estAdmin(compte)) return tous;
+  const f = fiche(compte);
+  if (!f) return [];
+  const viaCreneaux = new Set(db.prepare("SELECT DISTINCT groupe_id FROM creneaux WHERE entraineur_id = ?").all(f.id).map((r) => r.groupe_id));
+  return tous.filter((g) => g.entraineur_id === f.id || (g.groupe_insc && viaCreneaux.has(g.groupe_insc)));
+}
+
+/** Nom affichable d'un nageur (fiche FFN, ou membre inscrit sans fiche : « m12 ») */
+export function nomNageur(iuf) {
+  const m = /^m(\d+)$/.exec(iuf);
+  if (m) { const x = db.prepare("SELECT prenom, nom FROM membres WHERE id = ?").get(Number(m[1])); return x ? `${x.prenom} ${x.nom}` : "Nageur"; }
+  const n = db.prepare("SELECT nom FROM nageurs WHERE iuf = ?").get(iuf);
+  if (!n) return "Nageur";
+  // « DUPONT Jean » → « Jean Dupont »
+  const mots = n.nom.split(" "), prenom = mots.filter((w) => w !== w.toUpperCase()).join(" "), fam = mots.filter((w) => w === w.toUpperCase()).join(" ");
+  return prenom ? `${prenom} ${fam.charAt(0)}${fam.slice(1).toLowerCase()}` : n.nom;
+}
+
+/** Comptes qui reçoivent les messages d'un nageur : fiche liée (nageur ou parent) et compte qui l'a inscrit */
+export function comptesDuNageur(iuf) {
+  const m = /^m(\d+)$/.exec(iuf);
+  const rows = m ? db.prepare("SELECT compte_id FROM membres WHERE id = ?").all(Number(m[1]))
+    : db.prepare(`SELECT compte_id FROM liaisons WHERE iuf = ? AND statut = 'valide'
+      UNION SELECT mb.compte_id FROM groupes_saison_membres g JOIN membres mb ON mb.id = g.membre_id WHERE g.iuf = ?
+      UNION SELECT compte_id FROM membres WHERE licence = ?`).all(iuf, iuf, iuf);
+  return [...new Set(rows.map((r) => r.compte_id).filter(Boolean))];
+}
+
+/** Nageurs joignables par le compte (membres de ses groupes de la saison), avec leurs groupes et s'ils ont un compte */
+export function nageursJoignables(compte) {
+  const gs = groupesJoignables(compte);
+  const par = new Map();
+  for (const g of gs) for (const r of db.prepare("SELECT iuf FROM groupes_saison_membres WHERE groupe_id = ?").all(g.id)) {
+    const x = par.get(r.iuf) ?? { iuf: r.iuf, nom: nomNageur(r.iuf), groupes: [], comptes: comptesDuNageur(r.iuf).length };
+    x.groupes.push(g.nom); par.set(r.iuf, x);
+  }
+  return [...par.values()].sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+}
+const peutJoindre = (compte, iuf) => nageursJoignables(compte).some((n) => n.iuf === iuf);
+
+/** Listes perso de l'entraîneur */
+export const listesDuCoach = (coachId) => db.prepare("SELECT l.*, (SELECT COUNT(*) FROM listes_diffusion_membres m WHERE m.liste_id = l.id) nb FROM listes_diffusion l WHERE coach_id = ? ORDER BY nom").all(coachId);
+export const membresListe = (listeId) => db.prepare("SELECT iuf FROM listes_diffusion_membres WHERE liste_id = ?").all(listeId).map((r) => r.iuf);
+export function enregistrerListe(compte, id, nom, iufs) {
+  const n = String(nom ?? "").trim().slice(0, 60);
+  if (!n) throw new Error("Donne un nom à la liste.");
+  const ok = new Set(nageursJoignables(compte).map((x) => x.iuf));
+  const choisis = [...new Set(iufs.map(String))].filter((i) => ok.has(i));
+  if (!choisis.length) throw new Error("Choisis au moins un nageur.");
+  let lid = Number(id) || 0;
+  if (lid) { if (!db.prepare("SELECT 1 FROM listes_diffusion WHERE id = ? AND coach_id = ?").get(lid, compte.id)) throw new Error("Liste introuvable."); db.prepare("UPDATE listes_diffusion SET nom = ? WHERE id = ?").run(n, lid); db.prepare("DELETE FROM listes_diffusion_membres WHERE liste_id = ?").run(lid); }
+  else lid = Number(db.prepare("INSERT INTO listes_diffusion (coach_id, nom) VALUES (?, ?)").run(compte.id, n).lastInsertRowid);
+  const ins = db.prepare("INSERT OR IGNORE INTO listes_diffusion_membres (liste_id, iuf) VALUES (?, ?)");
+  for (const i of choisis) ins.run(lid, i);
+  return lid;
+}
+export const supprimerListe = (compte, id) => db.prepare("DELETE FROM listes_diffusion WHERE id = ? AND coach_id = ?").run(Number(id), compte.id).changes;
+
+/** Destinataires d'un envoi : "n:IUF" (un nageur), "g:ID" (groupe), "l:ID" (liste perso) */
+export function resoudreCible(compte, cible) {
+  const [type, v] = String(cible ?? "").split(/:(.*)/s);
+  if (type === "n") { if (!peutJoindre(compte, v)) throw new Error("Nageur hors de tes groupes."); return { iufs: [v], diffusion: null, nom: nomNageur(v) }; }
+  if (type === "g") { const g = groupesJoignables(compte).find((x) => x.id === Number(v)); if (!g) throw new Error("Groupe introuvable."); return { iufs: db.prepare("SELECT iuf FROM groupes_saison_membres WHERE groupe_id = ?").all(g.id).map((r) => r.iuf), diffusion: `Groupe ${g.nom}`, nom: `Groupe ${g.nom}` }; }
+  if (type === "l") { const l = db.prepare("SELECT * FROM listes_diffusion WHERE id = ? AND coach_id = ?").get(Number(v), compte.id); if (!l) throw new Error("Liste introuvable."); const ok = new Set(nageursJoignables(compte).map((x) => x.iuf)); return { iufs: membresListe(l.id).filter((i) => ok.has(i)), diffusion: l.nom, nom: l.nom }; }
+  throw new Error("Choisis un destinataire.");
+}
+
+async function notifier(comptes, { cle, titre, texte, lien }) {
+  try {
+    const { envoyer } = await import("./notifs.mjs");
+    for (const c of comptes) await envoyer({ cle: `${cle}-${c}`, theme: "messages", titre, texte: texte.replace(/\s+/g, " ").slice(0, 160), lien, abonnes: db.prepare("SELECT * FROM abonnements WHERE compte_id = ?").all(c), compte_id: c });
+  } catch (e) { console.error("notification messagerie", e); }
+}
+
+/** Envoi de l'entraîneur : un message dans la conversation de chaque nageur ciblé (réponses privées) */
+export async function envoyerCoach(compte, cible, texte) {
+  const t = String(texte ?? "").trim().slice(0, 5000);
+  if (!t) throw new Error("Écris ton message.");
+  const { iufs, diffusion, nom } = resoudreCible(compte, cible);
+  if (!iufs.length) throw new Error("Personne dans ce groupe pour l'instant.");
+  const signature = signatureCoach(compte);
+  let joints = 0; const sansCompte = [];
+  for (const iuf of iufs) {
+    db.prepare("INSERT OR IGNORE INTO coach_fils (coach_id, iuf) VALUES (?, ?)").run(compte.id, iuf);
+    const fil = db.prepare("SELECT id FROM coach_fils WHERE coach_id = ? AND iuf = ?").get(compte.id, iuf);
+    const mid = db.prepare("INSERT INTO coach_msgs (fil_id, auteur, compte_id, signature, texte, diffusion) VALUES (?, 'coach', ?, ?, ?, ?)").run(fil.id, compte.id, signature, t, diffusion).lastInsertRowid;
+    db.prepare("UPDATE coach_fils SET dernier_le = datetime('now') WHERE id = ?").run(fil.id);
+    const comptes = comptesDuNageur(iuf);
+    if (comptes.length) { joints++; await notifier(comptes, { cle: `coach-${mid}`, titre: `🏊 ${signature}${diffusion ? " · " + diffusion : ""}`, texte: t, lien: `/compte/nageurs?coach=${fil.id}#messages` }); }
+    else sansCompte.push(nomNageur(iuf));
+  }
+  return { total: iufs.length, joints, sansCompte, nom };
+}
+
+/** Conversations de l'entraîneur (les plus récentes d'abord), avec les réponses non lues */
+export const filsDuCoach = (coachId) => db.prepare(`SELECT f.*, (SELECT texte FROM coach_msgs m WHERE m.fil_id = f.id ORDER BY id DESC LIMIT 1) dernier,
+  (SELECT COUNT(*) FROM coach_msgs m WHERE m.fil_id = f.id AND m.auteur = 'famille' AND m.lu_le IS NULL) non_lus FROM coach_fils f WHERE coach_id = ? ORDER BY dernier_le DESC LIMIT 300`).all(coachId).map((f) => ({ ...f, nom: nomNageur(f.iuf) }));
+export const nonLusCoach = (coachId) => db.prepare("SELECT COUNT(*) n FROM coach_msgs m JOIN coach_fils f ON f.id = m.fil_id WHERE f.coach_id = ? AND m.auteur = 'famille' AND m.lu_le IS NULL").get(coachId).n;
+export const msgsDuFil = (filId) => db.prepare("SELECT * FROM coach_msgs WHERE fil_id = ? ORDER BY id").all(Number(filId));
+export const filCoach = (coachId, filId) => db.prepare("SELECT * FROM coach_fils WHERE id = ? AND coach_id = ?").get(Number(filId), coachId) ?? null;
+export const marquerLuCoach = (filId) => db.prepare("UPDATE coach_msgs SET lu_le = datetime('now') WHERE fil_id = ? AND auteur = 'famille' AND lu_le IS NULL").run(Number(filId));
+
+// ——— Côté famille (Mon espace) ———
+const iufsDuCompte = (compteId) => [...new Set([
+  ...db.prepare("SELECT iuf FROM liaisons WHERE compte_id = ? AND statut = 'valide'").all(compteId).map((r) => r.iuf),
+  ...db.prepare("SELECT g.iuf FROM groupes_saison_membres g JOIN membres mb ON mb.id = g.membre_id WHERE mb.compte_id = ?").all(compteId).map((r) => r.iuf),
+  ...db.prepare("SELECT licence iuf FROM membres WHERE compte_id = ? AND licence IS NOT NULL AND licence <> ''").all(compteId).map((r) => r.iuf),
+  ...db.prepare("SELECT 'm' || id iuf FROM membres WHERE compte_id = ?").all(compteId).map((r) => r.iuf),
+])];
+export function filsDeFamille(compteId) {
+  const iufs = iufsDuCompte(compteId);
+  if (!iufs.length) return [];
+  return db.prepare(`SELECT f.*, (SELECT signature FROM coach_msgs m WHERE m.fil_id = f.id AND auteur = 'coach' ORDER BY id DESC LIMIT 1) signature,
+    (SELECT texte FROM coach_msgs m WHERE m.fil_id = f.id ORDER BY id DESC LIMIT 1) dernier,
+    (SELECT COUNT(*) FROM coach_msgs m WHERE m.fil_id = f.id AND m.auteur = 'coach' AND m.lu_le IS NULL) non_lus
+    FROM coach_fils f WHERE f.iuf IN (${iufs.map(() => "?").join(",")}) ORDER BY dernier_le DESC`).all(...iufs).map((f) => ({ ...f, nom: nomNageur(f.iuf) }));
+}
+export const filDeFamille = (compteId, filId) => filsDeFamille(compteId).find((f) => f.id === Number(filId)) ?? null;
+export const nonLusFamille = (compteId) => filsDeFamille(compteId).reduce((s, f) => s + f.non_lus, 0);
+export const marquerLuFamille = (filId) => db.prepare("UPDATE coach_msgs SET lu_le = datetime('now') WHERE fil_id = ? AND auteur = 'coach' AND lu_le IS NULL").run(Number(filId));
+export async function repondreFamille(compteId, filId, texte, prenom) {
+  const f = filDeFamille(compteId, filId);
+  if (!f) throw new Error("Conversation introuvable.");
+  const t = String(texte ?? "").trim().slice(0, 5000);
+  if (!t) throw new Error("Écris ta réponse.");
+  const mid = db.prepare("INSERT INTO coach_msgs (fil_id, auteur, compte_id, signature, texte) VALUES (?, 'famille', ?, ?, ?)").run(f.id, compteId, prenom || null, t).lastInsertRowid;
+  db.prepare("UPDATE coach_fils SET dernier_le = datetime('now') WHERE id = ?").run(f.id);
+  await notifier([f.coach_id], { cle: `coachrep-${mid}`, titre: `💬 ${f.nom} t'a répondu`, texte: t, lien: `/console/messagerie?fil=${f.id}` });
+}
