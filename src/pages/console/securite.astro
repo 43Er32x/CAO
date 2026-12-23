@@ -30,9 +30,14 @@ const jourFr = (d: string) => date(d).toLocaleDateString("fr-FR", { timeZone: "E
 ---
 <Console titre="Journal de sécurité" actif="securite">
   <h1>Journal de sécurité</h1>
-  <p class="aide">Dernières 24 h : <b>{jour.connexion ?? 0}</b> connexion(s), <b>{echecsJour}</b> échec(s). <b>{bloquees}</b> adresse(s) bloquée(s).</p>
+  <dl class="stats">
+    <div><dt>Connexions en 24 h</dt><dd class="ok">{jour.connexion ?? 0}</dd></div>
+    <div><dt>Échecs en 24 h</dt><dd class={echecsJour ? "ko" : ""}>{echecsJour}</dd></div>
+    <div><dt>Adresses bloquées</dt><dd class={bloquees ? "ko" : ""}>{bloquees}</dd></div>
+  </dl>
   {message ? <p class="msg ok">{message}</p> : null}
   {erreur ? <p class="msg ko">{erreur}</p> : null}
+  <p class="aide">Une ligne par adresse IP, sur 30 jours.</p>
   <div class="liste">
     {groupes.map((g) => (
       <article class={g.bloquee ? "ip ip--bloquee" : "ip"}>
@@ -40,24 +45,24 @@ const jourFr = (d: string) => date(d).toLocaleDateString("fr-FR", { timeZone: "E
           <div><b class="ip__nom">{g.nom}</b>{g.reseau && g.reseau === moi ? <small>c'est ta connexion actuelle</small> : null}</div>
           <span class="ip__n"><b class={g.echecs ? "ko" : ""}>{g.echecs}</b> échec{g.echecs > 1 ? "s" : ""} · <b class={g.connexions ? "ok" : ""}>{g.connexions}</b> connexion{g.connexions > 1 ? "s" : ""}</span>
         </header>
-        <p class="ip__info">Dernier événement : {quand(g.dernier)}{g.comptes.length ? ` · Comptes : ${g.comptes.join(", ")}` : ""}{g.inconnus ? ` · ${g.inconnus} essai${g.inconnus > 1 ? "s" : ""} sur un compte inconnu` : ""}</p>
-        {g.bloquee ? <p class="ip__etat">⛔ Bloquée jusqu'au {jourFr(g.bloquee.expire_le)} ({g.bloquee.par === "automatique" ? "automatiquement" : `par ${g.bloquee.par}`})</p> : null}
+        <p class="ip__info">Dernière activité le {quand(g.dernier)}{g.comptes.length ? ` · Comptes : ${g.comptes.join(", ")}` : ""}{g.inconnus ? ` · ${g.inconnus} essai${g.inconnus > 1 ? "s" : ""} sur un compte inconnu` : ""}</p>
+        {g.bloquee ? <p class="ip__etat">Bloquée jusqu'au {jourFr(g.bloquee.expire_le)} ({g.bloquee.par === "automatique" ? "automatiquement" : `par ${g.bloquee.par}`})</p> : null}
         <div class="ip__bas">
           {g.evts.length ? <details><summary>Voir le détail</summary><ul>{g.evts.map((e: any) => <li><span>{quand(e.cree_le)}</span> <span class={e.evt === "connexion" ? "ok" : "ko"}>{(EVENEMENTS as any)[e.evt] ?? e.evt}</span> <small>{e.email ?? ""}{g.ips.length > 1 ? ` ${e.ip}` : ""}</small></li>)}</ul></details> : <span></span>}
-          {g.reseau && (g.bloquee || g.reseau !== moi) ? <form method="post"><input type="hidden" name="reseau" value={g.reseau} /><button class="lien" name="action" value={g.bloquee ? "debloquer" : "bloquer"}>{g.bloquee ? "Débloquer" : `Bloquer ${DUREE_BLOCAGE_J} jours`}</button></form> : null}
+          {g.reseau && (g.bloquee || g.reseau !== moi) ? <form method="post" data-confirmer={g.bloquee ? undefined : `Bloquer ${g.nom} pendant ${DUREE_BLOCAGE_J} jours ?`}><input type="hidden" name="reseau" value={g.reseau} /><button class={g.bloquee ? "act" : "act act--ko"} name="action" value={g.bloquee ? "debloquer" : "bloquer"}>{g.bloquee ? "Débloquer" : `Bloquer ${DUREE_BLOCAGE_J} jours`}</button></form> : null}
         </div>
       </article>
     ))}
     {groupes.length ? null : <p class="aide">Aucun événement pour l'instant.</p>}
   </div>
-  <h2>Règles</h2>
+  <details class="regles"><summary>Comment fonctionne le blocage</summary>
   <ul class="aide">
     <li>Blocage automatique de {DUREE_BLOCAGE_J} jours après {SEUIL_BLOCAGE} échecs en une heure depuis une même adresse, ou dès {SEUIL_BLOCAGE_VAGUE} pendant une vague ({SEUIL_ALERTE} échecs en une heure sur tout le site).</li>
     <li>Une adresse bloquée ne voit plus que les pages Contact et Confidentialité. Les personnes déjà connectées gardent l'accès.</li>
     <li>Une adresse d'où un responsable ou un entraîneur s'est connecté depuis 30 jours n'est jamais bloquée automatiquement.</li>
     <li>Les clés MCP refusées sont notées mais ne bloquent pas : elles viennent des serveurs partagés des assistants IA.</li>
     <li>Page : 30 derniers jours. Journal gardé 6 mois, sans mot de passe, code ni adresse e-mail saisie.</li>
-  </ul>
+  </ul></details>
 </Console>
 <style>
   .aide { color: var(--doux); font-size: .9rem; max-width: 75ch; } .aide b { color: var(--fort); } ul.aide { padding-left: 1.1rem; display: grid; gap: .4rem; }
@@ -69,5 +74,8 @@ const jourFr = (d: string) => date(d).toLocaleDateString("fr-FR", { timeZone: "E
   .ip__nom { color: var(--fort); font-family: var(--chrono); overflow-wrap: anywhere; } .ip header small { margin-left: .6rem; color: var(--doux); }
   .ip__n { font-size: .9rem; } .ip__info { margin: .4rem 0; color: var(--doux); font-size: .85rem; overflow-wrap: anywhere; } .ip__etat { margin: .4rem 0; color: var(--corail); font-size: .9rem; }
   details { font-size: .85rem; flex: 1 1 18rem; } summary { cursor: pointer; color: var(--lagon); padding: .3rem 0; } details ul { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .3rem; } details small { color: var(--doux); }
-  .lien { background: none; border: 0; color: var(--lagon); text-decoration: underline; cursor: pointer; font: inherit; padding: .3rem 0; }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin: 1rem 0 1.2rem; } .stats div { padding: .9rem 1rem; background: #06080c; border: 1px solid var(--trait); display: flex; flex-direction: column; justify-content: space-between; gap: .4rem; }
+  .stats dt { color: var(--doux); font-size: .82rem; } .stats dd { margin: 0; font: 800 1.8rem/1 var(--chrono); color: var(--fort); } .stats dd.ok { color: #3ddc84; } .stats dd.ko { color: var(--corail); }
+  .act { font: inherit; font-size: .88rem; font-weight: 700; padding: .6rem 1rem; border: 1px solid var(--trait-hex); background: var(--surface); color: var(--fort); cursor: pointer; border-radius: 2px; } .act:hover { border-color: currentColor; } .act--ko { color: #ff8a8a; }
+  .ip__bas { align-items: flex-start; margin-top: .3rem; } .regles { flex: none; font-size: .92rem; } .regles ul { list-style: disc; padding-left: 1.1rem; }
 </style>
