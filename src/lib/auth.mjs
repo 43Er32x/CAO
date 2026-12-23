@@ -198,7 +198,9 @@ export function verifierTotp(compteId, code) {
   db.prepare("UPDATE comptes SET totp_pas = ? WHERE id = ?").run(p, compteId);
   return true;
 }
-export const desactiverTotp = (compteId) => db.prepare("UPDATE comptes SET totp = NULL, totp_pas = NULL WHERE id = ?").run(compteId);
+/** Clés MCP « console » (outils entraîneur / responsable) : révoquées quand le mot de passe change ou qu'un moyen de connexion est retiré */
+export const revoquerClesConsole = (compteId) => { try { db.prepare("DELETE FROM mcp_jetons WHERE compte_id = ? AND portee = 'console'").run(compteId); } catch {} };
+export const desactiverTotp = (compteId) => { revoquerClesConsole(compteId); return db.prepare("UPDATE comptes SET totp = NULL, totp_pas = NULL WHERE id = ?").run(compteId); };
 
 /* Codes de secours : 10 codes à usage unique, montrés une seule fois, seule l'empreinte est gardée. */
 const normCode = (s) => String(s ?? "").toLowerCase().replace(/[^a-z2-7]/g, "");
@@ -239,6 +241,7 @@ export function changerMotDePasse(cookies, compteId, nouveau) {
   db.prepare("UPDATE comptes SET hash = ? WHERE id = ?").run(hashMotDePasse(nouveau), compteId);
   const j = cookies.get(COOKIE)?.value;
   db.prepare("DELETE FROM sessions WHERE compte_id = ? AND jeton <> ?").run(compteId, j ? hacher(j) : "");
+  revoquerClesConsole(compteId);
 }
 
 // ——— Confirmation d'identité avant toute modification de la sécurité du compte ———
@@ -318,6 +321,7 @@ export function confirmerEmail(compteId, code) {
 }
 /** Ferme toutes les autres sessions du compte (après retrait d'un moyen de connexion) */
 export function fermerAutresSessions(cookies, compteId) {
+  revoquerClesConsole(compteId);
   const j = cookies.get(COOKIE)?.value;
   return db.prepare("DELETE FROM sessions WHERE compte_id = ? AND jeton <> ?").run(compteId, j ? hacher(j) : "").changes;
 }

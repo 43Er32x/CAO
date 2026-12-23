@@ -397,7 +397,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
             <li><b>Cursor, Claude Desktop, VS Code…</b> : colle la configuration ci-dessus dans le fichier de serveurs MCP (adresse + en-tête <code>Authorization: Bearer TA_CLE</code>).</li>
             <li><b>Applis sans champ d'en-tête</b> (connecteur personnalisé de claude.ai, ChatGPT, Le Chat) : colle l'adresse avec la clé en paramètre : <code>{URL_MCP}?cle=TA_CLE</code>, sans authentification. ⚠️ La clé apparaît alors dans l'adresse (historique, journaux) : réserve cette méthode aux applis qui l'exigent, et révoque la clé au moindre doute.</li>
           </ol>
-          <p>Ce que l'assistant peut lire : tes temps et ceux des nageurs du club présents sur le site (données publiques FFN), tes nageurs suivis et les records du club. Il ne peut rien modifier, et n'a accès ni à ton e-mail ni à ton mot de passe. Tu peux révoquer une clé à tout moment.</p>
+          <p>Ce que l'assistant peut lire : tes temps et ceux des nageurs du club présents sur le site (données publiques FFN), tes nageurs suivis et les records du club. Il ne peut rien modifier, et n'a accès ni à ton e-mail ni à ton mot de passe. Tu peux révoquer une clé à tout moment. Entraîneurs et responsables : les outils de la console passent par une clé distincte, à créer dans Console → Assistant IA.</p>
         </details>
       </div>
       <div class="panneau compte-p" data-panneau="compte">

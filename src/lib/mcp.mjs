@@ -9,24 +9,28 @@ import { db } from "./db.mjs";
 import { CLUB, FAQ_THEMES, CALENDRIER, ACTIVITES } from "../data/club";
 import { relaisDuNageur } from "./relais.mjs";
 import { epreuveLongue, trierEpreuves, saisonDe, recordsClub, chronosNageur } from "./chronos.mjs";
+import { roleMcp, outilsPour, journaliser } from "./mcp-console.mjs";
 
 db.exec(`CREATE TABLE IF NOT EXISTS mcp_jetons (
   id INTEGER PRIMARY KEY, compte_id INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, hash TEXT NOT NULL UNIQUE,
   nom TEXT, cree_le TEXT NOT NULL DEFAULT (datetime('now')), utilise_le TEXT, appels INTEGER NOT NULL DEFAULT 0
 )`);
+// portee : 'perso' (Mon espace : temps FFN, FAQ) ou 'console' (créée dans la console : outils entraîneur / responsable, 90 jours, en-tête obligatoire)
+for (const sql of ["ALTER TABLE mcp_jetons ADD COLUMN portee TEXT NOT NULL DEFAULT 'perso'", "ALTER TABLE mcp_jetons ADD COLUMN expire_le TEXT"]) { try { db.exec(sql); } catch {} }
 
 const hacher = (j) => createHash("sha256").update(j).digest("hex");
-export function creerJeton(compteId, nom) {
-  if (db.prepare("SELECT COUNT(*) n FROM mcp_jetons WHERE compte_id = ?").get(compteId).n >= 5) throw new Error("5 clés au maximum : révoque-en une d'abord.");
+export function creerJeton(compteId, nom, { console = false } = {}) {
+  const portee = console ? "console" : "perso", max = console ? 2 : 5;
+  if (db.prepare("SELECT COUNT(*) n FROM mcp_jetons WHERE compte_id = ? AND portee = ?").get(compteId, portee).n >= max) throw new Error(`${max} clés ${console ? "console " : ""}au maximum : révoque-en une d'abord.`);
   const jeton = "cao_" + randomBytes(24).toString("base64url");
-  db.prepare("INSERT INTO mcp_jetons (compte_id, hash, nom) VALUES (?, ?, ?)").run(compteId, hacher(jeton), String(nom ?? "").trim().slice(0, 40) || "Mon assistant IA");
+  db.prepare("INSERT INTO mcp_jetons (compte_id, hash, nom, portee, expire_le) VALUES (?, ?, ?, ?, ?)").run(compteId, hacher(jeton), String(nom ?? "").trim().slice(0, 40) || (console ? "Assistant console" : "Mon assistant IA"), portee, console ? new Date(Date.now() + 90 * 864e5).toISOString().replace("T", " ").slice(0, 19) : null);
   return jeton;
 }
-export const jetonsDuCompte = (compteId) => db.prepare("SELECT id, nom, cree_le, utilise_le, appels FROM mcp_jetons WHERE compte_id = ? ORDER BY cree_le DESC, id DESC").all(compteId);
+export const jetonsDuCompte = (compteId, portee = "perso") => db.prepare("SELECT id, nom, cree_le, utilise_le, appels, expire_le FROM mcp_jetons WHERE compte_id = ? AND portee = ? ORDER BY cree_le DESC, id DESC").all(compteId, portee);
 export const supprimerJeton = (compteId, id) => db.prepare("DELETE FROM mcp_jetons WHERE compte_id = ? AND id = ?").run(compteId, Number(id));
 export function compteDuJeton(jeton) {
   if (!/^cao_[\w-]{20,60}$/.test(jeton ?? "")) return null;
-  const j = db.prepare("SELECT j.id jid, c.id, c.prenom FROM mcp_jetons j JOIN comptes c ON c.id = j.compte_id WHERE j.hash = ?").get(hacher(jeton));
+  const j = db.prepare("SELECT j.id jid, j.portee, j.expire_le, c.id, c.prenom FROM mcp_jetons j JOIN comptes c ON c.id = j.compte_id WHERE j.hash = ?").get(hacher(jeton));
   if (j) db.prepare("UPDATE mcp_jetons SET utilise_le = datetime('now'), appels = appels + 1 WHERE id = ?").run(j.jid);
   return j ?? null;
 }
@@ -172,8 +176,10 @@ export const OUTILS = [
 // ---------- JSON-RPC ----------
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS = "Pour les questions pratiques sur le club (inscriptions, paiement, certificat, horaires, contact), utilise faq_club et infos_club. Données FFN (extranat) des nageurs du CAO Natation, CA Orsay (site non officiel). Temps au format m:ss.cc. Sans précision, « je », « moi », « mes temps » désignent le nageur lié au compte (voir mon_profil). Pour un autre nageur, utilise chercher_nageur puis son IUF.";
+const INSTRUCTIONS_CONSOLE = " Cette clé donne aussi accès aux outils de la console du club (rôle : %R) : console_resume pour ce qui attend une action, puis les outils dédiés. Ce sont des données personnelles de membres : ne les recopie que si l'utilisateur le demande. Les actions (valider, encaisser, répondre) se font dans la console, pas ici.";
 export function repondre(compte, msg) {
   const { id, method, params } = msg ?? {};
+  const role = roleMcp(compte), extra = outilsPour(role);
   const ok = (result) => ({ jsonrpc: "2.0", id, result });
   const ko = (code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
   if (!msg || msg.jsonrpc !== "2.0" || typeof method !== "string") return ko(-32600, "Requête invalide");
@@ -181,15 +187,15 @@ export function repondre(compte, msg) {
   switch (method) {
     case "initialize": {
       const v = VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : VERSIONS[0];
-      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "cao-natation", title: "CAO Natation (non officiel)", version: "1.0.0" }, instructions: INSTRUCTIONS });
+      return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "cao-natation", title: "CAO Natation (non officiel)", version: "1.1.0" }, instructions: INSTRUCTIONS + (role ? INSTRUCTIONS_CONSOLE.replace("%R", role === "admin" ? "responsable" : "entraîneur") : "") });
     }
     case "ping": return ok({});
-    case "tools/list": return ok({ tools: OUTILS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema, annotations: { readOnlyHint: true, openWorldHint: false } })) });
+    case "tools/list": return ok({ tools: [...OUTILS, ...extra].map(({ name, description, inputSchema }) => ({ name, description, inputSchema, annotations: { readOnlyHint: true, openWorldHint: false } })) });
     case "tools/call": {
-      const o = OUTILS.find((t) => t.name === params?.name);
-      if (!o) return ko(-32602, `Outil inconnu : ${params?.name}`);
-      try { return ok({ content: [{ type: "text", text: o.run(compte, params?.arguments ?? {}) }] }); }
-      catch (e) { return ok({ content: [{ type: "text", text: e.message ?? "Erreur" }], isError: true }); }
+      const o = OUTILS.find((t) => t.name === params?.name), oc = o ? null : extra.find((t) => t.name === params?.name);
+      if (!o && !oc) return ko(-32602, `Outil inconnu : ${params?.name}`);
+      try { const text = o ? o.run(compte, params?.arguments ?? {}) : oc.run(compte, params?.arguments ?? {}, role); if (oc) journaliser(compte, oc.name); return ok({ content: [{ type: "text", text }] }); }
+      catch (e) { if (oc) journaliser(compte, oc.name, false); return ok({ content: [{ type: "text", text: e.message ?? "Erreur" }], isError: true }); }
     }
     case "resources/list": return ok({ resources: [] });
     case "prompts/list": return ok({ prompts: [] });

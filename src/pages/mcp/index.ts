@@ -18,7 +18,9 @@ const cleDe = (request: Request, url: URL) => {
 export const POST: APIRoute = async ({ request, url, clientAddress }) => {
   const cle = cleDe(request, url);
   if (tropDEssais(`mcp:${cle.slice(0, 20) || ipDe(request, clientAddress)}`, 300)) return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Trop de requêtes, réessaie dans quelques minutes." } }, 429);
-  const compte = cle ? compteDuJeton(cle) : null;
+  const compte: any = cle ? compteDuJeton(cle) : null;
+  // Clé passée dans l'adresse (?cle=) : jamais les outils console (la clé finit dans les historiques et journaux)
+  if (compte && !/^Bearer\s/i.test(request.headers.get("authorization") ?? "") && !request.headers.get("x-api-key")) compte.par_url = true;
   if (!compte) {
     if (tropDEssais(`mcp-ko:${ipDe(request, clientAddress)}`, 30)) return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Trop d'essais." } }, 429);
     return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: cle ? "Clé API invalide ou supprimée : crée-en une nouvelle dans Mon espace → Assistant IA." : "Clé API manquante : en-tête « Authorization: Bearer <ta clé> »." } }, 401);

@@ -1,0 +1,95 @@
+---
+/** Console : clés MCP « console » (assistant IA avec les outils entraîneur / responsable) et journal de leurs appels. */
+export const prerender = false;
+import Console from "../../layouts/Console.astro";
+import { compteCourant, origineValide, facteurs } from "../../lib/auth.mjs";
+import { roleConsole } from "../../lib/console.mjs";
+import { creerJeton, jetonsDuCompte, supprimerJeton } from "../../lib/mcp.mjs";
+import { outilsPour, journalDuCompte } from "../../lib/mcp-console.mjs";
+
+const compte = compteCourant(Astro.cookies) as any;
+if (!compte) return Astro.redirect("/compte?retour=/console/assistant");
+const role = roleConsole(compte);
+if (!role) return new Response("Réservé aux entraîneurs et aux responsables du club.", { status: 403 });
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const URL_MCP = "https://cao.getyourunicorn.com/mcp";
+let message = "", erreur = "", nouvelleCle = "";
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  const a = String(f.get("action"));
+  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
+  else if (!facteurs(compte.id).mfa) erreur = "Active d'abord une passkey ou une appli d'authentification (Mon espace → Sécurité).";
+  else if (a === "creer") { try { nouvelleCle = creerJeton(compte.id, f.get("nom"), { console: true }); message = "Clé console créée : copie-la maintenant, elle ne sera plus affichée."; } catch (e: any) { erreur = e.message; } }
+  else if (a === "suppr") { supprimerJeton(compte.id, f.get("id")); message = "Clé révoquée : l'assistant qui l'utilisait n'a plus accès aux outils de la console."; }
+}
+const cles = jetonsDuCompte(compte.id, "console") as any[];
+const journal = journalDuCompte(compte.id, 40) as any[];
+const outils = outilsPour(role);
+const quand = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" });
+const expiree = (d: string | null) => !!d && d < new Date().toISOString().replace("T", " ").slice(0, 19);
+const conf = JSON.stringify({ mcpServers: { "cao-console": { type: "http", url: URL_MCP, headers: { Authorization: `Bearer ${nouvelleCle || "TA_CLE_CONSOLE"}` } } } }, null, 2);
+---
+<Console titre="Assistant IA" actif="assistant">
+  <h1>Assistant IA de la console</h1>
+  <p class="aide">Une <b>clé console</b> donne à ton assistant IA (Claude, ChatGPT, Cursor…) les outils de la console {role === "admin" ? "des responsables" : "des entraîneurs"}, en <b>lecture seule</b>. Il peut lire, mais rien valider, encaisser ni envoyer : les actions restent ici, dans la console.</p>
+  <ul class="aide garde">
+    <li>Valable <b>90 jours</b>, 2 clés au maximum, à envoyer en en-tête <code>Authorization: Bearer …</code> (jamais dans l'adresse).</li>
+    <li>Ton rôle et ton second facteur sont revérifiés à chaque appel. La clé est révoquée d'office si tu changes de mot de passe ou retires un moyen de connexion.</li>
+    <li>Ce sont des données personnelles de membres : ne connecte qu'un assistant de confiance, et révoque la clé au moindre doute.</li>
+  </ul>
+  {message ? <p class="msg ok">{message}</p> : null}
+  {erreur ? <p class="msg ko">{erreur}</p> : null}
+
+  {nouvelleCle ? (
+    <div class="nouveau">
+      <b>Ta nouvelle clé console :</b>
+      <div class="copie"><input readonly value={nouvelleCle} /><button type="button" class="bouton bouton--soleil" data-copier={nouvelleCle}>Copier</button></div>
+      <span class="etiq">Claude Code</span>
+      <pre>claude mcp add --transport http cao-console {URL_MCP} --header "Authorization: Bearer {nouvelleCle}"</pre>
+      <span class="etiq">Configuration prête à coller (Cursor, Claude Desktop, VS Code…)</span>
+      <pre>{conf}</pre>
+      <button type="button" class="bouton bouton--contour" data-copier={conf}>Copier la configuration</button>
+    </div>
+  ) : null}
+
+  <h2>Mes clés console</h2>
+  {cles.length ? (
+    <ul class="cles">{cles.map((j) => (
+      <li><span><b>🔑 {j.nom}</b><small>créée le {quand(j.cree_le)} · {expiree(j.expire_le) ? "⛔ expirée" : `expire le ${quand(j.expire_le)}`} · {j.utilise_le ? `utilisée le ${quand(j.utilise_le)} (${j.appels} requête${j.appels > 1 ? "s" : ""})` : "jamais utilisée"}</small></span>
+        <form method="post"><input type="hidden" name="action" value="suppr" /><input type="hidden" name="id" value={j.id} /><button class="bouton bouton--contour" type="submit" data-confirmer="Révoquer cette clé ?">Révoquer</button></form></li>
+    ))}</ul>
+  ) : <p class="aide">Aucune clé console.</p>}
+  <form method="post" class="creer"><input type="hidden" name="action" value="creer" /><input name="nom" maxlength="40" placeholder="Nom de la clé (ex. Claude sur mon ordinateur)" /><button class="bouton bouton--soleil" type="submit">Créer une clé console</button></form>
+  <p class="aide">La clé personnelle de <a href="/compte/nageurs">Mon espace</a> (temps FFN, FAQ) reste séparée et ne donne pas accès à ces outils.</p>
+
+  <h2>Outils disponibles ({outils.length})</h2>
+  <ul class="outils">{outils.map((o) => <li><code>{o.name}</code>{o.role === "admin" ? <small class="resp">responsable</small> : null}<span>{o.description}</span></li>)}</ul>
+  <p class="aide">Exemples : « Qu'est-ce qui m'attend dans la console ? », « Quels nageurs de mon groupe ont battu un record ce mois-ci ? », « Qui n'a pas répondu à la convocation des interclubs ? »{role === "admin" ? ", « Combien de places reste-t-il en école de natation ? », « Qui a remis la commande BTQ-… ? »" : ""}</p>
+
+  <h2>Derniers appels</h2>
+  {journal.length ? (
+    <table class="journal"><thead><tr><th>Date</th><th>Outil</th><th>Clé</th><th></th></tr></thead>
+      <tbody>{journal.map((j) => <tr><td>{quand(j.cree_le)}</td><td><code>{j.outil}</code></td><td>{j.cle ?? "clé révoquée"}</td><td>{j.ok ? "✓" : "erreur"}</td></tr>)}</tbody></table>
+  ) : <p class="aide">Aucun appel pour l'instant.</p>}
+</Console>
+<script>
+  document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((b) => b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copier!); const t = b.textContent; b.textContent = "Copié ✓"; setTimeout(() => (b.textContent = t), 1500); } catch {}
+  }));
+</script>
+<style>
+  .aide { color: var(--doux); font-size: .9rem; max-width: 75ch; }
+  .garde { padding-left: 1.2rem; display: grid; gap: .3rem; }
+  .msg { padding: .8rem 1rem; } .msg.ok { background: rgba(212,255,30,.1); color: var(--soleil); } .msg.ko { background: rgba(255,42,61,.12); color: var(--corail); }
+  h2 { margin-top: 2rem; }
+  .nouveau { display: grid; gap: .6rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--soleil); padding: 1rem 1.2rem; margin: 1rem 0; }
+  .copie { display: flex; gap: .5rem; } .copie input { flex: 1; font-family: monospace; }
+  .etiq { font-size: .8rem; color: var(--doux); text-transform: uppercase; letter-spacing: .05em; }
+  pre { white-space: pre-wrap; word-break: break-all; background: rgba(0,0,0,.3); padding: .7rem; font-size: .8rem; margin: 0; }
+  .cles { list-style: none; padding: 0; display: grid; gap: .5rem; } .cles li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; border: 1px solid var(--trait); padding: .6rem .9rem; }
+  .cles span { display: grid; } .cles small { color: var(--doux); }
+  .creer { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0; } .creer input { flex: 1; min-width: 14rem; }
+  .outils { list-style: none; padding: 0; display: grid; gap: .5rem; } .outils li { display: grid; grid-template-columns: auto auto 1fr; gap: .2rem .6rem; align-items: baseline; font-size: .9rem; }
+  .outils span { grid-column: 1 / -1; color: var(--doux); } .resp { color: var(--soleil); font-size: .75rem; }
+  .journal { border-collapse: collapse; font-size: .85rem; } .journal td, .journal th { padding: .3rem .8rem .3rem 0; text-align: left; }
+</style>
