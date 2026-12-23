@@ -20,6 +20,15 @@ export async function seConnecterAvecPasskey(): Promise<string> {
   return (await appel({ action: "connexion", reponse })).retour;
 }
 
+/** Confirme son identité avec une passkey avant de modifier la sécurité du compte */
+export async function deverrouillerAvecPasskey(): Promise<void> {
+  const options = await appel({ action: "options-deverrouiller" });
+  let reponse;
+  try { reponse = await startAuthentication({ optionsJSON: options }); }
+  catch (e) { throw new Error(annule(e) ? "Confirmation annulée." : "Ton appareil n'a pas pu utiliser de passkey pour ce site."); }
+  await appel({ action: "deverrouiller", reponse });
+}
+
 /** Ajoute une passkey au compte ; renvoie les codes de secours s'il s'agit du premier second facteur. */
 export async function ajouterPasskey(nom?: string): Promise<{ codes: string[] | null; retour: string }> {
   const options = await appel({ action: "options-ajout" });

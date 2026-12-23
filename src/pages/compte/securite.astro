@@ -9,7 +9,7 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import BoutonsSSO from "../../components/BoutonsSSO.astro";
 import { db } from "../../lib/db.mjs";
-import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, retourSur, verifierMotDePasse, changerMotDePasse } from "../../lib/auth.mjs";
+import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, retourSur, verifierMotDePasse, changerMotDePasse, verifierTotp, utiliserCodeSecours, confirmationRequise, deverrouiller, reverrouiller, finDeverrouillage, DUREE_DEVERROUILLAGE_MIN } from "../../lib/auth.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { passkeysDuCompte } from "../../lib/passkeys.mjs";
 import { FOURNISSEURS, fournisseursActifs } from "../../lib/sso.mjs";
@@ -24,6 +24,7 @@ const suite = config ? retourSur(etape.retour) : "/compte/securite";
 let message = "", erreur = "", codes: string[] | null = null;
 const p = Astro.url.searchParams;
 if (p.get("console") === "1" && compte && !facteurs(compte.id).mfa) erreur = "La console du club demande une passkey ou une appli d'authentification : ajoute-en une ci-dessous, puis retourne sur la console.";
+if (p.get("verrou") === "1") erreur = "Confirme d'abord ton identité pour relier un autre compte.";
 if (p.get("sso") === "lie") message = `Compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} relié : tu peux maintenant l'utiliser pour te connecter.`;
 if (p.get("sso") === "deja") erreur = `Ce compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} est déjà relié à un autre compte du site.`;
 
@@ -32,6 +33,17 @@ if (Astro.request.method === "POST") {
   const action = String(f.get("action"));
   const avant = facteurs(qui.id);
   if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
+  else if (compte && action === "deverrouiller") {
+    // Confirmation d'identité par code d'appli ou code de secours
+    const type = String(f.get("type")), code = String(f.get("code") ?? "").replace(/\s/g, "");
+    if (tropDEssais(`deverrou:${qui.id}`, 6)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+    else if (type === "totp" ? verifierTotp(qui.id, code) : utiliserCodeSecours(qui.id, code)) {
+      deverrouiller(Astro.cookies);
+      message = `Identité confirmée : tu peux modifier la sécurité pendant ${DUREE_DEVERROUILLAGE_MIN} minutes.`;
+      if (type === "secours") await alerteSecurite(qui.id, "code_utilise", { restants: facteurs(qui.id).codes });
+    } else erreur = type === "totp" ? "Code incorrect ou déjà utilisé : attends le suivant." : "Code de secours incorrect ou déjà utilisé.";
+  } else if (compte && action === "verrouiller") { reverrouiller(Astro.cookies); message = "Modifications verrouillées."; }
+  else if (compte && confirmationRequise(Astro.cookies, qui.id)) erreur = "Confirme d'abord ton identité (passkey ou code), en haut de la page.";
   else if (action === "totp-activer") {
     if (tropDEssais(`totp-config:${qui.id}`, 10)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
     else if (!compte && avant.mfa) erreur = "Ce compte a déjà un second facteur : connecte-toi avec.";
@@ -80,6 +92,9 @@ const identites = db.prepare("SELECT fournisseur, email, cree_le FROM identites 
 const reliees = new Set(identites.map((i) => i.fournisseur));
 const restants = fournisseursActifs().filter((x) => !reliees.has(x.cle)).map((x) => x.cle);
 const secret = !fa.totp && !codes ? nouveauSecretTotp() : null;
+const verrou = !!compte && confirmationRequise(Astro.cookies, qui.id);
+const finDeverrou = compte && !verrou && facteurs(qui.id).mfa ? finDeverrouillage(Astro.cookies) : null;
+const faV = facteurs(qui.id);
 const qr = secret ? await (await import("qrcode")).default.toString(uriTotp(secret, qui.email), { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#06080c", light: "#ffffff" } }) : null;
 const dateFr = (d: string | null) => (d ? new Date(d.replace(" ", "T") + "Z").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "jamais");
 const fini = config && !!codes; // étape franchie : il ne reste qu'à noter les codes
@@ -110,7 +125,28 @@ Astro.response.headers.set("Cache-Control", "no-store");
       <div class="carte codes-bloc" id="codes-passkey" hidden></div>
 
       {!fini ? (
-        <div class="secu__grille" id="secu-grille" data-config={config ? "1" : "0"}>
+        <>
+        {verrou ? (
+          <div class="carte verrou" id="verrou">
+            <h2>🔒 Confirme ton identité</h2>
+            <p>Pour modifier la sécurité de ton compte (passkeys, appli, codes, mot de passe, comptes reliés), présente de nouveau ton second facteur. Les modifications restent ouvertes {DUREE_DEVERROUILLAGE_MIN} minutes.</p>
+            <div class="verrou__choix">
+              {faV.passkeys ? <button type="button" class="bouton bouton--soleil" id="verrou-passkey">🔑 Avec ma passkey</button> : null}
+              {faV.totp ? (
+                <form method="post" class="verrou__code"><input type="hidden" name="action" value="deverrouiller" /><input type="hidden" name="type" value="totp" />
+                  <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="Code de l'appli" required /><button class="bouton bouton--contour" type="submit">Valider</button></form>
+              ) : null}
+            </div>
+            <details class="verrou__secours"><summary>Utiliser un code de secours</summary>
+              <form method="post" class="verrou__code"><input type="hidden" name="action" value="deverrouiller" /><input type="hidden" name="type" value="secours" />
+                <input name="code" autocomplete="off" placeholder="Code de secours" required /><button class="bouton bouton--contour" type="submit">Valider</button></form>
+            </details>
+            <p class="erreur" id="verrou-erreur" role="alert" hidden></p>
+          </div>
+        ) : finDeverrou ? (
+          <form method="post" class="deverrou"><input type="hidden" name="action" value="verrouiller" /><span>🔓 Modifications ouvertes jusqu'à <b>{new Date(finDeverrou).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}</b></span><button class="mini" type="submit">Verrouiller</button></form>
+        ) : null}
+        <div class:list={["secu__grille", { "secu__grille--verrou": verrou }]} id="secu-grille" data-config={config ? "1" : "0"} inert={verrou ? true : undefined}>
           <article class="carte bloc">
             <h2>🔑 Passkeys {config ? <span class="reco">Recommandé</span> : null}</h2>
             <p>Face ID, Touch ID, Windows Hello, empreinte ou code de ton téléphone : rien à taper, impossible à hameçonner. Elle sert aussi à te connecter sans mot de passe.</p>
@@ -197,13 +233,20 @@ Astro.response.headers.set("Cache-Control", "no-store");
             </article>
           ) : null}
         </div>
+        </>
       ) : null}
       {!config ? <p><a class="aide" href="/compte/nageurs#compte">← Mon espace</a></p> : null}
     </div>
   </section>
 </Base>
 <script>
-  import { ajouterPasskey, passkeysDisponibles, montrerCodes } from "../../scripts/passkey";
+  import { ajouterPasskey, passkeysDisponibles, montrerCodes, deverrouillerAvecPasskey } from "../../scripts/passkey";
+  const vp = document.getElementById("verrou-passkey") as HTMLButtonElement | null;
+  vp?.addEventListener("click", async () => {
+    const e = document.getElementById("verrou-erreur")!; e.hidden = true; vp.disabled = true;
+    try { await deverrouillerAvecPasskey(); location.href = "/compte/securite"; }
+    catch (x: any) { e.textContent = x.message; e.hidden = false; vp.disabled = false; }
+  });
   const b = document.getElementById("passkey-ajout") as HTMLButtonElement | null;
   const err = document.getElementById("passkey-erreur");
   if (b && !passkeysDisponibles()) { b.disabled = true; document.getElementById("passkey-absente")!.hidden = false; }
@@ -219,6 +262,15 @@ Astro.response.headers.set("Cache-Control", "no-store");
   document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((x) => x.addEventListener("click", () => navigator.clipboard?.writeText(x.dataset.copier!).then(() => { x.textContent = "Copiés ✓"; })));
 </script>
 <style>
+  .verrou { border-left: 4px solid var(--soleil); display: grid; gap: .8rem; }
+  .verrou h2 { margin: 0; font-size: 1.6rem; }
+  .verrou p { margin: 0; }
+  .verrou__choix { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
+  .verrou__code { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .verrou__code input { font: inherit; padding: .7rem .9rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); color: var(--fort); width: 11rem; letter-spacing: .1em; }
+  .verrou__secours summary { cursor: pointer; color: var(--doux); font-size: .9rem; margin-bottom: .5rem; }
+  .secu__grille--verrou { opacity: .45; filter: grayscale(.4); pointer-events: none; user-select: none; }
+  .deverrou { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .7rem 1rem; background: rgba(61, 220, 132, .1); border-left: 4px solid #3ddc84; }
   .mdp-form { display: grid; gap: .7rem; max-width: 24rem; margin: .8rem 0; }
   .mdp-form label { display: grid; gap: .3rem; font-weight: 600; font-size: .9rem; }
   .mdp-form input { padding: .65rem .8rem; border: 1px solid var(--trait); background: var(--surface); color: var(--texte); font: inherit; }

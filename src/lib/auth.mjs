@@ -230,3 +230,29 @@ export function changerMotDePasse(cookies, compteId, nouveau) {
   const j = cookies.get(COOKIE)?.value;
   db.prepare("DELETE FROM sessions WHERE compte_id = ? AND jeton <> ?").run(compteId, j ? hacher(j) : "");
 }
+
+// ——— Confirmation d'identité avant toute modification de la sécurité du compte ———
+// Un compte qui a un second facteur doit le présenter de nouveau (passkey, code d'appli ou code de secours) :
+// la session est « déverrouillée » quelques minutes, le temps de faire ses changements.
+try { db.exec("ALTER TABLE sessions ADD COLUMN eleve_le TEXT"); } catch {}
+export const DUREE_DEVERROUILLAGE_MIN = 5;
+export function estDeverrouille(cookies) {
+  const j = cookies.get(COOKIE)?.value;
+  return !!j && !!db.prepare("SELECT 1 FROM sessions WHERE jeton = ? AND eleve_le > datetime('now', ?)").get(hacher(j), `-${DUREE_DEVERROUILLAGE_MIN} minutes`);
+}
+export function deverrouiller(cookies) {
+  const j = cookies.get(COOKIE)?.value;
+  if (j) db.prepare("UPDATE sessions SET eleve_le = datetime('now') WHERE jeton = ?").run(hacher(j));
+}
+export function reverrouiller(cookies) {
+  const j = cookies.get(COOKIE)?.value;
+  if (j) db.prepare("UPDATE sessions SET eleve_le = NULL WHERE jeton = ?").run(hacher(j));
+}
+/** Vrai s'il faut d'abord confirmer son identité (compte avec second facteur, session non déverrouillée) */
+export const confirmationRequise = (cookies, compteId) => facteurs(compteId).mfa && !estDeverrouille(cookies);
+/** Fin du déverrouillage (ISO) pour l'affichage */
+export function finDeverrouillage(cookies) {
+  const j = cookies.get(COOKIE)?.value;
+  const r = j ? db.prepare("SELECT datetime(eleve_le, ?) f FROM sessions WHERE jeton = ? AND eleve_le > datetime('now', ?)").get(`+${DUREE_DEVERROUILLAGE_MIN} minutes`, hacher(j), `-${DUREE_DEVERROUILLAGE_MIN} minutes`) : null;
+  return r?.f ? r.f.replace(" ", "T") + "Z" : null;
+}

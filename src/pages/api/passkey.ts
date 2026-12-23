@@ -5,7 +5,7 @@
  */
 import type { APIRoute } from "astro";
 import { db } from "../../lib/db.mjs";
-import { compteCourant, etapeCourante, terminerEtape, ouvrirSession, fermerEtape, origineValide, tropDEssais, ipDe, poserDefi, prendreDefi, facteurs, nouveauxCodesSecours, retourSur } from "../../lib/auth.mjs";
+import { compteCourant, etapeCourante, terminerEtape, ouvrirSession, fermerEtape, origineValide, tropDEssais, ipDe, poserDefi, prendreDefi, facteurs, nouveauxCodesSecours, retourSur, confirmationRequise, deverrouiller } from "../../lib/auth.mjs";
 import { optionsAjout, verifierAjout, optionsConnexion, verifierConnexion } from "../../lib/passkeys.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 export const prerender = false;
@@ -34,9 +34,24 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
         if (d.compte) terminerEtape(cookies, id); else { fermerEtape(cookies); ouvrirSession(cookies, id); }
         return json({ ok: true, retour });
       }
+      // Confirmation d'identité par passkey avant de modifier la sécurité
+      case "options-deverrouiller": {
+        if (!compte) return json({ erreur: "Connecte-toi d'abord." }, 401);
+        const o = await optionsConnexion(compte.id);
+        poserDefi(cookies, { type: "deverrouiller", defi: o.challenge, compte: compte.id });
+        return json(o);
+      }
+      case "deverrouiller": {
+        const d = prendreDefi(cookies);
+        if (!compte || d?.type !== "deverrouiller" || d.compte !== compte.id) return json({ erreur: "La demande a expiré. Réessaie." }, 400);
+        await verifierConnexion(b.reponse, d.defi, compte.id);
+        deverrouiller(cookies);
+        return json({ ok: true });
+      }
       case "options-ajout": {
         const qui = compte ?? (etape?.nature === "config" ? { id: etape.compte_id, email: etape.email, prenom: etape.prenom } : null);
         if (!qui) return json({ erreur: "Connecte-toi d'abord." }, 401);
+        if (compte && confirmationRequise(cookies, compte.id)) return json({ erreur: "Confirme d'abord ton identité (en haut de la page Sécurité)." }, 403);
         const o = await optionsAjout(qui);
         poserDefi(cookies, { type: "ajout", defi: o.challenge, compte: qui.id });
         return json(o);
@@ -45,6 +60,7 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
         const d = prendreDefi(cookies);
         const qui = compte?.id ?? (etape?.nature === "config" ? etape.compte_id : null);
         if (d?.type !== "ajout" || !qui || d.compte !== qui) return json({ erreur: "La demande a expiré. Réessaie." }, 400);
+        if (compte && confirmationRequise(cookies, compte.id)) return json({ erreur: "Confirme d'abord ton identité (en haut de la page Sécurité)." }, 403);
         const premier = !facteurs(qui).mfa;
         await verifierAjout(qui, b.reponse, d.defi, b.nom);
         await alerteSecurite(qui, "passkey_on", { nom: String(b.nom ?? "").slice(0, 60) });
