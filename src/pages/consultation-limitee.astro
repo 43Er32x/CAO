@@ -1,0 +1,18 @@
+---
+/** Affichée par le middleware quand la limite de fiches nageurs est atteinte (statut 429). */
+export const prerender = false;
+import Base from "../layouts/Base.astro";
+import Tete from "../components/Tete.astro";
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const limite = (Astro.locals as any).limiteFiches as { max: number; minutes: number } | undefined;
+if (!limite) return Astro.redirect("/nageurs");
+const { max, minutes: m } = limite;
+---
+<Base titre={t("Limite de consultation atteinte", "Viewing limit reached")}>
+  <Tete surtitre={t("Fiches nageurs", "Swimmer profiles")} titre={t("Petite <em>pause.</em>", "Take a <em>breather.</em>")}
+    intro={t(`Tu as consulté ${max} fiches nageurs différentes en une heure : c'est la limite. Tu pourras en ouvrir une nouvelle dans ${m} minute${m > 1 ? "s" : ""}.`, `You have viewed ${max} different swimmer profiles within an hour, which is the limit. You can open a new one in ${m} minute${m > 1 ? "s" : ""}.`)}>
+    <p class="intro">{t("Cette limite protège les données des nageurs contre la copie automatique. Les fiches déjà ouvertes et le reste du site restent accessibles. Sur un réseau partagé (piscine, école), la limite est commune : connecte-toi pour avoir la tienne.", "This limit protects swimmers' data from automated copying. Profiles you have already opened and the rest of the site are still available. On a shared network (pool, school), the limit is shared: log in to get your own.")}</p>
+    <a class="bouton bouton--soleil" href="/nageurs">{t("Retour aux nageurs", "Back to swimmers")}</a>
+  </Tete>
+</Base>

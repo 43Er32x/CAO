@@ -1,6 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
 import type { APIContext, MiddlewareNext } from "astro";
-import { compteCourant, facteurs, tropDEssais, ipDe } from "./lib/auth.mjs";
+import { compteCourant, facteurs, ipDe } from "./lib/auth.mjs";
 import { roleConsole } from "./lib/console.mjs";
 // Charge dès le démarrage la vérification des échéances de paiement (toutes les 10 min)
 import "./lib/notifs-dossier.mjs";
@@ -30,21 +30,56 @@ const protegerCache = (res: Response, chemin: string, connecte: boolean) => {
  * Indépendant de robots.txt et de nginx, pour rester vrai si le reste du site est un jour indexé. Les assistants passent par le MCP (clé).
  */
 const NAGEURS = /^\/nageurs(?:\/|$)/i;
-const FICHE = /^\/nageurs\/(?:\d+|comparer)\/?$/i;
+const FICHE = /^\/nageurs\/([^/]*\d[^/]*)(?:\/visuel\.png)?\/?$/i;
+const COMPARER = /^\/nageurs\/comparer\/?$/i;
+/**
+ * Consultation limitée : 30 fiches (ou comparaisons) différentes par heure glissante, par compte connecté ou par adresse.
+ * Revoir une fiche ou changer d'onglet ne compte pas. En mémoire seulement : aucune adresse IP n'est enregistrée.
+ */
+const MAX_FICHES = 30, HEURE = 3_600_000;
+const vues = new Map<string, Map<string, number>>();
+let purge = 0;
+/** 0 si la consultation est permise, sinon le nombre de secondes à attendre */
+function attenteFiche(qui: string, page: string): number {
+  const now = Date.now();
+  if (now - purge > 60_000) { purge = now; for (const [k, m] of vues) { for (const [f, t] of m) if (now - t >= HEURE) m.delete(f); if (!m.size) vues.delete(k); } }
+  const m = vues.get(qui) ?? new Map<string, number>();
+  for (const [f, t] of m) if (now - t >= HEURE) m.delete(f);
+  if (m.has(page)) return 0;
+  if (m.size >= MAX_FICHES) return Math.max(1, Math.ceil((Math.min(...m.values()) + HEURE - now) / 1000));
+  m.set(page, now); vues.set(qui, m);
+  return 0;
+}
+/** IPv6 : un abonné dispose de tout un bloc /64, compté comme une seule adresse */
+const reseau = (ip: string) => {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [g, d = ""] = ip.split("::"), a = g ? g.split(":") : [], b = d ? d.split(":") : [];
+  return [...a, ...(ip.includes("::") ? Array(Math.max(0, 8 - a.length - b.length)).fill("0") : []), ...b].slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "").toLowerCase()).join(":");
+};
 const ROBOT = /(?<!cu)bot\b|bot[\/_-]|crawl|spider|slurp|scrap|archiver|headless|phantomjs|puppeteer|playwright|selenium|curl|wget|python|aiohttp|httpx|go-http|libwww|java\/|okhttp|axios|node-fetch|undici|guzzle|gptbot|chatgpt|oai-|openai|claude|anthropic|perplexity|meta-external|bytedance|google-extended|googleother|mediapartners/i;
 /** Aperçu d'un lien partagé par une famille (WhatsApp, iMessage, Facebook…) : autorisé, toujours en noindex */
 const APERCU = /facebookexternalhit|whatsapp|twitterbot|telegrambot|slackbot-linkexpanding|discordbot|linkedinbot/i;
 const NOINDEX = "noindex, nofollow, noarchive, nosnippet, noimageindex";
-const refuser = (status: number, texte: string) => new Response(texte, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": NOINDEX, ...(status === 429 ? { "Retry-After": "900" } : {}) } });
-function filtrerRobots(ctx: APIContext, chemin: string): Response | null {
-  const ua = ctx.request.headers.get("user-agent") ?? "";
-  if (!ua.trim() || (ROBOT.test(ua) && !APERCU.test(ua))) return refuser(403, "Les fiches nageurs ne sont pas ouvertes aux robots. Assistants IA : utilisez le serveur MCP du club (/mcp) avec une clé personnelle.");
-  // Robot déguisé en navigateur : 200 fiches par quart d'heure et par adresse (400 par compte connecté)
-  if (FICHE.test(chemin)) {
-    const compte = compteCourant(ctx.cookies) as any;
-    if (compte ? tropDEssais(`fiches-c:${compte.id}`, 400) : tropDEssais(`fiches:${ipDe(ctx.request, ctx.clientAddress)}`, 200)) return refuser(429, "Trop de fiches consultées d'affilée : réessaie dans un quart d'heure.");
-  }
-  return null;
+const refuserRobot = () => new Response("Les fiches nageurs ne sont pas ouvertes aux robots. Assistants IA : utilisez le serveur MCP du club (/mcp) avec une clé personnelle.", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": NOINDEX } });
+const estRobot = (ua: string) => !ua.trim() || (ROBOT.test(ua) && !APERCU.test(ua));
+function attentePour(ctx: APIContext, chemin: string): number {
+  const q = ctx.url.searchParams;
+  const page = COMPARER.test(chemin) ? (q.get("a") && q.get("b") ? `c:${[q.get("a"), q.get("b")].sort().join("|").slice(0, 60)}` : "") : (FICHE.exec(chemin)?.[1] ?? "").replace(/\D/g, "").slice(0, 20);
+  if (!page) return 0;
+  const compte = compteCourant(ctx.cookies) as any;
+  // Entraîneurs et responsables (avec second facteur) : pas de limite, la console renvoie sans cesse vers les fiches
+  if (compte && roleConsole(compte) && facteurs(compte.id).mfa) return 0;
+  return attenteFiche(compte ? `c${compte.id}` : reseau(ipDe(ctx.request, ctx.clientAddress)), page);
+}
+/** Page d'explication, dans la langue du visiteur (statut 429) */
+async function pageLimite(ctx: APIContext, next: MiddlewareNext, secondes: number): Promise<Response> {
+  const en = /^\/en(?:\/|$)/.test(ctx.url.pathname);
+  Object.assign(ctx.locals as any, { langue: en ? "en" : "fr", limiteFiches: { max: MAX_FICHES, minutes: Math.ceil(secondes / 60) } });
+  const res = await next("/consultation-limitee");
+  const h = new Headers(res.headers);
+  h.set("Cache-Control", "private, no-store"); h.set("X-Robots-Tag", NOINDEX); h.set("Retry-After", String(secondes)); h.delete("content-length");
+  const html = await res.text();
+  return new Response(en ? angliciser(html) : html, { status: 429, headers: h });
 }
 const avecEntete = (res: Response, nom: string, valeur: string) => {
   try { res.headers.set(nom, valeur); return res; }
@@ -56,13 +91,20 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   try { chemin = decodeURIComponent(chemin); } catch {}
   chemin = chemin.replace(/\/{2,}/g, "/").replace(/^\/en(?=\/|$)/i, "") || "/";
   const nageurs = !ctx.isPrerendered && NAGEURS.test(chemin);
-  const refus = nageurs ? filtrerRobots(ctx, chemin) : null;
-  if (refus) return refus;
+  if (nageurs) {
+    if (estRobot(ctx.request.headers.get("user-agent") ?? "")) return refuserRobot();
+    const secondes = attentePour(ctx, chemin);
+    if (secondes) return pageLimite(ctx, next, secondes);
+  }
   const res = await traiter(ctx, next);
   if (ctx.isPrerendered) return res;
   const r = protegerCache(res, chemin, ctx.cookies.has("cao_session"));
   return nageurs ? avecEntete(r, "X-Robots-Tag", NOINDEX) : r;
 });
+
+const angliciser = (html: string) => html
+  .replace('<html lang="fr"', '<html lang="en"')
+  .replace(/(\s(?:href|action)=")(\/[^"]*)"/g, (_m, a, url) => `${a}${prefixer(url)}"`);
 
 async function traiter(ctx: APIContext, next: MiddlewareNext): Promise<Response> {
   const p = ctx.url.pathname;
@@ -91,9 +133,7 @@ async function traiter(ctx: APIContext, next: MiddlewareNext): Promise<Response>
     return new Response(null, { status: res.status, headers: h });
   }
   if (!(res.headers.get("content-type") ?? "").includes("text/html")) return res;
-  const html = (await res.text())
-    .replace('<html lang="fr"', '<html lang="en"')
-    .replace(/(\s(?:href|action)=")(\/[^"]*)"/g, (_m, a, url) => `${a}${prefixer(url)}"`);
+  const html = angliciser(await res.text());
   const h = new Headers(res.headers); h.delete("content-length");
   return new Response(html, { status: res.status, statusText: res.statusText, headers: h });
 }
