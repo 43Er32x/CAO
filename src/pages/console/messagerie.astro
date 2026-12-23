@@ -113,7 +113,7 @@ const signature = signatureCoach(compte);
                   <span class="listes__act">
                     <a class="mini" href={`?a=l:${l.id}`}>✏️ Écrire</a>
                     <a class="mini" href={`?vue=listes&liste=${l.id}#editeur`}>Modifier</a>
-                    <form method="post" onsubmit="return confirm('Supprimer cette liste ? (les messages déjà envoyés restent)')"><input type="hidden" name="action" value="liste-supprimer" /><input type="hidden" name="id" value={l.id} /><button class="mini mini--danger" type="submit">Supprimer</button></form>
+                    <form method="post" data-confirmer="Supprimer cette liste ? (les messages déjà envoyés restent)"><input type="hidden" name="action" value="liste-supprimer" /><input type="hidden" name="id" value={l.id} /><button class="mini mini--danger" type="submit">Supprimer</button></form>
                   </span>
                 </li>
               ))}</ul>

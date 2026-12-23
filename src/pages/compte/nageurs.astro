@@ -258,7 +258,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
               <p class="petit">Les temps restent publics sur le site de la FFN.</p>
               <div class="mf-reglages__actions">
                 <form method="post"><input type="hidden" name="action" value={ficheMasquee ? "fiche-reafficher" : "fiche-masquer"} /><button class="bouton bouton--contour" type="submit">{ficheMasquee ? "Réafficher ma fiche" : "Masquer ma fiche"}</button></form>
-                <form method="post" onsubmit="return confirm('Ne plus lier cette fiche à ton compte ? Il faudra refaire valider par un entraîneur pour la relier.')"><input type="hidden" name="action" value="fiche-delier" /><button class="lien-discret" type="submit">Délier ma fiche de mon compte</button></form>
+                <form method="post" data-confirmer="Ne plus lier cette fiche à ton compte ? Il faudra refaire valider par un entraîneur pour la relier."><input type="hidden" name="action" value="fiche-delier" /><button class="lien-discret" type="submit">Délier ma fiche de mon compte</button></form>
               </div>
             </div>
             </div>

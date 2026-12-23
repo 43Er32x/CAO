@@ -59,7 +59,7 @@ const autres = (t: any) => (db.prepare("SELECT id, nom FROM groupes WHERE actif 
                   <select name="groupe" required><option value="">Orienter vers…</option>{alt.map((g) => <option value={g.id}>{g.nom}</option>)}</select>
                   <button class="bouton bouton--contour" type="submit">Orienter</button></form>
               ) : null}
-              <form method="post" class="refuser" onsubmit="return confirm('Niveau non validé : annuler cette inscription ?')"><input type="hidden" name="action" value="refuser" /><input type="hidden" name="id" value={t.id} />
+              <form method="post" class="refuser" data-confirmer="Niveau non validé : annuler cette inscription ?"><input type="hidden" name="action" value="refuser" /><input type="hidden" name="id" value={t.id} />
                 <input name="motif" placeholder="Motif (facultatif), ex. à revoir en janvier" maxlength="200" />
                 <button class="suppr" type="submit">Niveau insuffisant</button></form>
             </div>

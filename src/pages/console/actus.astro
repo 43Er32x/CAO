@@ -92,11 +92,11 @@ const img = (n: string) => `/actualites/image/${n}`;
                 <figure class:list={[{ une: i === 0 }]}><img src={img(n)} alt="" loading="lazy" />
                   <figcaption>
                     {i > 0 ? <form method="post"><input type="hidden" name="action" value="couverture" /><input type="hidden" name="id" value={courante.id} /><input type="hidden" name="image" value={n} /><button>★ Couverture</button></form> : <span>★ Couverture</span>}
-                    <form method="post"><input type="hidden" name="action" value="retirer-image" /><input type="hidden" name="id" value={courante.id} /><input type="hidden" name="image" value={n} /><button onclick="return confirm('Retirer cette image ?')">✕</button></form>
+                    <form method="post"><input type="hidden" name="action" value="retirer-image" /><input type="hidden" name="id" value={courante.id} /><input type="hidden" name="image" value={n} /><button data-confirmer="Retirer cette image ?">✕</button></form>
                   </figcaption>
                 </figure>
               ))}</div>
-              <form method="post" class="suppr"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={courante.id} /><button class="bouton bouton--contour" onclick="return confirm('Supprimer définitivement cette actualité et ses images ?')">🗑 Supprimer l'actu</button></form>
+              <form method="post" class="suppr"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={courante.id} /><button class="bouton bouton--contour" data-confirmer="Supprimer définitivement cette actualité et ses images ?">🗑 Supprimer l'actu</button></form>
             </aside>
           ) : null}
         </div>
@@ -109,7 +109,7 @@ const img = (n: string) => `/actualites/image/${n}`;
               <div class="acts">
                 <a href={`/console/actus?id=${x.id}`} title="Modifier">✏️</a>
                 <form method="post"><input type="hidden" name="action" value="publier" /><input type="hidden" name="id" value={x.id} /><button title={x.publie ? "Passer en brouillon" : "Publier"}>{x.publie ? "🙈" : "👁"}</button></form>
-                <form method="post"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={x.id} /><button title="Supprimer" onclick="return confirm('Supprimer définitivement cette actualité ?')">🗑</button></form>
+                <form method="post"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={x.id} /><button title="Supprimer" data-confirmer="Supprimer définitivement cette actualité ?">🗑</button></form>
               </div>
             </li>
           ))}

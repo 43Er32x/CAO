@@ -75,7 +75,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             <h2>Attestation d'adhésion</h2>
             <p>Le Club Athlétique d'Orsay, section natation, atteste que <b>{i.prenom} {i.nom}</b>, né{i.sexe === "F" ? "e" : ""} {naissanceFr(i.naissance)}, est adhérent{i.sexe === "F" ? "e" : ""} pour la saison {i.saison - 1}–{i.saison} (groupe {i.groupe}) et a réglé la somme de <b>{euros(i.montant)}</b> le {new Date(i.paye_le + "Z").toLocaleDateString("fr-FR")}.</p>
             <p class="attestation__ref">Référence {i.reference}{MODE_DEMO ? " · document de démonstration, sans valeur" : ""}</p>
-            <button class="bouton bouton--contour" type="button" onclick="window.print()">Imprimer / PDF</button>
+            <button class="bouton bouton--contour" type="button" data-imprimer>Imprimer / PDF</button>
           </div>
         )}
         {i.statut === "payee" && (
@@ -95,7 +95,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           </div>
         )}
         {["attente", "test", "a_payer"].includes(i.statut) && (
-          <form method="post" class="annuler" onsubmit="return confirm('Annuler cette inscription ?')"><input type="hidden" name="action" value="annuler" /><button type="submit">Annuler l'inscription</button></form>
+          <form method="post" class="annuler" data-confirmer="Annuler cette inscription ?"><input type="hidden" name="action" value="annuler" /><button type="submit">Annuler l'inscription</button></form>
         )}
       </div>
       <aside class="carte resume">

@@ -150,7 +150,7 @@ const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Pa
             {modifiable ? (
               <div class="danger">
                 <form method="post"><input type="hidden" name="action" value={c.annulee ? "retablir" : "annuler"} /><button class="mini" type="submit">{c.annulee ? "Rétablir la compétition" : "Annuler la compétition"}</button></form>
-                <form method="post" onsubmit="return confirm('Supprimer cette compétition et toutes ses convocations ?')"><input type="hidden" name="action" value="supprimer" /><button class="mini mini--danger" type="submit">Supprimer</button></form>
+                <form method="post" data-confirmer="Supprimer cette compétition et toutes ses convocations ?"><input type="hidden" name="action" value="supprimer" /><button class="mini mini--danger" type="submit">Supprimer</button></form>
               </div>
             ) : <p class="qui">Créée par un autre entraîneur : lecture seule.</p>}
           </div>

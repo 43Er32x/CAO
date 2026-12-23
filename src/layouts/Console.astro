@@ -141,7 +141,7 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
     .cz-fermer { display: none !important; place-items: center; position: absolute; top: calc(.8rem + env(safe-area-inset-top)); right: .8rem; width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 1px solid var(--trait); background: var(--surface); color: var(--fort); font-size: 1rem; cursor: pointer; }
     .cz-g a { padding: .75rem .8rem; font-size: 1rem; }
     .cz-main { padding: 1.2rem 1rem 2rem; }
-    :global(html.cz-bloque) { overflow: hidden; }
+    html.cz-bloque { overflow: hidden; }
   }
   @media (max-width: 700px) {
     .cz-main table.cz-table, .cz-main table.cz-table tbody, .cz-main table.cz-table tr, .cz-main table.cz-table td { display: block; width: 100%; }

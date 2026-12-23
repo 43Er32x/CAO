@@ -37,7 +37,7 @@ const plein = enCours.length >= MAX_OBJECTIFS;
         <p class="obj__cible">{t("Objectif", "Goal")} <b class="chrono">{ecrireTemps(o.cible)}</b></p>
         <div class="jauge" role="progressbar" aria-valuenow={o.pct} aria-valuemin="0" aria-valuemax="100" style={"--p:" + o.pct + "%"}><span></span></div>
         <p class="obj__etat">{o.actuel == null ? t("Pas encore nagée en compétition", "Not raced yet") : <>{t("Record perso", "PB")} <b class="chrono">{ecrireTemps(o.actuel)}</b> · {t("encore", "still")} <b class="manque">−{ecart(o.reste)}</b></>}</p>
-        <form method="post" onsubmit={"return confirm('" + t("Retirer cet objectif ?", "Remove this goal?") + "')"}><input type="hidden" name="action" value="obj-retirer" /><input type="hidden" name="id" value={o.id} /><button class="obj__x" type="submit" aria-label={t("Retirer", "Remove")}>✕</button></form>
+        <form method="post" data-confirmer={t("Retirer cet objectif ?", "Remove this goal?")}><input type="hidden" name="action" value="obj-retirer" /><input type="hidden" name="id" value={o.id} /><button class="obj__x" type="submit" aria-label={t("Retirer", "Remove")}>✕</button></form>
       </article>
     ))}
     {plein ? null : <form method="post" class="obj__carte obj__nouveau">

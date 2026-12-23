@@ -91,7 +91,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                 <td><small>{i.certificat_requis ? "📄 certificat" : "✅ santé"} · {i.droit_image ? "📸 oui" : "📸 non"}{i.autorisation_parentale ? " · ✍️" : ""}</small></td>
                 <td>{euros(i.montant)}<br /><small>{i.paiement ?? ""}</small></td>
                 <td><form method="post"><input type="hidden" name="action" value="statut" /><input type="hidden" name="id" value={i.id} />
-                  <select name="statut" onchange="this.form.submit()" aria-label="Statut">{Object.entries(STATUTS).map(([s, l]) => <option value={s} selected={s === i.statut}>{l}</option>)}</select>{i.statut === "a_payer" && i.echeance ? <small class="ech" title="Annulation automatique sans paiement">🔒 jusqu'au {echeanceFr(i.echeance)}</small> : null}</form></td>
+                  <select name="statut" data-auto-envoi aria-label="Statut">{Object.entries(STATUTS).map(([s, l]) => <option value={s} selected={s === i.statut}>{l}</option>)}</select>{i.statut === "a_payer" && i.echeance ? <small class="ech" title="Annulation automatique sans paiement">🔒 jusqu'au {echeanceFr(i.echeance)}</small> : null}</form></td>
               </tr>
             ))}
             {inscr.length === 0 ? <tr><td colspan="7" class="vide">Aucune inscription.</td></tr> : null}

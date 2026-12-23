@@ -61,7 +61,7 @@ Astro.response.headers.set("Cache-Control", "no-cache");
         <form method="get" class="age-f">
           <input type="hidden" name="sexe" value={sexe} /><input type="hidden" name="bassin" value={bassin} />
           <label>{t("Catégorie", "Age group")}
-            <select name="age" onchange="window.caoGarderDefil && caoGarderDefil(this); this.form.submit()">
+            <select name="age" data-auto-envoi data-garder-defil>
               <option value="">{t("Toutes catégories", "All ages")}</option>
               {ages.map((a) => <option value={a} selected={a === age}>{t(`${a} ans`, `Age ${a}`)}</option>)}
             </select>

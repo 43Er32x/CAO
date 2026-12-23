@@ -49,7 +49,7 @@ const enFace = !l ? "" : l.role === "nageur" ? `${prenomDe(l.nom)} ${l.sexe === 
               </ul>
               <div class="actions">
                 <form method="post"><input type="hidden" name="action" value="valider" /><button class="bouton bouton--soleil">✓ Identité vérifiée : valider</button></form>
-                <form method="post"><input type="hidden" name="action" value="refuser" /><button class="bouton bouton--contour" onclick="return confirm('Refuser cette demande ?')">Refuser</button></form>
+                <form method="post"><input type="hidden" name="action" value="refuser" /><button class="bouton bouton--contour" data-confirmer="Refuser cette demande ?">Refuser</button></form>
               </div>
             </>
           ) : <p class={`statut statut--${l.statut}`}>{l.statut === "valide" ? `✓ Déjà validée le ${dateFr((l.traite_le ?? "").slice(0, 10))}` : "Demande refusée"}</p>}

@@ -51,7 +51,7 @@ const SOURCES: Record<string, string> = { serveur: "Fixé sur le serveur (CAO_AD
         <td><span class={`role role--${a.role}`}>{ROLES[a.role]}</span></td>
         <td><small>{SOURCES[a.source]}{a.source === "console" ? ` · par ${a.ajoute_par} le ${dateFr(a.cree_le.slice(0, 10))}` : ""}</small></td>
         <td>{!a.compte_id ? <span class="ko">pas encore de compte</span> : a.mfa ? <span class="ok">🔐 oui</span> : <span class="ko">⚠️ non</span>}</td>
-        <td>{a.source === "console" && a.compte_id !== compte.id ? <form method="post"><input type="hidden" name="action" value="retirer" /><input type="hidden" name="compte_id" value={a.compte_id} /><button class="lien" onclick="return confirm('Retirer cet accès ?')">retirer</button></form> : a.source === "fiche" ? <a class="lien" href="/console/entraineurs">modifier</a> : null}</td>
+        <td>{a.source === "console" && a.compte_id !== compte.id ? <form method="post"><input type="hidden" name="action" value="retirer" /><input type="hidden" name="compte_id" value={a.compte_id} /><button class="lien" data-confirmer="Retirer cet accès ?">retirer</button></form> : a.source === "fiche" ? <a class="lien" href="/console/entraineurs">modifier</a> : null}</td>
       </tr>
     ))}</tbody>
   </table>

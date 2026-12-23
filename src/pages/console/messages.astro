@@ -116,7 +116,7 @@ const demain = new Date(Date.now() + 86400000).toLocaleDateString("sv-SE", { tim
             </form>
             <div class="echange__actions">
               <form method="post"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="action" value={m.traite_le ? "rouvrir" : "traiter"} /><button class="mini" type="submit">{m.traite_le ? "Remettre à traiter" : "✓ Marquer traité sans répondre"}</button></form>
-              <form method="post" onsubmit="return confirm('Supprimer cet échange ?')"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="action" value="supprimer" /><button class="mini mini--danger" type="submit">Supprimer</button></form>
+              <form method="post" data-confirmer="Supprimer cet échange ?"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="action" value="supprimer" /><button class="mini mini--danger" type="submit">Supprimer</button></form>
               {m.traite_le ? <small>Traité le {m.traite_le.slice(0, 10)} par {m.traite_par}</small> : null}
             </div>
           </div>

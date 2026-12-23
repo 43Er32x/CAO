@@ -49,7 +49,7 @@ const fmt = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("f
         <label>Titre<input name="titre" maxlength="90" required placeholder="Fête du club vendredi 12 juin" /></label>
         <label>Texte<textarea name="texte" maxlength="240" rows="3" placeholder="Rendez-vous à 18 h à la piscine…"></textarea></label>
         <label>Lien (page du site)<input name="lien" value="/actualites" /></label>
-        <button class="bouton bouton--soleil" onclick="return confirm('Envoyer cette notification à tous les abonnés du thème ?')">Envoyer la notification</button>
+        <button class="bouton bouton--soleil" data-confirmer="Envoyer cette notification à tous les abonnés du thème ?">Envoyer la notification</button>
       </form>
       <h2>Derniers envois</h2>
       {historique.length ? (

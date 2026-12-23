@@ -92,7 +92,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                 <td class="chrono">{euros(c.total)}</td><td>{c.paiement ?? "—"}</td>
                 <td class="statut"><span class={`st st--${c.statut}`}>{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE].split(" ·")[0].split(" :")[0]}</span>
                   {c.statut === "a_payer" ? <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="id" value={c.id} /><button class="mini" type="submit">Marquer payée</button></form> : null}
-                  {["a_payer", "payee", "prete"].includes(c.statut) ? <form method="post" onsubmit="return confirm('Annuler cette commande ?')"><input type="hidden" name="action" value="annuler" /><input type="hidden" name="id" value={c.id} /><button class="mini mini--danger" type="submit">Annuler</button></form> : null}
+                  {["a_payer", "payee", "prete"].includes(c.statut) ? <form method="post" data-confirmer="Annuler cette commande ?"><input type="hidden" name="action" value="annuler" /><input type="hidden" name="id" value={c.id} /><button class="mini mini--danger" type="submit">Annuler</button></form> : null}
                   {c.statut === "a_payer" ? <small>expire le {echeanceCommande(c).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}</small> : null}
                   {c.statut === "retiree" && c.retire_le ? <small>remise le {new Date(c.retire_le + "Z").toLocaleDateString("fr-FR")}</small> : null}</td>
               </tr>

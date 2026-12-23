@@ -107,8 +107,8 @@ const couleur: Record<string, string> = { "jardin-aquatique": "#7fdcff", "ecole-
     <nav class="vues"><a href={lien({ vue: "groupes" })} aria-current={vue === "groupes" ? "page" : undefined}>Par groupe</a><a href={lien({ vue: "semaine" })} aria-current={vue === "semaine" ? "page" : undefined}>Planning de la semaine</a></nav>
     <form class="filtres" method="get">
       <input type="hidden" name="vue" value={vue} />
-      <select name="activite" onchange="this.form.submit()"><option value="">Toutes les activités</option>{ACTIVITES.map((a) => <option value={a.slug} selected={a.slug === filtreAct}>{a.emoji} {a.nom}</option>)}</select>
-      <select name="entraineur" onchange="this.form.submit()"><option value="">Tous les entraîneurs</option><option value="aucun" selected={filtreEnt === "aucun"}>⚠ Sans entraîneur</option>{entraineurs.map((e) => <option value={e.id} selected={String(e.id) === filtreEnt}>{e.nom}</option>)}</select>
+      <select name="activite" data-auto-envoi><option value="">Toutes les activités</option>{ACTIVITES.map((a) => <option value={a.slug} selected={a.slug === filtreAct}>{a.emoji} {a.nom}</option>)}</select>
+      <select name="entraineur" data-auto-envoi><option value="">Tous les entraîneurs</option><option value="aucun" selected={filtreEnt === "aucun"}>⚠ Sans entraîneur</option>{entraineurs.map((e) => <option value={e.id} selected={String(e.id) === filtreEnt}>{e.nom}</option>)}</select>
       <noscript><button type="submit">Filtrer</button></noscript>
     </form>
   </div>
@@ -167,7 +167,7 @@ const couleur: Record<string, string> = { "jardin-aquatique": "#7fdcff", "ecole-
                     </div>
                   </form>
                   {g.attente ? <form method="post" class="g__suppr"><input type="hidden" name="action" value="promouvoir" /><input type="hidden" name="groupe" value={g.id} /><button type="submit">Proposer une place au 1er de la liste d'attente ({g.attente})</button></form> : null}
-                  <form method="post" class="g__suppr" onsubmit="return confirm('Supprimer ce groupe ? (fermé s\'il a des inscriptions)')"><input type="hidden" name="action" value="supprimer-groupe" /><input type="hidden" name="id" value={g.id} /><button type="submit">Supprimer le groupe</button></form>
+                  <form method="post" class="g__suppr" data-confirmer="Supprimer ce groupe ? (fermé s'il a des inscriptions)"><input type="hidden" name="action" value="supprimer-groupe" /><input type="hidden" name="id" value={g.id} /><button type="submit">Supprimer le groupe</button></form>
                 </details>
                 <table class="crs">
                   <thead><tr><th>Jour</th><th>Début</th><th>Fin</th><th>Bassin</th><th>Entraîneur attitré</th><th>Note</th><th></th></tr></thead>
@@ -182,7 +182,7 @@ const couleur: Record<string, string> = { "jardin-aquatique": "#7fdcff", "ecole-
                         <td><input form={`c-${c.id}`} name="note" value={c.note ?? ""} placeholder="ex. PP 17h–18h" maxlength="60" /></td>
                         <td class="act-c">
                           <form method="post" id={`c-${c.id}`}><input type="hidden" name="action" value="creneau" /><input type="hidden" name="id" value={c.id} /><button type="submit" title="Enregistrer">✓</button></form>
-                          <form method="post" onsubmit="return confirm('Supprimer ce créneau ?')"><input type="hidden" name="action" value="supprimer-creneau" /><input type="hidden" name="id" value={c.id} /><input type="hidden" name="groupe" value={g.id} /><button type="submit" title="Supprimer" class="x">✕</button></form>
+                          <form method="post" data-confirmer="Supprimer ce créneau ?"><input type="hidden" name="action" value="supprimer-creneau" /><input type="hidden" name="id" value={c.id} /><input type="hidden" name="groupe" value={g.id} /><button type="submit" title="Supprimer" class="x">✕</button></form>
                         </td>
                       </tr>
                     ))}

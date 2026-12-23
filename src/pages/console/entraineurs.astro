@@ -118,7 +118,7 @@ const groupesEnt = (id: number) => groupes.filter((g) => g.entraineur_id === id)
         </ul>
         <div class="gr__pied">
           <button type="button" class="bouton bouton--soleil petit" data-ajouter={g.id}>＋ Ajouter des nageurs</button>
-          <form method="post" onsubmit="return confirm('Supprimer ce groupe ? Les nageurs ne sont pas supprimés.')"><input type="hidden" name="action" value="supprimer-groupe" /><input type="hidden" name="id" value={g.id} /><button class="suppr-texte" type="submit">Supprimer le groupe</button></form>
+          <form method="post" data-confirmer="Supprimer ce groupe ? Les nageurs ne sont pas supprimés."><input type="hidden" name="action" value="supprimer-groupe" /><input type="hidden" name="id" value={g.id} /><button class="suppr-texte" type="submit">Supprimer le groupe</button></form>
         </div>
       </article>
     ))}
@@ -171,7 +171,7 @@ const groupesEnt = (id: number) => groupes.filter((g) => g.entraineur_id === id)
             <span class="nb">{groupesEnt(e.id).join(", ") || "aucun groupe cette saison"}</span>
             <button class="bouton bouton--contour" type="submit">Enregistrer</button>
           </form>
-          <form method="post" onsubmit="return confirm('Supprimer cet entraîneur ? Ses groupes restent, sans entraîneur.')"><input type="hidden" name="action" value="supprimer-entraineur" /><input type="hidden" name="id" value={e.id} /><button class="suppr" type="submit" title="Supprimer">✕</button></form>
+          <form method="post" data-confirmer="Supprimer cet entraîneur ? Ses groupes restent, sans entraîneur."><input type="hidden" name="action" value="supprimer-entraineur" /><input type="hidden" name="id" value={e.id} /><button class="suppr" type="submit" title="Supprimer">✕</button></form>
         </li>
       ))}
     </ul>

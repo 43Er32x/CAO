@@ -69,7 +69,7 @@ const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent 
               </dl>
               <div class="actions">
                 {l.compte_id === compte.id ? <p class="ko">C'est ta propre demande : un autre responsable ou un entraîneur doit la vérifier.</p> : <>
-                <form method="post"><input type="hidden" name="action" value="valider" /><input type="hidden" name="id" value={l.id} /><button class="bouton bouton--soleil" onclick="return confirm('Identité vérifiée ? Valider la liaison ?')">Valider</button></form>
+                <form method="post"><input type="hidden" name="action" value="valider" /><input type="hidden" name="id" value={l.id} /><button class="bouton bouton--soleil" data-confirmer="Identité vérifiée ? Valider la liaison ?">Valider</button></form>
                 <form method="post"><input type="hidden" name="action" value="refuser" /><input type="hidden" name="id" value={l.id} /><button class="bouton bouton--contour">Refuser</button></form>
                 </>}
               </div>
@@ -102,7 +102,7 @@ const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent 
         <form method="post"><input type="hidden" name="action" value="classer-retrait" /><input type="hidden" name="id" value={d.id} /><button class="lien">classer</button></form></li>)}</ul> : <p class="aide">Aucune demande.</p>}
 
       <h2>Fiches liées <span class="nb">{valides.length}</span></h2>
-      {valides.length ? <ul class="liste">{valides.map((l) => <li><a href={`/nageurs/${l.iuf}`}>{nomC(l.nom)}</a> ↔ {l.cprenom} ({l.email}) · {role(l)} · validé par {l.traite_par}<form method="post"><input type="hidden" name="action" value="revoquer" /><input type="hidden" name="id" value={l.id} /><button class="lien" onclick="return confirm('Supprimer cette liaison ?')">révoquer</button></form></li>)}</ul> : <p class="aide">Aucune fiche liée pour l'instant.</p>}
+      {valides.length ? <ul class="liste">{valides.map((l) => <li><a href={`/nageurs/${l.iuf}`}>{nomC(l.nom)}</a> ↔ {l.cprenom} ({l.email}) · {role(l)} · validé par {l.traite_par}<form method="post"><input type="hidden" name="action" value="revoquer" /><input type="hidden" name="id" value={l.id} /><button class="lien" data-confirmer="Supprimer cette liaison ?">révoquer</button></form></li>)}</ul> : <p class="aide">Aucune fiche liée pour l'instant.</p>}
       </> : null}
     </div>
   </section>
