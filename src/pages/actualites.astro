@@ -2,7 +2,7 @@
 export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
-import { actualitesDe } from "../data/club";
+import { actusClub } from "../lib/actus-club.mjs";
 import { actusAuto } from "../lib/actus.mjs";
 import { actusFFN, calendrierZone, NIVEAUX } from "../lib/relais-ffn.mjs";
 import { aVenir } from "../lib/calendrier.mjs";
@@ -37,7 +37,7 @@ const listeCompet = filtre === "competitions" && zoneCompet === "france"
       .map((e) => ({ id: e.titre, niveau: "N", titre: e.nom, ville: e.lieu ?? t("lieu à préciser", "venue TBC"), debut: e.debut, fin: e.fin, live: "/calendrier" }))].sort((a, b) => a.debut.localeCompare(b.debut))
   : compet as any[];
 const auto = actusAuto(30, langue).map((a: any) => ({ ...a, auto: true }));
-const fil = filtre === "ffn" || filtre === "competitions" ? [] : [...(filtre === "club" ? [] : auto), ...(filtre === "resultats" ? [] : actualitesDe(langue).map((n) => ({ ...n, auto: false })))].sort((a: any, b: any) => b.date.localeCompare(a.date));
+const fil = filtre === "ffn" || filtre === "competitions" ? [] : [...(filtre === "club" ? [] : auto), ...(filtre === "resultats" ? [] : (actusClub(langue) as any[]).map((n) => ({ ...n, auto: false })))].sort((a: any, b: any) => b.date.localeCompare(a.date));
 const sourceCompet = zoneCompet === "france"
   ? t("Championnats du calendrier fédéral et compétitions de niveau national ou international.", "Championships from the federal calendar and national or international competitions.")
   : zoneCompet === "essonne"
@@ -102,7 +102,13 @@ Astro.response.headers.set("Cache-Control", "no-cache");
             <span class="post__suite">{n.nageurs.length} {t("nageurs", "swimmers")} · {n.courses.length} {t("courses", "races")} · {t("tous les résultats →", "all results →")}</span>
           </a>
         ) : (
-          <article class="post"><div class="post__tete"><span class="puce puce--club">{t("Vie du club", "Club life")}</span><time datetime={n.date}>{fmt(n.date)}</time></div><h2>{n.titre}</h2><p>{n.texte}</p></article>
+          <a class="post post--club" href={n.lien}>
+            {n.image ? <img class="post__image" src={n.image} alt="" loading="lazy" /> : null}
+            <div class="post__tete"><span class="puce puce--club">{n.epingle ? "📌 " : ""}{t("Vie du club", "Club life")}</span><time datetime={n.date}>{fmt(n.date)}</time></div>
+            <h2>{n.titre}</h2><p class="post__texte">{n.texte}</p>
+            {n.images.length > 1 ? <span class="post__photos">📷 {n.images.length} photos</span> : null}
+            <span class="post__suite">{t("Lire la suite →", "Read more →")}</span>
+          </a>
         ))}
       </div>}
     </div>
@@ -126,7 +132,9 @@ Astro.response.headers.set("Cache-Control", "no-cache");
   .post__compet { margin: 0; font-size: .9rem; color: #8b95a8; }
   .puce--club { background: var(--ocean); color: #fff; }
   .puce--ffn { background: var(--lagon); color: var(--abysse); }
-  .post--ffn { padding-top: 0; overflow: hidden; }
+  .post--ffn, .post--club:has(img) { padding-top: 0; overflow: hidden; }
+  .post__texte { margin: 0; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+  .post__photos { font-size: .85rem; color: var(--doux); }
   .post--ffn:not(:has(img)) { padding-top: 1.8rem; }
   .post__image { width: calc(100% + 3.6rem); margin: 0 -1.8rem .4rem; aspect-ratio: 16 / 9; object-fit: cover; background: var(--surface-2); }
   .post--ffn h2 { font-size: 1.45rem; line-height: 1.15; }

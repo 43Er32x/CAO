@@ -1,0 +1,142 @@
+---
+/** Console : actualités « Vie du club » (création, édition, suppression, images, notification aux abonnés). */
+export const prerender = false;
+import Console from "../../layouts/Console.astro";
+import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
+import { toutesActusClub, actuClub, enregistrerActu, ajouterImages, retirerImage, couverture, supprimerActu } from "../../lib/actus-club.mjs";
+import { envoyer } from "../../lib/notifs.mjs";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect("/compte?retour=/console/actus");
+if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+let message = "", erreur = "";
+let id = Number(Astro.url.searchParams.get("id")) || null;
+const nouvelle = Astro.url.searchParams.has("nouvelle");
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  const s = (k: string) => String(f.get(k) ?? "").trim();
+  const action = s("action");
+  try {
+    if (action === "enregistrer") {
+      id = enregistrerActu({ id: Number(s("id")) || null, date: s("date"), titre: s("titre"), texte: s("texte"), titre_en: s("titre_en"), texte_en: s("texte_en"), lien: s("lien"), publie: f.get("publie") === "1", epingle: f.get("epingle") === "1", auteur_id: compte.id });
+      const fichiers = (f.getAll("images") as File[]).filter((x) => x && typeof x === "object" && x.size > 0);
+      if (fichiers.some((x) => x.size > 15 * 1024 * 1024)) throw new Error("Image trop lourde (15 Mo max).");
+      if (fichiers.length) await ajouterImages(id, await Promise.all(fichiers.map(async (x) => Buffer.from(await x.arrayBuffer()))));
+      message = "Actualité enregistrée.";
+      if (f.get("notifier") === "1") {
+        const a = actuClub(id) as any;
+        if (!a.publie) message += " Pas de notification : l'actu est en brouillon.";
+        else {
+          const r = await envoyer({ cle: `actu-club-${id}`, theme: "club", titre: a.titre.slice(0, 90), texte: a.texte.replace(/\s+/g, " ").slice(0, 200), lien: a.lien });
+          message += r ? ` Notification envoyée à ${r.reussis} appareil(s) sur ${r.destinataires}.` : " Notification déjà envoyée pour cette actu.";
+        }
+      }
+    } else if (action === "retirer-image") { retirerImage(Number(s("id")), s("image")); id = Number(s("id")); message = "Image retirée."; }
+    else if (action === "couverture") { couverture(Number(s("id")), s("image")); id = Number(s("id")); message = "Image mise en couverture."; }
+    else if (action === "supprimer") { supprimerActu(Number(s("id"))); id = null; message = "Actualité supprimée."; }
+    else if (action === "publier") { const a = actuClub(s("id")) as any; enregistrerActu({ ...a.brut, publie: a.publie ? 0 : 1 }); message = a.publie ? "Actu passée en brouillon." : "Actu publiée."; }
+  } catch (e: any) { erreur = e.message; }
+}
+const liste = toutesActusClub() as any[];
+const courante = id ? (actuClub(id) as any) : null;
+const edition = !!courante || nouvelle;
+const a = courante?.brut ?? { date: new Date().toISOString().slice(0, 10), titre: "", texte: "", publie: 1, epingle: 0, images: "[]" };
+const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+const img = (n: string) => `/actualites/image/${n}`;
+---
+<Console titre="Actualités du club" actif="actus">
+  <section class="section section--ecume" style="padding-top:8rem">
+    <div class="conteneur">
+      <div class="tete-a"><h1>Vie du club</h1>{edition ? <a class="bouton bouton--contour" href="/console/actus">← Toutes les actus</a> : <a class="bouton bouton--soleil" href="/console/actus?nouvelle">＋ Nouvelle actu</a>}</div>
+      <p class="aide">Les actus « Vie du club » de la page <a href="/actualites?type=club">Actualités</a> et de l'accueil. Les résultats des compétitions sont publiés automatiquement, pas besoin de les écrire ici.</p>
+      {message ? <p class="msg ok">{message}</p> : null}
+      {erreur ? <p class="msg ko">{erreur}</p> : null}
+      {edition ? (
+        <div class="edit">
+          <form method="post" enctype="multipart/form-data" class="form-a">
+            <input type="hidden" name="action" value="enregistrer" />
+            {courante ? <input type="hidden" name="id" value={courante.id} /> : null}
+            <div class="ligne2">
+              <label>Date<input type="date" name="date" value={a.date} required /></label>
+              <label>Lien « En savoir plus » (facultatif)<input name="lien" value={a.lien ?? ""} placeholder="/inscriptions ou https://…" /></label>
+            </div>
+            <label>Titre<input name="titre" value={a.titre} maxlength="140" required placeholder="Fête du club vendredi 12 juin" /></label>
+            <label>Texte<textarea name="texte" rows="9" placeholder="Une ligne vide pour changer de paragraphe.">{a.texte}</textarea></label>
+            <details class="en" open={!!a.titre_en}><summary>🇬🇧 Version anglaise (facultatif)</summary>
+              <label>Title<input name="titre_en" value={a.titre_en ?? ""} maxlength="140" /></label>
+              <label>Text<textarea name="texte_en" rows="5">{a.texte_en ?? ""}</textarea></label>
+            </details>
+            <label>Ajouter des images (JPEG, PNG, HEIC… plusieurs possibles, 12 max)<input type="file" name="images" accept="image/*" multiple /></label>
+            <div class="cases">
+              <label class="case"><input type="checkbox" name="publie" value="1" checked={!!a.publie} /> Publiée (sinon brouillon)</label>
+              <label class="case"><input type="checkbox" name="epingle" value="1" checked={!!a.epingle} /> 📌 Épinglée en tête</label>
+              <label class="case"><input type="checkbox" name="notifier" value="1" /> 🔔 Notifier les abonnés « Vie du club »</label>
+            </div>
+            <div class="actions"><button class="bouton bouton--soleil" type="submit">Enregistrer</button>{courante ? <a class="bouton bouton--contour" href={courante.lien} target="_blank">Voir sur le site ↗</a> : null}</div>
+          </form>
+          {courante ? (
+            <aside>
+              <h2>Images ({courante.images.length})</h2>
+              {courante.images.length ? <p class="aide">La première est la couverture (carte de l'actu, partage).</p> : <p class="aide">Aucune image : ajoutez-en avec le formulaire.</p>}
+              <div class="imgs">{courante.images.map((n: string, i: number) => (
+                <figure class:list={[{ une: i === 0 }]}><img src={img(n)} alt="" loading="lazy" />
+                  <figcaption>
+                    {i > 0 ? <form method="post"><input type="hidden" name="action" value="couverture" /><input type="hidden" name="id" value={courante.id} /><input type="hidden" name="image" value={n} /><button>★ Couverture</button></form> : <span>★ Couverture</span>}
+                    <form method="post"><input type="hidden" name="action" value="retirer-image" /><input type="hidden" name="id" value={courante.id} /><input type="hidden" name="image" value={n} /><button onclick="return confirm('Retirer cette image ?')">✕</button></form>
+                  </figcaption>
+                </figure>
+              ))}</div>
+              <form method="post" class="suppr"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={courante.id} /><button class="bouton bouton--contour" onclick="return confirm('Supprimer définitivement cette actualité et ses images ?')">🗑 Supprimer l'actu</button></form>
+            </aside>
+          ) : null}
+        </div>
+      ) : (
+        <ul class="liste-a">
+          {liste.map((x) => (
+            <li class:list={[{ brouillon: !x.publie }]}>
+              <a class="vign" href={`/console/actus?id=${x.id}`}>{x.image ? <img src={x.image} alt="" loading="lazy" /> : <span>📣</span>}</a>
+              <a class="txt" href={`/console/actus?id=${x.id}`}><small>{fmt(x.date)}{x.epingle ? " · 📌 épinglée" : ""}{!x.publie ? " · brouillon" : ""}{x.images.length ? ` · 📷 ${x.images.length}` : ""}</small><b>{x.titre}</b><span>{x.texte.slice(0, 140)}</span></a>
+              <div class="acts">
+                <a href={`/console/actus?id=${x.id}`} title="Modifier">✏️</a>
+                <form method="post"><input type="hidden" name="action" value="publier" /><input type="hidden" name="id" value={x.id} /><button title={x.publie ? "Passer en brouillon" : "Publier"}>{x.publie ? "🙈" : "👁"}</button></form>
+                <form method="post"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={x.id} /><button title="Supprimer" onclick="return confirm('Supprimer définitivement cette actualité ?')">🗑</button></form>
+              </div>
+            </li>
+          ))}
+          {liste.length === 0 ? <p class="aide">Aucune actualité.</p> : null}
+        </ul>
+      )}
+    </div>
+  </section>
+</Console>
+<style>
+  .tete-a { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .aide { color: var(--doux); font-size: .9rem; } .aide a { color: var(--lagon); }
+  .msg { padding: .8rem 1rem; } .msg.ok { background: rgba(212,255,30,.1); color: var(--soleil); } .msg.ko { background: rgba(255,42,61,.12); color: var(--corail); }
+  .liste-a { list-style: none; padding: 0; margin: 1.5rem 0; display: grid; gap: .6rem; }
+  .liste-a li { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: 1rem; align-items: center; background: var(--surface); border: 1px solid var(--trait); padding: .6rem; }
+  .liste-a li.brouillon { opacity: .6; border-style: dashed; }
+  .vign { width: 5.5rem; aspect-ratio: 1; display: grid; place-items: center; background: var(--surface-2, rgba(255,255,255,.05)); overflow: hidden; text-decoration: none; font-size: 1.6rem; }
+  .vign img { width: 100%; height: 100%; object-fit: cover; }
+  .txt { display: grid; gap: .15rem; text-decoration: none; color: var(--texte); min-width: 0; }
+  .txt small { color: var(--doux); font: 600 .75rem var(--chrono); } .txt b { color: var(--fort); font-size: 1.05rem; } .txt span { color: var(--doux); font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acts { display: flex; gap: .3rem; } .acts a, .acts button { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; background: none; border: 1px solid var(--trait); cursor: pointer; text-decoration: none; font-size: 1rem; }
+  .acts a:hover, .acts button:hover { border-color: var(--soleil); }
+  .edit { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 2rem; margin-top: 1.5rem; align-items: start; }
+  .form-a { display: grid; gap: 1rem; }
+  .form-a label { display: grid; gap: .35rem; font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--doux); }
+  .form-a input:not([type=checkbox]), .form-a textarea { font: 400 1rem inherit; padding: .7rem .8rem; border: 1px solid var(--trait); background: var(--surface); color: var(--texte); text-transform: none; letter-spacing: 0; }
+  .form-a textarea { resize: vertical; line-height: 1.5; }
+  .ligne2 { display: grid; grid-template-columns: 12rem 1fr; gap: 1rem; }
+  .en summary { cursor: pointer; color: var(--doux); font-weight: 700; margin-bottom: .6rem; } .en label { margin-bottom: .8rem; }
+  .cases { display: grid; gap: .5rem; } .form-a .case { display: flex; align-items: center; gap: .5rem; font: 600 .95rem inherit; text-transform: none; letter-spacing: 0; color: var(--texte); }
+  .actions { display: flex; gap: .8rem; flex-wrap: wrap; }
+  .imgs { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; }
+  .imgs figure { margin: 0; border: 1px solid var(--trait); } .imgs figure.une { border-color: var(--soleil); }
+  .imgs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+  .imgs figcaption { display: flex; justify-content: space-between; align-items: center; padding: .3rem .4rem; font-size: .78rem; }
+  .imgs figcaption span { color: var(--soleil); font-weight: 700; }
+  .imgs button { background: none; border: 0; color: var(--texte); cursor: pointer; font-size: .8rem; padding: .2rem .3rem; } .imgs button:hover { color: var(--soleil); }
+  .suppr { margin-top: 1.5rem; }
+  @media (max-width: 900px) { .edit { grid-template-columns: 1fr; } .ligne2 { grid-template-columns: 1fr; } .liste-a li { grid-template-columns: 4rem 1fr; } .vign { width: 4rem; } .acts { grid-column: 1 / -1; justify-content: flex-end; } }
+</style>

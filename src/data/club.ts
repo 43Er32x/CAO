@@ -411,7 +411,7 @@ export const faqThemesDe = (langue: LangueDonnees = "fr"): typeof FAQ_THEMES =>
 /** Thème inscriptions dans la langue voulue (page Inscriptions) */
 export const faqDe = (langue: LangueDonnees = "fr"): QR[] => faqThemesDe(langue)[0].questions;
 
-const ACTUALITES_EN = [
+export const ACTUALITES_EN = [
   { titre: "Re-registration for the 2026/2027 season is open!", texte: "Re-registration from 6 July, new registrations from 3 August, training resumes on 14 September. Places are limited: register as soon as it opens." },
   { titre: "Club party on Friday 12 June", texte: "Save the date! More details coming soon." },
   { titre: "New adult beginners leisure swimming class", texte: "A new slot to learn to swim as an adult, to book online." },

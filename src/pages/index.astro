@@ -5,7 +5,8 @@ import { actusAuto } from "../lib/actus.mjs";
 import { postsInstagram, widgetInstagram } from "../lib/instagram.mjs";
 import Base from "../layouts/Base.astro";
 import Eau from "../components/Eau.astro";
-import { CLUB, activitesDe, agesDe, enviesDe, calendrierDe, actualitesDe, permanenceDe } from "../data/club";
+import { CLUB, activitesDe, agesDe, enviesDe, calendrierDe, permanenceDe } from "../data/club";
+import { actusClub } from "../lib/actus-club.mjs";
 import { langueDe, traducteur, localeDe, traduireEpreuve } from "../lib/i18n";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
@@ -53,7 +54,7 @@ const ICONES: Record<string, string> = {
   TikTok: '<path d="M16.6 2.5h-3.4v12.6a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V8.8a6.3 6.3 0 1 0 5.4 6.3V8.6a7.6 7.6 0 0 0 4.4 1.4V6.6a4.4 4.4 0 0 1-4.4-4.1z" fill="currentColor" stroke="none"/>',
   X: '<path d="M4 3.5h4.6l4 5.6 4.8-5.6h2.2l-6 7 6.9 9.9h-4.6l-4.3-6.1-5.3 6.1H4.1l6.5-7.5z" fill="currentColor" stroke="none"/>',
 };
-const ACTUS_ACCUEIL = [...actusAuto(3, langue).map((a: any) => ({ date: a.date, titre: a.titre, texte: a.texte, lien: a.lien, auto: true })), ...actualitesDe(langue).map((n) => ({ ...n, lien: "/actualites", auto: false }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+const ACTUS_ACCUEIL = [...actusAuto(3, langue).map((a: any) => ({ date: a.date, titre: a.titre, texte: a.texte, lien: a.lien, auto: true })), ...(actusClub(langue, 5) as any[]).map((n) => ({ date: n.date, titre: n.titre, texte: n.texte, lien: n.lien, auto: false }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
 Astro.response.headers.set("Cache-Control", "no-cache");
 // Transition : la toute première version statique (nginx) redirigeait /club vers /club/ avec une adresse interne
 // (port 3020) que certains navigateurs ont gardée en cache (redirection 301 permanente). On vide le cache du navigateur
