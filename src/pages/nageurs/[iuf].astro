@@ -2,7 +2,7 @@
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import { db, libelleIncident } from "../../lib/db.mjs";
-import { compteCourant, origineValide, estAdmin, tropDEssais, ipDe } from "../../lib/auth.mjs";
+import { compteCourant, origineValide, estAdmin, tropDEssais, ipDe, facteurs } from "../../lib/auth.mjs";
 import { lienValide, liaisonDe, ficheVerifiee, ageDe, profilDe } from "../../lib/liaisons.mjs";
 import { FFN } from "../../lib/ffn.mjs";
 import Progression from "../../components/Progression.astro";
@@ -29,7 +29,8 @@ const relayeur = (k: number) => (en ? `${k}${k % 10 === 1 && k !== 11 ? "st" : k
 const iuf = String(Astro.params.iuf).replace(/\D/g, "");
 const compte = compteCourant(Astro.cookies);
 let message = "", erreurLien = "";
-const admin = !!compte && estAdmin(compte);
+// Pouvoirs du club (fiche masquée, masquer/réafficher) : second facteur exigé, comme pour la console
+const admin = !!compte && estAdmin(compte) && facteurs(compte.id).mfa;
 // La fiche est lue même masquée : visible seulement pour les comptes liés et le club
 const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND actif = 1 AND etoile IS NULL").get(iuf) as any;
 const proprietaire = !!n && !!compte && lienValide(compte.id, iuf);
@@ -68,7 +69,7 @@ if (gereObjectifs) await verifierObjectifs();
 const compteLie = !!compte && !!db.prepare("SELECT 1 FROM liaisons WHERE compte_id = ? AND statut IN ('attente', 'valide')").get(compte.id);
 const estProprio = !!maLiaison && maLiaison.statut === "valide";
 const verifiee = ficheVerifiee(iuf);
-const mineur = (ageDe(n.annee) ?? 99) < 18;
+const mineur = (ageDe(n.annee) ?? 0) < 18;
 // Profil public d'une fiche liée : photo (majeurs seulement), Strava, Instagram
 const profil = verifiee ? (profilDe(iuf) as any) : null;
 // Version du visuel de partage : change quand la photo change, pour ne pas servir une image en cache
@@ -260,8 +261,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           {photo ? <img class="profil__photo" src={photo} alt={t(`Photo de ${prenom}`, `Photo of ${prenom}`)} width="120" height="120" /> : null}
           <h1><span>{prenom}</span><span class="profil__nom">{nomDeFamille(n.nom)}</span></h1>
         </div>
-        {profil?.bio ? <p class="profil__bio">« {profil.bio} »</p> : null}
-        {profil?.strava || profil?.instagram ? (
+        {profil?.bio && !mineur ? <p class="profil__bio">« {profil.bio} »</p> : null}
+        {!mineur && (profil?.strava || profil?.instagram) ? (
           <p class="profil__reseaux">
             {profil.strava ? <a href={profil.strava} target="_blank" rel="noopener nofollow" class="res res--strava"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M15.4 17.9 13.3 13.7h-3.1L15.4 24l5.1-10.3h-3.1zM10.4 0 3.5 13.7h4.1l2.8-5.5 2.8 5.5h4.1z"/></svg>Strava</a> : null}
             {profil.instagram ? <a href={`https://www.instagram.com/${profil.instagram}/`} target="_blank" rel="noopener nofollow" class="res res--insta"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1" fill="currentColor"/></svg>@{profil.instagram}</a> : null}
@@ -377,7 +378,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                 <a class="lien-onglet" href={`/competition/records?sexe=${n.sexe}`}>{t("Tous les records du club →", "All club records →")}</a>
               </div>
             ) : null}
-            {entraineurs.length ? (
+            {entraineurs.length && (!mineur || estProprio || admin) ? (
               <div class="carte">
                 <h3>{t("🧑‍🏫 Entraîneurs", "🧑‍🏫 Coaches")}</h3>
                 <ul class="bref">{entraineurs.map((e) => <li><span>{e.fin ? (e.fin === e.debut ? e.debut : `${e.debut} – ${e.fin}`) : t(`depuis ${e.debut}`, `since ${e.debut}`)}{e.groupe ? <small class="groupe-e"> · {e.groupe}</small> : null}</span><b class="ent-nom">{e.nom}</b></li>)}</ul>

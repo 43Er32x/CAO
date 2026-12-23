@@ -3,14 +3,14 @@
 export const prerender = false;
 import Base from "../../../layouts/Base.astro";
 import { actuClub, paragraphes } from "../../../lib/actus-club.mjs";
-import { compteCourant } from "../../../lib/auth.mjs";
+import { compteCourant, facteurs } from "../../../lib/auth.mjs";
 import { roleConsole } from "../../../lib/console.mjs";
 import { langueDe, traducteur, localeDe } from "../../../lib/i18n";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const a = actuClub(Astro.params.id, langue) as any;
 const compte = compteCourant(Astro.cookies);
-const admin = compte && roleConsole(compte) === "admin";
+const admin = compte && roleConsole(compte) === "admin" && facteurs(compte.id).mfa;
 if (!a || (!a.publie && !admin)) return new Response(null, { status: 404 });
 const date = new Date(a.date).toLocaleDateString(localeDe(langue), { day: "numeric", month: "long", year: "numeric" });
 const img = (n: string) => `/actualites/image/${n}`;

@@ -60,7 +60,7 @@ if (compte && Astro.request.method === "POST") {
         const statut = !libre ? "attente" : groupe.test_requis ? "test" : "a_payer";
         // Réduction famille : -10 % à partir de la 2e inscription payante de la saison
         // (seules comptent les inscriptions payées ou à payer : une liste d'attente ou un test ne donne pas droit à la réduction)
-        const deja = (db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE compte_id = ? AND saison = ? AND statut IN ('a_payer', 'payee')").get(compte.id, saison) as any).n;
+        const deja = (db.prepare("SELECT COUNT(DISTINCT membre_id) n FROM inscriptions WHERE compte_id = ? AND saison = ? AND membre_id <> ? AND statut IN ('a_payer', 'payee')").get(compte.id, saison, membre.id) as any).n;
         const montant = Math.round(groupe.tarif * (deja >= 1 ? 0.9 : 1));
         const ref = nouvelleReference();
         // Une inscription annulée dans le même groupe est remplacée (contrainte : une ligne par membre, groupe et saison)

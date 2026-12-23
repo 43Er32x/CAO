@@ -64,7 +64,11 @@ export function synchroniserInscriptions(saison) {
   // Lignes déjà créées avec une fiche non liée au compte : ramenées à la clé du membre
   for (const r of db.prepare(`SELECT m.groupe_id, m.iuf, m.membre_id FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id
     WHERE g.saison = ? AND m.source = 'inscription' AND m.membre_id IS NOT NULL AND m.iuf NOT LIKE 'm%'`).all(saison))
-    if (!lieAuCompte.get(r.membre_id, r.iuf)) db.prepare("UPDATE OR REPLACE groupes_saison_membres SET iuf = ? WHERE groupe_id = ? AND iuf = ?").run(`m${r.membre_id}`, r.groupe_id, r.iuf);
+    if (!lieAuCompte.get(r.membre_id, r.iuf)) {
+      // Sans écraser une ligne m<id> déjà présente (placement manuel) : dans ce cas l'ancienne ligne est simplement retirée
+      const n = db.prepare("UPDATE OR IGNORE groupes_saison_membres SET iuf = ? WHERE groupe_id = ? AND iuf = ?").run(`m${r.membre_id}`, r.groupe_id, r.iuf).changes;
+      if (!n) db.prepare("DELETE FROM groupes_saison_membres WHERE groupe_id = ? AND iuf = ?").run(r.groupe_id, r.iuf);
+    }
   for (const l of lignes) {
     const cle = cleDe(l);
     if (dansGroupe.get(groupeDe.get(l.groupe_id), cle, l.membre_id)) continue;

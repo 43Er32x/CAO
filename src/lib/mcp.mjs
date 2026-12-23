@@ -61,7 +61,7 @@ function nageurDe(compte, v, defaut = true) {
     return propre;
   }
   const ok = (n) => n && (!n.masque || n.iuf === propre?.iuf);
-  if (/^\d{4,12}$/.test(s)) { const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ?").get(s); if (ok(n)) return n; throw new Error(`Aucun nageur avec l'IUF ${s}.`); }
+  if (/^\d{4,12}$/.test(s)) { const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND ((actif = 1 AND etoile IS NULL) OR iuf = ?)").get(s, propre?.iuf ?? ""); if (ok(n)) return n; throw new Error(`Aucun nageur avec l'IUF ${s}.`); }
   const mots = plat(s).split(/\s+/).filter(Boolean);
   const cands = candidats().filter((n) => ok(n) && mots.every((m) => plat(n.nom).includes(m)));
   if (cands.length === 1) return cands[0];

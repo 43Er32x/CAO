@@ -4,7 +4,7 @@ import Base from "../../layouts/Base.astro";
 import { ACTIVITES, CLUB } from "../../data/club";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../lib/auth.mjs";
-import { MODE_DEMO, STATUTS, euros, ageAu, naissanceFr } from "../../lib/inscriptions.mjs";
+import { MODE_DEMO, STATUTS, euros, ageAu, naissanceFr, recalculerRemises } from "../../lib/inscriptions.mjs";
 import { creneauxDuGroupe, JOURS, heure } from "../../lib/creneaux.mjs";
 import { notifierDossier, echeanceFr } from "../../lib/notifs-dossier.mjs";
 
@@ -26,7 +26,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   }
   // Changer d'avis : payer en ligne plutôt qu'à la permanence
   if (action === "en-ligne" && i.statut === "a_payer") { db.prepare("UPDATE inscriptions SET paiement = NULL WHERE id = ?").run(i.id); }
-  if (action === "annuler" && ["attente", "test", "a_payer"].includes(i.statut)) { db.prepare("UPDATE inscriptions SET statut = 'annulee' WHERE id = ?").run(i.id); message = "Inscription annulée."; await notifierDossier(i.id, "annulee", {}, { push: false }); }
+  if (action === "annuler" && ["attente", "test", "a_payer"].includes(i.statut)) { db.prepare("UPDATE inscriptions SET statut = 'annulee' WHERE id = ?").run(i.id); recalculerRemises(compte.id, i.saison); message = "Inscription annulée."; await notifierDossier(i.id, "annulee", {}, { push: false }); }
   i = charger();
 }
 // Test de niveau : créneaux du groupe et entraîneurs qui valident

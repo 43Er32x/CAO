@@ -73,3 +73,17 @@ export const nouvelleReference = () => `CAO-${new Date().getFullYear().toString(
 export const euros = (c) => (c / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 /** Âge : avec la seule année de naissance (cas courant), âge atteint dans l'année, comme les catégories FFN */
 export const ageAu = (naissance, date = new Date()) => { if (/^\d{4}$/.test(String(naissance))) return date.getFullYear() - Number(naissance); const n = new Date(naissance); let a = date.getFullYear() - n.getFullYear(); if (date < new Date(date.getFullYear(), n.getMonth(), n.getDate())) a--; return a; };
+
+/**
+ * Réduction famille recalculée après une annulation : une inscription encore à payer garde ses -10 % seulement
+ * si un autre membre du compte a une inscription payée ou à payer la même saison.
+ */
+export function recalculerRemises(compteId, saison) {
+  const lignes = db.prepare(`SELECT i.id, i.membre_id, i.montant, g.tarif FROM inscriptions i JOIN groupes g ON g.id = i.groupe_id
+    WHERE i.compte_id = ? AND i.saison = ? AND i.statut = 'a_payer'`).all(compteId, saison);
+  for (const l of lignes) {
+    const autres = db.prepare("SELECT COUNT(DISTINCT membre_id) n FROM inscriptions WHERE compte_id = ? AND saison = ? AND membre_id <> ? AND statut IN ('a_payer', 'payee')").get(compteId, saison, l.membre_id).n;
+    const montant = Math.round(l.tarif * (autres >= 1 ? 0.9 : 1));
+    if (montant !== l.montant) db.prepare("UPDATE inscriptions SET montant = ? WHERE id = ?").run(montant, l.id);
+  }
+}

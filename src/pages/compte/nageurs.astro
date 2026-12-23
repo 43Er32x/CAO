@@ -90,10 +90,14 @@ if (Astro.request.method === "POST") {
   } else if (action === "annuler-fiche") {
     db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND statut = 'attente'").run(compte.id);
     message = "Demande annulée.";
-  } else if (action === "profil" || action === "photo-suppr") {
+  } else if (action === "profil" || action === "photo-suppr" || action === "profil-effacer") {
     const l = db.prepare("SELECT l.iuf, n.annee FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf WHERE l.compte_id = ? AND l.statut = 'valide' AND l.role = 'nageur'").get(compte.id) as any;
     if (!l) erreur = "Ta fiche n'est pas encore liée.";
     else if (action === "photo-suppr") { rmSync(join(DOSSIER_PHOTOS, `${l.iuf}.webp`), { force: true }); majProfil(l.iuf, { photo: null }); message = "Photo supprimée."; }
+    // Effacer tout le profil (photo, bio, liens) : toujours possible, y compris pour un mineur
+    else if (action === "profil-effacer") { rmSync(join(DOSSIER_PHOTOS, `${l.iuf}.webp`), { force: true }); majProfil(l.iuf, { photo: null, bio: null, strava: null, instagram: null }); message = "Profil effacé."; }
+    // Nageur mineur : aucune personnalisation de la fiche (photo, bio, liens de réseaux)
+    else if ((ageDe(l.annee) ?? 0) < 18) erreur = "La personnalisation du profil (photo, bio, liens) est réservée aux nageurs majeurs.";
     else {
       try {
         const champs: Record<string, unknown> = { bio: bioPropre(f.get("bio")), strava: await urlStrava(f.get("strava")), instagram: pseudoInstagram(f.get("instagram")) };
@@ -240,17 +244,22 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
               <span><b>{prenomDe(maFiche.nom)} {maFiche.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</b><em>✓ fiche liée à ton compte · voir ma fiche →</em></span>
             </a>
             <div class="mf-cols"><div>
+            {!majeur ? (
+              <div class="mf-profil">
+                <p class="petit">🔒 Pour les nageurs mineurs, la fiche n'est pas personnalisable : pas de photo, de bio ni de liens vers les réseaux sociaux. Ce sera possible à tes 18 ans.</p>
+                {profil?.photo || profil?.bio || profil?.strava || profil?.instagram ? <form method="post"><input type="hidden" name="action" value="profil-effacer" /><button class="lien-discret" type="submit">Effacer les anciennes infos de profil (non affichées)</button></form> : null}
+              </div>
+            ) : (<>
             <form method="post" enctype="multipart/form-data" class="mf-profil">
               <input type="hidden" name="action" value="profil" />
-              {majeur ? (
-                <label>Photo de profil<input type="file" name="photo" accept="image/*" class="mf-fichier" /><small>Carrée de préférence ; recadrée automatiquement, données de localisation supprimées.</small></label>
-              ) : <p class="petit">📷 La photo de profil sera disponible à tes 18 ans.</p>}
+              <label>Photo de profil<input type="file" name="photo" accept="image/*" class="mf-fichier" /><small>Carrée de préférence ; recadrée automatiquement, données de localisation supprimées.</small></label>
               <label>Bio <span class="compteur" data-compteur>{[...(profil?.bio ?? "")].length}/140</span><textarea name="bio" rows="2" maxlength="140" placeholder="Ex. : Brasseur depuis 2009, objectif 50 Bra. sous les 40 s">{profil?.bio ?? ""}</textarea></label>
               <label>Strava<input name="strava" value={profil?.strava ?? ""} placeholder="strava.app.link/… (Partager mon profil dans l'appli)" /></label>
               <label>Instagram<input name="instagram" value={profil?.instagram ? `@${profil.instagram}` : ""} placeholder="@ton.pseudo" /></label>
               <button class="bouton bouton--soleil" type="submit">Enregistrer</button>
             </form>
             {profil?.photo ? <form method="post"><input type="hidden" name="action" value="photo-suppr" /><button class="lien-discret" type="submit">Supprimer ma photo</button></form> : null}
+            </>)}
             </div>
             <div class="mf-reglages">
               <h3>Visibilité de ma fiche</h3>
