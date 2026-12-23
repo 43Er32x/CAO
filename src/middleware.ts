@@ -3,6 +3,7 @@ import { compteCourant, facteurs } from "./lib/auth.mjs";
 import { roleConsole } from "./lib/console.mjs";
 // Charge dès le démarrage la vérification des échéances de paiement (toutes les 10 min)
 import "./lib/notifs-dossier.mjs";
+import "./lib/notifs-boutique.mjs";
 
 /**
  * Version anglaise : /en/... rend la même page avec Astro.locals.langue = "en" (réécriture interne),

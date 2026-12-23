@@ -6,6 +6,7 @@ import VisuelProduit from "../../components/VisuelProduit.astro";
 import { db } from "../../lib/db.mjs";
 import { CATEGORIES, euros, etatStock, STATUTS_COMMANDE } from "../../lib/boutique.mjs";
 import { compteCourant } from "../../lib/auth.mjs";
+import { echeanceCommande } from "../../lib/notifs-boutique.mjs";
 import { MODE_DEMO } from "../../lib/inscriptions.mjs";
 import { CLUB } from "../../data/club";
 import { langueDe, traducteur, localeDe } from "../../lib/i18n";
@@ -39,7 +40,7 @@ const erreur = Astro.url.searchParams.get("erreur")?.slice(0, 200) ?? "";
 // Commandes en cours du compte connecté (non retirées, non annulées) : bandeau en haut de la boutique
 const moi = compteCourant(Astro.cookies);
 const enCours = moi ? db.prepare(`SELECT c.reference, c.statut, c.total, c.paiement, (SELECT GROUP_CONCAT(quantite || ' × ' || nom || COALESCE(' (' || taille || ')', ''), ', ') FROM lignes_commande WHERE commande_id = c.id) AS resume
-  FROM commandes c WHERE c.compte_id = ? AND c.statut IN ('a_payer','payee','prete') ORDER BY CASE c.statut WHEN 'prete' THEN 0 WHEN 'a_payer' THEN 1 ELSE 2 END, c.cree_le DESC`).all(moi.id) as any[] : [];
+  , c.cree_le FROM commandes c WHERE c.compte_id = ? AND c.statut IN ('a_payer','payee','prete') ORDER BY CASE c.statut WHEN 'prete' THEN 0 WHEN 'a_payer' THEN 1 ELSE 2 END, c.cree_le DESC`).all(moi.id) as any[] : [];
 const etiquette = (c: any) => c.statut === "prete" ? t("📦 Prête : montre ton QR code à la permanence", "📦 Ready: show your QR code at the office")
   : c.statut === "payee" ? t("⏳ Payée · en attente de réassort", "⏳ Paid · waiting for restock")
   : c.paiement === "permanence" ? t("💶 À régler au retrait", "💶 Pay on collection") : t("💳 À régler", "💳 Payment due");
@@ -57,7 +58,7 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
               <li class={`mescmd--${c.statut}`}>
                 <a href={`/boutique/commande/${c.reference}`}>
                   <span class="mescmd__st">{etiquette(c)}</span>
-                  <span class="mescmd__det"><b class="chrono">{c.reference}</b> · {c.resume} · {prix(c.total)}</span>
+                  <span class="mescmd__det"><b class="chrono">{c.reference}</b> · {c.resume} · {prix(c.total)}{c.statut === "a_payer" ? t(` · réservé jusqu'au ${echeanceCommande(c).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" })}`, ` · reserved until ${echeanceCommande(c).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Europe/Paris" })}`) : ""}</span>
                   <span class="mescmd__go">{c.statut === "prete" ? t("Voir le QR →", "Show QR →") : c.statut === "a_payer" && c.paiement !== "permanence" ? t("Payer →", "Pay →") : t("Détails →", "Details →")}</span>
                 </a>
               </li>
