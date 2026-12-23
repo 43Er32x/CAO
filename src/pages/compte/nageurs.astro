@@ -5,7 +5,7 @@ import Abonnement from "../../components/Abonnement.astro";
 import MesMessages from "../../components/MesMessages.astro";
 import { repondreMembre } from "../../lib/contact.mjs";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
-import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs, confirmationRequise, codeVerifEmail, confirmerEmail } from "../../lib/auth.mjs";
+import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs, confirmationRequise, codeVerifEmail, confirmerEmail, verifierTotp, utiliserCodeSecours } from "../../lib/auth.mjs";
 import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
 import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
 import { liaisonsDuCompte, qrDemande, demanderMaFiche, profilDe, majProfil, urlStrava, pseudoInstagram, bioPropre, ageDe } from "../../lib/liaisons.mjs";
@@ -104,9 +104,11 @@ if (Astro.request.method === "POST") {
     else if (confirmerEmail(compte.id, f.get("code"))) { message = "Adresse e-mail vérifiée ✓"; (compte as any).email_verifie = 1; }
     else erreur = "Code incorrect ou expiré.";
   } else if (action === "supprimer-compte") {
-    // Action irréversible : identité confirmée (second facteur) et confirmation écrite
-    if (String(f.get("confirmer") ?? "").trim().toUpperCase() !== "SUPPRIMER") { erreur = "Tape SUPPRIMER pour confirmer la suppression."; }
-    else if (confirmationRequise(Astro.cookies, compte.id)) { erreur = "Confirme d'abord ton identité dans Sécurité (passkey ou code), puis reviens supprimer ton compte."; }
+    // Action irréversible : second facteur exigé (passkey juste avant, code d'appli ou code de secours)
+    const codeMfa = String(f.get("code") ?? "").trim(), typeMfa = String(f.get("type") ?? "");
+    const mfaOk = !secu.mfa || !confirmationRequise(Astro.cookies, compte.id)
+      || (!tropDEssais(`suppr-mfa:${compte.id}`, 6) && !!codeMfa && (typeMfa === "secours" ? utiliserCodeSecours(compte.id, codeMfa) : verifierTotp(compte.id, codeMfa)));
+    if (!mfaOk) { erreur = "Suppression refusée : confirme avec ta passkey, ton code d'appli ou un code de secours."; }
     else {
     fermerSession(Astro.cookies);
     db.prepare("DELETE FROM comptes WHERE id = ?").run(compte.id);
@@ -378,7 +380,25 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
           <a class="tuile-c" href="/compte/securite"><b>🔐 Sécurité</b><span>{secu.passkeys ? `${secu.passkeys} passkey${secu.passkeys > 1 ? "s" : ""}` : secu.totp ? "Appli d'authentification" : "Passkeys, comptes reliés"}{secu.identites ? ` · ${secu.identites} compte${secu.identites > 1 ? "s" : ""} relié${secu.identites > 1 ? "s" : ""}` : ""}</span></a>
         </div>
         <form method="post" action="/compte/deconnexion"><button class="bouton bouton--contour" type="submit">Se déconnecter</button></form>
-        <details class="danger"><summary>Supprimer mon compte</summary><form method="post" class="suppr-f"><input type="hidden" name="action" value="supprimer-compte" /><p>Ton compte, ta liste de suivi et la liaison de ta fiche seront effacés immédiatement.{secu.mfa ? " Il faut d'abord confirmer ton identité dans Sécurité." : ""}</p><label>Tape <b>SUPPRIMER</b> pour confirmer<input name="confirmer" autocomplete="off" required /></label><button class="bouton bouton--contour" type="submit">Supprimer définitivement</button></form></details>
+        <details class="danger"><summary>Supprimer mon compte</summary>
+          <div class="suppr-f">
+            <p>Ton compte, ta liste de suivi et la liaison de ta fiche seront effacés immédiatement. {secu.mfa ? "Confirme avec ton second facteur :" : ""}</p>
+            {secu.passkeys ? (
+              <form method="post" id="suppr-passkey"><input type="hidden" name="action" value="supprimer-compte" /><button class="bouton bouton--contour bouton-danger" type="button" data-suppr-passkey>🔑 Confirmer avec ma passkey et supprimer</button></form>
+            ) : null}
+            {secu.totp ? (
+              <form method="post" class="suppr-code" data-confirmer-suppr><input type="hidden" name="action" value="supprimer-compte" /><input type="hidden" name="type" value="totp" /><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="Code de l'appli" required /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer</button></form>
+            ) : null}
+            {secu.mfa ? (
+              <details class="suppr-secours"><summary>Utiliser un code de secours</summary>
+                <form method="post" class="suppr-code" data-confirmer-suppr><input type="hidden" name="action" value="supprimer-compte" /><input type="hidden" name="type" value="secours" /><input name="code" autocomplete="off" placeholder="xxxx-xxxx" required /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer</button></form>
+              </details>
+            ) : (
+              <form method="post" data-confirmer-suppr><input type="hidden" name="action" value="supprimer-compte" /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer définitivement</button></form>
+            )}
+            <p class="erreur" role="alert" id="suppr-erreur" hidden></p>
+          </div>
+        </details>
       </div>
       </div>
       </div>
@@ -401,7 +421,10 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
   .verif-ok { color: #3ddc84; font-size: .8rem; font-weight: 700; margin-left: .4rem; } .verif-non { color: var(--corail); font-size: .8rem; font-weight: 700; margin-left: .4rem; }
   .verif-bloc { display: grid; gap: .7rem; margin: 0 0 1.5rem; padding: 1rem 1.1rem; border: 1px dashed var(--trait-hex); border-radius: 6px; max-width: 40rem; } .verif-bloc p { margin: 0; color: var(--doux); font-size: .9rem; }
   .verif-f { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; } .verif-code { display: flex; gap: .5rem; } .verif-code input { width: 8rem; font: 1rem var(--chrono); padding: .55rem .7rem; background: var(--nuit, #06080c); color: var(--fort); border: 1px solid var(--trait); }
-  .suppr-f { display: grid; gap: .6rem; max-width: 26rem; margin-top: .6rem; } .suppr-f label { display: grid; gap: .3rem; font-size: .85rem; } .suppr-f input { padding: .55rem .7rem; background: var(--nuit, #06080c); color: var(--fort); border: 1px solid var(--trait); font: inherit; }
+  .suppr-f { display: grid; gap: .7rem; max-width: 28rem; margin-top: .7rem; } .suppr-f p { margin: 0; color: var(--doux); font-size: .9rem; }
+  .suppr-code { display: flex; gap: .5rem; flex-wrap: wrap; } .suppr-code input:not([type="hidden"]) { flex: 1 1 9rem; padding: .55rem .7rem; background: var(--nuit, #06080c); color: var(--fort); border: 1px solid var(--trait); font: 1rem var(--chrono); }
+  .suppr-secours summary { cursor: pointer; color: var(--doux); font-size: .85rem; margin-bottom: .5rem; }
+  .bouton-danger { color: #ff8a8a !important; border-color: rgba(255,90,90,.5) !important; }
   .esp { padding-top: 2.5rem; }
   .mes > * { min-width: 0; }
   @media (max-width: 900px) { .mes { grid-template-columns: minmax(0, 1fr) !important; } }
@@ -554,6 +577,19 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
     .esp-contenu > .panneau { padding: 1.1rem; }
   }
 </style>
+<script>
+  // Suppression du compte : passkey présentée juste avant (session déverrouillée), puis envoi
+  import { deverrouillerAvecPasskey } from "../../scripts/passkey";
+  const avertir = () => confirm("Supprimer définitivement ton compte ? Cette action est irréversible.");
+  document.querySelectorAll<HTMLFormElement>("[data-confirmer-suppr]").forEach((f) => f.addEventListener("submit", (e) => { if (!avertir()) e.preventDefault(); }));
+  document.querySelector<HTMLButtonElement>("[data-suppr-passkey]")?.addEventListener("click", async (e) => {
+    const b = e.currentTarget as HTMLButtonElement, err = document.getElementById("suppr-erreur")!;
+    if (!avertir()) return;
+    b.disabled = true; err.hidden = true;
+    try { await deverrouillerAvecPasskey(); (document.getElementById("suppr-passkey") as HTMLFormElement).submit(); }
+    catch (x: any) { err.textContent = x.message; err.hidden = false; b.disabled = false; }
+  });
+</script>
 <script>
   const zone = document.querySelector<HTMLTextAreaElement>('.mf-profil textarea[name="bio"]');
   const cpt = document.querySelector<HTMLElement>("[data-compteur]");
