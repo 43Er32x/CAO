@@ -43,11 +43,13 @@ const fr = (n: number) => n.toLocaleString(localeDe(langue));
 const classements = classementsClub() as any[];
 const clt = classements[0], cltAvant = classements.find((c) => c.saison === clt?.saison - 1);
 const rang = (n: number) => { if (langue !== "en") return n === 1 ? "1er" : `${n}e`; const d = n % 100; return `${n}${d >= 11 && d <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`; };
+// Depuis 2021, la FFN compte les compétiteurs de janvier à décembre (listes nominatives comparées aux nôtres) ; avant, de septembre à août
+const periode = (s: number) => (s >= 2021 ? String(s) : `${s - 1}-${String(s).slice(2)}`);
 const TITRES: Record<string, string> = { departement: "Essonne", region: "Île-de-France", national: "France" };
 const SOUS: Record<string, string> = { departement: t("Classement départemental", "County ranking"), region: t("Classement régional", "Regional ranking"), national: t("Classement national", "National ranking") };
 const evolution = (id: string) => {
   if (!cltAvant) return null;
-  const e = cltAvant[id].rang - clt[id].rang, n = Math.abs(e), an = `${cltAvant.saison - 1}-${String(cltAvant.saison).slice(2)}`;
+  const e = cltAvant[id].rang - clt[id].rang, n = Math.abs(e), an = periode(cltAvant.saison);
   return e === 0 ? { c: "egal", x: t(`= même place qu'en ${an}`, `= same place as ${an}`) } : { c: e > 0 ? "plus" : "moins", x: `${e > 0 ? "▲" : "▼"} ${n} ${t(`place${n > 1 ? "s" : ""} ${e > 0 ? "gagnée" : "perdue"}${n > 1 ? "s" : ""} depuis ${an}`, `place${n > 1 ? "s" : ""} ${e > 0 ? "up" : "down"} on ${an}`)}` };
 };
 const nbPlus = saisonsMed.length - 8;
@@ -67,7 +69,7 @@ Astro.response.headers.set("Cache-Control", "no-cache");
       {clt ? (
         <section class="clt" id="classement">
           <h2>{t("Le classement du club.", "The club's ranking.")}</h2>
-          <p class="intro">{t("Classement National des Clubs de la FFN, natation course, saison", "FFN National Club Rankings, competitive swimming,")} {clt.saison - 1}-{clt.saison}{clt.definitif ? "" : t(" (résultats provisoires)", " season (provisional results)")}.</p>
+          <p class="intro">{t("Classement National des Clubs de la FFN, natation course,", "FFN National Club Rankings, competitive swimming,")} {periode(clt.saison)}{clt.definitif ? "" : t(" (résultats provisoires)", " (provisional results)")}.</p>
           <div class="clt__tuiles">
             {NIVEAUX.map((n, i) => { const e = evolution(n.id); return (
               <a class="clt__t" href={urlClassement(clt.saison, n.zone)} target="_blank" rel="noopener" data-reveler style={`--i:${i}`}>
@@ -79,14 +81,14 @@ Astro.response.headers.set("Cache-Control", "no-cache");
               </a>
             ); })}
           </div>
-          <p class="clt__detail"><b>{fr(clt.points)} points</b> {t("marqués par", "scored by")} <b>{fr(clt.competiteurs)} {t("compétiteurs", "competitors")}</b>{t(" : ", ": ")}{fr(clt.pts_nageurs)} {t("pour les performances des nageurs", "for swimmers' performances")}, {fr(clt.pts_club)} {t("au Trophée Élite", "in the Elite Trophy")}, {fr(clt.pts_equipe)} {t("aux interclubs", "in team championships")}.</p>
+          <p class="clt__detail"><b>{fr(clt.points)} points</b> {t("marqués par", "scored by")} <b>{fr(clt.competiteurs)} {t("compétiteurs", "competitors")}</b>{t(" : ", ": ")}{fr(clt.pts_nageurs)} {t("pour les performances des nageurs", "for swimmers' performances")}, {fr(clt.pts_club)} {t("au Trophée Élite", "in the Elite Trophy")}, {fr(clt.pts_equipe)} {t("aux interclubs", "in team championships")}.{clt.saison >= 2021 ? t(` La FFN compte les nageurs de janvier à décembre ${clt.saison} ; ailleurs sur le site, une saison commence en septembre.`, ` The FFN counts swimmers from January to December ${clt.saison}; elsewhere on this site, a season starts in September.`) : ""}</p>
           {classements.length > 1 ? (
             <details class="clt__histo">
-              <summary>{t(`Voir les ${classements.length} saisons`, `Show all ${classements.length} seasons`)}</summary>
-              <div class="clt__defile" tabindex="0" role="region" aria-label={t("Classement du club par saison", "Club ranking by season")}>
+              <summary>{t(`Voir les ${classements.length} classements`, `Show all ${classements.length} rankings`)}</summary>
+              <div class="clt__defile" tabindex="0" role="region" aria-label={t("Classement du club par période", "Club ranking by period")}>
                 <table>
-                  <thead><tr><th scope="col">{t("Saison", "Season")}</th>{NIVEAUX.map((n) => <th scope="col">{TITRES[n.id]}</th>)}<th scope="col">Points</th><th scope="col">{t("Compétiteurs", "Competitors")}</th></tr></thead>
-                  <tbody>{classements.map((c) => <tr><th scope="row">{c.saison - 1}-{String(c.saison).slice(2)}</th>{NIVEAUX.map((n) => <td><b>{rang(c[n.id].rang)}</b> <small>/ {fr(c[n.id].clubs)}</small></td>)}<td>{fr(c.points)}</td><td>{fr(c.competiteurs)}</td></tr>)}</tbody>
+                  <thead><tr><th scope="col">{t("Période", "Period")}</th>{NIVEAUX.map((n) => <th scope="col">{TITRES[n.id]}</th>)}<th scope="col">Points</th><th scope="col">{t("Compétiteurs", "Competitors")}</th></tr></thead>
+                  <tbody>{classements.map((c) => <tr><th scope="row">{periode(c.saison)}</th>{NIVEAUX.map((n) => <td><b>{rang(c[n.id].rang)}</b> <small>/ {fr(c[n.id].clubs)}</small></td>)}<td>{fr(c.points)}</td><td>{fr(c.competiteurs)}</td></tr>)}</tbody>
                 </table>
               </div>
             </details>
