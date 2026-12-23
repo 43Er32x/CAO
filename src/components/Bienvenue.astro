@@ -4,20 +4,21 @@ import { langueDe, traducteur } from "../lib/i18n";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const etapes = [
-  { cibles: ["#menu", ".appli-barre"], m: { cibles: [".appli-barre"] }, emoji: "🧭", titre: t("Le menu", "The menu"), texte: t("Tout le club en un clic : activités, inscriptions, histoire du club, nageurs et compétition. Sur téléphone, la barre en bas fonctionne comme une appli.", "The whole club in one click: activities, registration, club history, swimmers and competition. On a phone, the bottom bar works like an app.") },
-  { cibles: ["#menu a[href$='/nageurs']", ".appli-barre a[href$='/nageurs']"], emoji: "🏊", titre: t("Les nageurs et leurs temps", "Swimmers and their times"), texte: t("Chaque nageur du club a sa fiche : temps FFN mis à jour chaque matin, courbe de progression, records personnels et badges. Tu peux aussi comparer deux nageurs.", "Every club swimmer has a page: FFN times updated every morning, progress chart, personal bests and badges. You can also compare two swimmers.") },
-  { cibles: ["#menu a[href$='/competition']", ".appli-barre a[href$='/competition']"], emoji: "🏆", titre: t("La compétition", "Competition"), texte: t("Le calendrier des compétitions, les résultats du club et les records du CAO, bassin 25 m et 50 m.", "Meet calendar, club results and CAO records, 25 m and 50 m pools.") },
+  { cibles: ["#menu", ".appli-barre"], m: { cibles: [".appli-barre"] }, emoji: "🧭", titre: t("Le menu", "The menu"), texte: t("Tout le club en un clic : activités, inscriptions, histoire du club, nageurs et compétition. Les icônes à droite mènent au contact, à la boutique et aux notifications. Sur téléphone, la barre en bas fonctionne comme une appli.", "The whole club in one click: activities, registration, club history, swimmers and competition. The icons on the right lead to contact, shop and notifications. On a phone, the bottom bar works like an app.") },
+  { cibles: ["#menu a[href$='/nageurs']", ".appli-barre a[href$='/nageurs']"], emoji: "🏊", titre: t("Les nageurs et leurs temps", "Swimmers and their times"), texte: t("Cherche n'importe quel nageur du club par son nom. Sur sa fiche : meilleurs temps en bassin de 25 m et 50 m, courbe de progression, points FFN, badges, et un comparateur pour se mesurer à un autre nageur. Les résultats arrivent de la FFN chaque matin vers 6 h.", "Look up any club swimmer by name. On their page: best times in 25 m and 50 m pools, progress chart, FFN points, badges, and a comparison tool. Results come from the FFN every morning around 6 am."), illu: "fiche" },
+  { cibles: ["#menu a[href$='/competition']", ".appli-barre a[href$='/competition']"], emoji: "🏆", titre: t("La compétition", "Competition"), texte: t("Le calendrier des compétitions de la saison, les résultats du club week-end après week-end et le tableau des records du CAO par catégorie d'âge, en bassin de 25 m et de 50 m.", "The season's meet calendar, club results weekend after weekend, and the CAO records table by age group, in 25 m and 50 m pools.") },
   { seulMobile: true, cibles: [], m: { feuille: true, cibles: [".appli-tuiles"] }, emoji: "☰", titre: t("Le bouton Menu", "The Menu button"), texte: t("Il ouvre toutes les autres rubriques : activités, inscriptions, histoire du club, records, calendrier, boutique, contact… et ton espace quand tu es connecté.", "It opens every other section: activities, registration, club history, records, calendar, shop, contact… and your space when signed in.") },
-  { cibles: ["#menu a[href$='/inscriptions']"], m: { feuille: true, cibles: [".appli-tuiles a[href$='/inscriptions']"] }, emoji: "📝", titre: t("S'inscrire en ligne", "Register online"), texte: t("L'inscription se fait entièrement en ligne : choix du créneau, documents, paiement. Plus de dossier papier.", "Registration is fully online: pick a slot, upload documents, pay. No more paper forms.") },
-  { cibles: [".nav__boutique"], m: { feuille: true, cibles: [".appli-tuiles a[href$='/boutique']"] }, emoji: "🛍️", titre: t("La boutique du club", "The club shop"), texte: t("Bonnets, maillots, tenues aux couleurs du CAO : tu commandes en ligne et tu récupères ta commande au club.", "Caps, swimsuits and CAO kit: order online and pick it up at the club.") },
-  { cibles: ["[data-espace]", ".nav__compte"], m: { feuille: true, cibles: [".appli-espace", ".appli-feuille__ctas"] }, emoji: "👤", titre: t("Ton espace", "Your space"), texte: t("Connecte-toi avec Google, Apple ou une passkey, puis relie la fiche de ton nageur : inscriptions, factures, messages et réglages au même endroit.", "Sign in with Google, Apple or a passkey, then link your swimmer: registrations, invoices, messages and settings in one place.") },
-  { cibles: ["#menu [data-cloche]", ".appli-barre [data-cloche]"], emoji: "🔔", titre: t("Les notifications", "Notifications"), texte: t("Nouveau résultat, nouveau record, message d'un entraîneur, convocation : tu es prévenu ici, et sur ton téléphone si tu actives les notifications.", "New result, new record, coach message, meet call-up: you're told here, and on your phone if you turn on notifications.") },
-  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='/ma-fiche']"] }, emoji: "🎯", titre: t("Objectifs personnels", "Personal goals"), texte: t("Sur sa fiche, le nageur (ou ses parents) se fixe un temps à battre. Une jauge montre ce qu'il reste à gagner, et une notification arrive quand l'objectif tombe en compétition.", "On their page, the swimmer (or their parents) sets a target time. A gauge shows how far there is to go, and a notification arrives when the goal is beaten at a meet.") },
-  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#agenda']"] }, emoji: "🏁", titre: t("Convocations aux compétitions", "Meet call-ups"), texte: t("Les entraîneurs convoquent les nageurs depuis la console. La famille répond « présent » ou « absent » en un clic, avec un petit mot, et reçoit un rappel la veille.", "Coaches call up swimmers from the console. The family answers “present” or “absent” in one click, with a note, and gets a reminder the day before.") },
-  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#agenda']"] }, emoji: "📅", titre: t("L'agenda du nageur", "The swimmer's calendar"), texte: t("Dans Mon espace → Agenda : toutes les compétitions du nageur et ses qualifications FFN. Abonne-toi depuis ton iPhone ou Google Agenda pour qu'elles s'ajoutent toutes seules.", "In My space → Calendar: all the swimmer's meets and FFN qualifications. Subscribe from your iPhone or Google Calendar so they appear automatically.") },
-  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#messages']"] }, emoji: "💬", titre: t("Messages des entraîneurs", "Coach messages"), texte: t("Les entraîneurs écrivent à un nageur ou à tout un groupe, et tu réponds directement depuis Mon espace → Messages.", "Coaches write to one swimmer or a whole group, and you reply right from My space → Messages.") },
-  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#compte']"] }, emoji: "🔐", titre: t("Un compte bien protégé", "A well-protected account"), texte: t("Passkey, application d'authentification et codes de secours : active la double authentification dans Mon espace → Sécurité.", "Passkey, authenticator app and backup codes: turn on two-step sign-in in My space → Security.") },
-  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#compte']"] }, emoji: "🎄", titre: t("Le site se met aux couleurs des fêtes", "Holiday themes"), texte: t("Noël, Halloween, l'été… le site change de couleurs selon la saison. Tu n'aimes pas ? Désactive les thèmes dans Mon espace → Compte → Préférences.", "Christmas, Halloween, summer… the site changes colours with the seasons. Not your thing? Turn themes off in My space → Account → Preferences.") },
+  { cibles: ["#menu a[href$='/inscriptions']"], m: { feuille: true, cibles: [".appli-tuiles a[href$='/inscriptions']"] }, emoji: "📝", titre: t("S'inscrire en ligne", "Register online"), texte: t("Tout se fait en ligne, sans dossier papier :", "Everything happens online, no paper forms:"), illu: "inscription" },
+  { cibles: [".nav__boutique"], m: { feuille: true, cibles: [".appli-tuiles a[href$='/boutique']"] }, emoji: "🛍️", titre: t("La boutique du club", "The club shop"), texte: t("Bonnets, maillots, tenues aux couleurs du CAO. Tu choisis ta taille, tu paies en ligne, puis tu récupères la commande au club. Le suivi de chaque commande est dans Mon espace → Commandes.", "Caps, swimsuits and CAO kit. Pick your size, pay online, then collect your order at the club. Track every order in My space → Orders.") },
+  { cibles: ["[data-espace]", ".nav__compte"], m: { feuille: true, cibles: [".appli-espace", ".appli-feuille__ctas"] }, emoji: "👤", titre: t("Créer ton compte", "Create your account"), texte: t("Clique sur « Mon espace » : un compte se crée en quelques secondes, sans mot de passe à retenir si tu veux.", "Click “My space”: an account takes a few seconds, with no password to remember if you like."), illu: "connexion" },
+  { emoji: "🏠", titre: t("Voici ton espace une fois connecté", "Your space once signed in"), texte: t("Tout ce qui concerne ta famille est rangé dans des onglets. Les pastilles signalent ce qui attend une action de ta part.", "Everything about your family is sorted into tabs. Badges flag what needs your attention."), illu: "espace" },
+  { emoji: "🗂️", titre: t("Les onglets de Mon espace", "The tabs in My space"), texte: t("À quoi sert chaque onglet :", "What each tab is for:"), illu: "onglets" },
+  { cibles: ["#menu [data-cloche]", ".appli-barre [data-cloche]"], emoji: "🔔", titre: t("Les notifications", "Notifications"), texte: t("La cloche rassemble tout ce qui est nouveau : résultats et records, messages d'un entraîneur, convocations, suivi de tes inscriptions et commandes. Un point rouge apparaît quand il y a du nouveau.", "The bell gathers everything new: results and records, coach messages, call-ups, updates on your registrations and orders. A red dot shows when there's something new.") },
+  { emoji: "⚙️", titre: t("Configurer tes notifications", "Set up your notifications"), texte: t("Pour être prévenu directement sur ton téléphone ou ton ordinateur :", "To be notified right on your phone or computer:"), illu: "notifs" },
+  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#agenda']"] }, emoji: "🏁", titre: t("Convocations aux compétitions", "Meet call-ups"), texte: t("L'entraîneur convoque le nageur depuis la console du club. Tu reçois une notification avec la date, la piscine, l'heure de rendez-vous et les épreuves. Tu réponds « Présent » ou « Absent » en un clic, avec un petit mot si besoin, et un rappel arrive la veille à partir de 17 h.", "The coach calls up the swimmer from the club console. You get a notification with the date, pool, meeting time and events. Answer “Present” or “Absent” in one click, with a note if needed, and a reminder arrives the day before from 5 pm.") },
+  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#agenda']"] }, emoji: "📅", titre: t("L'agenda du nageur", "The swimmer's calendar"), texte: t("Mon espace → Agenda regroupe les compétitions où le nageur est convoqué et les championnats où il est qualifié d'après la FFN. Le bouton « S'abonner » l'ajoute à l'agenda de ton iPhone, à Google Agenda ou à Outlook : les compétitions apparaissent et se mettent à jour toutes seules.", "My space → Calendar lists the meets the swimmer is called up for and the championships they qualified for according to the FFN. The “Subscribe” button adds it to your iPhone calendar, Google Calendar or Outlook: meets appear and update automatically.") },
+  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#messages']"] }, emoji: "💬", titre: t("Messages des entraîneurs", "Coach messages"), texte: t("Les entraîneurs écrivent à un nageur en particulier ou à tout un groupe (une info d'entraînement, un changement d'horaire…). Tu lis et tu réponds dans Mon espace → Messages ; l'entraîneur voit ta réponse dans sa console.", "Coaches write to one swimmer or a whole group (a training note, a schedule change…). Read and reply in My space → Messages; the coach sees your answer in their console.") },
+  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#compte']"] }, emoji: "🔐", titre: t("Un compte bien protégé", "A well-protected account"), texte: t("Dans Mon espace → Compte → Sécurité : ajoute une passkey (connexion avec ton empreinte ou ton visage), active la double authentification avec une appli comme Google Authenticator, et garde tes codes de secours en lieu sûr. Ils sont aussi demandés pour supprimer le compte.", "In My space → Account → Security: add a passkey (sign in with your fingerprint or face), turn on two-step sign-in with an app like Google Authenticator, and keep your backup codes safe. They're also required to delete the account.") },
   { fin: true, emoji: "🌊", titre: t("À toi de jouer !", "Over to you!"), texte: t("Tu peux revoir cette visite à tout moment avec le lien « Visite guidée » en bas de chaque page.", "You can replay this tour anytime with the “Guided tour” link at the bottom of every page.") },
 ];
 const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "Back"), passer: t("Passer la visite", "Skip the tour"), terminer: t("Terminer", "Finish"), nouveau: t("Nouveau", "New"), sur: t("sur", "of") };
@@ -31,7 +32,7 @@ const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "B
     <ul class="guide-accueil__points">
       <li><span aria-hidden="true">🏊</span>{t("Les temps FFN de tous les nageurs, chaque matin", "FFN times for every swimmer, every morning")}</li>
       <li><span aria-hidden="true">📝</span>{t("Inscription, paiement et boutique en ligne", "Online registration, payment and shop")}</li>
-      <li><span aria-hidden="true">🎯</span>{t("Nouveau : objectifs, agenda et convocations", "New: goals, calendar and call-ups")}</li>
+      <li><span aria-hidden="true">🎯</span>{t("Nouveau : convocations, agenda et messages des entraîneurs", "New: call-ups, calendar and coach messages")}</li>
     </ul>
     <div class="guide-accueil__act">
       <button type="button" class="bouton bouton--soleil" data-guide-go>{t("Faire la visite", "Take the tour")} <span class="fleche">→</span></button>
@@ -39,6 +40,74 @@ const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "B
     </div>
   </div>
 </dialog>
+<template data-illu="fiche">
+  <div class="gi gi-fiche">
+    <div class="gi-ligne"><span class="gi-av">L</span><span class="gi-nom"><b>Léa M.</b><small>{t("2012 · Benjamine · CAO depuis 2019", "2012 · U13 · CAO since 2019")}</small></span><span class="gi-pts">1 024 <small>pts</small></span></div>
+    <svg viewBox="0 0 200 44" class="gi-courbe" aria-hidden="true"><polyline points="0,38 30,34 60,35 90,26 120,22 150,15 175,12 200,6" /><circle cx="200" cy="6" r="3" /></svg>
+    <ul class="gi-temps">
+      <li><span>50 NL · 25 m</span><b>31.42</b><em>RP</em></li>
+      <li><span>100 Dos · 25 m</span><b>1:12.08</b></li>
+      <li><span>200 4N · 50 m</span><b>2:48.71</b><em>RP</em></li>
+    </ul>
+  </div>
+</template>
+<template data-illu="inscription">
+  <ol class="gi gi-etapes">
+    <li><b>{t("Choisis l'activité et le créneau", "Pick the activity and slot")}</b><span>{t("École de natation, compétition, artistique, water-polo, adultes… selon l'âge et le niveau.", "Swim school, competition, artistic, water polo, adults… by age and level.")}</span></li>
+    <li><b>{t("Complète le dossier", "Fill in the form")}</b><span>{t("Coordonnées, autorisations, et dépôt des documents (photo, certificat ou questionnaire de santé).", "Contact details, consents, and documents (photo, medical certificate or health form).")}</span></li>
+    <li><b>{t("Paye en ligne", "Pay online")}</b><span>{t("Par carte, en une ou plusieurs fois. Tu suis ensuite chaque étape (validation du niveau, liste d'attente…) dans Mon espace.", "By card, in one or several instalments. Then follow each step (level check, waiting list…) in My space.")}</span></li>
+  </ol>
+</template>
+<template data-illu="connexion">
+  <div class="gi gi-cnx">
+    <span class="gi-btn"><b>G</b> {t("Continuer avec Google", "Continue with Google")}</span>
+    <span class="gi-btn"><b>🍎</b> {t("Continuer avec Apple", "Continue with Apple")}</span>
+    <span class="gi-btn"><b>🔑</b> {t("Avec une passkey", "With a passkey")}</span>
+    <span class="gi-btn"><b>✉️</b> {t("Avec mon e-mail", "With my e-mail")}</span>
+  </div>
+  <ol class="gi gi-etapes gi-etapes--court">
+    <li><b>{t("Relie ta fiche nageur", "Link your swimmer")}</b><span>{t("Onglet Ma fiche : cherche ton nom et clique « C'est moi ».", "Ma fiche tab: search your name and click “That's me”.")}</span></li>
+    <li><b>{t("Montre le QR code", "Show the QR code")}</b><span>{t("Ton entraîneur le scanne à l'entraînement : ta fiche est validée. Les parents peuvent suivre leurs enfants depuis l'onglet Suivis.", "Your coach scans it at training and your profile is confirmed. Parents can follow their children from the Following tab.")}</span></li>
+  </ol>
+</template>
+<template data-illu="espace">
+  <div class="gi gi-espace">
+    <div class="gi-esp-tete"><span class="gi-av">L</span><b>{t("Mon espace", "My space")}</b><span class="gi-ok">✓ {t("fiche liée", "profile linked")}</span></div>
+    <div class="gi-onglets"><span class="on">🏊 {t("Ma fiche", "Profile")}</span><span>⭐ {t("Suivis", "Following")}</span><span>📝 {t("Inscrip.", "Reg.")} <i>1</i></span><span>🛍️ {t("Achats", "Orders")}</span><span>📅 {t("Agenda", "Calendar")} <i>1</i></span><span>💬 {t("Messages", "Messages")} <i>2</i></span><span>🔔 {t("Notifs", "Alerts")}</span><span>🤖 IA</span><span>⚙️ {t("Compte", "Account")}</span></div>
+    <div class="gi-tuiles">
+      <span><b>12</b>{t("records perso", "personal bests")}</span>
+      <span><b>18 janv.</b>{t("prochaine compét.", "next meet")}</span>
+      <span><b>1 024</b>{t("points FFN", "FFN points")}</span>
+    </div>
+    <div class="gi-convoc"><b>🏁 {t("Meeting d'hiver · Massy", "Winter meet · Massy")}</b><small>{t("RDV 8 h 15 · 50 NL, 100 Dos", "Meet 8:15 am · 50 Free, 100 Back")}</small><span class="gi-oui">{t("Présent", "Present")}</span><span class="gi-non">{t("Absent", "Absent")}</span></div>
+  </div>
+</template>
+<template data-illu="onglets">
+  <dl class="gi gi-liste">
+    <dt>🏊 {t("Ma fiche", "My profile")}</dt><dd>{t("Ta fiche FFN liée, tes temps et ta progression.", "Your linked FFN profile, times and progress.")}</dd>
+    <dt>⭐ {t("Suivis", "Following")}</dt><dd>{t("Les nageurs que tu suis (tes enfants, tes copains) et leurs nouveaux records.", "Swimmers you follow (your kids, friends) and their new records.")}</dd>
+    <dt>📝 {t("Inscriptions", "Registrations")}</dt><dd>{t("Tes dossiers, l'étape où ils en sont et ce qui reste à payer.", "Your files, their status and what's left to pay.")}</dd>
+    <dt>🛍️ {t("Commandes", "Orders")}</dt><dd>{t("Tes achats à la boutique et quand les récupérer.", "Your shop orders and when to collect them.")}</dd>
+    <dt>📅 {t("Agenda", "Calendar")}</dt><dd>{t("Convocations, qualifications et abonnement agenda.", "Call-ups, qualifications and calendar feed.")}</dd>
+    <dt>💬 {t("Messages", "Messages")}</dt><dd>{t("Les échanges avec le club et les entraîneurs.", "Conversations with the club and coaches.")}</dd>
+    <dt>🔔 {t("Notifications", "Notifications")}</dt><dd>{t("Ce que tu veux recevoir, et sur quel appareil.", "What you want to receive, and on which device.")}</dd>
+    <dt>🤖 {t("Assistant IA", "AI assistant")}</dt><dd>{t("Pose tes questions sur tes temps à ton assistant IA.", "Ask your AI assistant about your times.")}</dd>
+    <dt>⚙️ {t("Compte", "Account")}</dt><dd>{t("Sécurité, préférences, données personnelles.", "Security, preferences, personal data.")}</dd>
+  </dl>
+</template>
+<template data-illu="notifs">
+  <ol class="gi gi-etapes gi-etapes--court">
+    <li><b>{t("Ouvre Mon espace → 🔔 Notifications", "Open My space → 🔔 Notifications")}</b><span>{t("ou « ⚙️ Réglages » depuis la cloche.", "or “⚙️ Settings” from the bell.")}</span></li>
+    <li><b>{t("Coche ce qui t'intéresse", "Tick what interests you")}</b></li>
+  </ol>
+  <div class="gi gi-cases">
+    <span class="on">🏊 {t("Résultats du CAO", "CAO results")}</span><span class="on">🏆 {t("Records du club", "Club records")}</span><span class="on">⭐ {t("Mes nageurs suivis", "My followed swimmers")}</span><span class="on">📝 {t("Mes inscriptions", "My registrations")}</span><span>📦 {t("Mes commandes", "My orders")}</span><span>🛍 {t("Boutique", "Shop")}</span><span class="on">📣 {t("Vie du club", "Club life")}</span>
+  </div>
+  <ol class="gi gi-etapes gi-etapes--court" start="3">
+    <li><b>{t("Touche « 🔔 Activer les notifications »", "Tap “🔔 Turn on notifications”")}</b><span>{t("et accepte la demande du navigateur. À refaire sur chaque appareil ; tes choix suivent ton compte. Convocations, messages et rappels arrivent toujours.", "and accept the browser prompt. Repeat on each device; your choices follow your account. Call-ups, messages and reminders always come through.")}</span></li>
+  </ol>
+  <p class="gi-note">📱 {t("Sur iPhone : Partager → « Sur l'écran d'accueil », ouvre le site depuis l'icône, puis active les notifications.", "On iPhone: Share → “Add to Home Screen”, open the site from the icon, then turn on notifications.")}</p>
+</template>
 <div class="guide" data-guide hidden data-etapes={JSON.stringify(etapes)} data-libelles={JSON.stringify(libelles)}>
   <div class="guide__voile" data-guide-voile></div>
   <div class="guide__trou" data-guide-trou aria-hidden="true"></div>
@@ -46,6 +115,7 @@ const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "B
     <div class="guide__haut"><span class="guide__nouveau" data-guide-nouveau hidden></span><span class="guide__compte" data-guide-compte></span><button type="button" class="guide__x" data-guide-fermer aria-label={libelles.passer}>✕</button></div>
     <p class="guide__titre" id="guide-b-titre"><span data-guide-emoji aria-hidden="true"></span> <span data-guide-titre></span></p>
     <p class="guide__texte" id="guide-b-texte" data-guide-texte></p>
+    <div class="guide__illu" data-guide-illu hidden></div>
     <div class="guide__fin" data-guide-liens hidden>
       <a class="bouton bouton--soleil si-deconnecte" href="/inscription">{t("Je m'inscris", "Sign me up")}</a>
       <a class="bouton bouton--soleil si-deconnecte" href="/compte">{t("Créer mon espace", "Create my space")}</a>
@@ -105,6 +175,8 @@ const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "B
       var nv = q("[data-guide-nouveau]"); nv.hidden = !e.nouveau; nv.textContent = "✨ " + L.nouveau;
       q("[data-guide-compte]").textContent = (i + 1) + " " + L.sur + " " + etapes.length;
       q("[data-guide-liens]").hidden = !e.fin;
+      var il = q("[data-guide-illu]"); il.innerHTML = ""; var tp = e.illu && document.querySelector('template[data-illu="' + e.illu + '"]'); if (tp) il.appendChild(tp.content.cloneNode(true)); il.hidden = !tp; il.scrollTop = 0;
+      bulle.classList.toggle("guide__bulle--large", !!tp);
       q("[data-guide-prec]").hidden = i === 0;
       q("[data-guide-suiv]").textContent = e.fin ? L.terminer : L.suivant + " →";
       q("[data-guide-fermer2]").hidden = !!e.fin;
@@ -205,6 +277,59 @@ const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "B
   .guide__btn--sec { background: rgba(255, 255, 255, .1); color: #fff; }
   .guide__btn[hidden], .guide-lien[hidden] { display: none; }
   .guide__btn:focus-visible, .guide-lien:focus-visible, .guide__x:focus-visible { outline: 2px solid var(--soleil, #d4ff1e); outline-offset: 2px; }
+
+  .guide__bulle { max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+  .guide__bulle--large, .guide--centre .guide__bulle--large { width: min(94vw, 28rem); }
+  .guide__illu { margin-top: .75rem; }
+  .guide__illu[hidden] { display: none; }
+  .gi { margin: 0; font-size: .86rem; }
+  .gi-fiche, .gi-espace { background: #101c33; border: 1px solid rgba(255, 255, 255, .1); border-radius: .7rem; padding: .75rem; display: grid; gap: .6rem; }
+  .gi-ligne, .gi-esp-tete { display: flex; align-items: center; gap: .6rem; }
+  .gi-av { width: 2.1rem; height: 2.1rem; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #2b7bff, #7a5cff); font-weight: 800; flex: none; }
+  .gi-nom { display: grid; line-height: 1.2; }
+  .gi-nom small, .gi-pts small { color: var(--doux, #9fb0c8); font-size: .72rem; }
+  .gi-pts { margin-left: auto; font-weight: 800; color: var(--soleil, #d4ff1e); }
+  .gi-courbe { width: 100%; height: 44px; }
+  .gi-courbe polyline { fill: none; stroke: var(--soleil, #d4ff1e); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  .gi-courbe circle { fill: var(--soleil, #d4ff1e); }
+  .gi-temps { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
+  .gi-temps li { display: flex; gap: .5rem; align-items: center; padding: .35rem .5rem; background: rgba(255, 255, 255, .04); border-radius: .4rem; }
+  .gi-temps b { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .gi-temps em { font-style: normal; font-size: .65rem; font-weight: 800; background: var(--soleil, #d4ff1e); color: #000; padding: .05rem .3rem; border-radius: .25rem; }
+  .gi-etapes { list-style: none; counter-reset: gi var(--debut, 0); padding: 0; display: grid; gap: .5rem; }
+  .gi-etapes[start="3"] { --debut: 2; }
+  .gi-etapes li { counter-increment: gi; display: grid; grid-template-columns: 1.6rem 1fr; column-gap: .55rem; }
+  .gi-etapes li::before { content: counter(gi); grid-row: span 2; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center; background: var(--soleil, #d4ff1e); color: #000; font-weight: 800; font-size: .8rem; }
+  .gi-etapes li span { color: #c3cfe0; line-height: 1.4; }
+  .gi-etapes--court { margin-top: .7rem; }
+  .gi-cnx { display: grid; gap: .35rem; }
+  .gi-btn { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: .5rem; background: #fff; color: #111; font-weight: 700; }
+  .gi-btn b { width: 1.2rem; text-align: center; }
+  .gi-esp-tete b { font-size: 1rem; }
+  .gi-ok { margin-left: auto; font-size: .72rem; color: #5ee08a; }
+  .gi-onglets { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .gi-onglets span { font-size: .72rem; padding: .25rem .45rem; border-radius: 99px; background: rgba(255, 255, 255, .07); white-space: nowrap; }
+  .gi-onglets span.on { background: var(--soleil, #d4ff1e); color: #000; font-weight: 800; }
+  .gi-onglets i { font-style: normal; font-size: .62rem; background: #ff2a3d; color: #fff; border-radius: 99px; padding: 0 .3rem; margin-left: .1rem; }
+  .gi-tuiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; }
+  .gi-tuiles span { display: grid; padding: .45rem; border-radius: .45rem; background: rgba(255, 255, 255, .05); font-size: .7rem; color: var(--doux, #9fb0c8); }
+  .gi-tuiles b { font-size: .95rem; color: #fff; }
+  .gi-convoc { display: grid; grid-template-columns: 1fr auto auto; gap: .2rem .35rem; align-items: center; padding: .5rem; border-radius: .45rem; border-left: 3px solid var(--soleil, #d4ff1e); background: rgba(212, 255, 30, .06); }
+  .gi-convoc b { grid-column: 1; }
+  .gi-convoc small { grid-column: 1; grid-row: 2; color: var(--doux, #9fb0c8); }
+  .gi-oui, .gi-non { grid-row: 1 / span 2; font-size: .72rem; font-weight: 800; padding: .3rem .5rem; border-radius: .4rem; }
+  .gi-oui { background: #2ecc71; color: #04210f; }
+  .gi-non { background: rgba(255, 255, 255, .1); }
+  .gi-liste { display: grid; grid-template-columns: auto 1fr; gap: .35rem .7rem; }
+  .gi-liste dt { font-weight: 800; white-space: nowrap; }
+  .gi-liste dd { margin: 0; color: #c3cfe0; line-height: 1.35; }
+  .gi-cases { display: flex; flex-wrap: wrap; gap: .3rem; margin: .45rem 0 0 2.15rem; }
+  .gi-cases span { font-size: .74rem; padding: .25rem .5rem; border-radius: .4rem; border: 1px solid rgba(255, 255, 255, .18); }
+  .gi-cases span::before { content: "☐ "; }
+  .gi-cases span.on { border-color: var(--soleil, #d4ff1e); }
+  .gi-cases span.on::before { content: "☑ "; color: var(--soleil, #d4ff1e); }
+  .gi-note { margin: .7rem 0 0; padding: .5rem .6rem; border-radius: .45rem; background: rgba(43, 123, 255, .12); font-size: .8rem; line-height: 1.4; color: #c3cfe0; }
+  @media (max-width: 420px) { .gi-liste { grid-template-columns: 1fr; gap: 0; } .gi-liste dd { margin-bottom: .35rem; } }
   .pied__guide { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
   @keyframes guide-entree { from { transform: translateY(24px) scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
   @keyframes guide-bulle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
