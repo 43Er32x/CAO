@@ -5,6 +5,7 @@ import AppliMobile from "../components/AppliMobile.astro";
 import "../styles/global.css";
 import { CLUB } from "../data/club";
 import { langueDe, traducteur } from "../lib/i18n";
+import { feteActive, particules } from "../lib/fetes.mjs";
 interface Props { titre?: string; description?: string; image?: string; nu?: boolean }
 const langue = langueDe(Astro);
 const t = traducteur(langue);
@@ -24,12 +25,15 @@ const NAV = [
 // « Boutique » est aussi une icône dans l'en-tête ; le pied de page garde les liens texte
 const NAV_PIED = [...NAV.slice(0, 5), { href: "/actualites", libelle: t("Actus", "News") }, { href: "/boutique", libelle: t("Boutique", "Shop") }, ...NAV.slice(5), { href: "/calendrier", libelle: t("Calendrier", "Calendar") }, { href: "/contact", libelle: "Contact" }];
 // Sélecteur de langue : lien absolu vers la version française (le middleware préfixe les liens relatifs en /en)
+// Thème festif (Noël, Halloween…) réglé dans la console ; ?fete=xxx pour un aperçu ; pas dans la console
+const fete = nu ? null : (feteActive(Astro.url.searchParams.get("fete")) as any);
+const flocons = fete?.animations ? particules(fete) : [];
 const recherche = Astro.url.search;
 const lienFR = new URL(chemin + recherche, Astro.site).href;
 const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
 ---
 <!doctype html>
-<html lang={langue}>
+<html lang={langue} data-fete={fete?.id} style={fete ? `--fete:${fete.accent}` : undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -104,11 +108,23 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
     </script>
   </head>
   <body>
+    {flocons.length ? (
+      <div class:list={["fete-particules", `fete-particules--${fete.sens}`]} aria-hidden="true">
+        {flocons.map((p) => <span style={`left:${p.x}%;--d:${p.d}s;--r:${p.r}s;--t:${p.t}rem;--o:${p.o}`}>{p.c}</span>)}
+      </div>
+    ) : null}
+    {flocons.length ? <script is:inline>try { if (localStorage.getItem("cao-fete-anim") === "0") document.documentElement.classList.add("fete-calme"); } catch {}</script> : null}
     <header class="entete" data-entete hidden={nu ? true : undefined}>
+      {fete ? (
+        <div class="fete-bandeau" data-fete-bandeau>
+          <span>{fete.emoji} {fete.message}</span>
+          {flocons.length ? <button type="button" class="fete-bandeau__anim" data-fete-anim aria-pressed="true" title={t("Animations du thème", "Theme animations")}>{t("Animations", "Animations")}</button> : null}
+        </div>
+      ) : null}
       <div class="avertissement"><span class="avert-long">{t("Proposition de refonte 2027, non officielle", "Unofficial 2027 redesign proposal")}</span><span class="avert-court">{t("Refonte 2027 non officielle", "Unofficial 2027 redesign")}</span> · <a href={CLUB.siteOfficiel}>{t("site actuel du club", "current club website")}</a></div>
       <div class="conteneur entete__barre">
         <a href="/" class="marque" aria-label={t("Accueil CA Orsay Natation", "CA Orsay Natation home")}>
-          <span class="marque__logo"><img src="/logo-cao.png" alt="" width="40" height="40" /></span>
+          <span class="marque__logo"><img src="/logo-cao.png" alt="" width="40" height="40" />{fete ? <span class="marque__fete" aria-hidden="true">{fete.emoji}</span> : null}</span>
           <span class="marque__nom">CAO<em>Natation</em></span>
         </a>
         <nav id="menu" class="nav" aria-label={t("Navigation principale", "Main navigation")}>
@@ -339,5 +355,34 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       .tirer.charge span { animation: tourne .7s linear infinite; display: block; }
       @keyframes tourne { to { transform: rotate(360deg); } }
     </style>
+    {flocons.length ? (
+      <script is:inline>
+        (function () {
+          var b = document.querySelector("[data-fete-anim]"); if (!b) return;
+          var maj = function () { var calme = document.documentElement.classList.contains("fete-calme"); b.setAttribute("aria-pressed", calme ? "false" : "true"); };
+          b.addEventListener("click", function () { var calme = document.documentElement.classList.toggle("fete-calme"); try { localStorage.setItem("cao-fete-anim", calme ? "0" : "1"); } catch (e) {} maj(); });
+          maj();
+        })();
+      </script>
+    ) : null}
 </body>
 </html>
+
+<style is:global>
+  /* ——— Thèmes festifs ——— */
+  .fete-bandeau { display: flex; justify-content: center; align-items: center; gap: .8rem; padding: .35rem 1rem; font-size: .8rem; font-weight: 700; color: #fff;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--fete) 55%, #020a1c), color-mix(in srgb, var(--fete) 25%, #020a1c), color-mix(in srgb, var(--fete) 55%, #020a1c)); text-align: center; }
+  .fete-bandeau__anim { font: inherit; font-size: .7rem; font-weight: 700; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.35); border-radius: 99px; padding: .1rem .55rem; cursor: pointer; white-space: nowrap; }
+  .fete-bandeau__anim[aria-pressed="false"] { opacity: .6; text-decoration: line-through; }
+  .marque__logo { position: relative; }
+  .marque__fete { position: absolute; top: -.55rem; right: -.6rem; font-size: 1.05rem; line-height: 1; transform: rotate(14deg); filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); pointer-events: none; }
+  [data-fete] ::selection { background: var(--fete); color: #06080c; }
+  .fete-particules { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 60; }
+  .fete-particules span { position: absolute; top: -2rem; font-size: var(--t); opacity: var(--o); color: #fff; animation: fete-tombe var(--d) linear var(--r) infinite; will-change: transform; }
+  .fete-particules--monte span { top: auto; bottom: -2rem; animation-name: fete-monte; }
+  @keyframes fete-tombe { from { transform: translate3d(0, 0, 0) rotate(0); } 50% { transform: translate3d(2.5rem, 55vh, 0) rotate(180deg); } to { transform: translate3d(-1rem, 110vh, 0) rotate(360deg); } }
+  @keyframes fete-monte { from { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(-2rem, -55vh, 0); } to { transform: translate3d(1rem, -110vh, 0); opacity: 0; } }
+  .fete-calme .fete-particules { display: none; }
+  @media (prefers-reduced-motion: reduce) { .fete-particules { display: none; } .fete-bandeau__anim { display: none; } }
+  @media (max-width: 600px) { .fete-bandeau { font-size: .74rem; padding: .3rem .7rem; } .fete-particules span:nth-child(n+9) { display: none; } }
+</style>

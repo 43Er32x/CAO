@@ -1,0 +1,117 @@
+---
+/** Console : thème festif du site (Noël, Halloween…), automatique selon le calendrier ou choisi à la main. */
+export const prerender = false;
+import Console from "../../layouts/Console.astro";
+import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
+import { FETES, reglageFetes, enregistrerFetes, feteActive, fetesDuCalendrier, periodeLisible } from "../../lib/fetes.mjs";
+
+const compte = compteCourant(Astro.cookies) as any;
+if (!compte) return Astro.redirect("/compte?retour=/console/theme");
+if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+Astro.response.headers.set("Cache-Control", "private, no-store");
+let info = "", erreur = "";
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  try {
+    enregistrerFetes({ mode: f.get("mode"), theme: f.get("theme"), fin: f.get("fin"), message: f.get("message"), animations: f.get("animations") === "1" }, compte.email);
+    info = "Thème enregistré : il s'affiche maintenant pour tout le monde.";
+  } catch (e) { erreur = (e as Error).message; }
+}
+const r = reglageFetes() as any;
+const actif = feteActive() as any;
+const calendrier = fetesDuCalendrier();
+const ids = Object.keys(FETES) as (keyof typeof FETES)[];
+const demain = new Date(Date.now() + 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+const dateFr = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+const PERIODES: Record<string, string> = Object.fromEntries(ids.map((id) => [id, periodeLisible(id)]));
+const STYLES: Record<string, string> = Object.fromEntries(ids.map((id) => [id, "--c:" + FETES[id].accent]));
+const APERCUS: Record<string, string> = Object.fromEntries(ids.map((id) => [id, "/?fete=" + id]));
+const etatSource = actif ? (actif.source === "auto" ? "Automatique (" + PERIODES[actif.id] + ")" : "Choisi à la main" + (actif.fin ? " jusqu'au " + dateFr(actif.fin) : "")) : "";
+const nomCal = calendrier ? " (aujourd'hui : " + FETES[calendrier].nom + ")" : "";
+---
+<Console titre="Thème du site" actif="theme">
+  <section class="section">
+    <div class="conteneur">
+      <h1>Thème du site.</h1>
+      <p class="intro">Un décor de fête pour tous les visiteurs : bandeau avec un message, petit emoji sur le logo et une animation discrète (que chacun peut couper ; désactivée pour ceux qui limitent les animations sur leur appareil).</p>
+      {info ? <p class="msg ok" role="status">{info}</p> : null}
+      {erreur ? <p class="msg ko" role="alert">{erreur}</p> : null}
+      <div class="etat" style={actif ? STYLES[actif.id] : undefined}>
+        {actif ? (
+          <>
+            <span class="etat__emoji">{actif.emoji}</span>
+            <div><b>En ce moment : {actif.nom}</b><small>{etatSource} · « {actif.message} »</small></div>
+            <a class="mini" href="/" target="_blank">Voir le site ↗</a>
+          </>
+        ) : <><span class="etat__emoji">◌</span><div><b>Aucun thème en ce moment</b><small>{r.mode === "aucun" ? "Thèmes désactivés." : "Aucune fête au calendrier aujourd'hui."}</small></div></>}
+      </div>
+
+      <form method="post" class="f">
+        <fieldset class="modes">
+          <legend>Fonctionnement</legend>
+          <label class="mode"><input type="radio" name="mode" value="auto" checked={r.mode === "auto"} /><span><b>📅 Automatique</b><small>Chaque thème s'affiche tout seul pendant sa période{nomCal}.</small></span></label>
+          <label class="mode"><input type="radio" name="mode" value="manuel" checked={r.mode === "manuel"} /><span><b>🎯 Thème choisi</b><small>Un thème précis tout de suite, jusqu'à la date choisie (puis retour à l'automatique).</small></span></label>
+          <label class="mode"><input type="radio" name="mode" value="aucun" checked={r.mode === "aucun"} /><span><b>⛔ Aucun thème</b><small>Le site reste sobre toute l'année.</small></span></label>
+        </fieldset>
+
+        <fieldset class="themes" data-themes>
+          <legend>Thème <small>(pour « Thème choisi »)</small></legend>
+          <div class="grille">
+            {ids.map((id) => (
+              <label class="carte" style={STYLES[id]}>
+                <input type="radio" name="theme" value={id} checked={r.theme === id || (!r.theme && id === calendrier)} />
+                <span class="carte__emoji">{FETES[id].emoji}</span>
+                <b>{FETES[id].nom}</b>
+                <small>{PERIODES[id]}</small>
+                <span class="carte__part" aria-hidden="true">{FETES[id].particules.join(" ")}</span>
+                <a class="carte__apercu" href={APERCUS[id]} target="_blank">Aperçu ↗</a>
+              </label>
+            ))}
+          </div>
+          <label class="ch">Jusqu'au <small>(vide = jusqu'à nouvel ordre)</small><input type="date" name="fin" min={demain} value={r.fin ?? ""} /></label>
+        </fieldset>
+
+        <label class="ch">Message du bandeau <small>(facultatif ; sinon le message du thème)</small><input name="message" maxlength="160" value={r.message} placeholder="Ex. : Joyeux Noël ! Reprise des entraînements le lundi 5 janvier." /></label>
+        <label class="case"><input type="checkbox" name="animations" value="1" checked={r.animations} /> Animation (flocons, chauves-souris, bulles…)</label>
+        <button class="bouton bouton--soleil" type="submit">Enregistrer</button>
+      </form>
+    </div>
+  </section>
+</Console>
+<script>
+  // Le choix d'un thème n'a de sens qu'en mode « Thème choisi »
+  const zone = document.querySelector<HTMLElement>("[data-themes]")!;
+  const maj = () => { const m = document.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value; zone.classList.toggle("off", m !== "manuel"); };
+  document.querySelectorAll('input[name="mode"]').forEach((i) => i.addEventListener("change", maj));
+  document.querySelectorAll('input[name="theme"]').forEach((i) => i.addEventListener("change", () => { (document.querySelector('input[name="mode"][value="manuel"]') as HTMLInputElement).checked = true; maj(); }));
+  maj();
+</script>
+<style>
+  .intro { color: var(--doux); max-width: 50rem; margin: .4rem 0 1.2rem; }
+  .msg { padding: .7rem 1rem; } .msg.ok { background: rgba(61, 220, 132, .12); border-left: 4px solid #3ddc84; } .msg.ko { background: rgba(255, 42, 61, .12); border-left: 4px solid var(--corail); }
+  .etat { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.2rem; margin-bottom: 1.6rem; background: var(--surface); border: 1px solid var(--trait); border-left: 5px solid var(--c, var(--trait)); }
+  .etat__emoji { font-size: 2.2rem; line-height: 1; }
+  .etat div { display: grid; gap: .2rem; flex: 1; } .etat small { color: var(--doux); }
+  .f { display: grid; gap: 1.4rem; max-width: 60rem; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .6rem; }
+  legend { font-weight: 800; font-size: 1.05rem; margin-bottom: .6rem; } legend small { font-weight: 400; color: var(--doux); font-size: .85rem; }
+  .modes { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .mode { display: flex; gap: .6rem; padding: .8rem .9rem; background: var(--surface); border: 1px solid var(--trait); cursor: pointer; }
+  .mode:has(input:checked) { border-color: var(--soleil); background: var(--surface-2, var(--surface)); }
+  .mode span { display: grid; gap: .2rem; } .mode small { color: var(--doux); font-size: .82rem; }
+  .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; }
+  .carte { position: relative; display: grid; gap: .2rem; justify-items: start; padding: .9rem .9rem .8rem; background: var(--surface); border: 1px solid var(--trait); border-top: 4px solid var(--c); cursor: pointer; }
+  .carte input { position: absolute; opacity: 0; }
+  .carte:has(input:checked) { outline: 2px solid var(--c); background: color-mix(in srgb, var(--c) 10%, var(--surface)); }
+  .carte:has(input:focus-visible) { outline: 2px dashed var(--soleil); }
+  .carte__emoji { font-size: 2rem; line-height: 1.1; }
+  .carte small { color: var(--doux); font-size: .78rem; }
+  .carte__part { font-size: .8rem; opacity: .7; letter-spacing: .1em; }
+  .carte__apercu { font-size: .78rem; color: var(--lagon); font-weight: 700; text-decoration: none; margin-top: .3rem; }
+  .themes.off .grille, .themes.off .ch { opacity: .45; }
+  .ch { display: grid; gap: .35rem; font-weight: 700; font-size: .9rem; max-width: 34rem; } .ch small { font-weight: 400; color: var(--doux); }
+  .ch input { font: inherit; font-weight: 400; padding: .6rem .8rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); color-scheme: dark; }
+  .case { display: flex; gap: .5rem; align-items: center; font-weight: 600; }
+  .f > .bouton { justify-self: start; }
+  .mini { font-size: .8rem; padding: .3rem .65rem; border: 1px solid var(--trait); color: var(--texte); text-decoration: none; white-space: nowrap; }
+</style>
