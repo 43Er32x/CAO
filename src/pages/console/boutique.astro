@@ -78,6 +78,11 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
     message = "Article ajouté.";
     if (f.get("annoncer")) { const res = await annoncerArticle(Number(r.lastInsertRowid), "nouveau"); message += ` Annonce envoyée à ${res?.reussis ?? 0} appareil(s).`; }
   }
+  if (a === "supprimer") {
+    const deja = db.prepare("SELECT 1 FROM lignes_commande WHERE produit_id = ? LIMIT 1").get(id);
+    if (deja) message = "Cet article a déjà été commandé : décoche « en vente » pour le retirer de la boutique (l'historique des ventes est conservé).";
+    else { db.prepare("DELETE FROM stocks WHERE produit_id = ?").run(id); db.prepare("DELETE FROM mouvements_stock WHERE produit_id = ?").run(id); db.prepare("DELETE FROM produits WHERE id = ?").run(id); message = "Article supprimé."; }
+  }
   if (a === "exemples") { db.prepare("UPDATE produits SET actif = 0 WHERE source = 'exemple'").run(); message = "Articles d'exemple retirés de la boutique."; }
   if (a === "comiti") {
     try { const r = await importerBoutiqueComiti(); message = r.natation ? `${r.natation} article(s) natation repris de Comiti.` : `Aucun article de la section natation sur la boutique Comiti (${r.autres} article(s) d'autres sections du CAO ignoré(s)).`; }
@@ -171,7 +176,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               </table>
             ) : <p class="aide">Non suivi : quantité illimitée. Coche « suivre le stock » puis enregistre pour saisir les quantités.</p>}
             <div class="p__ligne">{p.suivi_stock ? <select name="motif"><option value="inventaire">Inventaire</option><option value="réassort">Réassort</option><option value="casse / perte">Casse / perte</option></select> : null}<button class="bouton bouton--contour" type="submit">Enregistrer le stock</button></div>
-          </form></div>
+          </form>
+          <form method="post" class="p__suppr" onsubmit="return confirm('Supprimer définitivement cet article ?')"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={p.id} /><button class="mini mini--danger" type="submit">🗑 Supprimer l'article</button></form></div>
         ))}
         <form method="post" class="p p--nouveau">
           <input type="hidden" name="action" value="nouveau" />
