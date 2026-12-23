@@ -125,6 +125,7 @@ const mesInscriptions = db.prepare(`SELECT i.*, m.prenom, m.nom AS nom_membre, g
 const aRegler = mesInscriptions.filter((i) => i.statut === "a_payer" || i.statut === "attente").length;
 const mesCommandes = db.prepare(`SELECT c.*, (SELECT GROUP_CONCAT(quantite || ' × ' || nom, ', ') FROM lignes_commande WHERE commande_id = c.id) AS resume
   FROM commandes c WHERE compte_id = ? ORDER BY cree_le DESC`).all(compte.id) as any[];
+const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compteCourant(Astro.cookies) as any)?.id ?? 0);
 ---
 <Base titre="Mon espace">
   <Tete surtitre="Mon espace" titre="Mes <em>nageurs.</em>" />
@@ -137,6 +138,7 @@ const mesCommandes = db.prepare(`SELECT c.*, (SELECT GROUP_CONCAT(quantite || ' 
         <a href="#suivis" data-onglet="suivis"><i>⭐</i> Suivis{suivis.length ? <span class="nb-o">{suivis.length}</span> : null}</a>
         <a href="#inscriptions" data-onglet="inscriptions"><i>📝</i> <span class="l-long">Inscriptions</span><span class="l-court">Inscrip.</span>{aRegler ? <span class="pastille">{aRegler}</span> : mesInscriptions.length ? <span class="nb-o">{mesInscriptions.length}</span> : null}</a>
         <a href="#commandes" data-onglet="commandes"><i>🛍️</i> <span class="l-long">Commandes</span><span class="l-court">Achats</span>{mesCommandes.length ? <span class="nb-o">{mesCommandes.length}</span> : null}</a>
+        <a href="/compte/messages"><i>💬</i> Messages{msgNonLus ? <span class="pastille">{msgNonLus}</span> : null}</a>
         <a href="#notifications" data-onglet="notifications"><i>🔔</i> <span class="l-long">Notifications</span><span class="l-court">Notifs</span></a>
         <a href="#assistant" data-onglet="assistant"><i>🤖</i> <span class="l-long">Assistant IA</span><span class="l-court">IA</span></a>
         <a href="#compte" data-onglet="compte"><i>⚙️</i> Compte</a>
@@ -358,7 +360,7 @@ const mesCommandes = db.prepare(`SELECT c.*, (SELECT GROUP_CONCAT(quantite || ' 
   @media (max-width: 700px) { .insc-l { grid-template-columns: 1fr auto; } .insc-l span:not(.insc-badge) { grid-column: 1 / -1; order: 3; } }
   @media (max-width: 700px) {
     .esp { padding-top: 1.5rem; }
-    .esp-onglets { scroll-margin-top: 5.5rem; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; overflow: visible; }
+    .esp-onglets { scroll-margin-top: 5.5rem; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; overflow: visible; }
     .esp-onglets .l-court { display: inline; }
     .esp-onglets a { flex-direction: column; gap: .2rem; padding: .6rem 0 .7rem; font-size: .62rem; letter-spacing: -.01em; position: relative; min-width: 0; white-space: nowrap; }
     .esp-onglets i { font-size: 1.25rem; }

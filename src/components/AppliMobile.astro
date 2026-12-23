@@ -58,7 +58,7 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
 ---
 <nav class="appli-barre" aria-label={t("Navigation rapide", "Quick navigation")}>
   {ONGLETS.map((o) => <a href={o.href} data-cloche={o.i === "cloche" ? "" : undefined} aria-current={actif(o.href) ? "page" : undefined}><Fragment set:html={ico(o.i)} /><span>{o.libelle}</span></a>)}
-  <button type="button" class="appli-barre__menu" data-boutique aria-expanded="false" aria-controls="appli-feuille"><Fragment set:html={ico("menu")} /><span>Menu</span></button>
+  <button type="button" class="appli-barre__menu" data-boutique data-menu-messages aria-expanded="false" aria-controls="appli-feuille"><Fragment set:html={ico("menu")} /><span>Menu</span></button>
 </nav>
 <div class="appli-voile" data-fermer hidden></div>
 <section id="appli-feuille" class="appli-feuille" aria-label="Menu" aria-hidden="true">
@@ -73,7 +73,7 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
   </div>
   <div class="appli-espace si-connecte">
     <a class="appli-espace__titre" href="/compte/nageurs"><Fragment set:html={ico("compte")} /><b>{t("Mon espace", "My account")}</b><span class="fleche">→</span></a>
-    <div class="appli-espace__liens">{ESPACE.map((x) => <a href={x.h === "ma-fiche" ? "/compte/ma-fiche" : x.h === "messages" ? "/compte/messages" : `/compte/nageurs#${x.h}`} data-fermer><i>{x.e}</i>{x.l}</a>)}</div>
+    <div class="appli-espace__liens">{ESPACE.map((x) => <a data-messages={x.h === "messages" ? "" : undefined} href={x.h === "ma-fiche" ? "/compte/ma-fiche" : x.h === "messages" ? "/compte/messages" : `/compte/nageurs#${x.h}`} data-fermer><i>{x.e}</i>{x.l}</a>)}</div>
   </div>
   <div class="appli-feuille__ctas si-deconnecte">
     <a class="bouton bouton--contour" href="/compte"><Fragment set:html={ico("compte")} /> {t("Se connecter", "Sign in")}</a>
@@ -126,6 +126,8 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
     .appli-tuiles a[data-boutique] { position: relative; }
     .appli-tuiles a[data-boutique].a-voir::after { position: absolute !important; top: .5rem !important; right: .6rem !important; margin: 0 !important; }
     .appli-barre__menu { position: relative; }
+    .appli-espace__liens a[data-messages].a-voir::after { top: .35rem !important; right: .45rem !important; width: 9px !important; height: 9px !important; }
+    .appli-barre__menu.a-voir-msg::after { content: ""; position: absolute; top: .2rem; right: calc(50% - 1rem); width: 9px; height: 9px; border-radius: 50%; background: #ff2a3d; box-shadow: 0 0 0 2px #060910; }
     .appli-barre__menu.a-voir::after { position: absolute !important; top: .2rem !important; right: calc(50% - 1rem) !important; margin: 0 !important; }
     .appli-barre [data-cloche].a-lire::after { top: .2rem; right: calc(50% - 1rem); }
     .appli-voile { display: block; position: fixed; inset: 0; z-index: 84; background: rgba(0, 0, 0, .55); opacity: 0; transition: opacity .3s; }
