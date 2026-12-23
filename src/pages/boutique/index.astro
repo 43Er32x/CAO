@@ -41,7 +41,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=120");
           const tailles = p.listeTailles;
           const epuise = p.epuise;
           return (
-            <article class="produit" data-cat={p.categorie} data-id={p.id} data-nom={p.nom} data-prix={p.prix}>
+            <article class="produit" id={`p-${p.id}`} data-cat={p.categorie} data-id={p.id} data-nom={p.nom} data-prix={p.prix}>
               <VisuelProduit visuel={p.visuel} nom={p.nom} />
               {p.source === "exemple" ? <span class="produit__ex">{t("Exemple", "Sample")}</span> : null}
               <div class="produit__corps">

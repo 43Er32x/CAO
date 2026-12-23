@@ -14,8 +14,8 @@ const { themes, items } = centreNotifications(compte?.id ?? null, 60) as any;
 // Compte connecté : « lu » est gardé côté serveur ; ouvrir le centre marque tout comme lu (les non lues restent surlignées cette fois-ci)
 const vuServeur = compte ? notifVu(compte.id) : null;
 if (compte && items[0]) marquerVu(compte.id, items[0].id);
-const EMOJI: Record<string, string> = { resultats: "🏊", records: "🏆", suivis: "⭐", admin: "📝", securite: "🛡", club: "📣" };
-const THEMES_EN: Record<string, string> = { resultats: "CAO results", records: "CAO club records", suivis: "My followed swimmers", admin: "My registrations", securite: "Account security", club: "Club life" };
+const EMOJI: Record<string, string> = { resultats: "🏊", records: "🏆", suivis: "⭐", admin: "📝", commandes: "📦", boutique: "🛍", securite: "🛡", club: "📣" };
+const THEMES_EN: Record<string, string> = { resultats: "CAO results", records: "CAO club records", suivis: "My followed swimmers", admin: "My registrations", commandes: "My orders", boutique: "Club shop", securite: "Account security", club: "Club life" };
 const quand = (d: string) => {
   const ms = Date.now() - Date.parse(d.replace(" ", "T") + "Z"), h = ms / 3600000;
   if (h < 1) return t(`il y a ${Math.max(1, Math.round(ms / 60000))} min`, `${Math.max(1, Math.round(ms / 60000))} min ago`);

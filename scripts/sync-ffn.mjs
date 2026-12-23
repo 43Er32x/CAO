@@ -88,6 +88,8 @@ try { notes.push(await (await import("../src/lib/notifs.mjs")).notifierRecords()
 try { notes.push(await (await import("../src/lib/notifs-perso.mjs")).notifierSuivis()); } catch (e) { notes.push(`suivis : ${e.message}`); }
 // Sécurité : rappel hebdomadaire (3 au plus) aux comptes sans second facteur
 try { notes.push(await (await import("../src/lib/notifs-securite.mjs")).rappelsMfa()); } catch (e) { notes.push(`sécurité : ${e.message}`); }
+// Boutique : relance des commandes non réglées depuis 5 jours
+try { notes.push(await (await import("../src/lib/notifs-boutique.mjs")).relancerCommandes()); } catch (e) { notes.push(`boutique : ${e.message}`); }
 // Mes inscriptions : relance des paiements en attente depuis 7 jours
 try { notes.push(await (await import("../src/lib/notifs-dossier.mjs")).relancerPaiements()); } catch (e) { notes.push(`dossiers : ${e.message}`); }
 db.prepare("UPDATE synchros SET fin = datetime('now'), nageurs = ?, erreurs = ?, note = ? WHERE id = ?").run(fiches, erreurs, `${compets} compétitions, ${requetes} requêtes | ${notes.join(" | ")}`.slice(0, 4000), synchro);

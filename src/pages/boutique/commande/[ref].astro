@@ -6,6 +6,7 @@ import { db } from "../../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../../lib/auth.mjs";
 import { MODE_DEMO } from "../../../lib/inscriptions.mjs";
 import { STATUTS_COMMANDE, euros, annulerCommande } from "../../../lib/boutique.mjs";
+import { notifierCommande } from "../../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname)}`);
@@ -13,16 +14,16 @@ const ref = String(Astro.params.ref);
 const charger = () => db.prepare("SELECT * FROM commandes WHERE reference = ? AND compte_id = ?").get(ref, compte.id) as any;
 let c = charger();
 if (!c) return new Response(null, { status: 404 });
-let message = Astro.url.searchParams.get("nouvelle") ? "Commande enregistrée." : "";
+let message = Astro.url.searchParams.get("nouvelle") ? "Commande enregistrée." : Astro.url.searchParams.get("paye") ? "Paiement accepté : le club prépare ta commande, tu seras prévenu quand elle sera prête." : "";
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
   if (action === "payer" && c.statut === "a_payer") {
     const mode = String(f.get("mode")) === "permanence" ? "permanence" : "cb";
-    if (mode === "permanence") { db.prepare("UPDATE commandes SET paiement = 'permanence' WHERE id = ?").run(c.id); message = "Noté : tu régleras au retrait, à la permanence."; }
-    else if (MODE_DEMO) { db.prepare("UPDATE commandes SET statut = 'payee', paiement = 'cb (démo)', paye_le = datetime('now') WHERE id = ?").run(c.id); message = "Paiement de démonstration accepté : le club prépare ta commande."; }
+    if (mode === "permanence") { db.prepare("UPDATE commandes SET paiement = 'permanence' WHERE id = ?").run(c.id); message = "Noté : tu régleras au retrait, à la permanence."; await notifierCommande(c.id, "permanence"); }
+    else return Astro.redirect(`/boutique/commande/${ref}/paiement`, 303);
   }
-  if (action === "annuler" && c.statut === "a_payer") { annulerCommande(c.id); message = "Commande annulée."; }
+  if (action === "annuler" && c.statut === "a_payer") { annulerCommande(c.id); message = "Commande annulée."; await notifierCommande(c.id, "annulee"); }
   c = charger();
 }
 const lignes = db.prepare("SELECT * FROM lignes_commande WHERE commande_id = ?").all(c.id) as any[];
@@ -43,7 +44,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       </table>
       {c.statut === "a_payer" ? (
         <div class="cmd__payer">
-          <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="cb" /><button class="bouton bouton--soleil" type="submit">Payer {euros(c.total)} par carte{MODE_DEMO ? " (démo)" : ""}</button></form>
+          <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="cb" /><button class="bouton bouton--soleil" type="submit">💳 Payer {euros(c.total)} par carte</button></form>
           {c.paiement !== "permanence" ? <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="permanence" /><button class="bouton bouton--contour" type="submit">Régler au retrait (chèque, espèces)</button></form> : null}
           <form method="post"><input type="hidden" name="action" value="annuler" /><button class="lien-annuler" type="submit">Annuler la commande</button></form>
         </div>

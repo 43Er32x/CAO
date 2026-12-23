@@ -1,6 +1,8 @@
 import type { APIRoute } from "astro";
 import { compteCourant, origineValide } from "../../lib/auth.mjs";
 import { creerCommande } from "../../lib/boutique.mjs";
+import { db } from "../../lib/db.mjs";
+import { notifierCommande } from "../../lib/notifs-boutique.mjs";
 export const prerender = false;
 export const POST: APIRoute = async ({ request, cookies, redirect }) => {
   if (!origineValide(request)) return new Response("Requête refusée", { status: 403 });
@@ -13,6 +15,8 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
   }
   try {
     const ref = creerCommande(compte.id, JSON.parse(brut));
+    const c = db.prepare("SELECT id FROM commandes WHERE reference = ?").get(ref) as any;
+    if (c) await notifierCommande(c.id, "a_payer");
     return redirect(`/boutique/commande/${ref}?nouvelle=1`, 303);
   } catch (e) {
     return redirect(`/boutique?erreur=${encodeURIComponent((e as Error).message)}`, 303);

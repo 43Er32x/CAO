@@ -13,7 +13,7 @@ let message = "", erreur = "";
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const t = (k: string) => String(f.get(k) ?? "").trim();
-  const theme = t("theme") in THEMES && !["suivis", "admin"].includes(t("theme")) ? t("theme") : "club";
+  const theme = t("theme") in THEMES && !["suivis", "admin", "commandes"].includes(t("theme")) ? t("theme") : "club";
   const lien = t("lien").startsWith("/") ? t("lien") : "/actualites";
   if (!t("titre")) erreur = "Le titre est obligatoire.";
   else {
@@ -37,13 +37,15 @@ const fmt = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("f
         <div><b>{nb.records ?? 0}</b><span>🏆 records du CAO</span></div>
         <div><b>{nb.suivis ?? 0}</b><span>⭐ nageurs suivis</span></div>
         <div><b>{nb.admin ?? 0}</b><span>📝 mes inscriptions</span></div>
+        <div><b>{nb.commandes ?? 0}</b><span>📦 mes commandes</span></div>
+        <div><b>{nb.boutique ?? 0}</b><span>🛍 boutique</span></div>
         <div><b>{nb.club ?? 0}</b><span>📣 vie du club</span></div>
       </div>
       <p class="aide">Les résultats des compétitions partent tout seuls après la synchro FFN de 6 h. Utilisez ce formulaire pour les nouvelles du club (fête, stage, fermeture de bassin…).</p>
       {message ? <p class="msg ok">{message}</p> : null}
       {erreur ? <p class="msg ko">{erreur}</p> : null}
       <form method="post" class="envoi">
-        <label>Thème<select name="theme">{Object.entries(THEMES).filter(([k]) => k !== "suivis" && k !== "admin").map(([k, l]) => <option value={k} selected={k === "club"}>{l}</option>)}</select></label>
+        <label>Thème<select name="theme">{Object.entries(THEMES).filter(([k]) => !["suivis", "admin", "commandes"].includes(k)).map(([k, l]) => <option value={k} selected={k === "club"}>{l}</option>)}</select></label>
         <label>Titre<input name="titre" maxlength="90" required placeholder="Fête du club vendredi 12 juin" /></label>
         <label>Texte<textarea name="texte" maxlength="240" rows="3" placeholder="Rendez-vous à 18 h à la piscine…"></textarea></label>
         <label>Lien (page du site)<input name="lien" value="/actualites" /></label>

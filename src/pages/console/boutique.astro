@@ -5,6 +5,7 @@ import VisuelProduit from "../../components/VisuelProduit.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import { STATUTS_COMMANDE, CATEGORIES, euros, annulerCommande, importerBoutiqueComiti } from "../../lib/boutique.mjs";
+import { notifierCommande, annoncerArticle } from "../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte?retour=/console/boutique");
@@ -19,19 +20,26 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const id = Number(f.get("id"));
   if (a === "statut") {
     const st = String(f.get("statut"));
+    const avant = (db.prepare("SELECT statut FROM commandes WHERE id = ?").get(id) as any)?.statut;
     if (st === "annulee") annulerCommande(id);
     else if (st in STATUTS_COMMANDE) db.prepare("UPDATE commandes SET statut = ?, paye_le = CASE WHEN ? IN ('payee','prete','retiree') THEN COALESCE(paye_le, datetime('now')) ELSE paye_le END WHERE id = ?").run(st, st, id);
     message = "Commande mise à jour.";
+    if (avant && avant !== st && st in STATUTS_COMMANDE) { await notifierCommande(id, st); message += " Le client a été notifié."; }
   }
   if (a === "produit") {
+    const ancien = db.prepare("SELECT stock, actif FROM produits WHERE id = ?").get(id) as any;
     db.prepare("UPDATE produits SET nom = ?, description = ?, categorie = ?, prix = ?, tailles = ?, stock = ?, visuel = COALESCE(NULLIF(?, ''), visuel), actif = ?, source = 'club' WHERE id = ?")
       .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), stock(f.get("stock")), String(f.get("visuel") ?? "").trim(), f.get("actif") ? 1 : 0, id);
     message = "Article enregistré.";
+    // Retour en stock (0 → disponible) ou article remis en vente : annonce aux abonnés « Boutique du club »
+    const apres = db.prepare("SELECT stock, actif FROM produits WHERE id = ?").get(id) as any;
+    if (apres?.actif && ((ancien?.stock === 0 && apres.stock !== 0) || (!ancien?.actif))) { await annoncerArticle(id, ancien?.actif ? "stock" : "nouveau"); message += " Annonce envoyée aux abonnés Boutique."; }
   }
   if (a === "nouveau" && String(f.get("nom") ?? "").trim()) {
-    db.prepare("INSERT INTO produits (nom, description, categorie, prix, tailles, stock, visuel, ordre) VALUES (?, ?, ?, ?, ?, ?, ?, 99)")
+    const r = db.prepare("INSERT INTO produits (nom, description, categorie, prix, tailles, stock, visuel, ordre) VALUES (?, ?, ?, ?, ?, ?, ?, 99)")
       .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), stock(f.get("stock")), String(f.get("visuel") ?? "").trim() || null);
     message = "Article ajouté.";
+    if (f.get("annoncer")) { const res = await annoncerArticle(Number(r.lastInsertRowid), "nouveau"); message += ` Annonce envoyée à ${res?.reussis ?? 0} appareil(s).`; }
   }
   if (a === "exemples") { db.prepare("UPDATE produits SET actif = 0 WHERE source = 'exemple'").run(); message = "Articles d'exemple retirés de la boutique."; }
   if (a === "comiti") {
@@ -112,6 +120,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           </div>
           <label>Tailles<input name="tailles" placeholder="XS, S, M, L, XL" /></label>
           <label>Photo (adresse d'image)<input name="visuel" placeholder="https://…" /></label>
+          <label class="p__annonce"><input type="checkbox" name="annoncer" value="1" checked /> 🔔 Annoncer aux abonnés « Boutique du club »</label>
           <button class="bouton bouton--soleil" type="submit">Ajouter</button>
         </form>
       </div>
