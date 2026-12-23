@@ -9,7 +9,9 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import BoutonsSSO from "../../components/BoutonsSSO.astro";
 import { db } from "../../lib/db.mjs";
-import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, ipDe, retourSur, verifierMotDePasse, changerMotDePasse, verifierTotp, utiliserCodeSecours, confirmationRequise, deverrouiller, reverrouiller, finDeverrouillage, DUREE_DEVERROUILLAGE_MIN, fermerAutresSessions } from "../../lib/auth.mjs";
+import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, ipDe, retourSur, verifierMotDePasse, changerMotDePasse, verifierTotp, utiliserCodeSecours, confirmationRequise, deverrouiller, reverrouiller, finDeverrouillage, DUREE_DEVERROUILLAGE_MIN, fermerAutresSessions, fermerSession, sessionsDuCompte, supprimerSession, authentificationRequise, INACTIVITE_J } from "../../lib/auth.mjs";
+import { jetonsDuCompte, supprimerJeton } from "../../lib/mcp.mjs";
+import { jetonAgenda } from "../../lib/convocations.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { passkeysDuCompte } from "../../lib/passkeys.mjs";
 import { FOURNISSEURS, fournisseursActifs } from "../../lib/sso.mjs";
@@ -26,6 +28,7 @@ let message = "", erreur = "", codes: string[] | null = null;
 const p = Astro.url.searchParams;
 if (p.get("console") === "1" && compte && !facteurs(compte.id).mfa) erreur = "La console du club demande une passkey ou une appli d'authentification : ajoute-en une ci-dessous, puis retourne sur la console.";
 if (p.get("verrou") === "1") erreur = "Confirme d'abord ton identité pour relier un autre compte.";
+if (p.get("jetons") === "1" && compte && authentificationRequise(Astro.cookies, compte.id)) erreur = "Confirme d'abord ton identité pour supprimer un accès.";
 if (p.get("sso") === "lie") message = `Compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} relié : tu peux maintenant l'utiliser pour te connecter.`;
 if (p.get("sso") === "deja") erreur = `Ce compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} est déjà relié à un autre compte du site.`;
 
@@ -48,6 +51,18 @@ if (Astro.request.method === "POST") {
     }
   } else if (compte && action === "verrouiller") { reverrouiller(Astro.cookies); message = "Modifications verrouillées."; }
   else if (compte && confirmationRequise(Astro.cookies, qui.id)) erreur = "Confirme d'abord ton identité (passkey ou code), en haut de la page.";
+  else if (compte && action === "reauth") { fermerSession(Astro.cookies); return Astro.redirect("/compte?retour=/compte/securite", 303); }
+  else if (compte && action.startsWith("jeton-")) {
+    if (authentificationRequise(Astro.cookies, compte.id)) erreur = "Reconnecte-toi d'abord pour confirmer que c'est bien toi.";
+    else if (action === "jeton-session") { if (supprimerSession(Astro.cookies, compte.id, f.get("id"))) message = "Appareil déconnecté."; else erreur = "Cet appareil n'est déjà plus connecté."; }
+    else if (action === "jeton-mcp") { if (supprimerJeton(compte.id, f.get("id")).changes) message = "Clé supprimée : l'assistant qui l'utilisait n'a plus accès."; else erreur = "Cette clé n'existe plus."; }
+    else if (action === "jeton-agenda") { jetonAgenda(compte.id, true); message = "Lien d'agenda renouvelé : l'ancien ne marche plus. Abonne-toi de nouveau depuis l'onglet Agenda."; }
+    else if (action === "jeton-tout") {
+      fermerAutresSessions(Astro.cookies, compte.id);
+      for (const j of [...jetonsDuCompte(compte.id), ...jetonsDuCompte(compte.id, "console")] as any[]) supprimerJeton(compte.id, j.id);
+      message = "Tous les autres appareils sont déconnectés et toutes les clés supprimées.";
+    }
+  }
   else if (action === "totp-activer") {
     if (tropDEssais(`totp-config:${qui.id}`, 10)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
     else if (!compte && avant.mfa) erreur = "Ce compte a déjà un second facteur : connecte-toi avec.";
@@ -90,7 +105,10 @@ if (Astro.request.method === "POST") {
     }
   }
 }
+const appareils = compte ? (sessionsDuCompte(Astro.cookies, compte.id) as any[]) : [];
+const cles = compte ? ([...jetonsDuCompte(compte.id), ...(jetonsDuCompte(compte.id, "console") as any[]).map((j) => ({ ...j, console: true }))] as any[]) : [];
 const fa = facteurs(qui.id);
+const reauth = !!compte && !fa.mfa && authentificationRequise(Astro.cookies, compte.id);
 const passkeys = passkeysDuCompte(qui.id) as any[];
 const identites = db.prepare("SELECT fournisseur, email, cree_le FROM identites WHERE compte_id = ? ORDER BY cree_le").all(qui.id) as any[];
 const reliees = new Set(identites.map((i) => i.fournisseur));
@@ -133,7 +151,7 @@ Astro.response.headers.set("Cache-Control", "no-store");
         {verrou ? (
           <div class="carte verrou" id="verrou">
             <h2>🔒 Confirme ton identité</h2>
-            <p>Pour modifier la sécurité de ton compte (passkeys, appli, codes, mot de passe, comptes reliés), présente de nouveau ton second facteur. Les modifications restent ouvertes {DUREE_DEVERROUILLAGE_MIN} minutes.</p>
+            <p>Pour modifier la sécurité de ton compte (passkeys, appli, codes, mot de passe, comptes reliés, appareils et clés d'accès), présente de nouveau ton second facteur. Les modifications restent ouvertes {DUREE_DEVERROUILLAGE_MIN} minutes.</p>
             <div class="verrou__choix">
               {faV.passkeys ? <button type="button" class="bouton bouton--soleil" id="verrou-passkey">🔑 Avec ma passkey</button> : null}
               {faV.totp ? (
@@ -218,6 +236,28 @@ Astro.response.headers.set("Cache-Control", "no-store");
               ) : <p>Aucun compte relié pour l'instant.</p>}
               {restants.length ? <BoutonsSSO lier retour="/compte/securite" verbe="Relier" exclure={[...reliees]} /> : null}
               <p class="aide">{fa.motDePasse ? "Ton compte a aussi un mot de passe (avec second facteur obligatoire)." : "Ton compte n'a pas de mot de passe : tu te connectes avec les comptes ci-dessus ou une passkey."}</p>
+            </article>
+          ) : null}
+
+          {!config ? (
+            <article class="carte bloc" id="jetons">
+              <h2>📲 Appareils et clés d'accès</h2>
+              <p>Tout ce qui peut entrer dans ton compte en ce moment. Supprime ce que tu ne reconnais pas ou n'utilises plus.</p>
+              {reauth ? <form method="post"><input type="hidden" name="action" value="reauth" /><button type="submit" class="bouton bouton--contour">Me reconnecter pour pouvoir supprimer</button></form> : null}
+              <ul class="liste">
+                {appareils.map((s) => (
+                  <li><b>{s.appareil ?? "Appareil non identifié"}</b><small>{s.courante ? "Cet appareil" : s.vu_le ? `Vu le ${dateFr(s.vu_le)}` : `Connecté le ${dateFr(s.ouverte_le)}`} · expire le {dateFr(s.expire_le)}</small>
+                    {s.courante || reauth ? null : <form method="post"><input type="hidden" name="action" value="jeton-session" /><input type="hidden" name="id" value={s.id} /><button type="submit" class="mini mini--danger">Déconnecter</button></form>}</li>
+                ))}
+                {cles.map((j) => (
+                  <li><b>🤖 {j.nom}{j.console ? " (console)" : ""}</b><small>Clé créée le {dateFr(j.cree_le)} · {j.utilise_le ? `utilisée le ${dateFr(j.utilise_le)}` : "jamais utilisée"}</small>
+                    {reauth ? null : <form method="post"><input type="hidden" name="action" value="jeton-mcp" /><input type="hidden" name="id" value={j.id} /><button type="submit" class="mini mini--danger">Supprimer</button></form>}</li>
+                ))}
+                <li><b>📅 Lien d'agenda</b><small>Permet à ton calendrier de lire tes compétitions</small>
+                  {reauth ? null : <form method="post"><input type="hidden" name="action" value="jeton-agenda" /><button type="submit" class="mini mini--danger">Renouveler</button></form>}</li>
+              </ul>
+              {!reauth && appareils.length + cles.length > 1 ? <form method="post"><input type="hidden" name="action" value="jeton-tout" /><button type="submit" class="bouton bouton--contour">Tout supprimer sauf cet appareil</button></form> : null}
+              <p class="aide">Sans connexion au site pendant {INACTIVITE_J} jours, les appareils sont déconnectés et les clés supprimées automatiquement, même si un assistant les utilise encore. Le lien d'agenda est conservé.</p>
             </article>
           ) : null}
 

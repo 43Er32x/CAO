@@ -2,7 +2,7 @@
 /** Console : clés MCP « console » (assistant IA avec les outils entraîneur / responsable) et journal de leurs appels. */
 export const prerender = false;
 import Console from "../../layouts/Console.astro";
-import { compteCourant, origineValide, facteurs } from "../../lib/auth.mjs";
+import { compteCourant, origineValide, facteurs, authentificationRequise } from "../../lib/auth.mjs";
 import { roleConsole } from "../../lib/console.mjs";
 import { creerJeton, jetonsDuCompte, supprimerJeton } from "../../lib/mcp.mjs";
 import { outilsPour, journalDuCompte } from "../../lib/mcp-console.mjs";
@@ -20,7 +20,7 @@ if (Astro.request.method === "POST") {
   if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
   else if (!facteurs(compte.id).mfa) erreur = "Active d'abord une passkey ou une appli d'authentification (Mon espace → Sécurité).";
   else if (a === "creer") { try { nouvelleCle = creerJeton(compte.id, f.get("nom"), { console: true }); message = "Clé console créée : copie-la maintenant, elle ne sera plus affichée."; } catch (e: any) { erreur = e.message; } }
-  else if (a === "suppr") { supprimerJeton(compte.id, f.get("id")); message = "Clé révoquée : l'assistant qui l'utilisait n'a plus accès aux outils de la console."; }
+  else if (a === "suppr") { if (authentificationRequise(Astro.cookies, compte.id)) return Astro.redirect("/compte/securite?jetons=1#jetons", 303); supprimerJeton(compte.id, f.get("id")); message = "Clé révoquée : l'assistant qui l'utilisait n'a plus accès aux outils de la console."; }
 }
 const cles = jetonsDuCompte(compte.id, "console") as any[];
 const journal = journalDuCompte(compte.id, 40) as any[];
@@ -33,7 +33,7 @@ const conf = JSON.stringify({ mcpServers: { "cao-console": { type: "http", url: 
   <h1>Assistant IA de la console</h1>
   <p class="aide">Une <b>clé console</b> donne à ton assistant IA (Claude, ChatGPT, Cursor…) les outils de la console {role === "admin" ? "des responsables" : "des entraîneurs"}, en <b>lecture seule</b>. Il peut lire, mais rien valider, encaisser ni envoyer : les actions restent ici, dans la console.</p>
   <ul class="aide garde">
-    <li>Valable <b>90 jours</b>, 2 clés au maximum, à envoyer en en-tête <code>Authorization: Bearer …</code> (jamais dans l'adresse).</li>
+    <li>Valable <b>90 jours</b> (supprimée avant si tu ne te connectes pas au site pendant 30 jours), 2 clés au maximum, à envoyer en en-tête <code>Authorization: Bearer …</code> (jamais dans l'adresse).</li>
     <li>Ton rôle et ton second facteur sont revérifiés à chaque appel. La clé est révoquée d'office si tu changes de mot de passe ou retires un moyen de connexion.</li>
     <li>Ce sont des données personnelles de membres : ne connecte qu'un assistant de confiance, et révoque la clé au moindre doute.</li>
   </ul>

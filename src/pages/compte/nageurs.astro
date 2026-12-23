@@ -9,7 +9,7 @@ import MonAgenda from "../../components/MonAgenda.astro";
 import { repondre as repondreConvoc, jetonAgenda, aRepondre } from "../../lib/convocations.mjs";
 import { repondreMembre } from "../../lib/contact.mjs";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
-import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs, confirmationRequise, codeVerifEmail, confirmerEmail, verifierTotp, utiliserCodeSecours } from "../../lib/auth.mjs";
+import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs, confirmationRequise, authentificationRequise, codeVerifEmail, confirmerEmail, verifierTotp, utiliserCodeSecours } from "../../lib/auth.mjs";
 import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
 import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
 import { liaisonsDuCompte, qrDemande, demanderMaFiche, profilDe, majProfil, urlStrava, pseudoInstagram, bioPropre, ageDe, appliquerPreapprobations } from "../../lib/liaisons.mjs";
@@ -121,6 +121,7 @@ if (Astro.request.method === "POST") {
     try { nouvelleCle = creerJeton(compte.id, f.get("nom")); message = "Clé API créée : copie-la maintenant, elle ne sera plus affichée."; }
     catch (e: any) { erreur = e.message; }
   } else if (action === "mcp-suppr") {
+    if (authentificationRequise(Astro.cookies, compte.id)) return Astro.redirect("/compte/securite?jetons=1#jetons", 303);
     supprimerJeton(compte.id, f.get("id"));
     message = "Clé révoquée : l'assistant IA qui l'utilisait n'a plus accès.";
   } else if (action === "verif-envoyer") {
@@ -376,7 +377,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
           <div class="ia__nouveau">
             <b>Ta nouvelle clé API :</b>
             <div class="ia__copie"><input readonly value={nouvelleCle} /><button type="button" class="bouton bouton--soleil" data-copier={nouvelleCle}>Copier</button></div>
-            <small>Garde-la secrète : quiconque l'a peut interroger les données via ton compte. Elle ne sera plus affichée ; en cas de perte, supprime-la et crée-en une autre.</small>
+            <small>Garde-la secrète : quiconque l'a peut interroger les données via ton compte. Elle ne sera plus affichée ; en cas de perte, supprime-la et crée-en une autre. Sans connexion au site pendant 30 jours, elle est supprimée automatiquement.</small>
             <span class="ia__etiq">Configuration prête à coller (Claude Code, Cursor, Claude Desktop…)</span>
             <pre class="ia__code">{confJson}</pre>
             <button type="button" class="bouton bouton--contour" data-copier={confJson}>Copier la configuration</button>
@@ -423,6 +424,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
         </form>
         <div class="compte-liens">
           {roleCompte ? <a class="tuile-c" href="/console"><b>🗂 Console du club</b><span>{roleCompte === "admin" ? "Responsable" : "Entraîneur"}</span></a> : null}
+          <a class="tuile-c" href="/compte/securite#jetons"><b>📲 Appareils et clés d'accès</b><span>Déconnecter un appareil, supprimer une clé</span></a>
           <a class="tuile-c" href="/compte/securite"><b>🔐 Sécurité</b><span>{secu.passkeys ? `${secu.passkeys} passkey${secu.passkeys > 1 ? "s" : ""}` : secu.totp ? "Appli d'authentification" : "Passkeys, comptes reliés"}{secu.identites ? ` · ${secu.identites} compte${secu.identites > 1 ? "s" : ""} relié${secu.identites > 1 ? "s" : ""}` : ""}</span></a>
         </div>
         <form method="post" action="/compte/deconnexion"><button class="bouton bouton--contour" type="submit">Se déconnecter</button></form>

@@ -42,7 +42,8 @@ export function noter(evt, { compteId = null, ip = null } = {}) {
     if (evt === "limite" && db.prepare("SELECT 1 FROM journal_auth WHERE evt = 'limite' AND ip IS ? AND cree_le > datetime('now', '-15 minutes')").get(ip)) return;
     db.prepare("INSERT INTO journal_auth (evt, compte_id, ip, reseau) VALUES (?, ?, ?, ?)").run(evt, compteId, ip ? String(ip).slice(0, 45) : null, res);
     if (evt === "connexion") return;
-    const n = db.prepare("SELECT COUNT(*) n FROM journal_auth WHERE evt <> 'connexion' AND cree_le > datetime('now', '-1 hour')").get().n;
+    // Un assistant dont la clé a été supprimée peut réessayer sans fin : il ne doit pas déclencher l'alerte
+    const n = db.prepare("SELECT COUNT(*) n FROM journal_auth WHERE evt NOT IN ('connexion', 'mcp') AND cree_le > datetime('now', '-1 hour')").get().n;
     const vague = n >= SEUIL_ALERTE;
     const bloquees = verifierBlocage(vague ? SEUIL_BLOCAGE_VAGUE : SEUIL_BLOCAGE);
     if ((vague || bloquees) && now - alerte >= 3_600_000) { alerte = now; import("./notifs-securite.mjs").then((m) => m.alerterResponsables(n, bloquees)).catch((e) => console.error("alerte connexions", e)); }

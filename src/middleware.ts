@@ -1,6 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
 import type { APIContext, MiddlewareNext } from "astro";
-import { compteCourant, facteurs, ipDe } from "./lib/auth.mjs";
+import { compteCourant, facteurs, ipDe, suivreSession } from "./lib/auth.mjs";
 import { roleConsole } from "./lib/console.mjs";
 import { reseau, estBloquee } from "./lib/journal-auth.mjs";
 // Charge dès le démarrage la vérification des échéances de paiement (toutes les 10 min)
@@ -94,6 +94,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   try { chemin = decodeURIComponent(chemin); } catch {}
   chemin = chemin.replace(/\/{2,}/g, "/").replace(/^\/en(?=\/|$)/i, "") || "/";
   if (!ctx.isPrerendered && !TOUJOURS_OUVERT.test(chemin) && estBloquee(ipDe(ctx.request, ctx.clientAddress)) && !compteCourant(ctx.cookies)) return pageBloquee();
+  if (!ctx.isPrerendered && !/^\/(?:api|mcp)(?:\/|$)/i.test(chemin)) suivreSession(ctx.cookies, ctx.request.headers.get("user-agent"));
   const nageurs = !ctx.isPrerendered && NAGEURS.test(chemin);
   if (nageurs) {
     if (estRobot(ctx.request.headers.get("user-agent") ?? "")) return refuserRobot();

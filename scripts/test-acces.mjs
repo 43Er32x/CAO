@@ -129,6 +129,33 @@ try {
     await nav("/compte/verification", { type: "totp", code: totp(secret, 0) }); t("bon code → session et journal", !!bocal.cao_session && val("SELECT COUNT(*) FROM journal_auth WHERE evt='connexion' AND compte_id=?", neuf) === 2);
   }
   t("adresse IP notée à chaque connexion", val("SELECT COUNT(*) FROM journal_auth WHERE evt='connexion' AND ip='10.9.0.1'") === 2 && val("SELECT COUNT(*) FROM journal_auth WHERE ip IS NULL") === 0);
+  // Appareils et clés d'accès : suppression après authentification, dans son compte seulement
+  const autre = (q, jeton) => { d.prepare("INSERT INTO sessions (jeton, compte_id, expire_le) VALUES (?, ?, datetime('now', '+20 days'))").run(h(jeton), q); return val("SELECT rowid FROM sessions WHERE jeton=?", h(jeton)); };
+  const reste = (jeton) => val("SELECT COUNT(*) FROM sessions WHERE jeton=?", h(jeton)) === 1, nbCles = (q) => val("SELECT COUNT(*) FROM mcp_jetons WHERE compte_id=?", q);
+  const s1 = autre(neuf, "vieux-1"), cNeuf = ins("mcp_jetons", { compte_id: neuf, hash: h("cao_neuf"), nom: "Clé neuve", portee: "perso" });
+  const sF = autre(id.famB, "vieux-famB"), cF = val("SELECT id FROM mcp_jetons WHERE compte_id=?", id.famB);
+  await nav("/compte/securite", { action: "jeton-session", id: s1 }); await nav("/compte/securite", { action: "jeton-mcp", id: cNeuf });
+  r = await nav("/compte/nageurs", { action: "mcp-suppr", id: cNeuf });
+  t("supprimer un accès exige le second facteur", reste("vieux-1") && nbCles(neuf) === 1 && r.l === "/compte/securite?jetons=1#jetons", r.l);
+  await nav("/compte/securite", { action: "deverrouiller", type: "totp", code: totp(secret, 1) });
+  r = await nav("/compte/securite"); t("appareils et clés listés", r.t.includes("Clé neuve") && r.t.includes("Cet appareil") && !r.t.includes(h("vieux-1")));
+  await nav("/compte/securite", { action: "jeton-session", id: sF }); await nav("/compte/securite", { action: "jeton-mcp", id: cF }); t("accès d'un autre compte intouchables", reste("vieux-famB") && nbCles(id.famB) === 1);
+  await nav("/compte/securite", { action: "jeton-session", id: s1 }); t("appareil déconnecté", !reste("vieux-1"));
+  await nav("/compte/securite", { action: "jeton-mcp", id: cNeuf }); t("clé supprimée", nbCles(neuf) === 0);
+  autre(neuf, "vieux-2"); await nav("/compte/securite", { action: "jeton-tout" }); t("tout supprimer garde l'appareil en cours", !reste("vieux-2") && (await nav("/compte/nageurs")).s === 200);
+  // Compte sans second facteur : une connexion récente est exigée
+  const s3 = autre(id.famB, "vieux-3"); await code("famB", "/compte/securite", { corps: { action: "jeton-session", id: s3 } }); t("sans second facteur : session ancienne refusée", reste("vieux-3"));
+  d.prepare("UPDATE sessions SET expire_le = datetime('now', '+30 days') WHERE jeton=?").run(h("s-famB")); await code("famB", "/compte/securite", { corps: { action: "jeton-session", id: s3 } }); t("sans second facteur : connexion récente acceptée", !reste("vieux-3"));
+  // Inactivité : clé refusée aussitôt, tout supprimé la nuit suivante
+  const inactif = ins("comptes", { email: "inactif@example.com", prenom: "I", hash: "", email_verifie: 1, vu_le: "2026-01-01 00:00:00" }), kI = "cao_" + "inactif".padEnd(30, "x");
+  ins("mcp_jetons", { compte_id: inactif, hash: h(kI), nom: "vieille", portee: "perso" }); autre(inactif, "s-inactif");
+  const bientot = ins("comptes", { email: "bientot@example.com", prenom: "B", hash: "", email_verifie: 1, vu_le: new Date(Date.now() - 27 * 864e5).toISOString().slice(0, 19).replace("T", " ") }); ins("mcp_jetons", { compte_id: bientot, hash: h("cao_b"), nom: "b", portee: "perso" });
+  t("clé d'un compte inactif refusée", (await mcp(kI, { jsonrpc: "2.0", id: 1, method: "ping" })).statut === 401);
+  const actives = nbCles(id.admin), { execFileSync } = await import("node:child_process");
+  const purger = () => execFileSync(process.execPath, ["--input-type=module", "-e", 'const m = await import("./src/lib/notifs-securite.mjs"); console.log(await m.purgerJetonsInactifs());'], { cwd: racine, env: { PATH: process.env.PATH, CAO_DB: base } }).toString();
+  const p1 = purger(), p2 = purger();
+  t("purge : 1 inactif, 1 rappel, sans répétition", p1.includes("1 compte(s) inactif(s)") && p1.includes("1 rappel") && p2.includes("0 compte(s)") && p2.includes("0 rappel"), p1 + p2);
+  t("purge : clés et sessions de l'inactif supprimées, les autres gardées", nbCles(inactif) === 0 && !reste("s-inactif") && nbCles(bientot) === 1 && nbCles(id.admin) === actives && reste("s-admin"));
   for (const k of Object.keys(bocal)) delete bocal[k];
   for (let k = 0; k < 12; k++) await nav("/compte", { mode: "connexion", email: "inconnu@example.com", mdp: "faux-mot-de-passe" }, "10.9.0.2");
   t("force brute bloquée après 8 essais", val("SELECT COUNT(*) FROM journal_auth WHERE evt='mdp' AND ip='10.9.0.2'") === 8 && val("SELECT COUNT(*) FROM journal_auth WHERE evt='limite' AND ip='10.9.0.2'") === 1);

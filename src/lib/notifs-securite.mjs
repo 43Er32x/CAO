@@ -9,6 +9,8 @@ const SINON = " Si ce n'est pas toi, change ton mot de passe et contacte le CAO.
 const NOMS = { google: "Google", apple: "Apple", microsoft: "Microsoft", facebook: "Facebook" };
 const TEXTES = {
   echecs: (x) => ["🚨 Échecs de connexion inhabituels", `${x.n} tentatives refusées sur le site en une heure. ${x.bloquees ? `${x.bloquees} adresse${x.bloquees > 1 ? "s" : ""} IP bloquée${x.bloquees > 1 ? "s" : ""} pour 90 jours.` : "Aucune adresse bloquée pour l'instant."} Touche pour voir le journal.`],
+  jetons_rappel: () => ["⏳ Ta clé d'assistant IA va être supprimée", "Tu ne t'es pas connecté au site depuis 25 jours. Connecte-toi dans les 5 jours pour garder tes clés, sinon elles seront supprimées par sécurité."],
+  jetons_purge: () => ["🔒 Accès supprimés après 30 jours d'inactivité", "Tes appareils ont été déconnectés et tes clés d'assistant IA supprimées. Reconnecte-toi pour en créer de nouvelles."],
   mfa_rappel: () => ["🛡 Sécurise ton compte", "Ajoute une passkey ou une appli d'authentification : même si ton mot de passe ou ton compte Google fuite, personne ne pourra se connecter à ta place."],
   codes: () => ["🔑 Nouveaux codes de secours générés", "Les anciens codes ne fonctionnent plus." + SINON],
   code_utilise: (x) => ["🔑 Code de secours utilisé", `Un code de secours vient de servir à te connecter. Il t'en reste ${x.restants ?? "?"}.` + SINON],
@@ -30,6 +32,21 @@ export async function alerteSecurite(compteId, evt, x = {}) {
     const abonnes = db.prepare("SELECT * FROM abonnements WHERE compte_id = ?").all(compteId);
     return await envoyer({ cle: `secu-${compteId}-${evt}-${Date.now()}`, theme: "securite", titre: t[0], texte: t[1], lien: x.lien ?? "/compte/securite", abonnes, compte_id: compteId });
   } catch (e) { console.error("alerte sécurité", e); return null; }
+}
+
+/** Chaque nuit : comptes sans visite connectée depuis 30 jours, sessions et clés d'assistant supprimées ; rappel à 25 jours si le compte a une clé */
+export async function purgerJetonsInactifs() {
+  const vu = "coalesce(c.vu_le, c.cree_le)", cles = "EXISTS (SELECT 1 FROM mcp_jetons m WHERE m.compte_id = c.id)";
+  const morts = db.prepare(`SELECT c.id FROM comptes c WHERE ${vu} <= datetime('now', '-30 days') AND (${cles} OR EXISTS (SELECT 1 FROM sessions s WHERE s.compte_id = c.id))`).all();
+  for (const { id } of morts) {
+    db.prepare("DELETE FROM sessions WHERE compte_id = ?").run(id);
+    db.prepare("DELETE FROM mcp_jetons WHERE compte_id = ?").run(id);
+    await alerteSecurite(id, "jetons_purge");
+  }
+  const bientot = db.prepare(`SELECT c.id FROM comptes c WHERE ${vu} <= datetime('now', '-25 days') AND ${vu} > datetime('now', '-30 days') AND ${cles}
+    AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.compte_id = c.id AND n.cle LIKE 'secu-%-jetons_rappel-%' AND n.envoyee_le > datetime('now', '-10 days'))`).all();
+  for (const { id } of bientot) await alerteSecurite(id, "jetons_rappel", { lien: "/compte/securite#jetons" });
+  return `jetons : ${morts.length} compte(s) inactif(s) purgé(s), ${bientot.length} rappel(s)`;
 }
 
 /** Vague d'échecs de connexion : tous les responsables sont prévenus (une fois par heure au plus) */

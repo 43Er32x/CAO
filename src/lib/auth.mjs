@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS etapes (
 `);
 for (const sql of ["ALTER TABLE comptes ADD COLUMN totp TEXT", "ALTER TABLE comptes ADD COLUMN totp_pas INTEGER", "ALTER TABLE comptes ADD COLUMN webauthn_id TEXT"]) { try { db.exec(sql); } catch {} }
 
+for (const sql of ["ALTER TABLE sessions ADD COLUMN vu_le TEXT", "ALTER TABLE sessions ADD COLUMN appareil TEXT"]) { try { db.exec(sql); } catch {} }
+// Dernière visite connectée : les comptes existants partent d'aujourd'hui, pour ne rien supprimer d'un coup
+try { db.exec("ALTER TABLE comptes ADD COLUMN vu_le TEXT"); db.exec("UPDATE comptes SET vu_le = datetime('now')"); } catch {}
+
 const COOKIE = "cao_session";
 /** Indice lisible par le navigateur (prénom uniquement, aucun secret) pour adapter l'en-tête des pages statiques. */
 const INDICE = "cao_connecte";
@@ -59,6 +63,7 @@ export function ouvrirSession(cookies, compteId, ip) {
   db.prepare("INSERT INTO sessions (jeton, compte_id, expire_le) VALUES (?, ?, datetime('now', ?))").run(hacher(jeton), compteId, `+${DUREE_J} days`);
   cookies.set(COOKIE, jeton, { path: "/", httpOnly: true, secure: true, sameSite: "lax", maxAge: DUREE_J * 86400 });
   poserIndice(cookies, db.prepare("SELECT prenom FROM comptes WHERE id = ?").get(compteId)?.prenom);
+  db.prepare("UPDATE comptes SET vu_le = datetime('now') WHERE id = ?").run(compteId);
   noter("connexion", { compteId: Number(compteId), ip });
 }
 export function fermerSession(cookies) {
@@ -87,6 +92,36 @@ export function compteCourant(cookies) {
     if (!c && cookies.get(INDICE)) cookies.delete(INDICE, { path: "/" });
   } catch {}
   return c;
+}
+
+/* ───────────── Jetons d'accès : appareils connectés et clés d'assistant ───────────── */
+
+/** Sans visite connectée pendant ce délai, tous les jetons du compte sont supprimés : il faut se reconnecter */
+export const INACTIVITE_J = 30;
+/** « Chrome sur Android » : assez pour reconnaître son appareil, sans garder l'identifiant complet du navigateur */
+export function nomAppareil(ua) {
+  ua = String(ua ?? "");
+  const nav = /Edg/.test(ua) ? "Edge" : /OPR|Opera/.test(ua) ? "Opera" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /Firefox|FxiOS/.test(ua) ? "Firefox" : /Chrome|CriOS/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "Navigateur";
+  const sys = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X|Macintosh/.test(ua) ? "Mac" : /Linux|CrOS/.test(ua) ? "Linux" : "";
+  return sys ? `${nav} sur ${sys}` : nav;
+}
+/** Visite connectée : date et type d'appareil, une écriture par heure au plus */
+export function suivreSession(cookies, ua) {
+  const j = cookies.get(COOKIE)?.value;
+  if (!j) return;
+  const s = db.prepare("UPDATE sessions SET vu_le = datetime('now'), appareil = ? WHERE jeton = ? AND expire_le > datetime('now') AND (vu_le IS NULL OR vu_le < datetime('now', '-1 hour')) RETURNING compte_id").get(nomAppareil(ua), hacher(j));
+  if (s) db.prepare("UPDATE comptes SET vu_le = datetime('now') WHERE id = ?").run(s.compte_id);
+}
+export function sessionsDuCompte(cookies, compteId) {
+  const j = cookies.get(COOKIE)?.value, moi = j ? hacher(j) : "";
+  return db.prepare("SELECT rowid id, appareil, vu_le, expire_le, datetime(expire_le, ?) ouverte_le, jeton = ? courante FROM sessions WHERE compte_id = ? AND expire_le > datetime('now') ORDER BY courante DESC, coalesce(vu_le, '') DESC").all(`-${DUREE_J} days`, moi, compteId);
+}
+/** Déconnecte un autre appareil du compte (jamais celui en cours : c'est le rôle de « Se déconnecter ») */
+export const supprimerSession = (cookies, compteId, id) => db.prepare("DELETE FROM sessions WHERE compte_id = ? AND rowid = ? AND jeton <> ?").run(compteId, Number(id), hacher(cookies.get(COOKIE)?.value ?? "")).changes > 0;
+/** Authentification exigée pour supprimer un jeton : second facteur présenté de nouveau, ou connexion de moins de 10 minutes si le compte n'en a pas */
+export function authentificationRequise(cookies, compteId) {
+  if (facteurs(compteId).mfa) return !estDeverrouille(cookies);
+  return !db.prepare("SELECT 1 FROM sessions WHERE jeton = ? AND expire_le > datetime('now', ?, '-10 minutes')").get(hacher(cookies.get(COOKIE)?.value ?? ""), `+${DUREE_J} days`);
 }
 
 /** Formulaires : la requête doit venir de ce site (en-tête Origin), contre les envois depuis un autre site. */

@@ -90,6 +90,8 @@ try { notes.push(await (await import("../src/lib/notifs-perso.mjs")).notifierSui
 try { notes.push(await (await import("../src/lib/objectifs.mjs")).verifierObjectifs()); } catch (e) { notes.push(`objectifs : ${e.message}`); }
 // Sécurité : rappel hebdomadaire (3 au plus) aux comptes sans second facteur
 try { notes.push(await (await import("../src/lib/notifs-securite.mjs")).rappelsMfa()); } catch (e) { notes.push(`sécurité : ${e.message}`); }
+// Sécurité : jetons d'accès des comptes inactifs depuis 30 jours
+try { notes.push(await (await import("../src/lib/notifs-securite.mjs")).purgerJetonsInactifs()); } catch (e) { notes.push(`jetons : ${e.message}`); }
 // Boutique : relance des commandes non réglées depuis 5 jours
 try { notes.push(await (await import("../src/lib/notifs-boutique.mjs")).relancerCommandes()); } catch (e) { notes.push(`boutique : ${e.message}`); }
 // Mes inscriptions : relance des paiements en attente depuis 7 jours

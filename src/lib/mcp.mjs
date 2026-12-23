@@ -6,6 +6,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "./db.mjs";
+import { INACTIVITE_J } from "./auth.mjs";
 import { CLUB, FAQ_THEMES, CALENDRIER, ACTIVITES } from "../data/club";
 import { relaisDuNageur } from "./relais.mjs";
 import { epreuveLongue, trierEpreuves, saisonDe, recordsClub, chronosNageur } from "./chronos.mjs";
@@ -30,7 +31,7 @@ export const jetonsDuCompte = (compteId, portee = "perso") => db.prepare("SELECT
 export const supprimerJeton = (compteId, id) => db.prepare("DELETE FROM mcp_jetons WHERE compte_id = ? AND id = ?").run(compteId, Number(id));
 export function compteDuJeton(jeton) {
   if (!/^cao_[\w-]{20,60}$/.test(jeton ?? "")) return null;
-  const j = db.prepare("SELECT j.id jid, j.portee, j.expire_le, c.id, c.prenom FROM mcp_jetons j JOIN comptes c ON c.id = j.compte_id WHERE j.hash = ?").get(hacher(jeton));
+  const j = db.prepare("SELECT j.id jid, j.portee, j.expire_le, c.id, c.prenom FROM mcp_jetons j JOIN comptes c ON c.id = j.compte_id WHERE j.hash = ? AND coalesce(c.vu_le, c.cree_le) > datetime('now', ?)").get(hacher(jeton), `-${INACTIVITE_J} days`);
   if (j) db.prepare("UPDATE mcp_jetons SET utilise_le = datetime('now'), appels = appels + 1 WHERE id = ?").run(j.jid);
   return j ?? null;
 }
