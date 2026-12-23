@@ -11,7 +11,7 @@ import BoutonsSSO from "../../components/BoutonsSSO.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, ipDe, retourSur, verifierMotDePasse, changerMotDePasse, verifierTotp, utiliserCodeSecours, confirmationRequise, deverrouiller, reverrouiller, finDeverrouillage, DUREE_DEVERROUILLAGE_MIN, fermerAutresSessions, fermerSession, sessionsDuCompte, supprimerSession, authentificationRequise, INACTIVITE_J } from "../../lib/auth.mjs";
 import { jetonsDuCompte, supprimerJeton } from "../../lib/mcp.mjs";
-import { jetonAgenda } from "../../lib/convocations.mjs";
+import { jetonAgenda, supprimerJetonAgenda } from "../../lib/convocations.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { passkeysDuCompte } from "../../lib/passkeys.mjs";
 import { FOURNISSEURS, fournisseursActifs } from "../../lib/sso.mjs";
@@ -56,11 +56,12 @@ if (Astro.request.method === "POST") {
     if (authentificationRequise(Astro.cookies, compte.id)) erreur = "Reconnecte-toi d'abord pour confirmer que c'est bien toi.";
     else if (action === "jeton-session") { if (supprimerSession(Astro.cookies, compte.id, f.get("id"))) message = "Appareil déconnecté."; else erreur = "Cet appareil n'est déjà plus connecté."; }
     else if (action === "jeton-mcp") { if (supprimerJeton(compte.id, f.get("id")).changes) message = "Clé supprimée : l'assistant qui l'utilisait n'a plus accès."; else erreur = "Cette clé n'existe plus."; }
-    else if (action === "jeton-agenda") { jetonAgenda(compte.id, true); message = "Lien d'agenda renouvelé : l'ancien ne marche plus. Abonne-toi de nouveau depuis l'onglet Agenda."; }
+    else if (action === "jeton-agenda") { supprimerJetonAgenda(compte.id); message = "Lien d'agenda supprimé : les calendriers abonnés ne se mettront plus à jour."; }
     else if (action === "jeton-tout") {
       fermerAutresSessions(Astro.cookies, compte.id);
       for (const j of [...jetonsDuCompte(compte.id), ...jetonsDuCompte(compte.id, "console")] as any[]) supprimerJeton(compte.id, j.id);
-      message = "Tous les autres appareils sont déconnectés et toutes les clés supprimées.";
+      supprimerJetonAgenda(compte.id);
+      message = "Tous les autres appareils sont déconnectés, tes clés et ton lien d'agenda supprimés.";
     }
   }
   else if (action === "totp-activer") {
@@ -108,6 +109,7 @@ if (Astro.request.method === "POST") {
 const appareils = compte ? (sessionsDuCompte(Astro.cookies, compte.id) as any[]) : [];
 const cles = compte ? ([...jetonsDuCompte(compte.id), ...(jetonsDuCompte(compte.id, "console") as any[]).map((j) => ({ ...j, console: true }))] as any[]) : [];
 const fa = facteurs(qui.id);
+const lienAgenda = !!compte && !!jetonAgenda(compte.id);
 const reauth = !!compte && !fa.mfa && authentificationRequise(Astro.cookies, compte.id);
 const passkeys = passkeysDuCompte(qui.id) as any[];
 const identites = db.prepare("SELECT fournisseur, email, cree_le FROM identites WHERE compte_id = ? ORDER BY cree_le").all(qui.id) as any[];
@@ -253,11 +255,11 @@ Astro.response.headers.set("Cache-Control", "no-store");
                   <li><b>🤖 {j.nom}{j.console ? " (console)" : ""}</b><small>Clé créée le {dateFr(j.cree_le)} · {j.utilise_le ? `utilisée le ${dateFr(j.utilise_le)}` : "jamais utilisée"}</small>
                     {reauth ? null : <form method="post"><input type="hidden" name="action" value="jeton-mcp" /><input type="hidden" name="id" value={j.id} /><button type="submit" class="mini mini--danger">Supprimer</button></form>}</li>
                 ))}
-                <li><b>📅 Lien d'agenda</b><small>Permet à ton calendrier de lire tes compétitions</small>
-                  {reauth ? null : <form method="post"><input type="hidden" name="action" value="jeton-agenda" /><button type="submit" class="mini mini--danger">Renouveler</button></form>}</li>
+                {lienAgenda ? <li><b>📅 Lien d'agenda</b><small>Permet à ton calendrier de lire tes compétitions</small>
+                  {reauth ? null : <form method="post"><input type="hidden" name="action" value="jeton-agenda" /><button type="submit" class="mini mini--danger">Supprimer</button></form>}</li> : null}
               </ul>
-              {!reauth && appareils.length + cles.length > 1 ? <form method="post"><input type="hidden" name="action" value="jeton-tout" /><button type="submit" class="bouton bouton--contour">Tout supprimer sauf cet appareil</button></form> : null}
-              <p class="aide">Sans connexion au site pendant {INACTIVITE_J} jours, les appareils sont déconnectés et les clés supprimées automatiquement, même si un assistant les utilise encore. Le lien d'agenda est conservé.</p>
+              {!reauth && appareils.length + cles.length + (lienAgenda ? 1 : 0) > 1 ? <form method="post"><input type="hidden" name="action" value="jeton-tout" /><button type="submit" class="bouton bouton--contour">Tout supprimer sauf cet appareil</button></form> : null}
+              <p class="aide">Sans connexion au site pendant {INACTIVITE_J} jours, les appareils sont déconnectés et les clés supprimées automatiquement, même si un assistant les utilise encore. Un lien d'agenda créé à ta demande est conservé.</p>
             </article>
           ) : null}
 

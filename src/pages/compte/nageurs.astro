@@ -6,7 +6,7 @@ import MesMessages from "../../components/MesMessages.astro";
 import { repondreFamille, nonLusFamille } from "../../lib/messagerie.mjs";
 import { fetesDesactivees, reglerFetesCompte } from "../../lib/fetes.mjs";
 import MonAgenda from "../../components/MonAgenda.astro";
-import { repondre as repondreConvoc, jetonAgenda, aRepondre } from "../../lib/convocations.mjs";
+import { repondre as repondreConvoc, creerJetonAgenda, aRepondre } from "../../lib/convocations.mjs";
 import { repondreMembre } from "../../lib/contact.mjs";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs, confirmationRequise, authentificationRequise, codeVerifEmail, confirmerEmail, verifierTotp, utiliserCodeSecours } from "../../lib/auth.mjs";
@@ -52,7 +52,7 @@ if (Astro.request.method === "POST") {
     if (tropDEssais(`convoc:${compte.id}`, 30)) agErreur = "Trop de réponses d'affilée : réessaie plus tard.";
     else try { await repondreConvoc(compte.id, cid, String(f.get("iuf") ?? ""), st, f.get("commentaire")); return Astro.redirect(`/compte/nageurs?convoc=${cid}&rep=${st}#agenda`, 303); } catch (e: any) { agErreur = e.message; }
   }
-  else if (action === "agenda-jeton") { jetonAgenda(compte.id, true); return Astro.redirect("/compte/nageurs?rep=lien#agenda", 303); }
+  else if (action === "agenda-jeton") { creerJetonAgenda(compte.id); return Astro.redirect("/compte/nageurs?rep=lien#agenda", 303); }
   else if (action === "pref-fetes") {
     reglerFetesCompte(compte.id, f.get("fetes") === "1");
     return Astro.redirect("/compte/nageurs?pref=1#compte", 303);

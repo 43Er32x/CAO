@@ -128,11 +128,11 @@ export async function repondre(compteId, competId, iuf, statut, commentaire) {
 }
 
 /** Abonnement iCal : jeton secret par compte */
-export function jetonAgenda(compteId, nouveau = false) {
-  let j = db.prepare("SELECT agenda_jeton FROM comptes WHERE id = ?").get(compteId)?.agenda_jeton;
-  if (!j || nouveau) { j = randomBytes(18).toString("base64url"); db.prepare("UPDATE comptes SET agenda_jeton = ? WHERE id = ?").run(j, compteId); }
-  return j;
-}
+/** Lien existant, ou null : il n'est jamais créé sans demande de la personne */
+export const jetonAgenda = (compteId) => db.prepare("SELECT agenda_jeton FROM comptes WHERE id = ?").get(compteId)?.agenda_jeton ?? null;
+/** Création ou remplacement, uniquement sur un clic dans Mon espace */
+export const creerJetonAgenda = (compteId) => db.prepare("UPDATE comptes SET agenda_jeton = ? WHERE id = ?").run(randomBytes(18).toString("base64url"), compteId);
+export const supprimerJetonAgenda = (compteId) => db.prepare("UPDATE comptes SET agenda_jeton = NULL WHERE id = ?").run(compteId);
 export const compteDuJeton = (j) => (j && j.length >= 20 ? db.prepare("SELECT id FROM comptes WHERE agenda_jeton = ?").get(String(j))?.id ?? null : null);
 
 /** Compétitions FFN où un nageur du compte est qualifié (listes publiées par la FFN) */

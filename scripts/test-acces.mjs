@@ -142,6 +142,10 @@ try {
   await nav("/compte/securite", { action: "jeton-session", id: sF }); await nav("/compte/securite", { action: "jeton-mcp", id: cF }); t("accès d'un autre compte intouchables", reste("vieux-famB") && nbCles(id.famB) === 1);
   await nav("/compte/securite", { action: "jeton-session", id: s1 }); t("appareil déconnecté", !reste("vieux-1"));
   await nav("/compte/securite", { action: "jeton-mcp", id: cNeuf }); t("clé supprimée", nbCles(neuf) === 0);
+  const lienAg = () => val("SELECT agenda_jeton FROM comptes WHERE id=?", neuf);
+  r = await nav("/compte/nageurs"); await nav("/compte/securite"); t("lien d'agenda jamais créé sans demande", lienAg() === null && r.t.includes("Créer mon lien d'agenda") && !r.t.includes("agenda.ics?k=") && val("SELECT COUNT(*) FROM comptes WHERE agenda_jeton IS NOT NULL") === 0);
+  await nav("/compte/nageurs", { action: "agenda-jeton" }); const l1 = lienAg(); t("lien d'agenda créé sur demande", !!l1 && (await nav("/compte/agenda.ics?k=" + l1)).s === 200 && (await nav("/compte/nageurs")).t.includes("agenda.ics?k="));
+  await nav("/compte/securite", { action: "jeton-agenda" }); await nav("/compte/nageurs"); t("lien d'agenda supprimé, et pas recréé", lienAg() === null && (await nav("/compte/agenda.ics?k=" + l1)).s === 404);
   autre(neuf, "vieux-2"); await nav("/compte/securite", { action: "jeton-tout" }); t("tout supprimer garde l'appareil en cours", !reste("vieux-2") && (await nav("/compte/nageurs")).s === 200);
   // Compte sans second facteur : une connexion récente est exigée
   const s3 = autre(id.famB, "vieux-3"); await code("famB", "/compte/securite", { corps: { action: "jeton-session", id: s3 } }); t("sans second facteur : session ancienne refusée", reste("vieux-3"));

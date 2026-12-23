@@ -62,14 +62,20 @@ const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + en
     ))}
   </ol>
   <div class="ag__abo">
-    <h3>📆 Dans mon agenda</h3>
+    <h3 id="lien-agenda">📆 Dans mon agenda</h3>
     <p>Abonne ton agenda : les convocations (sauf celles où tu es absent) s'y ajoutent et se mettent à jour toutes seules.</p>
+    {jeton ? <>
     <div class="ag__abo-b">
       <a class="bouton bouton--soleil" href={webcal}>🍎 iPhone / Mac / Outlook</a>
       <a class="bouton bouton--contour" href={gcal} target="_blank" rel="noopener">Google Agenda</a>
       <button class="bouton bouton--contour" type="button" data-copier={ics}>Copier le lien</button>
     </div>
     <form method="post" data-confirmer="Créer un nouveau lien ? L'ancien ne marchera plus (il faudra réabonner tes agendas)."><input type="hidden" name="action" value="agenda-jeton" /><button class="ag__lien" type="submit">Lien partagé par erreur ? En créer un nouveau</button></form>
+    <a class="ag__lien" href="/compte/securite#jetons">Supprimer le lien</a>
+    </> : <>
+    <p>Pour cela, il faut un lien secret : toute personne qui l'a peut voir tes compétitions. Il n'est créé que si tu le demandes.</p>
+    <form method="post"><input type="hidden" name="action" value="agenda-jeton" /><button class="bouton bouton--soleil" type="submit">Créer mon lien d'agenda</button></form>
+    </>}
   </div>
   {passees.length ? (
     <details class="ag__passees"><summary>Compétitions passées ({passees.length})</summary>
