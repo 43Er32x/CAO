@@ -121,6 +121,20 @@ export function contenuRecords(rs) {
   const texte = rs.map((r) => `${epreuveRecord(r.epreuve)} (${r.bassin}m) en ${tempsLisible(r.temps)}${r.avant ? ` · ancien record ${tempsLisible(r.avant.temps)}${r.avant.iuf && r.avant.iuf !== iuf && r.avant.nom ? ` (${r.avant.nom})` : ""}` : ""}`).join("\n");
   return { titre: `🏆 ${titre}`.replace(/^🏆 /, ""), texte, lien: `/nageurs/${iuf}` };
 }
+/** Abonnés « Mes nageurs suivis » dont le compte suit ce nageur (★) ou y est lié (sa fiche, son enfant) */
+export function abonnesSuivant(iuf) {
+  return db.prepare(`SELECT DISTINCT a.* FROM abonnements a JOIN (
+      SELECT compte_id, iuf FROM suivis UNION SELECT compte_id, iuf FROM liaisons WHERE statut = 'valide') x ON x.compte_id = a.compte_id
+    WHERE x.iuf = ? AND (',' || a.themes || ',') LIKE '%,suivis,%'`).all(iuf);
+}
+/** « DURET Terence : record du CAO battu » / « 50m dos (25m) : battu par MARTIN Léo en 28.90 · son record : 29.12 (2013) » */
+export function contenuRecordBattu(r) {
+  return {
+    titre: `${r.avant.nom} : record du CAO battu`,
+    texte: `${epreuveRecord(r.epreuve)} (${r.bassin}m) : battu par ${r.nom} en ${tempsLisible(r.temps)} · son record : ${tempsLisible(r.avant.temps)}${r.avant.date ? ` (${r.avant.date.slice(0, 4)})` : ""}`,
+    lien: `/nageurs/${r.iuf}`,
+  };
+}
 export async function notifierRecords({ joursMax = 14 } = {}) {
   const premiere = !db.prepare("SELECT 1 FROM records_notifies LIMIT 1").get();
   const limite = new Date(Date.now() - joursMax * 86400000).toISOString().slice(0, 10);
@@ -135,6 +149,16 @@ export async function notifierRecords({ joursMax = 14 } = {}) {
     maj.run(cle, r.centiemes, r.iuf, r.temps, r.date, r.nom);
   }
   if (premiere) return `records : ${db.prepare("SELECT COUNT(*) n FROM records_notifies").get().n} records mémorisés (premier passage, aucun envoi)`;
+  // Ancien détenteur battu par un autre nageur : prévenir ceux qui le suivent (thème « Mes nageurs suivis »)
+  let battus = 0;
+  for (const r of nouveaux) {
+    if (!r.avant?.iuf || r.avant.iuf === r.iuf) continue;
+    const abonnes = abonnesSuivant(r.avant.iuf);
+    const cle = `perso-battu-${r.avant.iuf}-${r.sexe}|${r.epreuve}|${r.bassin}-${r.centiemes}`;
+    if (!abonnes.length || db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle)) continue;
+    await envoyer({ cle, theme: "suivis", abonnes, ...contenuRecordBattu(r) });
+    battus++;
+  }
   let envoyes = 0;
   // Une notification par nageur (ses nouveaux records regroupés)
   const parNageur = new Map();
@@ -145,7 +169,7 @@ export async function notifierRecords({ joursMax = 14 } = {}) {
     await envoyer({ cle, theme: "records", ...contenuRecords(rs) });
     envoyes++;
   }
-  return `records : ${nouveaux.length} nouveau(x), ${envoyes} notification(s)`;
+  return `records : ${nouveaux.length} nouveau(x), ${envoyes} notification(s), ${battus} ancien(s) détenteur(s) prévenu(s)`;
 }
 
 /** Après la synchro FFN : une notification par nouvelle actu de résultats (les anciennes sont marquées vues au premier passage) */

@@ -59,6 +59,18 @@ export function badgesDe(n, records = recordsActuels()) {
   return b;
 }
 
+export const PAUSE_JOURS = 182;
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const dateFr = (d) => `${Number(d.slice(8, 10))} ${MOIS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+const titreLieu = (s) => String(s ?? "").toLowerCase().replace(/(^|[\s-])\p{L}/gu, (c) => c.toUpperCase());
+/** « PIRES Léo : ça fait longtemps ! » / « 6 mois sans compétition · dernière course le 14 juin 2026 à Taverny (100m NL). Les prochaines : calendrier du club » */
+export function contenuPause(n, der) {
+  return {
+    titre: `${n.nom} : ça fait longtemps !`,
+    texte: `6 mois sans compétition · dernière course le ${dateFr(der.date)}${der.lieu ? ` à ${titreLieu(der.lieu)}` : ""} (${epreuveRecord(der.epreuve)}). Les prochaines sont dans le calendrier du club.`,
+    lien: "/calendrier",
+  };
+}
 export async function notifierSuivis({ joursMax = 14, envoyer: envoi = true } = {}) {
   const parNageur = abonnesParNageur();
   const limite = new Date(Date.now() - joursMax * 86400000).toISOString().slice(0, 10);
@@ -91,5 +103,19 @@ export async function notifierSuivis({ joursMax = 14, envoyer: envoi = true } = 
     const cle = `perso-badge-${iuf}-${nouveaux.map(([k]) => k).join("-")}`;
     if (envoi) { await envoyer({ cle, theme: "suivis", titre, texte: nouveaux.map(([, l]) => l).join("\n"), lien: `/nageurs/${iuf}`, abonnes }); envois++; }
   }
-  return `suivis : ${parNageur.size} nageur(s) suivis par des abonnés, ${nbPR} record(s) perso, ${nbBadges} badge(s), ${envois} notification(s)`;
+  // 3. Ça fait longtemps : 6 mois sans compétition (une seule fois par pause, seulement pour un nageur encore au club)
+  let pauses = 0;
+  for (const [iuf, abonnes] of parNageur) {
+    const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ?").get(iuf);
+    if (!n || (n.club && n.club !== "CA ORSAY")) continue;
+    const der = db.prepare("SELECT date, lieu, epreuve FROM chronos WHERE iuf = ? ORDER BY date DESC LIMIT 1").get(iuf);
+    if (!der) continue;
+    const jours = (Date.now() - Date.parse(der.date)) / 86400000;
+    if (jours < PAUSE_JOURS || jours > PAUSE_JOURS + 21) continue; // une pause plus ancienne (nageur arrêté) ne déclenche rien
+    const cle = `perso-pause-${iuf}-${der.date}`;
+    if (db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle)) continue;
+    if (envoi) { await envoyer({ cle, theme: "suivis", abonnes, ...contenuPause(n, der) }); envois++; }
+    pauses++;
+  }
+  return `suivis : ${parNageur.size} nageur(s) suivis par des abonnés, ${nbPR} record(s) perso, ${nbBadges} badge(s), ${pauses} pause(s), ${envois} notification(s)`;
 }
