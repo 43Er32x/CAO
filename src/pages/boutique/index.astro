@@ -4,7 +4,8 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import VisuelProduit from "../../components/VisuelProduit.astro";
 import { db } from "../../lib/db.mjs";
-import { CATEGORIES, euros, etatStock } from "../../lib/boutique.mjs";
+import { CATEGORIES, euros, etatStock, STATUTS_COMMANDE } from "../../lib/boutique.mjs";
+import { compteCourant } from "../../lib/auth.mjs";
 import { MODE_DEMO } from "../../lib/inscriptions.mjs";
 import { CLUB } from "../../data/club";
 import { langueDe, traducteur, localeDe } from "../../lib/i18n";
@@ -35,12 +36,35 @@ const produits = (db.prepare("SELECT * FROM produits WHERE actif = 1 ORDER BY or
 });
 const exemples = produits.some((p) => p.source === "exemple");
 const erreur = Astro.url.searchParams.get("erreur")?.slice(0, 200) ?? "";
-Astro.response.headers.set("Cache-Control", "public, max-age=30");
+// Commandes en cours du compte connecté (non retirées, non annulées) : bandeau en haut de la boutique
+const moi = compteCourant(Astro.cookies);
+const enCours = moi ? db.prepare(`SELECT c.reference, c.statut, c.total, c.paiement, (SELECT GROUP_CONCAT(quantite || ' × ' || nom || COALESCE(' (' || taille || ')', ''), ', ') FROM lignes_commande WHERE commande_id = c.id) AS resume
+  FROM commandes c WHERE c.compte_id = ? AND c.statut IN ('a_payer','payee','prete') ORDER BY CASE c.statut WHEN 'prete' THEN 0 WHEN 'a_payer' THEN 1 ELSE 2 END, c.cree_le DESC`).all(moi.id) as any[] : [];
+const etiquette = (c: any) => c.statut === "prete" ? t("📦 Prête : montre ton QR code à la permanence", "📦 Ready: show your QR code at the office")
+  : c.statut === "payee" ? t("⏳ Payée · en attente de réassort", "⏳ Paid · waiting for restock")
+  : c.paiement === "permanence" ? t("💶 À régler au retrait", "💶 Pay on collection") : t("💳 À régler", "💳 Payment due");
+Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public, max-age=30");
 ---
 <Base titre={t("Boutique", "Shop")} description={t("Bonnets, maillots et textiles du CA Orsay Natation, à commander en ligne et à retirer à la permanence.", "CA Orsay Natation caps, swimsuits and clothing, to order online and collect during office hours.")}>
   <Tete surtitre={t("Boutique du club", "Club shop")} titre={t("Aux couleurs <em>du CAO.</em>", "In <em>CAO colours.</em>")} intro={t(`Commande en ligne, retrait à la permanence (${permanence}). Un compte famille suffit.`, `Order online, collect during office hours (${permanence}). A family account is all you need.`)} />
   <section class="section section--ecume">
     <div class="conteneur">
+      {enCours.length ? (
+        <div class="mescmd">
+          <h2>{t("Mes commandes en cours", "My current orders")}</h2>
+          <ul>
+            {enCours.map((c) => (
+              <li class={`mescmd--${c.statut}`}>
+                <a href={`/boutique/commande/${c.reference}`}>
+                  <span class="mescmd__st">{etiquette(c)}</span>
+                  <span class="mescmd__det"><b class="chrono">{c.reference}</b> · {c.resume} · {prix(c.total)}</span>
+                  <span class="mescmd__go">{c.statut === "prete" ? t("Voir le QR →", "Show QR →") : c.statut === "a_payer" && c.paiement !== "permanence" ? t("Payer →", "Pay →") : t("Détails →", "Details →")}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
       {exemples ? <p class="avis">{t("Articles et prix d'exemple pour la démonstration : le club les remplace depuis sa console.", "Sample items and prices for the demo: the club replaces them from its console.")}</p> : null}
       <nav class="cats" aria-label={t("Catégories", "Categories")}>
@@ -133,6 +157,15 @@ Astro.response.headers.set("Cache-Control", "public, max-age=30");
   if (new URLSearchParams(location.search).get("commander") && lire().length) (document.getElementById("panier-form") as HTMLFormElement).requestSubmit();
 </script>
 <style>
+  .mescmd { margin: 0 0 1.8rem; }
+  .mescmd h2 { font-size: 1.3rem; margin: 0 0 .6rem; }
+  .mescmd ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+  .mescmd a { display: grid; grid-template-columns: auto 1fr auto; gap: .4rem 1rem; align-items: center; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--trait); border-left: 5px solid var(--trait); color: var(--texte); text-decoration: none; }
+  .mescmd--prete a { border-left-color: var(--soleil); } .mescmd--a_payer a { border-left-color: var(--corail); } .mescmd--payee a { border-left-color: #f4c430; }
+  .mescmd__st { font-weight: 800; }
+  .mescmd__det { color: var(--doux); font-size: .9rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mescmd__go { color: var(--lagon); font-weight: 700; white-space: nowrap; }
+  @media (max-width: 640px) { .mescmd a { grid-template-columns: 1fr auto; } .mescmd__det { grid-column: 1 / -1; grid-row: 2; white-space: normal; } }
   .produit__stock--bas { color: var(--corail) !important; }
   .erreur { background: rgba(255,42,61,.12); border-left: 4px solid var(--corail); padding: .8rem 1rem; color: #fff; }
   .avis { font-family: var(--chrono); font-size: .8rem; color: var(--soleil); border: 1px dashed rgba(212,255,30,.4); padding: .7rem 1rem; display: inline-block; }
