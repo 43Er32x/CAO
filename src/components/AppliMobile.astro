@@ -31,20 +31,25 @@ const ONGLETS = [
   { href: "/competition", libelle: t("Compét.", "Meets"), i: "compet" },
   { href: "/actualites", libelle: t("Actus", "News"), i: "actus" },
 ];
+// Nageurs, Compétition et Actus sont déjà dans la barre du bas : pas de doublon dans le menu
 const TUILES = [
   { href: "/activites", libelle: t("Activités", "Activities"), i: "activites" },
   { href: "/inscriptions", libelle: t("Inscriptions", "Registration"), i: "inscriptions" },
   { href: "/club", libelle: t("Le club", "The club"), i: "club" },
-  { href: "/nageurs", libelle: t("Nageurs", "Swimmers"), i: "nageurs" },
-  { href: "/competition", libelle: t("Compétition", "Competition"), i: "compet" },
   { href: "/competition/records", libelle: "Records", i: "records" },
   { href: "/calendrier", libelle: t("Calendrier", "Calendar"), i: "calendrier" },
-  { href: "/actualites", libelle: t("Actus", "News"), i: "actus" },
   { href: "/boutique", libelle: t("Boutique", "Shop"), i: "boutique" },
   { href: "/partenaires", libelle: t("Partenaires", "Partners"), i: "partenaires" },
   { href: "/contact", libelle: "Contact", i: "contact" },
-  { href: "/compte", libelle: t("Mon espace", "My account"), i: "compte" },
-  { href: "/compte/nageurs#notifications", libelle: "Notifications", i: "cloche" },
+];
+// Raccourcis vers les onglets de Mon espace (une seule entrée « Mon espace » dans le menu)
+const ESPACE = [
+  { h: "ma-fiche", l: t("Ma fiche", "My profile"), e: "🏊" },
+  { h: "suivis", l: t("Suivis", "Following"), e: "⭐" },
+  { h: "inscriptions", l: t("Inscriptions", "Registrations"), e: "📝" },
+  { h: "commandes", l: t("Commandes", "Orders"), e: "🛍️" },
+  { h: "notifications", l: t("Notifications", "Notifications"), e: "🔔" },
+  { h: "compte", l: t("Compte", "Account"), e: "⚙️" },
 ];
 const actif = (h: string) => (h === "/" ? chemin === "/" : chemin === h || chemin.startsWith(h + "/"));
 const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
@@ -62,10 +67,16 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
     <button type="button" class="appli-feuille__fermer" data-fermer aria-label={t("Fermer le menu", "Close menu")}>✕</button>
   </div>
   <div class="appli-tuiles">
-    {TUILES.map((t) => <a href={t.href} class={t.i === "cloche" ? "large" : undefined} aria-current={actif(t.href) ? "page" : undefined}><Fragment set:html={ico(t.i)} /><span>{t.libelle}</span></a>)}
+    {TUILES.map((t) => <a href={t.href} aria-current={actif(t.href) ? "page" : undefined}><Fragment set:html={ico(t.i)} /><span>{t.libelle}</span></a>)}
   </div>
-  <a class="bouton bouton--soleil appli-feuille__cta si-deconnecte" href="/inscription">{t("S'inscrire", "Join")} <span class="fleche">→</span></a>
-  <a class="bouton bouton--soleil appli-feuille__cta si-connecte" href="/compte/nageurs">{t("Mon espace", "My account")} <span class="fleche">→</span></a>
+  <div class="appli-espace si-connecte">
+    <a class="appli-espace__titre" href="/compte/nageurs"><Fragment set:html={ico("compte")} /><b>{t("Mon espace", "My account")}</b><span class="fleche">→</span></a>
+    <div class="appli-espace__liens">{ESPACE.map((x) => <a href={`/compte/nageurs#${x.h}`} data-fermer><i>{x.e}</i>{x.l}</a>)}</div>
+  </div>
+  <div class="appli-feuille__ctas si-deconnecte">
+    <a class="bouton bouton--contour" href="/compte"><Fragment set:html={ico("compte")} /> {t("Se connecter", "Sign in")}</a>
+    <a class="bouton bouton--soleil" href="/inscription">{t("S'inscrire", "Join")} <span class="fleche">→</span></a>
+  </div>
 </section>
 <script>
   const feuille = document.getElementById("appli-feuille")!;
@@ -125,6 +136,14 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
     .appli-tuiles a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .45rem; aspect-ratio: 1.15; padding: .5rem; border-radius: 12px;
       background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); color: #e6ebf3; text-decoration: none; font: 600 .78rem var(--corps, inherit); text-align: center; transition: background .2s, transform .15s; }
     .appli-tuiles a svg { color: var(--lagon); width: 26px; height: 26px; }
+    .appli-espace { margin-top: 1rem; border: 1px solid rgba(212, 255, 30, .35); background: rgba(212, 255, 30, .05); border-radius: 14px; padding: .4rem .5rem .6rem; }
+    .appli-espace__titre { display: flex; align-items: center; gap: .6rem; padding: .55rem .5rem; color: var(--soleil); text-decoration: none; font-size: 1.05rem; }
+    .appli-espace__titre svg { width: 24px; height: 24px; } .appli-espace__titre b { flex: 1; } 
+    .appli-espace__liens { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+    .appli-espace__liens a { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .55rem .2rem; border-radius: 10px; background: rgba(255, 255, 255, .05); color: var(--fort, #fff); text-decoration: none; font-size: .74rem; font-weight: 600; }
+    .appli-espace__liens a:active { transform: scale(.95); } .appli-espace__liens i { font-style: normal; font-size: 1.15rem; }
+    .appli-feuille__ctas { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: 1rem; }
+    .appli-feuille__ctas .bouton { white-space: nowrap; padding-inline: .6rem; display: flex; justify-content: center; align-items: center; gap: .4rem; } .appli-feuille__ctas svg { width: 18px; height: 18px; }
     .appli-tuiles a.large { grid-column: 1 / -1; aspect-ratio: auto; flex-direction: row; padding: .95rem; border-color: rgba(0, 224, 255, .35); background: rgba(0, 224, 255, .07); }
     .appli-tuiles a:active { transform: scale(.95); background: rgba(255, 255, 255, .1); }
     .appli-tuiles a[aria-current="page"] { border-color: var(--soleil); background: rgba(212, 255, 30, .08); } .appli-tuiles a[aria-current="page"] svg { color: var(--soleil); }

@@ -85,7 +85,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             </ol>
             <div class="ensuite__liens">
               <a class="bouton bouton--soleil" href="/inscription">Inscrire un autre membre</a>
-              <a class="bouton bouton--contour" href="/compte/inscriptions">Mes inscriptions</a>
+              <a class="bouton bouton--contour" href="/compte/nageurs#inscriptions">Mes inscriptions</a>
               <a class="bouton bouton--contour" href="/compte/nageurs">Suivre ses résultats</a>
             </div>
           </div>
@@ -104,7 +104,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <li>{i.droit_image ? "📸 Droit à l'image accordé" : "🚫 Pas de photo"}</li>
           <li>💶 {euros(i.montant)}{i.paiement ? ` · ${i.paiement}` : ""}</li>
         </ul>
-        <a href="/compte/inscriptions">Toutes mes inscriptions →</a>
+        <a href="/compte/nageurs#inscriptions">Toutes mes inscriptions →</a>
       </aside>
     </div>
   </section>
