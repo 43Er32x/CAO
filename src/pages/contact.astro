@@ -26,7 +26,7 @@ let envoye = false, erreur = "", envoyeId = 0;
 let v = { nom: "", email: compte?.email ?? "", sujet: SUJETS.find((s) => s === Astro.url.searchParams.get("sujet")) ?? SUJETS[0], message: "" };
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
-  v = { nom: String(f.get("nom") ?? "").trim(), email: String(f.get("email") ?? "").trim(), sujet: String(f.get("sujet") ?? ""), message: String(f.get("message") ?? "").trim() };
+  v = { nom: String(f.get("nom") ?? "").trim(), email: compte?.email ?? String(f.get("email") ?? "").trim(), sujet: String(f.get("sujet") ?? ""), message: String(f.get("message") ?? "").trim() };
   if (!origineValide(Astro.request)) erreur = t("Requête refusée : recharge la page et réessaie.", "Request refused: reload the page and try again.");
   else if (String(f.get("site") ?? "")) envoye = true; // pot de miel : robot, on fait semblant
   else if (!emailValide(v.email)) erreur = t("Indique une adresse e-mail valide : c'est là que le club te répondra.", "Enter a valid email address: that's where the club will reply.");
@@ -48,23 +48,34 @@ if (Astro.request.method === "POST") {
           {vac ? <p class="ferme">🏖 {t(`Fermée pendant les ${nomMin}, réouverture le ${jourLong(vac.reprise)}.`, `Closed during the ${nomMin}, reopening on ${jourLong(vac.reprise)}.`)}</p> : null}
           <p><strong>{PERMANENCE.permanence}</strong><br />{PERMANENCE.lieu}</p>
           <h3>{t("Par écrit", "In writing")}</h3>
-          <p>{t("Avec le formulaire : votre message arrive directement aux bénévoles, avec le bon sujet, et la réponse vous parvient par e-mail.", "With the form: your message goes straight to the volunteers, under the right subject, and the reply reaches you by email.")}</p>
+          <p>{compte
+            ? t("Avec le formulaire : ton message arrive directement aux bénévoles, avec le bon sujet. Comme tu es connecté, la réponse arrive ici sur le site, dans Mes messages, avec une notification : tu pourras y répondre.", "With the form: your message goes straight to the volunteers, under the right subject. As you're signed in, the reply arrives here on the site, in My messages, with a notification: you'll be able to reply there.")
+            : t("Avec le formulaire : votre message arrive directement aux bénévoles, avec le bon sujet, et la réponse vous parvient par e-mail. Avec un compte, la réponse arrive sur le site, avec une notification.", "With the form: your message goes straight to the volunteers, under the right subject, and the reply reaches you by email. With an account, the reply arrives on the site, with a notification.")}</p>
         </div>
       </div>
       {envoye ? (
         <div class="carte formulaire envoye" id="formulaire" role="status">
           <h2>{t("Message envoyé ✓", "Message sent ✓")}</h2>
-          {langue === "en"
+          {compte ? (
+            <>
+              <p>{t("Merci ! Les bénévoles te répondront ici, sur le site, sous 7 jours en période d'inscription (pas pendant les vacances scolaires). Tu recevras une notification, et tu pourras leur répondre depuis la conversation.", "Thank you! The volunteers will reply here on the site, within 7 days during the registration period (not during school holidays). You'll get a notification and can reply from the conversation.")}</p>
+              <a class="bouton bouton--soleil" href={`/compte/messages?id=${envoyeId}`}>💬 {t("Voir la conversation", "View the conversation")}</a>
+            </>
+          ) : langue === "en"
             ? <p>Thank you! The volunteers will reply to <b>{v.email}</b> within 7 days during the registration period (the mailbox is closed during school holidays).</p>
             : <p>Merci ! Les bénévoles vous répondront à <b>{v.email}</b>, sous 7 jours en période d'inscription (la boîte est fermée pendant les vacances scolaires).</p>}
-          {compte ? <p>{t("La réponse s'affichera aussi dans ", "The reply will also show up in ")}<a href={`/compte/messages?id=${envoyeId}`}>{t("Mes messages", "My messages")}</a>{t(", avec une notification : tu pourras y répondre.", ", with a notification: you'll be able to reply there.")}</p> : null}
           <a class="bouton bouton--contour" href="/contact">{t("Écrire un autre message", "Write another message")}</a>
         </div>
       ) : (
       <form class="carte formulaire" id="formulaire" method="post" action="/contact#formulaire">
         <h2>{t("Écrire au club.", "Write to the club.")}</h2>
         {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
-        <label>{t("Votre e-mail", "Your email")}<input type="email" name="email" value={v.email} required maxlength="160" autocomplete="email" placeholder={t("pour recevoir la réponse", "so we can reply")} /></label>
+        {compte ? (
+          <>
+            <input type="hidden" name="email" value={compte.email} />
+            <p class="aide connecte">💬 {t("Connecté : la réponse arrivera dans ", "Signed in: the reply will arrive in ")}<a href="/compte/messages">{t("Mes messages", "My messages")}</a>{t(", avec une notification.", ", with a notification.")}</p>
+          </>
+        ) : <label>{t("Votre e-mail", "Your email")}<input type="email" name="email" value={v.email} required maxlength="160" autocomplete="email" placeholder={t("pour recevoir la réponse", "so we can reply")} /></label>}
         <label>{t("Sujet", "Subject")}<select name="sujet">{OPTIONS_SUJET.map((o) => <option value={o.valeur} selected={o.s === v.sujet}>{o.libelle}</option>)}</select></label>
         <label>{t("Votre message", "Your message")}<textarea name="message" rows="6" required minlength="10" maxlength="3000" data-message>{v.message}</textarea></label>
         <div class="suggest" data-suggest hidden aria-live="polite">
@@ -73,7 +84,7 @@ if (Astro.request.method === "POST") {
         </div>
         <label class="pot" aria-hidden="true">{t("Site web", "Website")}<input name="site" tabindex="-1" autocomplete="off" /></label>
         <button class="bouton bouton--soleil" type="submit">{t("Envoyer le message", "Send message")}</button>
-        <p class="aide">{t("Votre e-mail sert uniquement à vous répondre.", "Your email is only used to reply to you.")} <a href="/confidentialite">{t("Confidentialité", "Privacy")}</a></p>
+        {compte ? null : <p class="aide">{t("Votre e-mail sert uniquement à vous répondre.", "Your email is only used to reply to you.")} <a href="/confidentialite">{t("Confidentialité", "Privacy")}</a></p>}
       </form>
       )}
     </div>
