@@ -111,9 +111,10 @@ export function recordsActuels() {
 const epreuveRecord = (e) => String(e ?? "").replace("Pap.", "pap").replace("Bra.", "brasse").replace("4 N.", "4 N").replace("Dos", "dos");
 /** Contenu de la notification d'un ou plusieurs nouveaux records du CAO d'un même nageur ; avant = ancien record { temps, iuf, nom } */
 export function contenuRecords(rs) {
-  const qui = nomCourt(rs[0].nom), dames = rs[0].sexe === "F", iuf = rs[0].iuf;
-  const titre = rs.length > 1 ? `🏆 ${rs.length} records du CAO pour ${qui} !` : `🏆 Record du CAO ${dames ? "dames" : "messieurs"} : ${qui}`;
-  const texte = rs.map((r) => `${epreuveRecord(r.epreuve)} (${r.bassin} m) en ${tempsLisible(r.temps)}${r.avant ? ` · ancien record ${tempsLisible(r.avant.temps)}${r.avant.iuf === iuf ? " (le sien)" : r.avant.nom ? ` (${nomCourt(r.avant.nom)})` : ""}` : ""}`).join("\n");
+  // Le titre commence par le nom et le prénom du nageur (format FFN : NOM Prénom)
+  const qui = rs[0].nom, dames = rs[0].sexe === "F", iuf = rs[0].iuf;
+  const titre = rs.length > 1 ? `${qui} · 🏆 ${rs.length} records du CAO !` : `${qui} · 🏆 record du CAO ${dames ? "dames" : "messieurs"}`;
+  const texte = rs.map((r) => `${epreuveRecord(r.epreuve)} (${r.bassin} m) en ${tempsLisible(r.temps)}${r.avant ? ` · ancien record ${tempsLisible(r.avant.temps)}${r.avant.iuf === iuf ? " (le sien)" : r.avant.nom ? ` (${r.avant.nom})` : ""}` : ""}`).join("\n");
   return { titre, texte, lien: `/nageurs/${iuf}` };
 }
 export async function notifierRecords({ joursMax = 14 } = {}) {
