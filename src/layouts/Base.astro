@@ -261,7 +261,8 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
           enCours = true;
           fetch("/api/centre?n=1", { credentials: "same-origin", cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
             if (centre) { if (connu !== null && d.dernier > connu) location.reload(); connu = d.dernier; return; }
-            var aLire = d.dernier > Number(localStorage.getItem("cao-notif-vu") || 0);
+            // Compte connecté : « lu » synchronisé côté serveur entre ses appareils ; sinon, mémorisé sur l'appareil
+            var aLire = d.dernier > (d.vu !== null && d.vu !== undefined ? d.vu : Number(localStorage.getItem("cao-notif-vu") || 0));
             document.querySelectorAll("[data-cloche]").forEach(function (e) { e.classList.toggle("a-lire", aLire); });
           }).catch(function () {}).then(function () { enCours = false; });
         }

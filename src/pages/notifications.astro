@@ -4,12 +4,15 @@ export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
 import { compteCourant } from "../lib/auth.mjs";
-import { centreNotifications, THEMES } from "../lib/notifs.mjs";
+import { centreNotifications, THEMES, notifVu, marquerVu } from "../lib/notifs.mjs";
 import { langueDe, traducteur } from "../lib/i18n";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const compte = compteCourant(Astro.cookies);
 const { themes, items } = centreNotifications(compte?.id ?? null, 60) as any;
+// Compte connecté : « lu » est gardé côté serveur ; ouvrir le centre marque tout comme lu (les non lues restent surlignées cette fois-ci)
+const vuServeur = compte ? notifVu(compte.id) : null;
+if (compte && items[0]) marquerVu(compte.id, items[0].id);
 const EMOJI: Record<string, string> = { resultats: "🏊", records: "🏆", suivis: "⭐", admin: "📝", club: "📣" };
 const THEMES_EN: Record<string, string> = { resultats: "CAO results", records: "CAO club records", suivis: "My followed swimmers", admin: "My registrations", club: "Club life" };
 const quand = (d: string) => {
@@ -37,7 +40,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       {items.length ? (
         <ul class="centre__liste">
           {items.map((n: any) => (
-            <li data-id={n.id}><a href={n.lien || "/actualites"}>
+            <li data-id={n.id} class:list={[{ "non-lu": vuServeur !== null && n.id > vuServeur }]}><a href={n.lien || "/actualites"}>
               <span class="ico">{EMOJI[n.theme] ?? "🔔"}</span>
               <span class="corps"><b>{n.titre}</b>{n.texte ? <span class="txt">{n.texte}</span> : null}<small>{quand(n.envoyee_le)} · {t((THEMES as any)[n.theme] ?? n.theme, THEMES_EN[n.theme] ?? n.theme)}</small></span>
               <i class="point" aria-label={t("non lue", "unread")}></i>
@@ -50,8 +53,10 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 </Base>
 <script>
   const CLE = "cao-notif-vu";
+  const connecte = document.documentElement.classList.contains("connecte");
   const vu = Number(localStorage.getItem(CLE) || 0);
-  const ids = [...document.querySelectorAll<HTMLElement>(".centre__liste li")].map((li) => { if (Number(li.dataset.id) > vu) li.classList.add("non-lu"); return Number(li.dataset.id); });
+  // Sans compte : « lu » gardé sur cet appareil (avec compte, le serveur a déjà marqué les non lues)
+  const ids = [...document.querySelectorAll<HTMLElement>(".centre__liste li")].map((li) => { if (!connecte && Number(li.dataset.id) > vu) li.classList.add("non-lu"); return Number(li.dataset.id); });
   const max = Math.max(vu, ...ids, 0);
   // Ouvrir le centre = tout est vu (les non lues restent surlignées jusqu'au prochain passage)
   localStorage.setItem(CLE, String(max));

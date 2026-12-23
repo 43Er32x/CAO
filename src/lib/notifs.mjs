@@ -226,3 +226,8 @@ export function centreNotifications(compteId = null, limite = 40) {
     ORDER BY id DESC LIMIT ?`).all(...params, limite);
   return { themes, items };
 }
+
+/** Dernière notification vue par un compte (synchronisée entre ses appareils) */
+try { db.exec("ALTER TABLE comptes ADD COLUMN notif_vu INTEGER NOT NULL DEFAULT 0"); } catch {}
+export const notifVu = (compteId) => db.prepare("SELECT notif_vu FROM comptes WHERE id = ?").get(compteId)?.notif_vu ?? 0;
+export const marquerVu = (compteId, id) => db.prepare("UPDATE comptes SET notif_vu = MAX(notif_vu, ?) WHERE id = ?").run(Math.max(0, Math.floor(Number(id) || 0)), compteId);
