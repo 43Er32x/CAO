@@ -4,7 +4,8 @@ import Console from "../../layouts/Console.astro";
 import VisuelProduit from "../../components/VisuelProduit.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
-import { STATUTS_COMMANDE, CATEGORIES, euros, annulerCommande, importerBoutiqueComiti, etatStock, fixerStock, allouer, marquerPayee } from "../../lib/boutique.mjs";
+import { STATUTS_COMMANDE, CATEGORIES, euros, annulerCommande, importerBoutiqueComiti, etatStock, fixerStock, allouer, marquerPayee, commandeParCode, jetonRetrait } from "../../lib/boutique.mjs";
+import { tropDEssais } from "../../lib/auth.mjs";
 import { notifierCommande, annoncerArticle } from "../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
@@ -26,6 +27,17 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
       await notifierCommande(id, evt);
       for (const x of autres) await notifierCommande(x, "prete");
       message = evt === "payee_prete" ? "Commande payée et prête : le client a reçu son QR code de retrait." : "Commande payée, en attente de stock : elle passera en prête au réassort.";
+    }
+  }
+  // Retrait par code à 6 chiffres : même validation que le scan du QR code
+  if (a === "code") {
+    const code = String(f.get("code") ?? "").replace(/\D/g, "");
+    if (tropDEssais(`code-retrait:${compte.id}`, 20)) message = "Trop d'essais : réessaie dans un quart d'heure.";
+    else if (code.length !== 6) message = "Le code de retrait fait 6 chiffres.";
+    else {
+      const c = commandeParCode(code) as any;
+      if (!c) message = `Aucune commande en cours avec le code ${code}.`;
+      else return Astro.redirect(`/console/boutique/retrait/${c.reference}?t=${jetonRetrait(c)}`, 303);
     }
   }
   if (a === "annuler") {
@@ -90,6 +102,14 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <div><b>{k.n ?? 0}</b>commandes</div><div><b>{euros(k.encaisse ?? 0)}</b>encaissé</div>
         <div><b>{k.apayer ?? 0}</b>à régler</div><div><b>{k.apreparer ?? 0}</b>en attente de stock</div><div><b>{k.aretirer ?? 0}</b>à retirer</div>
       </div>
+      <form method="post" class="code-retrait">
+        <input type="hidden" name="action" value="code" />
+        <label>🎟 Valider un retrait avec le code du client
+          <input name="code" inputmode="numeric" autocomplete="off" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="123 456" required />
+        </label>
+        <button class="bouton bouton--soleil" type="submit">Valider le retrait</button>
+        <small>Ou scanne son QR code avec l'appareil photo du téléphone.</small>
+      </form>
       {aPreparer.length ? (
         <div class="prep"><h2>Manque en stock (commandes payées)</h2><p>{aPreparer.map((x) => <span><b>{x.q} ×</b> {x.nom}{x.taille !== "—" ? ` (${x.taille})` : ""}</span>)}</p></div>
       ) : null}
@@ -172,6 +192,10 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   </section>
 </Console>
 <style>
+  .code-retrait { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--soleil); padding: 1rem 1.2rem; margin: 0 0 1.5rem; }
+  .code-retrait label { display: grid; gap: .35rem; font-weight: 700; }
+  .code-retrait input { font: 700 1.5rem var(--chrono); letter-spacing: .15em; width: 9.5rem; padding: .45rem .6rem; }
+  .code-retrait small { color: var(--doux); flex-basis: 100%; }
   .p-bloc { display: grid; gap: .5rem; align-content: start; }
   .mini { font: inherit; font-size: .78rem; padding: .25rem .55rem; border: 1px solid var(--trait); background: var(--surface); color: var(--texte); cursor: pointer; }
   .mini--danger { border-color: var(--corail); color: var(--corail); }

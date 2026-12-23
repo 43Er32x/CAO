@@ -28,7 +28,7 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS stocks (produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', quantite INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (produit_id, taille));
 CREATE TABLE IF NOT EXISTS mouvements_stock (id INTEGER PRIMARY KEY, produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', delta INTEGER NOT NULL, motif TEXT, commande_id INTEGER, compte_id INTEGER, cree_le TEXT NOT NULL DEFAULT (datetime('now')));
 `);
-for (const sql of ["ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER"]) { try { db.exec(sql); } catch {} }
+for (const sql of ["ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER"]) { try { db.exec(sql); } catch {} }
 {
   // Reprise de l'ancien stock (une colonne par article, décrémentée à la commande) : physique = ancien stock + commandes en cours
   db.exec("CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT)");
@@ -86,6 +86,19 @@ export function jetonRetrait(c) {
   db.prepare("UPDATE commandes SET jeton = ? WHERE id = ? AND jeton IS NULL").run(j, c.id);
   return db.prepare("SELECT jeton FROM commandes WHERE id = ?").get(c.id).jeton;
 }
+/** Code de retrait à 6 chiffres (alternative au QR code), unique parmi les commandes en cours */
+export function codeRetrait(c) {
+  if (c.code_retrait) return c.code_retrait;
+  for (let k = 0; k < 50; k++) {
+    const code = String(randomBytes(4).readUInt32BE(0) % 1000000).padStart(6, "0");
+    if (db.prepare("SELECT 1 FROM commandes WHERE code_retrait = ? AND statut IN ('a_payer','payee','prete')").get(code)) continue;
+    db.prepare("UPDATE commandes SET code_retrait = ? WHERE id = ? AND code_retrait IS NULL").run(code, c.id);
+    break;
+  }
+  return db.prepare("SELECT code_retrait FROM commandes WHERE id = ?").get(c.id).code_retrait;
+}
+/** Commande en cours correspondant à un code de retrait */
+export const commandeParCode = (code) => db.prepare("SELECT * FROM commandes WHERE code_retrait = ? AND statut IN ('a_payer','payee','prete','retiree') ORDER BY CASE WHEN statut = 'retiree' THEN 1 ELSE 0 END, id DESC LIMIT 1").get(String(code ?? "").replace(/\D/g, "")) ?? null;
 /** Remise au comptoir (scan du QR) : retire le stock physique et clôt la commande. encaisser = règlement fait sur place. */
 export function remettre(id, compteId, { encaisser = false } = {}) {
   const c = db.prepare("SELECT * FROM commandes WHERE id = ?").get(id);
