@@ -2,6 +2,8 @@
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Abonnement from "../../components/Abonnement.astro";
+import MesMessages from "../../components/MesMessages.astro";
+import { repondreMembre } from "../../lib/contact.mjs";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs } from "../../lib/auth.mjs";
 import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
@@ -20,6 +22,8 @@ if (secu.motDePasse && !secu.mfa) return Astro.redirect("/compte/securite");
 let message = Astro.url.searchParams.get("bienvenue") ? `Bienvenue ! Ajoute ton premier nageur ci-dessous.` : "";
 let erreur = "";
 let nouvelleCle = "";
+const msgId = Number(Astro.url.searchParams.get("msg")) || 0;
+let msgInfo = Astro.url.searchParams.get("envoye") ? "Réponse envoyée au club ✓" : "", msgErreur = "";
 const URL_MCP = "https://cao.getyourunicorn.com/mcp";
 let resultats: Awaited<ReturnType<typeof rechercher>> = [];
 const q = (Astro.url.searchParams.get("q") ?? "").trim();
@@ -28,6 +32,11 @@ if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
   if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page.";
+  else if (action === "msg-repondre") {
+    const idm = Number(f.get("id")) || 0;
+    if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = "Trop de messages d'affilée : réessaie dans un quart d'heure.";
+    else try { repondreMembre(idm, compte.id, f.get("texte")); return Astro.redirect(`/compte/nageurs?msg=${idm}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = e.message; }
+  }
   else if (action === "suivre") {
     const iuf = String(f.get("iuf") ?? "").replace(/\D/g, "");
     if (tropDEssais(`ffn:${compte.id}`, 20)) erreur = "Trop d'ajouts d'un coup, réessaie plus tard.";
@@ -152,7 +161,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
         <a href="#suivis" data-onglet="suivis"><i>⭐</i> Suivis{suivis.length ? <span class="nb-o">{suivis.length}</span> : null}</a>
         <a href="#inscriptions" data-onglet="inscriptions"><i>📝</i> <span class="l-long">Inscriptions</span><span class="l-court">Inscrip.</span>{aRegler ? <span class="pastille">{aRegler}</span> : mesInscriptions.length ? <span class="nb-o">{mesInscriptions.length}</span> : null}</a>
         <a href="#commandes" data-onglet="commandes"><i>🛍️</i> <span class="l-long">Commandes</span><span class="l-court">Achats</span>{mesCommandes.length ? <span class="nb-o">{mesCommandes.length}</span> : null}</a>
-        <a href="/compte/messages"><i>💬</i> Messages</a>
+        <a href="#messages" data-onglet="messages"><i>💬</i> Messages{msgNonLus ? <span class="pastille">{msgNonLus}</span> : null}</a>
         <a href="#notifications" data-onglet="notifications"><i>🔔</i> <span class="l-long">Notifications</span><span class="l-court">Notifs</span></a>
         <a href="#assistant" data-onglet="assistant"><i>🤖</i> <span class="l-long">Assistant IA</span><span class="l-court">IA</span></a>
         <a href="#compte" data-onglet="compte"><i>⚙️</i> Compte</a>
@@ -283,6 +292,10 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
           </ul>
         )}
         <a class="bouton bouton--soleil" href="/boutique">🛍️ Boutique du club</a>
+      </div>
+      <div class="panneau msg-p" data-panneau="messages">
+        <h2>Mes messages.</h2>
+        <MesMessages compteId={compte.id} id={msgId} info={msgInfo} erreur={msgErreur} />
       </div>
       <div class="reglages panneau" data-panneau="notifications">
         <h2>Mes notifications.</h2>
@@ -518,7 +531,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
   if (zone && cpt) zone.addEventListener("input", () => { const n = [...zone.value].length; cpt.textContent = `${n}/140`; cpt.classList.toggle("plein", n >= 140); });
 </script>
 <script>
-  const ONGLETS = ["ma-fiche", "suivis", "inscriptions", "commandes", "notifications", "assistant", "compte"];
+  const ONGLETS = ["ma-fiche", "suivis", "inscriptions", "commandes", "messages", "notifications", "assistant", "compte"];
   document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((b) => b.addEventListener("click", async () => {
     const t = b.dataset.copier!, avant = b.textContent;
     try { await navigator.clipboard.writeText(t); } catch { const z = Object.assign(document.createElement("textarea"), { value: t }); document.body.append(z); z.select(); document.execCommand("copy"); z.remove(); }
@@ -528,7 +541,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
   if (nav) {
     document.documentElement.classList.add("js-esp");
     const params = new URLSearchParams(location.search);
-    const defaut = params.get("q") ? "suivis" : "ma-fiche";
+    const defaut = params.get("q") ? "suivis" : params.get("msg") ? "messages" : "ma-fiche";
     const montrer = (id: string, defiler = false) => {
       if (!ONGLETS.includes(id)) id = defaut;
       document.querySelectorAll<HTMLElement>("[data-panneau]").forEach((p) => p.classList.toggle("actif", p.dataset.panneau === id));

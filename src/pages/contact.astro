@@ -59,7 +59,7 @@ if (Astro.request.method === "POST") {
           {compte ? (
             <>
               <p>{t("Merci ! Les bénévoles te répondront ici, sur le site, sous 7 jours en période d'inscription (pas pendant les vacances scolaires). Tu recevras une notification, et tu pourras leur répondre depuis la conversation.", "Thank you! The volunteers will reply here on the site, within 7 days during the registration period (not during school holidays). You'll get a notification and can reply from the conversation.")}</p>
-              <a class="bouton bouton--soleil" href={`/compte/messages?id=${envoyeId}`}>💬 {t("Voir la conversation", "View the conversation")}</a>
+              <a class="bouton bouton--soleil" href={`/compte/nageurs?msg=${envoyeId}#messages`}>💬 {t("Voir la conversation", "View the conversation")}</a>
             </>
           ) : langue === "en"
             ? <p>Thank you! The volunteers will reply to <b>{v.email}</b> within 7 days during the registration period (the mailbox is closed during school holidays).</p>
@@ -73,7 +73,7 @@ if (Astro.request.method === "POST") {
         {compte ? (
           <>
             <input type="hidden" name="email" value={compte.email} />
-            <p class="aide connecte">💬 {t("Connecté : la réponse arrivera dans ", "Signed in: the reply will arrive in ")}<a href="/compte/messages">{t("Mes messages", "My messages")}</a>{t(", avec une notification.", ", with a notification.")}</p>
+            <p class="aide connecte">💬 {t("Connecté : la réponse arrivera dans ", "Signed in: the reply will arrive in ")}<a href="/compte/nageurs#messages">{t("Mes messages", "My messages")}</a>{t(", avec une notification.", ", with a notification.")}</p>
           </>
         ) : <label>{t("Votre e-mail", "Your email")}<input type="email" name="email" value={v.email} required maxlength="160" autocomplete="email" placeholder={t("pour recevoir la réponse", "so we can reply")} /></label>}
         <label>{t("Sujet", "Subject")}<select name="sujet">{OPTIONS_SUJET.map((o) => <option value={o.valeur} selected={o.s === v.sujet}>{o.libelle}</option>)}</select></label>

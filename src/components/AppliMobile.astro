@@ -73,7 +73,7 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
   </div>
   <div class="appli-espace si-connecte">
     <a class="appli-espace__titre" href="/compte/nageurs"><Fragment set:html={ico("compte")} /><b>{t("Mon espace", "My account")}</b><span class="fleche">→</span></a>
-    <div class="appli-espace__liens">{ESPACE.map((x) => <a href={x.h === "ma-fiche" ? "/compte/ma-fiche" : x.h === "messages" ? "/compte/messages" : `/compte/nageurs#${x.h}`} data-fermer><i>{x.e}</i>{x.l}</a>)}</div>
+    <div class="appli-espace__liens">{ESPACE.map((x) => <a href={x.h === "ma-fiche" ? "/compte/ma-fiche" : `/compte/nageurs#${x.h}`} data-fermer><i>{x.e}</i>{x.l}</a>)}</div>
   </div>
   <div class="appli-feuille__ctas si-deconnecte">
     <a class="bouton bouton--contour" href="/compte"><Fragment set:html={ico("compte")} /> {t("Se connecter", "Sign in")}</a>
