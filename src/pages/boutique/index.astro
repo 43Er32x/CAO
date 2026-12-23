@@ -98,7 +98,8 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
     </div>
   </section>
   <aside class="panier" id="panier" hidden>
-    <div class="panier__tete"><strong>{t("Panier", "Basket")}</strong><span id="panier-nb"></span></div>
+    <button type="button" class="panier__barre" id="panier-bascule" aria-controls="panier-corps"><span>🛒 <b id="panier-resume"></b></span><span class="panier__voir">{t("Voir le panier", "View basket")} ▴</span></button>
+    <div class="panier__tete"><strong>{t("Panier", "Basket")}</strong><span id="panier-nb"></span><button type="button" class="panier__fermer" id="panier-fermer" aria-label={t("Replier le panier", "Collapse basket")}>▾</button></div>
     <ul id="panier-lignes"></ul>
     <form method="post" action="/boutique/commander" id="panier-form">
       <input type="hidden" name="panier" id="panier-json" />
@@ -113,7 +114,19 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
   const en = document.documentElement.lang === "en";
   type Ligne = { id: number; nom: string; prix: number; taille: string; quantite: number };
   const lire = (): Ligne[] => { try { return JSON.parse(localStorage.getItem(CLE) ?? "[]"); } catch { return []; } };
-  const ecrire = (l: Ligne[]) => { localStorage.setItem(CLE, JSON.stringify(l)); afficher(); };
+  // Synchronisation avec le compte (même panier sur le téléphone et l'ordinateur) : le plus récent gagne
+  const MAJ = "cao-panier-maj";
+  let envoi: number | undefined;
+  const pousser = () => { clearTimeout(envoi); envoi = window.setTimeout(() => fetch("/api/panier", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ maj: Number(localStorage.getItem(MAJ)) || Date.now(), lignes: lire() }) }).catch(() => {}), 400); };
+  const ecrire = (l: Ligne[]) => { localStorage.setItem(CLE, JSON.stringify(l)); localStorage.setItem(MAJ, String(Date.now())); afficher(); pousser(); };
+  async function tirer() {
+    const r = await fetch("/api/panier", { cache: "no-store" }).catch(() => null);
+    if (!r || !r.ok) return;
+    const s = await r.json();
+    const local = Number(localStorage.getItem(MAJ)) || 0;
+    if (s.maj > local) { localStorage.setItem(CLE, JSON.stringify(s.lignes ?? [])); localStorage.setItem(MAJ, String(s.maj)); afficher(); }
+    else if (local > s.maj && (lire().length || s.lignes?.length)) pousser();
+  }
   const eur = (c: number) => (c / 100).toLocaleString(en ? "en-GB" : "fr-FR", { style: "currency", currency: "EUR" });
   function afficher() {
     const l = lire();
@@ -121,6 +134,8 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
     panier.hidden = l.length === 0;
     document.getElementById("panier-nb")!.textContent = `${l.reduce((s, x) => s + x.quantite, 0)} ${en ? "item(s)" : "article(s)"}`;
     document.getElementById("panier-total")!.textContent = eur(l.reduce((s, x) => s + x.prix * x.quantite, 0));
+    const resume = document.getElementById("panier-resume");
+    if (resume) resume.textContent = `${l.reduce((s, x) => s + x.quantite, 0)} ${en ? "item(s)" : "article(s)"} · ${eur(l.reduce((s, x) => s + x.prix * x.quantite, 0))}`;
     (document.getElementById("panier-json") as HTMLInputElement).value = JSON.stringify(l.map(({ id, taille, quantite }) => ({ id, taille, quantite })));
     const ul = document.getElementById("panier-lignes")!;
     ul.innerHTML = "";
@@ -154,10 +169,33 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
   }));
   if (new URLSearchParams(location.search).get("vider")) localStorage.removeItem(CLE);
   afficher();
+  tirer();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tirer(); });
+  window.addEventListener("storage", (e) => { if (e.key === CLE) afficher(); });
+  // Téléphone : panier replié en barre, déplié au toucher
+  const panierEl = document.getElementById("panier")!;
+  document.getElementById("panier-bascule")?.addEventListener("click", () => panierEl.classList.toggle("panier--ouvert"));
+  document.getElementById("panier-fermer")?.addEventListener("click", () => panierEl.classList.remove("panier--ouvert"));
   // Retour après connexion : la commande part toute seule
   if (new URLSearchParams(location.search).get("commander") && lire().length) (document.getElementById("panier-form") as HTMLFormElement).requestSubmit();
 </script>
 <style>
+  .panier__barre, .panier__fermer { display: none; }
+  @media (max-width: 760px) {
+    /* Téléphone : barre compacte au-dessus de la barre d'onglets, panier déplié en feuille */
+    .panier { left: .6rem; right: .6rem; width: auto; bottom: calc(4.6rem + env(safe-area-inset-bottom)); padding: 0; border-top-width: 3px; }
+    .panier__barre { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: .6rem; padding: .8rem 1rem; background: none; border: 0; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    .panier__barre b { font-family: var(--chrono); }
+    .panier__barre > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .panier__voir { color: var(--soleil); font-size: .85rem; white-space: nowrap; }
+    .panier:not(.panier--ouvert) > :not(.panier__barre) { display: none; }
+    .panier--ouvert .panier__barre { display: none; }
+    .panier--ouvert { padding: .9rem 1rem 1rem; max-height: calc(100dvh - 7rem); overflow: auto; }
+    .panier__fermer { display: inline-block; margin-left: auto; background: none; border: 1px solid var(--trait); color: #fff; width: 2.2rem; height: 2.2rem; font-size: 1rem; cursor: pointer; }
+    .panier__tete { gap: .8rem; align-items: center; }
+    .panier ul { max-height: 42vh; }
+    .panier :global(.q button) { width: 2.2rem; height: 2.2rem; }
+  }
   .mescmd { margin: 0 0 1.8rem; }
   .mescmd h2 { font-size: 1.3rem; margin: 0 0 .6rem; }
   .mescmd ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
