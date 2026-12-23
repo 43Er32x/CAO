@@ -57,7 +57,7 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
 ---
 <nav class="appli-barre" aria-label={t("Navigation rapide", "Quick navigation")}>
   {ONGLETS.map((o) => <a href={o.href} data-cloche={o.i === "cloche" ? "" : undefined} aria-current={actif(o.href) ? "page" : undefined}><Fragment set:html={ico(o.i)} /><span>{o.libelle}</span></a>)}
-  <button type="button" class="appli-barre__menu" aria-expanded="false" aria-controls="appli-feuille"><Fragment set:html={ico("menu")} /><span>Menu</span></button>
+  <button type="button" class="appli-barre__menu" data-boutique aria-expanded="false" aria-controls="appli-feuille"><Fragment set:html={ico("menu")} /><span>Menu</span></button>
 </nav>
 <div class="appli-voile" data-fermer hidden></div>
 <section id="appli-feuille" class="appli-feuille" aria-label="Menu" aria-hidden="true">
@@ -68,7 +68,7 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
     <button type="button" class="appli-feuille__fermer" data-fermer aria-label={t("Fermer le menu", "Close menu")}>✕</button>
   </div>
   <div class="appli-tuiles">
-    {TUILES.map((t) => <a href={t.href} aria-current={actif(t.href) ? "page" : undefined}><Fragment set:html={ico(t.i)} /><span>{t.libelle}</span></a>)}
+    {TUILES.map((t) => <a href={t.href} data-boutique={t.i === "boutique" ? "" : undefined} aria-current={actif(t.href) ? "page" : undefined}><Fragment set:html={ico(t.i)} /><span>{t.libelle}</span></a>)}
   </div>
   <div class="appli-espace si-connecte">
     <a class="appli-espace__titre" href="/compte/nageurs"><Fragment set:html={ico("compte")} /><b>{t("Mon espace", "My account")}</b><span class="fleche">→</span></a>
@@ -122,6 +122,10 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
     .appli-barre [aria-current="page"], .appli-barre button[aria-expanded="true"] { color: var(--soleil); }
     .appli-barre [aria-current="page"]::before { content: ""; position: absolute; top: -.35rem; left: 30%; right: 30%; height: 2px; background: var(--soleil); box-shadow: 0 0 10px var(--soleil); }
     .appli-barre a:active, .appli-barre button:active { transform: scale(.92); }
+    .appli-tuiles a[data-boutique] { position: relative; }
+    .appli-tuiles a[data-boutique].a-voir::after { position: absolute !important; top: .5rem !important; right: .6rem !important; margin: 0 !important; }
+    .appli-barre__menu { position: relative; }
+    .appli-barre__menu.a-voir::after { position: absolute !important; top: .2rem !important; right: calc(50% - 1rem) !important; margin: 0 !important; }
     .appli-barre [data-cloche].a-lire::after { top: .2rem; right: calc(50% - 1rem); }
     .appli-voile { display: block; position: fixed; inset: 0; z-index: 84; background: rgba(0, 0, 0, .55); opacity: 0; transition: opacity .3s; }
     .appli-voile[hidden] { display: none; }

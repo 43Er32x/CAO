@@ -28,7 +28,7 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS stocks (produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', quantite INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (produit_id, taille));
 CREATE TABLE IF NOT EXISTS mouvements_stock (id INTEGER PRIMARY KEY, produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', delta INTEGER NOT NULL, motif TEXT, commande_id INTEGER, compte_id INTEGER, cree_le TEXT NOT NULL DEFAULT (datetime('now')));
 `);
-for (const sql of ["ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER"]) { try { db.exec(sql); } catch {} }
+for (const sql of ["ALTER TABLE produits ADD COLUMN publie_le INTEGER", "ALTER TABLE comptes ADD COLUMN boutique_vu INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER"]) { try { db.exec(sql); } catch {} }
 {
   // Reprise de l'ancien stock (une colonne par article, décrémentée à la commande) : physique = ancien stock + commandes en cours
   db.exec("CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT)");
@@ -42,6 +42,10 @@ for (const sql of ["ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER 
   }
 }
 const ct = (t) => t ?? "";
+/** Point rouge « nouveauté boutique » : date (ms) du dernier article mis en vente, et dernière visite de la boutique par le compte */
+export const derniereNouveaute = () => db.prepare("SELECT COALESCE(MAX(publie_le), 0) m FROM produits WHERE actif = 1").get().m;
+export const boutiqueVu = (compteId) => db.prepare("SELECT boutique_vu FROM comptes WHERE id = ?").get(compteId)?.boutique_vu ?? 0;
+export const marquerBoutiqueVue = (compteId, t = Date.now()) => db.prepare("UPDATE comptes SET boutique_vu = MAX(boutique_vu, ?) WHERE id = ?").run(Math.floor(Number(t) || 0), compteId);
 export const physique = (pid, taille) => db.prepare("SELECT quantite FROM stocks WHERE produit_id = ? AND taille = ?").get(pid, ct(taille))?.quantite ?? 0;
 const reserveDe = (pid, taille, statuts = ['a_payer', 'payee', 'prete']) => db.prepare(`SELECT COALESCE(SUM(l.quantite), 0) q FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id
   WHERE l.produit_id = ? AND COALESCE(l.taille, '') = ? AND c.statut IN (${statuts.map(() => "?").join(",")})`).get(pid, ct(taille), ...statuts).q;

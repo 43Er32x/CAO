@@ -114,7 +114,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
         <nav id="menu" class="nav" aria-label={t("Navigation principale", "Main navigation")}>
           {NAV.map((l, i) => <a href={l.href} style={`--i:${i}`} aria-current={chemin.startsWith(l.href) ? "page" : undefined}>{l.libelle}</a>)}
           <a class="nav__cloche" href="/contact" aria-label="Contact" title={t("Contact & FAQ", "Contact & FAQ")} aria-current={chemin.startsWith("/contact") ? "page" : undefined}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6 8.5 7 8.5-7"/></svg><span>Contact</span></a>
-          <a class="nav__cloche nav__boutique" href="/boutique" aria-label={t("Boutique", "Shop")} title={t("Boutique du club", "Club shop")} aria-current={chemin.startsWith("/boutique") ? "page" : undefined}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span>{t("Boutique", "Shop")}</span></a>
+          <a class="nav__cloche nav__boutique" data-boutique href="/boutique" aria-label={t("Boutique", "Shop")} title={t("Boutique du club", "Club shop")} aria-current={chemin.startsWith("/boutique") ? "page" : undefined}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span>{t("Boutique", "Shop")}</span></a>
           <a class="nav__cloche" href="/notifications" data-cloche aria-label={t("Notifications", "Notifications")} title={t("Notifications", "Notifications")} aria-current={chemin.startsWith("/notifications") ? "page" : undefined}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span>{t("Notifications", "Notifications")}</span></a>
           <a class="nav__compte si-deconnecte" href="/compte" aria-label={t("Mon espace", "My account")} title={t("Mon espace", "My account")}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>{t("Mon espace", "My account")}</span></a>
           <span class="langues" role="group" aria-label={t("Langue", "Language")}>{langue === "en" ? <a href={lienFR} hreflang="fr" lang="fr" data-langue="fr">FR</a> : <b aria-current="true">FR</b>}{langue === "fr" ? <a href={lienEN} hreflang="en" lang="en" data-langue="en">EN</a> : <b aria-current="true">EN</b>}</span>
@@ -193,6 +193,8 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       .nav__cloche { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%; color: inherit; transition: background .25s; }
       .nav__cloche:hover, .nav__cloche[aria-current] { background: rgba(255,255,255,.12); }
       .nav__cloche span { display: none; }
+      [data-boutique].a-voir::after { content: ""; position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: #ff2a3d; box-shadow: 0 0 0 2px var(--abysse, #0b1020), 0 0 8px rgba(255,42,61,.8); }
+      @media (max-width: 1000px) { [data-boutique].a-voir::after { position: static; display: inline-block; margin-left: .4rem; vertical-align: super; } }
       [data-cloche].a-lire::after { content: ""; position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: #ff2a3d; box-shadow: 0 0 0 2px var(--abysse, #0b1020), 0 0 8px rgba(255,42,61,.8); }
       @media (max-width: 1000px) { .nav__cloche { width: auto; height: auto; font-family: var(--titre); font-size: clamp(1.7rem, min(7.5vw, 4.6vh), 2.8rem); font-weight: 800; } .nav__cloche svg { display: none; } .nav__cloche span { display: inline; } }
       .langues { display: inline-flex; align-items: center; margin-left: .4rem; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: .15rem; font: 700 .72rem var(--chrono); letter-spacing: .05em; }
@@ -256,10 +258,21 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       // Vérifié chaque seconde tant que la page est visible ; sur le centre de notifications, la liste se recharge à l'arrivée d'une nouvelle.
       (function () {
         var centre = location.pathname.replace(/^\/en/, "") === "/notifications", connu = null, enCours = false;
+        var boutique = location.pathname.replace(/^\/en/, "") === "/boutique", boutiqueMarquee = false;
         function verifier() {
           if (document.hidden || enCours) return;
           enCours = true;
           fetch("/api/centre?n=1", { credentials: "same-origin", cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+            // Nouveauté boutique : point rouge tant que la boutique n'a pas été ouverte depuis (synchronisé pour un compte connecté)
+            if (boutique) {
+              if (!boutiqueMarquee || d.boutique > Number(localStorage.getItem("cao-boutique-vu") || 0)) {
+                boutiqueMarquee = true; localStorage.setItem("cao-boutique-vu", String(Math.max(d.boutique, Date.now())));
+                if (d.boutiqueVu !== null && d.boutiqueVu !== undefined && d.boutiqueVu < d.boutique) fetch("/api/centre", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ boutiqueVu: d.boutique }) }).catch(function () {});
+              }
+            }
+            var vuB = d.boutiqueVu !== null && d.boutiqueVu !== undefined ? d.boutiqueVu : Number(localStorage.getItem("cao-boutique-vu") || 0);
+            var nouveau = !boutique && d.boutique > vuB;
+            document.querySelectorAll("[data-boutique]").forEach(function (e) { e.classList.toggle("a-voir", nouveau); });
             if (centre) { if (connu !== null && d.dernier > connu) location.reload(); connu = d.dernier; return; }
             // Compte connecté : « lu » synchronisé côté serveur entre ses appareils ; sinon, mémorisé sur l'appareil
             var aLire = d.dernier > (d.vu !== null && d.vu !== undefined ? d.vu : Number(localStorage.getItem("cao-notif-vu") || 0));

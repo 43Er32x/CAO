@@ -79,7 +79,7 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
           return (
             <article class="produit" id={`p-${p.id}`} data-cat={p.categorie} data-id={p.id} data-nom={p.nom} data-prix={p.prix}>
               <VisuelProduit visuel={p.visuel} nom={p.nom} />
-              {p.source === "exemple" ? <span class="produit__ex">{t("Exemple", "Sample")}</span> : null}
+              {p.source === "exemple" ? <span class="produit__ex">{t("Exemple", "Sample")}</span> : p.publie_le && Date.now() - p.publie_le < 14 * 864e5 ? <span class="produit__ex produit__neuf">{t("Nouveau", "New")}</span> : null}
               <div class="produit__corps">
                 <span class="produit__cat">{nomCategorie(p.categorie)}</span>
                 <h2>{p.nom}</h2>
@@ -180,6 +180,7 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
   if (new URLSearchParams(location.search).get("commander") && lire().length) (document.getElementById("panier-form") as HTMLFormElement).requestSubmit();
 </script>
 <style>
+  .produit__neuf { background: #ff2a3d !important; color: #fff !important; border-color: #ff2a3d !important; }
   .panier__barre, .panier__fermer { display: none; }
   @media (max-width: 760px) {
     /* Téléphone : barre compacte au-dessus de la barre d'onglets, panier déplié en feuille */

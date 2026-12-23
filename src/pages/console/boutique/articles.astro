@@ -45,12 +45,13 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
     message = "Article enregistré.";
     // Retour en stock (0 → disponible) ou article remis en vente : annonce aux abonnés « Boutique du club »
     const apres = db.prepare("SELECT actif FROM produits WHERE id = ?").get(id) as any;
+    if (apres?.actif && !ancien?.actif) db.prepare("UPDATE produits SET publie_le = ? WHERE id = ?").run(Date.now(), id);
     if (apres?.actif && !ancien?.actif) { await annoncerArticle(id, "nouveau"); message += " Annonce envoyée aux abonnés Boutique."; }
   }
   if (a === "nouveau" && String(f.get("nom") ?? "").trim()) {
     const q0 = stock(f.get("stock"));
-    const r = db.prepare("INSERT INTO produits (nom, description, categorie, prix, tailles, visuel, ordre, suivi_stock) VALUES (?, ?, ?, ?, ?, ?, 99, ?)")
-      .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), String(f.get("visuel") ?? "").trim() || null, q0 === null ? 0 : 1);
+    const r = db.prepare("INSERT INTO produits (nom, description, categorie, prix, tailles, visuel, ordre, suivi_stock, publie_le) VALUES (?, ?, ?, ?, ?, ?, 99, ?, ?)")
+      .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), String(f.get("visuel") ?? "").trim() || null, q0 === null ? 0 : 1, Date.now());
     if (q0 !== null) { const t = tailles(f.get("tailles")); for (const x of t ? JSON.parse(t) : [""]) fixerStock(Number(r.lastInsertRowid), x, q0, compte.id, "stock initial"); }
     message = "Article ajouté.";
     if (f.get("annoncer")) { const res = await annoncerArticle(Number(r.lastInsertRowid), "nouveau"); message += ` Annonce envoyée à ${res?.reussis ?? 0} appareil(s).`; }
