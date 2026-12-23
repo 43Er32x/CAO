@@ -32,6 +32,7 @@ const COURTS: Record<string, string> = { tableau: "Accueil", inscriptions: "Insc
 const tousLiens = GROUPES.flatMap(([, l]) => l);
 const courant = tousLiens.find((l) => l.id === actif);
 const BAS = ["tableau", "inscriptions", "messages", "boutique"].map((id) => tousLiens.find((l) => l.id === id)!).filter((l) => l && (role === "admin" || l.tous));
+const totalBadges = tousLiens.filter((l) => role === "admin" || l.tous).reduce((s, l) => s + (l.badge ?? 0), 0);
 const autresBadges = tousLiens.filter((l) => !BAS.includes(l) && (role === "admin" || l.tous)).reduce((s, l) => s + (l.badge ?? 0), 0);
 const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "admin" || l.tous)] as [string, Lien[]]).filter(([, l]) => l.length);
 ---
@@ -39,7 +40,7 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
   <header class="cz-barre">
     <a class="cz-barre__marque" href="/console"><b>Console</b></a>
     <span class="cz-barre__titre">{courant ? <><i aria-hidden="true">{courant.ico}</i> <span set:html={courant.nom} /></> : titre}</span>
-    <a class="cz-barre__site" href="/" aria-label="Retour au site">↗ Site</a>
+    <button type="button" class="cz-burger" id="cz-plus" aria-controls="cz-menu" aria-expanded="false" aria-label="Menu de la console"><span></span><span></span><span></span>{totalBadges ? <b>{totalBadges}</b> : null}</button>
   </header>
   <div class="cz" id="cz">
     <div class="cz-voile" data-cz-fermer></div>
@@ -63,10 +64,6 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
     </aside>
     <main class="cz-main"><slot /></main>
   </div>
-  <nav class="cz-bas" aria-label="Console : raccourcis">
-    {BAS.map((l) => <a href={l.href} aria-current={l.id === actif ? "page" : undefined}><i aria-hidden="true">{l.ico}</i><span>{COURTS[l.id] ?? l.nom}</span>{l.badge ? <b>{l.badge}</b> : null}</a>)}
-    <button type="button" id="cz-plus" aria-controls="cz-menu" aria-expanded="false"><i aria-hidden="true">☰</i><span>Plus</span>{autresBadges ? <b>{autresBadges}</b> : null}</button>
-  </nav>
   <script>
     // Console sur téléphone : tableaux lisibles en cartes (libellé de colonne devant chaque valeur) et menu complet en tiroir
     document.querySelectorAll<HTMLTableElement>(".cz-main table").forEach((t) => {
@@ -107,26 +104,26 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
   .cz-main .conteneur { width: auto !important; max-width: 1200px !important; padding: 0 !important; margin: 0 !important; }
   .cz-main h2 { font-size: clamp(1.3rem, 2.2vw, 1.7rem); }
   .cz-main h1 { font-size: clamp(2rem, 4vw, 3rem) !important; margin: 0 0 1rem !important; }
-  .cz-barre, .cz-bas, .cz-voile, .cz-fermer { display: none; }
+  .cz-barre, .cz-burger, .cz-voile, .cz-fermer { display: none; }
   @media (max-width: 900px) {
-    .cz { grid-template-columns: 1fr; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+    .cz { grid-template-columns: 1fr; }
     .cz-barre { display: flex; align-items: center; gap: .8rem; position: sticky; top: 0; z-index: 30; padding: .7rem 1rem; padding-top: calc(.7rem + env(safe-area-inset-top)); background: rgba(6,8,12,.94); backdrop-filter: blur(10px); border-bottom: 1px solid var(--trait); }
     .cz-barre__marque { text-decoration: none; } .cz-barre__marque b { font-family: var(--titre); font-style: italic; text-transform: uppercase; color: var(--soleil); font-size: 1.1rem; }
     .cz-barre__titre { flex: 1; min-width: 0; font-weight: 700; color: var(--fort); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cz-barre__titre i { font-style: normal; }
-    .cz-barre__site { color: var(--lagon); text-decoration: none; font-size: .85rem; font-weight: 700; }
+    .cz-burger { display: grid; align-content: center; gap: 5px; position: relative; width: 2.6rem; height: 2.6rem; padding: 0 .65rem; border: 1px solid var(--trait); border-radius: 6px; background: var(--surface); cursor: pointer; flex: none; }
+    .cz-burger span { display: block; height: 2px; background: var(--fort); border-radius: 2px; transition: transform .25s, opacity .2s; }
+    .cz-burger[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+    .cz-burger[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+    .cz-burger[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+    .cz-burger b { position: absolute; top: -.4rem; right: -.4rem; font: 700 .62rem var(--chrono); background: var(--corail); color: #fff; border-radius: 10px; padding: .1rem .38rem; }
+    .cz-moi { display: grid !important; }
     .cz-menu { position: fixed; inset: 0 0 0 auto; width: min(320px, 86vw); height: 100%; z-index: 50; transform: translateX(105%); transition: transform .28s cubic-bezier(.2,.8,.2,1); padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); border-left: 1px solid var(--trait); border-right: 0; box-shadow: -20px 0 60px rgba(0,0,0,.5); }
     .cz--ouvert .cz-menu { transform: none; }
     .cz-voile { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .25s; }
     .cz--ouvert .cz-voile { opacity: 1; pointer-events: auto; }
     .cz-fermer { display: grid; place-items: center; position: absolute; top: calc(.8rem + env(safe-area-inset-top)); right: .8rem; width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 1px solid var(--trait); background: var(--surface); color: var(--fort); font-size: 1rem; cursor: pointer; }
     .cz-g a { padding: .75rem .8rem; font-size: 1rem; }
-    .cz-bas { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; inset: auto 0 0 0; z-index: 40; padding: .35rem .3rem calc(.35rem + env(safe-area-inset-bottom)); background: rgba(6,8,12,.96); backdrop-filter: blur(10px); border-top: 1px solid var(--trait); }
-    .cz-bas a, .cz-bas button { position: relative; display: grid; justify-items: center; gap: .15rem; padding: .35rem .2rem; background: none; border: 0; color: var(--doux); text-decoration: none; font: 600 .66rem inherit; cursor: pointer; border-radius: 6px; }
-    .cz-bas i { font-style: normal; font-size: 1.25rem; line-height: 1.2; }
-    .cz-bas span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-    .cz-bas [aria-current], .cz-bas [aria-expanded="true"] { color: var(--fort); background: rgba(212,255,30,.1); }
-    .cz-bas b { position: absolute; top: .1rem; left: calc(50% + .45rem); font: 700 .62rem var(--chrono); background: var(--corail); color: #fff; border-radius: 10px; padding: .05rem .35rem; }
     .cz-main { padding: 1.2rem 1rem 2rem; }
     :global(html.cz-bloque) { overflow: hidden; }
   }
