@@ -1,4 +1,4 @@
-// Service worker du CAO : notifications des actualités (v2 : le clic ouvre le lien même si l'appli est déjà ouverte)
+// Service worker du CAO : notifications (v3 : le clic ouvre toujours le lien, y compris quand l'appli revient au premier plan sur iPhone)
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
@@ -13,6 +13,8 @@ self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const url = new URL(e.notification.data?.lien || "/actualites", self.location.origin).href;
   e.waitUntil((async () => {
+    // Lien mis de côté : la page le lit en revenant au premier plan (iPhone, appli déjà ouverte, message perdu…)
+    try { const c = await caches.open("cao-notif"); await c.put("/__lien-notif", new Response(JSON.stringify({ url, t: Date.now() }), { headers: { "content-type": "application/json" } })); } catch {}
     const fen = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const deja = fen.find((f) => f.url === url);
     // Page déjà ouverte (ex. la conversation) : on la recharge pour afficher la nouveauté

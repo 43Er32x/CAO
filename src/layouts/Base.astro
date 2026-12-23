@@ -155,6 +155,21 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.type === "cao-ouvrir" && typeof e.data.url === "string" && e.data.url.startsWith(location.origin)) { if (e.data.url.split("#")[0] === location.href.split("#")[0]) location.reload(); else location.href = e.data.url; } });
         navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {});
+        // Clic sur une notification : le service worker met le lien de côté ; on y va dès que la page est visible
+        const lienNotif = async () => {
+          if (document.visibilityState !== "visible" || !("caches" in window)) return;
+          try {
+            const c = await caches.open("cao-notif"), r = await c.match("/__lien-notif");
+            if (!r) return;
+            const { url, t } = await r.json(); await c.delete("/__lien-notif");
+            if (Date.now() - t > 120000 || typeof url !== "string" || !url.startsWith(location.origin)) return;
+            if (url.split("#")[0] === location.href.split("#")[0]) { if (url !== location.href) location.href = url; else location.reload(); } else location.href = url;
+          } catch {}
+        };
+        lienNotif();
+        document.addEventListener("visibilitychange", lienNotif);
+        addEventListener("pageshow", lienNotif);
+        addEventListener("focus", lienNotif);
       }
       const burger = document.querySelector<HTMLButtonElement>(".burger")!;
       burger.addEventListener("click", () => {
