@@ -1,6 +1,6 @@
 ---
 /** Fiche nageur (comptes liés seulement) : objectifs personnels avec jauge, et prochaines compétitions où il est convoqué. */
-import { objectifsDe, EPREUVES, ecrireTemps, ecart } from "../lib/objectifs.mjs";
+import { objectifsDe, EPREUVES, ecrireTemps, ecart, MAX_OBJECTIFS } from "../lib/objectifs.mjs";
 import { db } from "../lib/db.mjs";
 import { langueDe, traducteur, traduireEpreuve } from "../lib/i18n";
 interface Props { iuf: string; moi: boolean; prenom: string; info?: string; erreur?: string }
@@ -15,12 +15,13 @@ const prochaines = db.prepare(`SELECT v.statut, v.epreuves, c.id, c.titre, c.lie
   WHERE v.iuf = ? AND v.envoyee_le IS NOT NULL AND c.fin >= ? ORDER BY c.debut LIMIT 3`).all(iuf, aujourdhui) as any[];
 const jour = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(langue === "en" ? "en-GB" : "fr-FR", { weekday: "short", day: "numeric", month: "short" });
 const LIB: Record<string, string> = { oui: t("✅ présent", "✅ attending"), non: t("❌ absent", "❌ not attending"), attente: t("⏳ à confirmer", "⏳ to confirm") };
-const qui = moi ? t("Mes", "My") : t("Ses", "Their");
+const qui = moi ? t("Mon", "My") : t("Son", "Their");
+const plein = enCours.length >= MAX_OBJECTIFS;
 ---
 <section class="obj" id="objectifs">
   <div class="obj__tete">
-    <h2>🎯 {qui} {t("objectifs", "goals")}</h2>
-    <p>{moi ? t("Fixe-toi un temps à battre : la jauge avance à chaque compétition, et tu es prévenu dès que c'est fait.", "Set yourself a time to beat: the gauge moves with every competition, and you get notified when you've done it.") : t(`Fixe un temps à battre pour ${prenom} : la jauge avance à chaque compétition, notification dès que c'est fait.`, `Set a target time for ${prenom}: the gauge moves with every competition, with a notification when it's done.`)} <small>{t("(visible seulement par le nageur et ses parents)", "(only visible to the swimmer and their parents)")}</small></p>
+    <h2>🎯 {qui} {t("objectif", "goal")}</h2>
+    <p>{moi ? t("Fixe-toi un temps à battre (un seul à la fois, pour rester concentré) : la jauge avance à chaque compétition, et tu es prévenu dès que c'est fait.", "Set yourself a time to beat: the gauge moves with every competition, and you get notified when you've done it.") : t(`Fixe un temps à battre pour ${prenom} (un seul à la fois) : la jauge avance à chaque compétition, notification dès que c'est fait.`, `Set a target time for ${prenom}: the gauge moves with every competition, with a notification when it's done.`)} <small>{t("(visible seulement par le nageur et ses parents)", "(only visible to the swimmer and their parents)")}</small></p>
   </div>
   {info ? <p class="obj__ok" role="status">{info}</p> : null}
   {erreur ? <p class="obj__ko" role="alert">{erreur}</p> : null}
@@ -39,17 +40,18 @@ const qui = moi ? t("Mes", "My") : t("Ses", "Their");
         <form method="post" onsubmit={"return confirm('" + t("Retirer cet objectif ?", "Remove this goal?") + "')"}><input type="hidden" name="action" value="obj-retirer" /><input type="hidden" name="id" value={o.id} /><button class="obj__x" type="submit" aria-label={t("Retirer", "Remove")}>✕</button></form>
       </article>
     ))}
-    <form method="post" class="obj__carte obj__nouveau">
+    {plein ? null : <form method="post" class="obj__carte obj__nouveau">
       <input type="hidden" name="action" value="obj-ajouter" />
-      <header><b>＋ {t("Nouvel objectif", "New goal")}</b></header>
+      <header><b>＋ {t("Fixer mon objectif", "Set a goal")}</b></header>
       <div class="obj__ch">
         <select name="epreuve" required aria-label={t("Épreuve", "Event")}>{EPREUVES.map((e) => <option value={e}>{tE(e)}</option>)}</select>
         <select name="bassin" aria-label={t("Bassin", "Pool")}><option value="25">25 m</option><option value="50">50 m</option></select>
       </div>
       <input name="temps" required inputmode="decimal" placeholder={t("Temps cible : 1:05.30", "Target: 1:05.30")} aria-label={t("Temps cible", "Target time")} />
       <button class="bouton bouton--soleil" type="submit">{t("Fixer l'objectif", "Set goal")}</button>
-    </form>
+    </form>}
   </div>
+  {plein ? <p class="obj__un">{t("Un seul objectif à la fois : bats-le (ou retire-le avec ✕) pour en fixer un nouveau.", "One goal at a time: beat it (or remove it with ✕) to set a new one.")}</p> : null}
   {atteints.length ? (
     <details class="obj__faits"><summary>🏆 {t("Objectifs atteints", "Goals achieved")} ({atteints.length})</summary>
       <ul>{atteints.map((o) => <li><b>{tE(o.epreuve)}</b> ({o.bassin} m) · {t("visé", "target")} {ecrireTemps(o.cible)} → <b class="chrono">{o.atteint_temps}</b>{o.atteint_lieu ? " · " + o.atteint_lieu : ""}{o.atteint_le ? " · " + new Date(o.atteint_le.slice(0, 10) + "T12:00:00").toLocaleDateString("fr-FR") : ""}</li>)}</ul>
@@ -57,6 +59,7 @@ const qui = moi ? t("Mes", "My") : t("Ses", "Their");
   ) : null}
 </section>
 <style>
+  .obj__un { margin: .6rem 0 0; font-size: .85rem; color: var(--doux, #9fb0c8); }
   .obj { margin: 0 0 2.2rem; padding: 1.3rem 1.4rem 1.4rem; background: var(--surface); border: 1px solid var(--trait); border-top: 4px solid var(--soleil); }
   .obj__tete h2 { margin: 0 0 .3rem; font-size: 1.6rem; }
   .obj__tete p { margin: 0 0 1rem; color: var(--doux); max-width: 48rem; } .obj__tete small { opacity: .75; }

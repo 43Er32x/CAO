@@ -12,7 +12,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS objectifs (
 )`);
 db.exec("CREATE INDEX IF NOT EXISTS objectifs_iuf ON objectifs (iuf)");
 
-export const MAX_OBJECTIFS = 8;
+export const MAX_OBJECTIFS = 1;
 export const EPREUVES = ["50 NL", "100 NL", "200 NL", "400 NL", "800 NL", "1500 NL", "50 Dos", "100 Dos", "200 Dos", "50 Bra.", "100 Bra.", "200 Bra.", "50 Pap.", "100 Pap.", "200 Pap.", "100 4 N.", "200 4 N.", "400 4 N."];
 
 /** « 1'05"30 », « 1:05.30 », « 1.05.30 », « 65,3 », « 32.45 » → centièmes */
@@ -55,7 +55,7 @@ export function ajouterObjectif(compteId, iuf, epreuve, bassin, tempsTxt) {
   const bs = Number(bassin) === 50 ? 50 : 25;
   const cible = lireTemps(tempsTxt);
   if (!cible || cible < 1500 || cible > 360000) throw new Error("Temps cible illisible : écris par exemple 1:05.30 ou 32.45.");
-  if (db.prepare("SELECT COUNT(*) n FROM objectifs WHERE iuf = ? AND atteint_le IS NULL").get(iuf).n >= MAX_OBJECTIFS) throw new Error(`${MAX_OBJECTIFS} objectifs en cours au plus : termine ou retire-en un.`);
+  if (db.prepare("SELECT COUNT(*) n FROM objectifs WHERE iuf = ? AND atteint_le IS NULL").get(iuf).n >= MAX_OBJECTIFS) throw new Error("Un seul objectif à la fois : bats-le ou retire-le pour en fixer un autre.");
   if (db.prepare("SELECT 1 FROM objectifs WHERE iuf = ? AND epreuve = ? AND bassin = ? AND atteint_le IS NULL").get(iuf, epreuve, bs)) throw new Error("Il y a déjà un objectif en cours sur cette épreuve : retire-le d'abord.");
   const b = meilleur(iuf, epreuve, bs);
   if (b && b.centiemes <= cible) throw new Error(`Déjà fait : le record perso est ${b.temps}. Vise plus vite !`);
