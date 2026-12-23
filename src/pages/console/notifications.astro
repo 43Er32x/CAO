@@ -34,6 +34,7 @@ const fmt = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("f
       <div class="stats">
         <div><b>{nb.n ?? 0}</b><span>appareils abonnés</span></div>
         <div><b>{nb.resultats ?? 0}</b><span>🏊 résultats du CAO</span></div>
+        <div><b>{nb.records ?? 0}</b><span>🏆 records du CAO</span></div>
         <div><b>{nb.club ?? 0}</b><span>📣 vie du club</span></div>
       </div>
       <p class="aide">Les résultats des compétitions partent tout seuls après la synchro FFN de 6 h. Utilisez ce formulaire pour les nouvelles du club (fête, stage, fermeture de bassin…).</p>

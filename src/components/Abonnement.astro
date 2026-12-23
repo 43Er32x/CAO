@@ -6,7 +6,8 @@ const { compact = false } = Astro.props;
 const { pub } = clesVapid();
 import { langueDe, traducteur } from "../lib/i18n";
 const t = traducteur(langueDe(Astro));
-const THEMES_EN: Record<string, string> = { resultats: "CAO results", club: "Club life" };
+const THEMES_EN: Record<string, string> = { resultats: "CAO results", records: "CAO club records", club: "Club life" };
+const EMOJI: Record<string, string> = { resultats: "🏊", records: "🏆", club: "📣" };
 const themeLibelle = (k: string, l: string) => t(l, THEMES_EN[k] ?? l);
 ---
 <section class:list={["abo", { "abo--compact": compact }]} id="abonnement" data-cle={pub}>
@@ -16,7 +17,7 @@ const themeLibelle = (k: string, l: string) => t(l, THEMES_EN[k] ?? l);
     <p class="abo__texte">{t("Recevez une notification sur votre téléphone ou votre ordinateur à chaque nouvelle actu. Sur cet appareil, sans e-mail, désabonnement en un clic.", "Get a notification on your phone or computer every time there's news. On this device, no e-mail needed, unsubscribe in one click.")}</p>
     <fieldset class="abo__themes">
       <legend class="sr">{t("Thèmes", "Topics")}</legend>
-      {Object.entries(THEMES).map(([k, l]) => <label class="case"><input type="checkbox" name="theme" value={k} checked /> {k === "resultats" ? "🏊" : "📣"} {themeLibelle(k, l)}</label>)}
+      {Object.entries(THEMES).map(([k, l]) => <label class="case"><input type="checkbox" name="theme" value={k} checked /> {EMOJI[k] ?? "🔔"} {themeLibelle(k, l)}</label>)}
     </fieldset>
     <div class="abo__actions">
       <button type="button" class="bouton bouton--soleil" data-abo="activer">🔔 {t("Activer les notifications", "Turn on notifications")}</button>

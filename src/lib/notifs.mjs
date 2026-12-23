@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   envoyee_le TEXT NOT NULL DEFAULT (datetime('now')), destinataires INTEGER NOT NULL DEFAULT 0, reussis INTEGER NOT NULL DEFAULT 0
 );`);
 
-export const THEMES = { resultats: "Résultats du CAO", club: "Vie du club" };
+export const THEMES = { resultats: "Résultats du CAO", records: "Records du CAO", club: "Vie du club" };
 const SITE = "https://cao.getyourunicorn.com";
 
 export function clesVapid() {
@@ -45,7 +45,7 @@ export function abonner(sub, themes) {
 }
 export const desabonner = (endpoint) => db.prepare("DELETE FROM abonnements WHERE endpoint = ?").run(String(endpoint ?? "")).changes;
 export const themesDe = (endpoint) => db.prepare("SELECT themes FROM abonnements WHERE endpoint = ?").get(String(endpoint ?? ""))?.themes?.split(",") ?? null;
-export const nbAbonnes = () => db.prepare(`SELECT COUNT(*) n, SUM(themes LIKE '%resultats%') resultats, SUM(themes LIKE '%club%') club FROM abonnements`).get();
+export const nbAbonnes = () => db.prepare(`SELECT COUNT(*) n, SUM(themes LIKE '%resultats%') resultats, SUM(themes LIKE '%club%') club, SUM(themes LIKE '%records%') records FROM abonnements`).get();
 
 /** Envoie une notification à tous les abonnés du thème ; une même clé n'est jamais envoyée deux fois */
 export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/actualites" }) {
@@ -90,6 +90,57 @@ export function contenuResultats(a) {
   const chiffres = /(\d+) nageurs? du club, (\d+) courses?/.exec(a.texte ?? "");
   if (chiffres) lignes.push(`${chiffres[1]} nageurs du club · ${chiffres[2]} courses`);
   return { titre, texte: lignes.join("\n") || (a.texte ?? "") };
+}
+
+/**
+ * Nouveaux records du CAO (record absolu du club, par sexe, épreuve et bassin), après la synchro FFN :
+ * on compare aux records déjà connus (table records_notifies). Premier passage : mémorisation sans envoi.
+ * Seul un chrono récent (14 jours) déclenche une notification : un historique chargé tardivement ne spamme pas.
+ */
+db.exec("CREATE TABLE IF NOT EXISTS records_notifies (cle TEXT PRIMARY KEY, centiemes INTEGER NOT NULL, iuf TEXT, temps TEXT, date TEXT, maj_le TEXT NOT NULL DEFAULT (datetime('now')))");
+try { db.exec("ALTER TABLE records_notifies ADD COLUMN nom TEXT"); } catch {}
+const tempsLisible = (t) => String(t ?? "").replace(/^00:/, "").replace(/^0(\d)/, "$1");
+export function recordsActuels() {
+  return db.prepare(`SELECT sexe, epreuve, bassin, centiemes, temps, date, iuf, nom FROM (
+    SELECT n.sexe, h.epreuve, h.bassin, h.centiemes, h.temps, h.date, h.iuf, n.nom,
+      ROW_NUMBER() OVER (PARTITION BY n.sexe, h.epreuve, h.bassin ORDER BY h.centiemes, h.date) rang
+    FROM chronos h JOIN nageurs n ON n.iuf = h.iuf
+    WHERE h.club = 'CA ORSAY' AND n.sexe IN ('F', 'M') AND n.masque = 0 AND n.etoile IS NULL) WHERE rang = 1`).all();
+}
+/** Épreuve des chronos (« 100 Pap. », « 200 4 N. ») en version courte et lisible */
+const epreuveRecord = (e) => String(e ?? "").replace("Pap.", "pap").replace("Bra.", "brasse").replace("4 N.", "4 N").replace("Dos", "dos");
+/** Contenu de la notification d'un ou plusieurs nouveaux records du CAO d'un même nageur ; avant = ancien record { temps, iuf, nom } */
+export function contenuRecords(rs) {
+  const qui = nomCourt(rs[0].nom), dames = rs[0].sexe === "F", iuf = rs[0].iuf;
+  const titre = rs.length > 1 ? `🏆 ${rs.length} records du CAO pour ${qui} !` : `🏆 Record du CAO ${dames ? "dames" : "messieurs"} : ${qui}`;
+  const texte = rs.map((r) => `${epreuveRecord(r.epreuve)} (${r.bassin} m) en ${tempsLisible(r.temps)}${r.avant ? ` · ancien record ${tempsLisible(r.avant.temps)}${r.avant.iuf === iuf ? " (le sien)" : r.avant.nom ? ` (${nomCourt(r.avant.nom)})` : ""}` : ""}`).join("\n");
+  return { titre, texte, lien: `/nageurs/${iuf}` };
+}
+export async function notifierRecords({ joursMax = 14 } = {}) {
+  const premiere = !db.prepare("SELECT 1 FROM records_notifies LIMIT 1").get();
+  const limite = new Date(Date.now() - joursMax * 86400000).toISOString().slice(0, 10);
+  const maj = db.prepare(`INSERT INTO records_notifies (cle, centiemes, iuf, temps, date, nom) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(cle) DO UPDATE SET centiemes = excluded.centiemes, iuf = excluded.iuf, temps = excluded.temps, date = excluded.date, nom = excluded.nom, maj_le = datetime('now')`);
+  const nouveaux = [];
+  for (const r of recordsActuels()) {
+    const cle = `${r.sexe}|${r.epreuve}|${r.bassin}`;
+    const avant = db.prepare("SELECT * FROM records_notifies WHERE cle = ?").get(cle);
+    if (avant && avant.centiemes <= r.centiemes) continue;
+    if (!premiere && r.date >= limite) nouveaux.push({ ...r, avant });
+    maj.run(cle, r.centiemes, r.iuf, r.temps, r.date, r.nom);
+  }
+  if (premiere) return `records : ${db.prepare("SELECT COUNT(*) n FROM records_notifies").get().n} records mémorisés (premier passage, aucun envoi)`;
+  let envoyes = 0;
+  // Une notification par nageur (ses nouveaux records regroupés)
+  const parNageur = new Map();
+  for (const r of nouveaux) parNageur.set(r.iuf, [...(parNageur.get(r.iuf) ?? []), r]);
+  for (const [iuf, rs] of parNageur) {
+    const cle = `records-${iuf}-${rs.map((r) => r.centiemes).join("-")}`;
+    if (db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle)) continue;
+    await envoyer({ cle, theme: "records", ...contenuRecords(rs) });
+    envoyes++;
+  }
+  return `records : ${nouveaux.length} nouveau(x), ${envoyes} notification(s)`;
 }
 
 /** Après la synchro FFN : une notification par nouvelle actu de résultats (les anciennes sont marquées vues au premier passage) */
