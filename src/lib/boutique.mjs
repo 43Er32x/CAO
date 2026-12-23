@@ -28,7 +28,7 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS stocks (produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', quantite INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (produit_id, taille));
 CREATE TABLE IF NOT EXISTS mouvements_stock (id INTEGER PRIMARY KEY, produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', delta INTEGER NOT NULL, motif TEXT, commande_id INTEGER, compte_id INTEGER, cree_le TEXT NOT NULL DEFAULT (datetime('now')));
 `);
-for (const sql of ["ALTER TABLE produits ADD COLUMN publie_le INTEGER", "ALTER TABLE comptes ADD COLUMN boutique_vu INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER"]) { try { db.exec(sql); } catch {} }
+for (const sql of ["ALTER TABLE produits ADD COLUMN publie_le INTEGER", "ALTER TABLE comptes ADD COLUMN boutique_vu INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER", "ALTER TABLE mouvements_stock ADD COLUMN article TEXT", "ALTER TABLE mouvements_stock ADD COLUMN auteur TEXT"]) { try { db.exec(sql); } catch {} }
 {
   // Reprise de l'ancien stock (une colonne par article, décrémentée à la commande) : physique = ancien stock + commandes en cours
   db.exec("CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT)");
@@ -42,6 +42,18 @@ for (const sql of ["ALTER TABLE produits ADD COLUMN publie_le INTEGER", "ALTER T
   }
 }
 const ct = (t) => t ?? "";
+// Journal des mouvements : qui (prénom + e-mail figés au moment du mouvement) et quel article (nom figé), pour qu'il survive à la suppression d'un compte ou d'un article
+const auteurDe = (compteId) => { const c = compteId ? db.prepare("SELECT prenom, email FROM comptes WHERE id = ?").get(compteId) : null; return c ? `${c.prenom} <${c.email}>` : null; };
+const nomArticle = (pid) => db.prepare("SELECT nom FROM produits WHERE id = ?").get(pid)?.nom ?? null;
+const tracer = (pid, taille, delta, motif, compteId, commandeId = null) =>
+  db.prepare("INSERT INTO mouvements_stock (produit_id, taille, delta, motif, commande_id, compte_id, article, auteur) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(pid, ct(taille), delta, motif, commandeId, compteId ?? null, nomArticle(pid), auteurDe(compteId));
+db.exec(`UPDATE mouvements_stock SET article = (SELECT nom FROM produits p WHERE p.id = mouvements_stock.produit_id) WHERE article IS NULL;
+UPDATE mouvements_stock SET auteur = (SELECT prenom || ' <' || email || '>' FROM comptes c WHERE c.id = mouvements_stock.compte_id) WHERE auteur IS NULL AND compte_id IS NOT NULL;`);
+/** Suppression d'un article jamais commandé : le stock restant sort en mouvement « article supprimé », le journal est conservé */
+export function supprimerStock(pid, compteId) {
+  for (const s of db.prepare("SELECT taille, quantite FROM stocks WHERE produit_id = ? AND quantite <> 0").all(pid)) tracer(pid, s.taille, -s.quantite, "article supprimé", compteId);
+  db.prepare("DELETE FROM stocks WHERE produit_id = ?").run(pid);
+}
 /** Point rouge « nouveauté boutique » : date (ms) du dernier article mis en vente, et dernière visite de la boutique par le compte */
 export const derniereNouveaute = () => db.prepare("SELECT COALESCE(MAX(publie_le), 0) m FROM produits WHERE actif = 1").get().m;
 export const boutiqueVu = (compteId) => db.prepare("SELECT boutique_vu FROM comptes WHERE id = ?").get(compteId)?.boutique_vu ?? 0;
@@ -60,11 +72,12 @@ export function etatStock(p) {
   return tailles.map((t) => { const ph = physique(p.id, t), re = reserveDe(p.id, t); return { taille: t, physique: ph, reserve: re, dispo: Math.max(0, ph - re) }; });
 }
 /** Fixe le stock physique (inventaire, réassort) en traçant le mouvement */
-export function fixerStock(pid, taille, quantite, compteId = null, motif = "inventaire") {
+export function fixerStock(pid, taille, quantite, compteId, motif = "inventaire") {
+  if (!compteId) throw new Error("Mouvement de stock sans auteur.");
   const q = Math.max(0, Math.floor(Number(quantite) || 0)), avant = physique(pid, taille);
   if (q === avant) return 0;
   db.prepare("INSERT INTO stocks (produit_id, taille, quantite) VALUES (?, ?, ?) ON CONFLICT(produit_id, taille) DO UPDATE SET quantite = excluded.quantite").run(pid, ct(taille), q);
-  db.prepare("INSERT INTO mouvements_stock (produit_id, taille, delta, motif, compte_id) VALUES (?, ?, ?, ?, ?)").run(pid, ct(taille), q - avant, motif, compteId);
+  tracer(pid, taille, q - avant, motif, compteId);
   return q - avant;
 }
 /** Une commande payée peut-elle être remise ? (stock physique non promis à des commandes déjà prêtes) */
@@ -105,6 +118,7 @@ export function codeRetrait(c) {
 export const commandeParCode = (code) => db.prepare("SELECT * FROM commandes WHERE code_retrait = ? AND statut IN ('a_payer','payee','prete','retiree') ORDER BY CASE WHEN statut = 'retiree' THEN 1 ELSE 0 END, id DESC LIMIT 1").get(String(code ?? "").replace(/\D/g, "")) ?? null;
 /** Remise au comptoir (scan du QR) : retire le stock physique et clôt la commande. encaisser = règlement fait sur place. */
 export function remettre(id, compteId, { encaisser = false } = {}) {
+  if (!compteId) throw new Error("Remise sans auteur.");
   const c = db.prepare("SELECT * FROM commandes WHERE id = ?").get(id);
   if (!c) throw new Error("Commande introuvable.");
   if (c.statut === "retiree") throw new Error("Commande déjà remise.");
@@ -116,8 +130,9 @@ export function remettre(id, compteId, { encaisser = false } = {}) {
     for (const l of db.prepare("SELECT l.*, p.suivi_stock FROM lignes_commande l JOIN produits p ON p.id = l.produit_id WHERE l.commande_id = ?").all(id)) {
       if (!l.suivi_stock) continue;
       db.prepare("INSERT INTO stocks (produit_id, taille, quantite) VALUES (?, ?, 0) ON CONFLICT DO NOTHING").run(l.produit_id, ct(l.taille));
+      const avant = physique(l.produit_id, l.taille);
       db.prepare("UPDATE stocks SET quantite = MAX(0, quantite - ?) WHERE produit_id = ? AND taille = ?").run(l.quantite, l.produit_id, ct(l.taille));
-      db.prepare("INSERT INTO mouvements_stock (produit_id, taille, delta, motif, commande_id, compte_id) VALUES (?, ?, ?, 'retrait', ?, ?)").run(l.produit_id, ct(l.taille), -l.quantite, id, compteId);
+      tracer(l.produit_id, l.taille, physique(l.produit_id, l.taille) - avant, "retrait (QR code)", compteId, id);
     }
     db.prepare(`UPDATE commandes SET statut = 'retiree', retire_le = datetime('now'), retire_par = ?, paye_le = COALESCE(paye_le, datetime('now')),
       paiement = CASE WHEN statut = 'a_payer' THEN 'réglé au retrait' ELSE paiement END WHERE id = ?`).run(compteId, id);

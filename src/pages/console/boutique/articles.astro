@@ -6,7 +6,7 @@ import VisuelProduit from "../../../components/VisuelProduit.astro";
 import OngletsBoutique from "../../../components/OngletsBoutique.astro";
 import { db } from "../../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../../lib/auth.mjs";
-import { CATEGORIES, euros, importerBoutiqueComiti, etatStock, fixerStock, allouer } from "../../../lib/boutique.mjs";
+import { CATEGORIES, euros, importerBoutiqueComiti, etatStock, fixerStock, supprimerStock, allouer } from "../../../lib/boutique.mjs";
 import { notifierCommande, annoncerArticle } from "../../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
@@ -59,7 +59,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   if (a === "supprimer") {
     const deja = db.prepare("SELECT 1 FROM lignes_commande WHERE produit_id = ? LIMIT 1").get(id);
     if (deja) message = "Cet article a déjà été commandé : décoche « en vente » pour le retirer de la boutique (l'historique des ventes est conservé).";
-    else { db.prepare("DELETE FROM stocks WHERE produit_id = ?").run(id); db.prepare("DELETE FROM mouvements_stock WHERE produit_id = ?").run(id); db.prepare("DELETE FROM produits WHERE id = ?").run(id); message = "Article supprimé."; }
+    else { supprimerStock(id, compte.id); db.prepare("DELETE FROM produits WHERE id = ?").run(id); message = "Article supprimé."; }
   }
   if (a === "exemples") { db.prepare("UPDATE produits SET actif = 0 WHERE source = 'exemple'").run(); message = "Articles d'exemple retirés de la boutique."; }
   if (a === "comiti") {
@@ -72,7 +72,11 @@ const tous = (db.prepare("SELECT p.*, (SELECT COALESCE(SUM(l.quantite), 0) FROM 
   .map((p) => { const etat = etatStock(p); const dispo = etat.reduce((s: number, e: any) => s + e.dispo, 0); return { ...p, etat, dispo, bas: !!p.suivi_stock && etat.some((e: any) => e.dispo <= 2) }; });
 const compte_ = { tous: tous.length, vente: tous.filter((p) => p.actif).length, off: tous.filter((p) => !p.actif).length, bas: tous.filter((p) => p.actif && p.bas).length };
 const produits = tous.filter((p) => filtre === "vente" ? p.actif : filtre === "off" ? !p.actif : filtre === "bas" ? p.actif && p.bas : true);
-const mouvements = db.prepare(`SELECT m.*, p.nom, c.reference FROM mouvements_stock m JOIN produits p ON p.id = m.produit_id LEFT JOIN commandes c ON c.id = m.commande_id ORDER BY m.id DESC LIMIT 40`).all() as any[];
+// Journal des mouvements, filtrable par auteur (?par=<compte>) et par sens (?sens=entree|sortie)
+const par = Number(Astro.url.searchParams.get("par")) || 0, sens = Astro.url.searchParams.get("sens") ?? "";
+const auteurs = db.prepare("SELECT compte_id id, MAX(auteur) auteur, COUNT(*) n FROM mouvements_stock WHERE compte_id IS NOT NULL GROUP BY compte_id ORDER BY MAX(id) DESC").all() as any[];
+const mouvements = db.prepare(`SELECT m.*, COALESCE(p.nom, m.article, 'article supprimé') nom, c.reference FROM mouvements_stock m LEFT JOIN produits p ON p.id = m.produit_id LEFT JOIN commandes c ON c.id = m.commande_id
+  WHERE (? = 0 OR m.compte_id = ?) AND (? = '' OR (? = 'entree' AND m.delta > 0) OR (? = 'sortie' AND m.delta < 0)) ORDER BY m.id DESC LIMIT 200`).all(par, par, sens, sens, sens) as any[];
 const valeur = tous.reduce((s, p) => s + (p.suivi_stock ? p.etat.reduce((x: number, e: any) => x + e.physique, 0) * p.prix : 0), 0);
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
@@ -182,12 +186,17 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         {tous.some((p) => p.source === "exemple" && p.actif) ? <form method="post"><input type="hidden" name="action" value="exemples" /><button class="mini" type="submit">Retirer les articles d'exemple</button></form> : null}
       </div>
 
-      <details class="mvts">
+      <details class="mvts" open={!!(par || sens)}>
         <summary><h2>Mouvements de stock</h2></summary>
+        <form method="get" class="filtre-mvts">
+          <label>Par <select name="par" data-auto-envoi><option value="">Tout le monde</option>{auteurs.map((u) => <option value={u.id} selected={par === u.id}>{u.auteur ?? `compte n° ${u.id}`} ({u.n})</option>)}</select></label>
+          <label>Sens <select name="sens" data-auto-envoi><option value="">Entrées et sorties</option><option value="entree" selected={sens === "entree"}>Ajouts (+)</option><option value="sortie" selected={sens === "sortie"}>Sorties (−)</option></select></label>
+          <noscript><button class="mini" type="submit">Filtrer</button></noscript>
+        </form>
         {mouvements.length ? (
           <div class="tableau"><table>
-            <thead><tr><th>Date</th><th>Article</th><th>Taille</th><th>Mouvement</th><th>Motif</th></tr></thead>
-            <tbody>{mouvements.map((m) => <tr><td>{new Date(m.cree_le + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" })}</td><td>{m.nom}</td><td>{m.taille || "—"}</td><td class:list={["chrono", m.delta > 0 ? "vert" : "rouge"]}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td><td>{m.motif}{m.reference ? ` · ${m.reference}` : ""}</td></tr>)}</tbody>
+            <thead><tr><th>Date</th><th>Article</th><th>Taille</th><th>Mouvement</th><th>Motif</th><th>Par</th></tr></thead>
+            <tbody>{mouvements.map((m) => <tr><td>{new Date(m.cree_le + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" })}</td><td>{m.nom}</td><td>{m.taille || "—"}</td><td class:list={["chrono", m.delta > 0 ? "vert" : "rouge"]}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td><td>{m.motif}{m.reference ? ` · ${m.reference}` : ""}</td><td>{m.auteur ?? (m.compte_id ? `compte n° ${m.compte_id}` : "—")}</td></tr>)}</tbody>
           </table></div>
         ) : <p class="aide">Aucun mouvement pour l'instant. Le stock baisse à la remise (scan du QR code ou code à 6 chiffres).</p>}
       </details>
@@ -261,6 +270,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .mini { font: inherit; font-size: .8rem; padding: .35rem .7rem; border: 1px solid var(--trait); background: var(--surface); color: var(--texte); cursor: pointer; }
   .mini--danger { border-color: var(--corail); color: var(--corail); }
   .outils { display: flex; gap: .6rem; flex-wrap: wrap; margin: 1.4rem 0; }
+  .filtre-mvts { display: flex; flex-wrap: wrap; gap: .8rem; margin: .8rem 0; } .filtre-mvts label { display: flex; gap: .4rem; align-items: center; }
   .mvts > summary { cursor: pointer; list-style: none; } .mvts > summary h2 { display: inline; font-size: 1.5rem; }
   .mvts > summary::before { content: "▸ "; color: var(--doux); } .mvts[open] > summary::before { content: "▾ "; }
   .tableau { overflow-x: auto; border: 1px solid var(--trait); margin-top: .8rem; }
