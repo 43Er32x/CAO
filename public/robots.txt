@@ -1,3 +1,6 @@
 # Proposition de refonte non officielle : pas d'indexation
 User-agent: *
 Disallow: /
+# Fiches nageurs : à garder même si le reste du site est un jour ouvert aux moteurs
+Disallow: /nageurs
+Disallow: /en/nageurs

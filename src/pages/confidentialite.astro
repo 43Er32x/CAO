@@ -11,7 +11,7 @@ const club: any = CLUB;
 const permanenceEn: string = club.permanenceEn ?? CLUB.permanence;
 const permanenceLieuEn: string = club.permanenceLieuEn ?? CLUB.permanenceLieu;
 ---
-<Legal titre={t("Confidentialité", "Privacy")} surtitre={t("Données personnelles (RGPD)", "Personal data (GDPR)")} maj={t("20 décembre 2026", "20 December 2026")}>
+<Legal titre={t("Confidentialité", "Privacy")} surtitre={t("Données personnelles (RGPD)", "Personal data (GDPR)")} maj={t("23 décembre 2026", "23 December 2026")}>
   {en ? (<Fragment>
   <p><i>This English version is provided for information only. The French version prevails.</i></p>
   <p>CA Orsay Natation is the data controller for the data collected on this site. We collect only what is strictly necessary for running the club, we sell no data and we use <b>no advertising or audience-measurement tools</b>.</p>
@@ -22,11 +22,11 @@ const permanenceLieuEn: string = club.permanenceLieuEn ?? CLUB.permanenceLieu;
     <thead><tr><th>Data</th><th>Purpose</th><th>Legal basis</th><th>Retention</th></tr></thead>
     <tbody>
       <tr><td>Family account: e-mail, first name, password (stored only in irreversibly encrypted form)</td><td>Access to the family area, tracking of registrations and orders</td><td>Contract</td><td>Until the account is deleted, or 3 years without logging in</td></tr>
-      <tr><td>Members: surname, first name, date of birth, sex, emergency contact, permissions (parental consent, image rights)</td><td>Registration, FFN licence, safety during sessions</td><td>Contract and federation requirements</td><td>Current season + 3 years</td></tr>
+      <tr><td>Members: surname, first name, year of birth, sex, FFN licence number (optional), emergency contact, permissions (parental consent, image rights)</td><td>Registration, FFN licence, safety during sessions</td><td>Contract and federation requirements</td><td>Current season + 3 years</td></tr>
       <tr><td>Health questionnaire</td><td>Finding out whether a medical certificate is required</td><td>Legal obligation (French Sports Code)</td><td>Only the result "certificate required: yes / no" is kept; the answers are not stored</td></tr>
       <tr><td>Shop orders</td><td>Preparation, collection and accounting</td><td>Contract and accounting obligation</td><td>10 years (accounting records)</td></tr>
       <tr><td>Payments</td><td>Payment of membership fees and orders</td><td>Contract</td><td>Card details are processed by the payment provider; the site never sees or stores them</td></tr>
-      <tr><td>Public sports results (name, year of birth, times, rankings) from the FFN</td><td>Swimmer pages, news, club records</td><td>The club's legitimate interest in showcasing its athletes</td><td>As long as the person holds a licence with the club; page removed on request</td></tr>
+      <tr><td>Public sports results (name, year of birth, times, rankings) from the FFN</td><td>Swimmer pages, news, club records</td><td>The club's legitimate interest in showcasing its athletes</td><td>Kept after the person leaves the club, as part of its sporting history; page hidden on request. Swimmer pages are closed to search engines and robots</td></tr>
     </tbody>
   </table>
 
@@ -34,7 +34,13 @@ const permanenceLieuEn: string = club.permanenceLieuEn ?? CLUB.permanenceLieu;
   <p>Only the club's authorised volunteers and employees (committee, administration, coaches for their own groups), the site's host (OVH, in France) and, where applicable, the French Swimming Federation for licence registration. No data is passed on for commercial purposes.</p>
 
   <h2>Cookies and local storage</h2>
-  <p>The site uses only one cookie, <code>cao_session</code>, which is strictly necessary to keep you logged in (duration: 30 days). The shop basket is kept in your browser (local storage) until you place your order. Neither is used for tracking, so no consent banner is needed.</p>
+  <p>The site only uses cookies that are needed for it to work:</p>
+  <ul>
+    <li><code>cao_session</code> keeps you logged in, and <code>cao_connecte</code> tells the page that you are (no personal data): 30 days;</li>
+    <li>temporary cookies protect the login steps (second factor, passkey, Google or Apple sign-in): 10 minutes at most;</li>
+    <li><code>cao_langue</code> remembers the language you chose: 1 year.</li>
+  </ul>
+  <p>Your browser's local storage keeps the shop basket and a few display preferences (messages already seen, animations). If you are logged in, the basket is also saved with your account so that you can find it on your other devices: it is emptied when you place your order and deleted with your account. None of this is used for tracking, so no consent banner is needed.</p>
 
   <h2>Minors</h2>
   <p>For members under 18, accounts are held by a parent or legal guardian. Swimmer pages only show information that is already public on the FFN website (name, year of birth, results). A parent can hide their child's page from their account area, or by writing to the club.</p>
@@ -57,12 +63,12 @@ const permanenceLieuEn: string = club.permanenceLieuEn ?? CLUB.permanenceLieu;
   <table>
     <thead><tr><th>Données</th><th>Finalité</th><th>Base légale</th><th>Conservation</th></tr></thead>
     <tbody>
-      <tr><td>Compte famille : e-mail, mot de passe (stocké uniquement sous forme chiffrée irréversible)</td><td>Accès à l'espace famille, suivi des inscriptions et commandes</td><td>Contrat</td><td>Jusqu'à la suppression du compte, ou 3 ans sans connexion</td></tr>
+      <tr><td>Compte famille : e-mail, prénom, mot de passe (stocké uniquement sous forme chiffrée irréversible)</td><td>Accès à l'espace famille, suivi des inscriptions et commandes</td><td>Contrat</td><td>Jusqu'à la suppression du compte, ou 3 ans sans connexion</td></tr>
       <tr><td>Adhérents : nom, prénom, année de naissance, sexe, numéro de licence FFN (facultatif), contact d'urgence, autorisations (parentale, droit à l'image)</td><td>Inscription, licence FFN, sécurité pendant les séances</td><td>Contrat et obligations de la fédération</td><td>Saison en cours + 3 ans</td></tr>
       <tr><td>Questionnaire de santé</td><td>Savoir si un certificat médical est nécessaire</td><td>Obligation légale (Code du sport)</td><td>Seul le résultat « certificat requis : oui / non » est conservé ; les réponses ne sont pas enregistrées</td></tr>
       <tr><td>Commandes de la boutique</td><td>Préparation, retrait et comptabilité</td><td>Contrat et obligation comptable</td><td>10 ans (pièces comptables)</td></tr>
       <tr><td>Paiements</td><td>Règlement des cotisations et commandes</td><td>Contrat</td><td>Les données de carte sont traitées par le prestataire de paiement ; le site ne les voit ni ne les conserve</td></tr>
-      <tr><td>Résultats sportifs publics (nom, année de naissance, temps, classements) issus de la FFN</td><td>Fiches nageurs, actualités, records du club</td><td>Intérêt légitime du club à valoriser ses sportifs</td><td>Tant que la personne est licenciée au club ; fiche retirée à la demande</td></tr>
+      <tr><td>Résultats sportifs publics (nom, année de naissance, temps, classements) issus de la FFN</td><td>Fiches nageurs, actualités, records du club</td><td>Intérêt légitime du club à valoriser ses sportifs</td><td>Conservés après le départ du club, au titre de son histoire sportive ; fiche masquée à la demande. Les fiches sont fermées aux moteurs de recherche et aux robots</td></tr>
     </tbody>
   </table>
 
@@ -70,7 +76,13 @@ const permanenceLieuEn: string = club.permanenceLieuEn ?? CLUB.permanenceLieu;
   <p>Les seuls bénévoles et salariés du club habilités (bureau, secrétariat, entraîneurs pour leurs groupes), l'hébergeur du site (OVH, en France) et, le cas échéant, la Fédération Française de Natation pour la prise de licence. Aucune donnée n'est transmise à des fins commerciales.</p>
 
   <h2>Cookies et stockage local</h2>
-  <p>Le site n'utilise qu'un seul cookie, <code>cao_session</code>, strictement nécessaire pour rester connecté (durée : 30 jours). Le panier de la boutique est gardé dans votre navigateur (stockage local) jusqu'à la commande. Ni l'un ni l'autre ne servent au suivi : aucun bandeau de consentement n'est donc nécessaire.</p>
+  <p>Le site n'utilise que des cookies nécessaires à son fonctionnement :</p>
+  <ul>
+    <li><code>cao_session</code> vous garde connecté, et <code>cao_connecte</code> indique à la page que vous l'êtes (sans donnée personnelle) : 30 jours ;</li>
+    <li>des cookies temporaires protègent les étapes de connexion (second facteur, passkey, connexion Google ou Apple) : 10 minutes au plus ;</li>
+    <li><code>cao_langue</code> retient la langue choisie : 1 an.</li>
+  </ul>
+  <p>Le stockage local de votre navigateur garde le panier de la boutique et quelques préférences d'affichage (messages déjà vus, animations). Si vous êtes connecté, le panier est aussi enregistré avec votre compte pour le retrouver sur vos autres appareils : il est vidé à la commande et supprimé avec le compte. Rien de tout cela ne sert au suivi : aucun bandeau de consentement n'est donc nécessaire.</p>
 
   <h2>Mineurs</h2>
   <p>Les comptes sont tenus par un parent ou un représentant légal pour les adhérents mineurs. Les fiches nageurs n'affichent que les informations déjà publiques sur le site de la FFN (nom, année de naissance, résultats). Un parent peut masquer la fiche de son enfant depuis son espace, ou en écrivant au club.</p>

@@ -1,5 +1,6 @@
 import { defineMiddleware } from "astro:middleware";
-import { compteCourant, facteurs } from "./lib/auth.mjs";
+import type { APIContext, MiddlewareNext } from "astro";
+import { compteCourant, facteurs, tropDEssais, ipDe } from "./lib/auth.mjs";
 import { roleConsole } from "./lib/console.mjs";
 // Charge dès le démarrage la vérification des échéances de paiement (toutes les 10 min)
 import "./lib/notifs-dossier.mjs";
@@ -13,7 +14,57 @@ import "./lib/notifs-boutique.mjs";
 const NE_PAS_PREFIXER = /^\/(?:_astro|api|console|mcp|en|compte|inscription)(?:[\/?#]|$)|\.[a-z0-9]{2,12}(?:[?#]|$)/i;
 const prefixer = (url: string) => (NE_PAS_PREFIXER.test(url) || url.startsWith("//") ? url : url === "/" ? "/en" : "/en" + url);
 
+/** Espace privé : jamais gardé en cache (navigateur, CDN), y compris les redirections et les pages qui oublieraient l'en-tête */
+const PRIVE = /^\/(?:compte|console|inscription|notifications|api|mcp)(?:\/|$)/i;
+const protegerCache = (res: Response, chemin: string, connecte: boolean) => {
+  if (res.headers.has("cache-control")) return res; // la page a choisi sa politique
+  const prive = PRIVE.test(chemin);
+  if (!prive && !(connecte && (res.headers.get("content-type") ?? "").includes("text/html"))) return res;
+  const valeur = prive ? "private, no-store" : "private, no-cache";
+  try { res.headers.set("Cache-Control", valeur); return res; }
+  catch { const h = new Headers(res.headers); h.set("Cache-Control", valeur); return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h }); }
+};
+
+/**
+ * Fiches nageurs (annuaire, fiches, comparateur, photos, visuels) : consultables par les visiteurs, jamais par les moteurs ni les robots.
+ * Indépendant de robots.txt et de nginx, pour rester vrai si le reste du site est un jour indexé. Les assistants passent par le MCP (clé).
+ */
+const NAGEURS = /^\/nageurs(?:\/|$)/i;
+const FICHE = /^\/nageurs\/(?:\d+|comparer)\/?$/i;
+const ROBOT = /(?<!cu)bot\b|bot[\/_-]|crawl|spider|slurp|scrap|archiver|headless|phantomjs|puppeteer|playwright|selenium|curl|wget|python|aiohttp|httpx|go-http|libwww|java\/|okhttp|axios|node-fetch|undici|guzzle|gptbot|chatgpt|oai-|openai|claude|anthropic|perplexity|meta-external|bytedance|google-extended|googleother|mediapartners/i;
+/** Aperçu d'un lien partagé par une famille (WhatsApp, iMessage, Facebook…) : autorisé, toujours en noindex */
+const APERCU = /facebookexternalhit|whatsapp|twitterbot|telegrambot|slackbot-linkexpanding|discordbot|linkedinbot/i;
+const NOINDEX = "noindex, nofollow, noarchive, nosnippet, noimageindex";
+const refuser = (status: number, texte: string) => new Response(texte, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": NOINDEX, ...(status === 429 ? { "Retry-After": "900" } : {}) } });
+function filtrerRobots(ctx: APIContext, chemin: string): Response | null {
+  const ua = ctx.request.headers.get("user-agent") ?? "";
+  if (!ua.trim() || (ROBOT.test(ua) && !APERCU.test(ua))) return refuser(403, "Les fiches nageurs ne sont pas ouvertes aux robots. Assistants IA : utilisez le serveur MCP du club (/mcp) avec une clé personnelle.");
+  // Robot déguisé en navigateur : 200 fiches par quart d'heure et par adresse (400 par compte connecté)
+  if (FICHE.test(chemin)) {
+    const compte = compteCourant(ctx.cookies) as any;
+    if (compte ? tropDEssais(`fiches-c:${compte.id}`, 400) : tropDEssais(`fiches:${ipDe(ctx.request, ctx.clientAddress)}`, 200)) return refuser(429, "Trop de fiches consultées d'affilée : réessaie dans un quart d'heure.");
+  }
+  return null;
+}
+const avecEntete = (res: Response, nom: string, valeur: string) => {
+  try { res.headers.set(nom, valeur); return res; }
+  catch { const h = new Headers(res.headers); h.set(nom, valeur); return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h }); }
+};
+
 export const onRequest = defineMiddleware(async (ctx, next) => {
+  let chemin = ctx.url.pathname;
+  try { chemin = decodeURIComponent(chemin); } catch {}
+  chemin = chemin.replace(/\/{2,}/g, "/").replace(/^\/en(?=\/|$)/i, "") || "/";
+  const nageurs = !ctx.isPrerendered && NAGEURS.test(chemin);
+  const refus = nageurs ? filtrerRobots(ctx, chemin) : null;
+  if (refus) return refus;
+  const res = await traiter(ctx, next);
+  if (ctx.isPrerendered) return res;
+  const r = protegerCache(res, chemin, ctx.cookies.has("cao_session"));
+  return nageurs ? avecEntete(r, "X-Robots-Tag", NOINDEX) : r;
+});
+
+async function traiter(ctx: APIContext, next: MiddlewareNext): Promise<Response> {
   const p = ctx.url.pathname;
   const enAnglais = /^\/en(?:\/|$)/.test(p);
   // Console : un responsable ou un entraîneur doit avoir une passkey ou une appli d'authentification (pas seulement Google).
@@ -45,4 +96,4 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
     .replace(/(\s(?:href|action)=")(\/[^"]*)"/g, (_m, a, url) => `${a}${prefixer(url)}"`);
   const h = new Headers(res.headers); h.delete("content-length");
   return new Response(html, { status: res.status, statusText: res.statusText, headers: h });
-});
+}
