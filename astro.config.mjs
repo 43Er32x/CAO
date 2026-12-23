@@ -22,7 +22,19 @@ export default defineConfig({
     checkOrigin: false,
     // CSP : seuls les scripts émis par Astro (empreintes calculées au build) s'exécutent ; styles en ligne permis
     csp: {
-      directives: ["object-src 'none'", "base-uri 'self'", "form-action 'self' https://accounts.google.com https://appleid.apple.com"],
+      directives: [
+        "default-src 'self'",
+        // data:/blob: : QR codes, aperçus de photos ; Instagram (Behold) si CAO_INSTAGRAM_FLUX est configuré
+        "img-src 'self' data: blob: https://*.behold.so https://*.cdninstagram.com https://*.fbcdn.net",
+        // Widget Instagram (LightWidget) si CAO_INSTAGRAM_WIDGET est configuré
+        // Petites polices intégrées en data: par Vite
+        "font-src 'self' data:",
+        "frame-src https://cdn.lightwidget.com https://lightwidget.com",
+        "frame-ancestors 'none'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self' https://accounts.google.com https://appleid.apple.com",
+      ],
       scriptDirective: { resources: ["'self'"], hashes: empreintesInline },
       styleDirective: { resources: ["'self'", "'unsafe-inline'"] },
     },
