@@ -40,7 +40,6 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
   <header class="cz-barre">
     <a class="cz-barre__marque" href="/console"><b>Console</b></a>
     <span class="cz-barre__titre">{courant ? <><i aria-hidden="true">{courant.ico}</i> <span set:html={courant.nom} /></> : titre}</span>
-    <button type="button" class="cz-burger" id="cz-plus" aria-controls="cz-menu" aria-expanded="false" aria-label="Menu de la console"><span></span><span></span><span></span>{totalBadges ? <b>{totalBadges}</b> : null}</button>
   </header>
   <div class="cz" id="cz">
     <div class="cz-voile" data-cz-fermer></div>
@@ -64,6 +63,10 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
     </aside>
     <main class="cz-main"><slot /></main>
   </div>
+  <nav class="cz-bas" aria-label="Console : menu">
+    <a href="/" class="cz-bas__site">↗ Site</a>
+    <button type="button" class="cz-burger" id="cz-plus" aria-controls="cz-menu" aria-expanded="false" aria-label="Menu de la console"><i><span></span><span></span><span></span></i><em>Menu</em>{totalBadges ? <b>{totalBadges}</b> : null}</button>
+  </nav>
   <script>
     // Console sur téléphone : tableaux lisibles en cartes (libellé de colonne devant chaque valeur) et menu complet en tiroir
     document.querySelectorAll<HTMLTableElement>(".cz-main table").forEach((t) => {
@@ -104,25 +107,34 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
   .cz-main .conteneur { width: auto !important; max-width: 1200px !important; padding: 0 !important; margin: 0 !important; }
   .cz-main h2 { font-size: clamp(1.3rem, 2.2vw, 1.7rem); }
   .cz-main h1 { font-size: clamp(2rem, 4vw, 3rem) !important; margin: 0 0 1rem !important; }
-  .cz-barre, .cz-burger, .cz-voile, .cz-fermer { display: none; }
+  .cz-barre, .cz-bas, .cz-voile, .cz-fermer { display: none; }
   @media (max-width: 900px) {
     .cz { grid-template-columns: 1fr; }
     .cz-barre { display: flex; align-items: center; gap: .8rem; position: sticky; top: 0; z-index: 30; padding: .7rem 1rem; padding-top: calc(.7rem + env(safe-area-inset-top)); background: rgba(6,8,12,.94); backdrop-filter: blur(10px); border-bottom: 1px solid var(--trait); }
     .cz-barre__marque { text-decoration: none; } .cz-barre__marque b { font-family: var(--titre); font-style: italic; text-transform: uppercase; color: var(--soleil); font-size: 1.1rem; }
     .cz-barre__titre { flex: 1; min-width: 0; font-weight: 700; color: var(--fort); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cz-barre__titre i { font-style: normal; }
-    .cz-burger { display: grid; align-content: center; gap: 5px; position: relative; width: 2.6rem; height: 2.6rem; padding: 0 .65rem; border: 1px solid var(--trait); border-radius: 6px; background: var(--surface); cursor: pointer; flex: none; }
-    .cz-burger span { display: block; height: 2px; background: var(--fort); border-radius: 2px; transition: transform .25s, opacity .2s; }
-    .cz-burger[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+    .cz-burger { display: flex; align-items: center; gap: .6rem; position: relative; height: 2.7rem; padding: 0 1.1rem; border: 0; border-radius: 99px; background: var(--soleil); color: #06080c; font: 800 .9rem inherit; cursor: pointer; }
+    .cz-burger i { display: grid; gap: 4px; width: 1.1rem; }
+    .cz-burger em { font-style: normal; }
+    .cz-burger span { display: block; height: 2px; background: #06080c; border-radius: 2px; transition: transform .25s, opacity .2s; }
+    .cz-burger[aria-expanded="true"] span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
     .cz-burger[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
-    .cz-burger[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+    .cz-burger[aria-expanded="true"] span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
     .cz-burger b { position: absolute; top: -.4rem; right: -.4rem; font: 700 .62rem var(--chrono); background: var(--corail); color: #fff; border-radius: 10px; padding: .1rem .38rem; }
     .cz-moi { display: grid !important; }
-    .cz-menu { position: fixed; inset: 0 0 0 auto; width: min(320px, 86vw); height: 100%; z-index: 50; transform: translateX(105%); transition: transform .28s cubic-bezier(.2,.8,.2,1); padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); border-left: 1px solid var(--trait); border-right: 0; box-shadow: -20px 0 60px rgba(0,0,0,.5); }
+    .cz-menu { position: fixed; inset: auto 0 0 0; width: 100%; height: auto; max-height: 82vh; z-index: 50; transform: translateY(105%); transition: transform .3s cubic-bezier(.2,.8,.2,1); padding: 1.4rem 1rem calc(5rem + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--trait); border-radius: 18px 18px 0 0; box-shadow: 0 -20px 60px rgba(0,0,0,.5); overflow-y: auto; }
+    .cz-menu::before { content: ""; position: absolute; top: .55rem; left: 50%; width: 2.6rem; height: 4px; margin-left: -1.3rem; border-radius: 4px; background: var(--trait-hex, #333); }
+    .cz-menu nav { grid-template-columns: 1fr 1fr; gap: .9rem 1rem; }
+    .cz-g:first-child { grid-column: 1 / -1; }
+    .cz-bas { display: flex; align-items: center; justify-content: space-between; position: fixed; inset: auto 0 0 0; z-index: 55; padding: .5rem 1rem calc(.5rem + env(safe-area-inset-bottom)); background: rgba(6,8,12,.96); backdrop-filter: blur(10px); border-top: 1px solid var(--trait); }
+    .cz-bas__site { color: var(--lagon); text-decoration: none; font-weight: 700; font-size: .9rem; }
+    .cz { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
     .cz--ouvert .cz-menu { transform: none; }
+    .cz-menu .cz-g a { font-size: .92rem; padding: .6rem .6rem; }
     .cz-voile { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .25s; }
     .cz--ouvert .cz-voile { opacity: 1; pointer-events: auto; }
-    .cz-fermer { display: grid; place-items: center; position: absolute; top: calc(.8rem + env(safe-area-inset-top)); right: .8rem; width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 1px solid var(--trait); background: var(--surface); color: var(--fort); font-size: 1rem; cursor: pointer; }
+    .cz-fermer { display: none !important; place-items: center; position: absolute; top: calc(.8rem + env(safe-area-inset-top)); right: .8rem; width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 1px solid var(--trait); background: var(--surface); color: var(--fort); font-size: 1rem; cursor: pointer; }
     .cz-g a { padding: .75rem .8rem; font-size: 1rem; }
     .cz-main { padding: 1.2rem 1rem 2rem; }
     :global(html.cz-bloque) { overflow: hidden; }
