@@ -1,59 +1,156 @@
 ---
-/** Console : messages reçus via le formulaire de contact. */
+/** Console : messages reçus via le formulaire de contact, en deux colonnes (liste / échange) avec réponse sur le site. */
 export const prerender = false;
 import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
-import "../../lib/contact.mjs";
+import { fil, repondreClub } from "../../lib/contact.mjs";
+import { liaisonsDuCompte } from "../../lib/liaisons.mjs";
 
-const compte = compteCourant(Astro.cookies);
+const compte = compteCourant(Astro.cookies) as any;
 if (!compte) return Astro.redirect("/compte?retour=/console/messages");
 if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
-let info = "";
+let info = "", erreur = "";
+const vue = Astro.url.searchParams.get("vue") === "traites" ? "traites" : "a-traiter";
+let id = Number(Astro.url.searchParams.get("id")) || 0;
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
-  const a = String(f.get("action")), id = Number(f.get("id"));
-  if (a === "traiter" && id) { db.prepare("UPDATE messages_contact SET traite_le = datetime('now'), traite_par = ? WHERE id = ?").run(compte.email, id); info = "Message classé comme traité."; }
-  if (a === "rouvrir" && id) { db.prepare("UPDATE messages_contact SET traite_le = NULL, traite_par = NULL WHERE id = ?").run(id); info = "Message remis à traiter."; }
-  if (a === "supprimer" && id) { db.prepare("DELETE FROM messages_contact WHERE id = ?").run(id); info = "Message supprimé."; }
+  const a = String(f.get("action")); id = Number(f.get("id")) || id;
+  if (a === "repondre" && id) {
+    try { await repondreClub(id, compte, f.get("texte"), { traiter: !!f.get("traiter") }); info = "Réponse envoyée."; }
+    catch (e) { erreur = (e as Error).message; }
+  }
+  if (a === "traiter" && id) { db.prepare("UPDATE messages_contact SET traite_le = datetime('now'), traite_par = ? WHERE id = ?").run(compte.email, id); info = "Échange classé comme traité."; }
+  if (a === "rouvrir" && id) { db.prepare("UPDATE messages_contact SET traite_le = NULL, traite_par = NULL WHERE id = ?").run(id); info = "Échange remis à traiter."; }
+  if (a === "supprimer" && id) { db.prepare("DELETE FROM messages_contact WHERE id = ?").run(id); info = "Échange supprimé."; id = 0; }
 }
-const vue = Astro.url.searchParams.get("vue") === "traites" ? "traites" : "a-traiter";
-const msgs = db.prepare(`SELECT * FROM messages_contact WHERE traite_le IS ${vue === "traites" ? "NOT " : ""}NULL ORDER BY cree_le ${vue === "traites" ? "DESC" : "ASC"} LIMIT 300`).all() as any[];
+const msgs = db.prepare(`SELECT m.*, COALESCE(m.dernier_le, m.cree_le) activite, (SELECT COUNT(*) FROM reponses_contact r WHERE r.message_id = m.id) nb,
+  (SELECT auteur FROM reponses_contact r WHERE r.message_id = m.id ORDER BY r.id DESC LIMIT 1) dernier_auteur
+  FROM messages_contact m WHERE m.traite_le IS ${vue === "traites" ? "NOT " : ""}NULL ORDER BY activite ${vue === "traites" ? "DESC" : "ASC"} LIMIT 300`).all() as any[];
 const nb = db.prepare("SELECT SUM(traite_le IS NULL) a, SUM(traite_le IS NOT NULL) t FROM messages_contact").get() as any;
-const repondre = (m: any) => `mailto:${m.email}?subject=${encodeURIComponent(`Re: [${m.sujet}] Votre message au CAO Natation`)}&body=${encodeURIComponent(`Bonjour${m.nom ? " " + m.nom : ""},\n\n\n\n> Votre message du ${m.cree_le.slice(0, 10)} :\n${m.message.split("\n").map((l: string) => "> " + l).join("\n")}`)}`;
+const m = id ? (db.prepare("SELECT * FROM messages_contact WHERE id = ?").get(id) as any) : null;
+const reponses = m ? (fil(m.id) as any[]) : [];
+const ls = m?.compte_id ? (liaisonsDuCompte(m.compte_id) as any[]) : [];
+const fiche = ls.find((x) => x.statut === "valide" && x.role === "nageur") ?? ls.find((x) => x.statut === "valide") ?? null;
+const quand = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+const lien = (x: number) => `?${vue === "traites" ? "vue=traites&" : ""}id=${x}`;
+const MODELES = [
+  ["Merci", "Bonjour,\n\nMerci pour ton message. "],
+  ["Inscriptions", "Bonjour,\n\nLes inscriptions se font en ligne depuis la page Inscriptions du site : choisis le groupe, puis suis les étapes (test de niveau si demandé, paiement). "],
+  ["Permanence", "Bonjour,\n\nLe plus simple est de passer à la permanence (lundi et vendredi, 18 h – 20 h, hors vacances scolaires), au local du CAO à la piscine d'Orsay. "],
+  ["Signature", "\n\nSportivement,\nLe CAO Natation"],
+];
+Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 <Console titre="Messages" actif="messages">
   <section class="section">
     <div class="conteneur">
       <h1>Messages reçus.</h1>
-      <nav class="vues"><a href="/console/messages" aria-current={vue === "a-traiter" ? "page" : undefined}>À traiter ({nb.a ?? 0})</a><a href="/console/messages?vue=traites" aria-current={vue === "traites" ? "page" : undefined}>Traités ({nb.t ?? 0})</a></nav>
+      <nav class="vues"><a href="/console/messages" aria-current={vue === "a-traiter" ? "page" : undefined}>À traiter <b>{nb.a ?? 0}</b></a><a href="/console/messages?vue=traites" aria-current={vue === "traites" ? "page" : undefined}>Traités <b>{nb.t ?? 0}</b></a></nav>
       {info ? <p class="msg ok">{info}</p> : null}
-      {msgs.length === 0 ? <p class="vide">{vue === "traites" ? "Aucun message traité." : "Aucun message à traiter. 🎉"}</p> : (
-        <ul class="msgs">{msgs.map((m) => (
-          <li class="m">
-            <div class="m__tete"><span class="m__sujet">{m.sujet}</span><b>{m.nom || "Sans nom"}</b><a href={`mailto:${m.email}`}>{m.email}</a>{m.compte_id ? <span class="m__compte">compte n° {m.compte_id}</span> : null}<time>{m.cree_le.slice(0, 16).replace("T", " ")}</time></div>
-            <p class="m__texte">{m.message}</p>
-            <div class="m__actions">
-              <a class="bouton bouton--soleil" href={repondre(m)}>Répondre par e-mail</a>
-              <form method="post"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="action" value={m.traite_le ? "rouvrir" : "traiter"} /><button class="bouton bouton--contour" type="submit">{m.traite_le ? "Remettre à traiter" : "Marquer traité"}</button></form>
-              <form method="post" onsubmit="return confirm('Supprimer ce message ?')"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="action" value="supprimer" /><button class="lien-discret" type="submit">Supprimer</button></form>
+      {erreur ? <p class="msg ko">{erreur}</p> : null}
+      <div class:list={["deux", { "deux--ouvert": !!m }]}>
+        <aside class="liste">
+          {msgs.length === 0 ? <p class="vide">{vue === "traites" ? "Aucun échange traité." : "Aucun message à traiter. 🎉"}</p> : (
+            <ul>{msgs.map((x) => (
+              <li><a href={lien(x.id)} aria-current={m?.id === x.id ? "page" : undefined} class:list={{ relance: x.dernier_auteur === "membre" }}>
+                <span class="l1"><b>{x.nom || x.email}</b><time>{quand(x.activite)}</time></span>
+                <span class="l2">{x.sujet}{x.compte_id ? <em>compte</em> : null}{x.dernier_auteur === "membre" ? <em class="em-rel">a répondu</em> : null}</span>
+                <span class="l3">{x.message.slice(0, 90)}</span>
+              </a></li>
+            ))}</ul>
+          )}
+        </aside>
+        {m ? (
+          <div class="echange">
+            <div class="echange__tete">
+              <a class="retour" href={vue === "traites" ? "?vue=traites" : "?"}>← Liste</a>
+              <span class="sujet">{m.sujet}</span>
+              <h2>{m.nom || "Sans nom"}</h2>
+              <p class="qui"><a href={`mailto:${m.email}`}>{m.email}</a>{m.compte_id ? <span> · compte n° {m.compte_id}</span> : <span> · sans compte (réponse par e-mail)</span>}{fiche ? <a class="fiche" href={`/nageurs/${fiche.iuf}`}>🏊 {fiche.nom}</a> : null}</p>
+            </div>
+            <ol class="bulles">
+              <li class="bulle bulle--eux"><p>{m.message}</p><small>{m.nom || m.email} · {quand(m.cree_le)}</small></li>
+              {reponses.map((r) => <li class:list={["bulle", r.auteur === "club" ? "bulle--club" : "bulle--eux"]}><p>{r.texte}</p><small>{r.auteur === "club" ? `${r.signature ?? "Club"}${r.lu_le ? " · lu ✓" : ""}` : m.nom || m.email} · {quand(r.cree_le)}</small></li>)}
+            </ol>
+            <form method="post" class="repondre">
+              <input type="hidden" name="action" value="repondre" /><input type="hidden" name="id" value={m.id} />
+              <div class="modeles">{MODELES.map(([l, txt]) => <button type="button" class="mini" data-modele={txt}>{l}</button>)}</div>
+              <textarea name="texte" rows="6" required maxlength="5000" placeholder={m.compte_id ? "Ta réponse : elle s'affichera sur le site, avec une notification" : "Ta réponse"} id="rep-texte"></textarea>
+              <div class="repondre__pied">
+                <label class="case"><input type="checkbox" name="traiter" value="1" checked /> Classer comme traité</label>
+                {m.compte_id ? <button class="bouton bouton--soleil" type="submit">💬 Répondre sur le site</button> : (
+                  <>
+                    <a class="bouton bouton--soleil" id="rep-mail" data-email={m.email} data-sujet={`Re: [${m.sujet}] Votre message au CAO Natation`} href={`mailto:${m.email}`}>✉️ Ouvrir dans ma messagerie</a>
+                    <button class="bouton bouton--contour" type="submit" title="Garde la réponse dans l'historique">Enregistrer la réponse</button>
+                  </>
+                )}
+              </div>
+            </form>
+            <div class="echange__actions">
+              <form method="post"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="action" value={m.traite_le ? "rouvrir" : "traiter"} /><button class="mini" type="submit">{m.traite_le ? "Remettre à traiter" : "✓ Marquer traité sans répondre"}</button></form>
+              <form method="post" onsubmit="return confirm('Supprimer cet échange ?')"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="action" value="supprimer" /><button class="mini mini--danger" type="submit">Supprimer</button></form>
               {m.traite_le ? <small>Traité le {m.traite_le.slice(0, 10)} par {m.traite_par}</small> : null}
             </div>
-          </li>
-        ))}</ul>
-      )}
+          </div>
+        ) : msgs.length ? <div class="echange echange--vide"><p>← Choisis un message pour le lire et y répondre.</p></div> : null}
+      </div>
     </div>
   </section>
 </Console>
+<script>
+  const ta = document.getElementById("rep-texte") as HTMLTextAreaElement | null;
+  document.querySelectorAll<HTMLButtonElement>("[data-modele]").forEach((b) => b.addEventListener("click", () => {
+    if (!ta) return; const s = ta.selectionStart ?? ta.value.length;
+    ta.value = ta.value.slice(0, s) + b.dataset.modele!.replace(/\\n/g, "\n") + ta.value.slice(s); ta.focus();
+  }));
+  const mail = document.getElementById("rep-mail") as HTMLAnchorElement | null;
+  mail?.addEventListener("click", () => { mail.href = `mailto:${mail.dataset.email}?subject=${encodeURIComponent(mail.dataset.sujet!)}&body=${encodeURIComponent(ta?.value ?? "")}`; });
+  // Ctrl/Cmd + Entrée : envoyer
+  ta?.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) (ta.form as HTMLFormElement).requestSubmit(); });
+  document.querySelector(".bulles li:last-child")?.scrollIntoView({ block: "nearest" });
+</script>
 <style>
-  .vues { display: flex; gap: 1rem; margin: 1rem 0 1.5rem; } .vues a { font-weight: 700; } .vues a[aria-current] { text-decoration: underline 3px var(--soleil); }
-  .msgs { list-style: none; padding: 0; display: grid; gap: 1rem; }
-  .m { padding: 1.1rem 1.3rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--ocean); }
-  .m__tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1rem; }
-  .m__sujet { font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--ocean); }
-  .m__tete time, .m__compte { color: var(--doux); font-size: .85rem; } .m__tete time { margin-left: auto; }
-  .m__texte { white-space: pre-wrap; line-height: 1.6; margin: .8rem 0 1rem; }
-  .m__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; } .m__actions small { color: var(--doux); }
-  .lien-discret { background: none; border: 0; color: var(--doux); text-decoration: underline; cursor: pointer; font: inherit; }
-  .msg.ok { padding: .7rem 1rem; background: rgba(61, 220, 132, .12); border-left: 4px solid #3ddc84; }
+  .vues { display: flex; gap: .5rem; margin: 1rem 0 1.2rem; }
+  .vues a { font-weight: 700; padding: .45rem .9rem; border: 1px solid var(--trait); color: var(--texte); text-decoration: none; }
+  .vues a b { font-family: var(--chrono); margin-left: .3rem; color: var(--doux); }
+  .vues a[aria-current] { background: var(--soleil); color: #06080c; border-color: var(--soleil); } .vues a[aria-current] b { color: #06080c; }
+  .msg { padding: .7rem 1rem; } .msg.ok { background: rgba(61, 220, 132, .12); border-left: 4px solid #3ddc84; } .msg.ko { background: rgba(255, 42, 61, .12); border-left: 4px solid var(--corail); }
+  .deux { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 1rem; align-items: start; }
+  .liste ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; max-height: 75vh; overflow: auto; }
+  .liste a { display: grid; gap: .2rem; padding: .7rem .85rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--ocean); color: var(--texte); text-decoration: none; }
+  .liste a[aria-current] { background: var(--surface-2); border-left-color: var(--soleil); }
+  .liste a.relance { border-left-color: #ff2a3d; }
+  .l1 { display: flex; justify-content: space-between; gap: .5rem; } .l1 b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .l1 time { color: var(--doux); font-size: .75rem; white-space: nowrap; }
+  .l2 { font: 700 .7rem var(--chrono); text-transform: uppercase; color: var(--ocean); display: flex; gap: .4rem; flex-wrap: wrap; }
+  .l2 em { font-style: normal; color: var(--doux); border: 1px solid var(--trait); padding: 0 .3rem; } .l2 .em-rel { color: #ff2a3d; border-color: #ff2a3d; }
+  .l3 { color: var(--doux); font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vide { color: var(--doux); }
+  .echange { background: var(--surface); border: 1px solid var(--trait); padding: 1rem 1.2rem 1.2rem; min-width: 0; position: sticky; top: 1rem; }
+  .echange--vide { color: var(--doux); display: grid; place-items: center; min-height: 200px; }
+  .sujet { font: 700 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--ocean); }
+  .echange h2 { font-size: 1.6rem; margin: .2rem 0 .2rem; }
+  .qui { color: var(--doux); font-size: .88rem; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; } .qui a { color: var(--lagon); }
+  .fiche { font-weight: 700; text-decoration: none; }
+  .retour { display: none; color: var(--lagon); text-decoration: none; font-weight: 700; margin-bottom: .4rem; }
+  .bulles { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .6rem; max-height: 50vh; overflow: auto; }
+  .bulle { max-width: 85%; padding: .7rem .9rem; }
+  .bulle p { margin: 0 0 .3rem; white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
+  .bulle small { color: var(--doux); font-size: .74rem; }
+  .bulle--eux { justify-self: start; background: rgba(0, 224, 255, .08); border: 1px solid rgba(0, 224, 255, .3); }
+  .bulle--club { justify-self: end; background: rgba(212, 255, 30, .08); border: 1px solid rgba(212, 255, 30, .35); }
+  .repondre { display: grid; gap: .5rem; border-top: 1px solid var(--trait); padding-top: .9rem; }
+  .modeles { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .repondre textarea { font: inherit; padding: .7rem .8rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); resize: vertical; min-height: 7rem; }
+  .repondre__pied { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  .case { display: flex; align-items: center; gap: .4rem; font-weight: 600; }
+  .echange__actions { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-top: 1rem; } .echange__actions small { color: var(--doux); }
+  .mini { font: inherit; font-size: .8rem; padding: .3rem .65rem; border: 1px solid var(--trait); background: var(--surface-2, var(--surface)); color: var(--texte); cursor: pointer; }
+  .mini--danger { border-color: var(--corail); color: var(--corail); }
+  @media (max-width: 860px) {
+    .deux { grid-template-columns: 1fr; }
+    .deux--ouvert .liste { display: none; }
+    .retour { display: inline-block; }
+    .echange { position: static; } .echange--vide { display: none; }
+  }
 </style>

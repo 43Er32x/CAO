@@ -22,7 +22,7 @@ const nomMin = nomVac.charAt(0).toLowerCase() + nomVac.slice(1); // « vacances 
 const SUJETS_EN: Record<string, string> = { "Inscriptions": "Registration", "Questions administratives": "Admin questions", "Jardin aquatique": "Water discovery", "École de natation": "Swimming school", "Natation course": "Competitive swimming", "Natation artistique": "Artistic swimming", "Natation loisir": "Leisure swimming", "Aquaform": "Aquaform", "Water-polo": "Water polo", "Devenir officiel": "Become an official", "Partenariat": "Partnership", "Don": "Donation", "Le site / mon compte": "The website / my account", "Autre": "Other" };
 const OPTIONS_SUJET = SUJETS.map((s: string) => ({ s, libelle: langue === "en" ? SUJETS_EN[s] ?? s : s, valeur: langue === "en" ? s : undefined }));
 const compte = compteCourant(Astro.cookies) as any;
-let envoye = false, erreur = "";
+let envoye = false, erreur = "", envoyeId = 0;
 let v = { nom: "", email: compte?.email ?? "", sujet: SUJETS.find((s) => s === Astro.url.searchParams.get("sujet")) ?? SUJETS[0], message: "" };
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
@@ -33,7 +33,7 @@ if (Astro.request.method === "POST") {
   else if (!SUJETS.includes(v.sujet)) erreur = t("Choisis un sujet.", "Choose a subject.");
   else if (v.message.length < 10 || v.message.length > 3000) erreur = t("Ton message doit faire entre 10 et 3 000 caractères.", "Your message must be between 10 and 3,000 characters.");
   else if (tropDEssais(`contact:${ipDe(Astro.request, Astro.clientAddress)}`, 5)) erreur = t("Trop de messages envoyés : réessaie dans quelques minutes.", "Too many messages sent: try again in a few minutes.");
-  else { enregistrerMessage({ ...v, compteId: compte?.id }); envoye = true; }
+  else { envoyeId = Number(enregistrerMessage({ ...v, compteId: compte?.id })); envoye = true; }
 }
 ---
 <Base titre="Contact">
@@ -57,6 +57,7 @@ if (Astro.request.method === "POST") {
           {langue === "en"
             ? <p>Thank you! The volunteers will reply to <b>{v.email}</b> within 7 days during the registration period (the mailbox is closed during school holidays).</p>
             : <p>Merci ! Les bénévoles vous répondront à <b>{v.email}</b>, sous 7 jours en période d'inscription (la boîte est fermée pendant les vacances scolaires).</p>}
+          {compte ? <p>{t("La réponse s'affichera aussi dans ", "The reply will also show up in ")}<a href={`/compte/messages?id=${envoyeId}`}>{t("Mes messages", "My messages")}</a>{t(", avec une notification : tu pourras y répondre.", ", with a notification: you'll be able to reply there.")}</p> : null}
           <a class="bouton bouton--contour" href="/contact">{t("Écrire un autre message", "Write another message")}</a>
         </div>
       ) : (

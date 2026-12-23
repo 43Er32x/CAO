@@ -1,0 +1,109 @@
+---
+/** Mes échanges avec le club : messages envoyés depuis le formulaire de contact, réponses du club, et nouvelle réponse. */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import { compteCourant, origineValide, tropDEssais } from "../../lib/auth.mjs";
+import { echangesDuCompte, message, fil, marquerLu, repondreMembre } from "../../lib/contact.mjs";
+import { langueDe, traducteur } from "../../lib/i18n";
+const t = traducteur(langueDe(Astro));
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`);
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const id = Number(Astro.url.searchParams.get("id")) || 0;
+let erreur = "", info = "";
+if (Astro.request.method === "POST" && origineValide(Astro.request)) {
+  const f = await Astro.request.formData();
+  if (tropDEssais(`msg-rep:${compte.id}`, 20)) erreur = t("Trop de messages d'affilée : réessaie dans un quart d'heure.", "Too many messages in a row: try again in 15 minutes.");
+  else try { repondreMembre(id, compte.id, f.get("texte")); return Astro.redirect(`/compte/messages?id=${id}&envoye=1#fin`, 303); } catch (e) { erreur = (e as Error).message; }
+}
+if (Astro.url.searchParams.get("envoye")) info = t("Réponse envoyée au club ✓", "Reply sent to the club ✓");
+const echanges = echangesDuCompte(compte.id) as any[];
+const m = id ? (message(id) as any) : null;
+const ouvert = m && m.compte_id === compte.id ? m : null;
+const reponses = ouvert ? (fil(ouvert.id) as any[]) : [];
+if (ouvert) marquerLu(ouvert.id);
+const quand = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+---
+<Base titre={t("Mes messages", "My messages")}>
+  <section class="section section--ecume msgs">
+    <div class="conteneur">
+      <p class="surtitre"><a href="/compte/nageurs">{t("Mon espace", "My account")}</a> · {t("Messages", "Messages")}</p>
+      <h1>{t("Mes échanges", "My conversations")} <em>{t("avec le club.", "with the club.")}</em></h1>
+      <div class:list={["msgs__grille", { "msgs__grille--fil": !!ouvert }]}>
+        <aside class="liste">
+          <a class="bouton bouton--soleil nouveau" href="/contact#formulaire">✉️ {t("Nouveau message", "New message")}</a>
+          {echanges.length === 0 ? <p class="vide">{t("Aucun échange pour l'instant. Écris au club depuis la page Contact : la réponse s'affichera ici.", "No conversations yet. Write to the club from the Contact page: the reply will show up here.")}</p> : (
+            <ul>{echanges.map((e) => (
+              <li><a href={`?id=${e.id}`} aria-current={ouvert?.id === e.id ? "page" : undefined} class:list={{ nonlu: e.non_lus > 0 }}>
+                <span class="liste__sujet">{e.sujet}{e.non_lus ? <b class="pastille">{e.non_lus}</b> : null}</span>
+                <span class="liste__extrait">{e.message.slice(0, 80)}</span>
+                <span class="liste__meta">{quand(e.activite)} · {e.nb ? t(`${e.nb} réponse${e.nb > 1 ? "s" : ""}`, `${e.nb} repl${e.nb > 1 ? "ies" : "y"}`) : t("en attente de réponse", "awaiting reply")}</span>
+              </a></li>
+            ))}</ul>
+          )}
+        </aside>
+        {ouvert ? (
+          <div class="fil">
+            <div class="fil__tete"><a class="retour" href="/compte/messages">← {t("Mes échanges", "My conversations")}</a><h2>{ouvert.sujet}</h2></div>
+            <ol class="bulles">
+              <li class="bulle bulle--moi"><p>{ouvert.message}</p><small>{t("Toi", "You")} · {quand(ouvert.cree_le)}</small></li>
+              {reponses.map((r) => (
+                <li class:list={["bulle", r.auteur === "club" ? "bulle--club" : "bulle--moi"]}><p>{r.texte}</p><small>{r.auteur === "club" ? (r.signature ?? "CAO Natation") : t("Toi", "You")} · {quand(r.cree_le)}</small></li>
+              ))}
+              {reponses.length === 0 ? <li class="attente">{t("⏳ Les bénévoles te répondront ici (et par notification), sous 7 jours en période d'inscription.", "⏳ Volunteers will reply here (with a notification), within 7 days during registration.")}</li> : null}
+            </ol>
+            {info ? <p class="ok" role="status">{info}</p> : null}
+            {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+            <form method="post" class="repondre" id="fin">
+              <label for="texte">{t("Répondre au club", "Reply to the club")}</label>
+              <textarea id="texte" name="texte" rows="4" maxlength="5000" required placeholder={t("Ton message…", "Your message…")}></textarea>
+              <button class="bouton bouton--soleil" type="submit">{t("Envoyer", "Send")}</button>
+            </form>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  </section>
+</Base>
+<style>
+  .msgs .conteneur { padding-top: 1.5rem; padding-bottom: 5rem; }
+  .msgs h1 { font-size: clamp(2.2rem, 5vw, 3.6rem); margin: .3rem 0 1.4rem; } .msgs h1 em { color: var(--soleil); }
+  .surtitre a { color: inherit; }
+  .msgs__grille { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 1.2rem; align-items: start; }
+  .msgs__grille:not(.msgs__grille--fil) { grid-template-columns: minmax(0, 560px); }
+  .liste { display: grid; gap: .8rem; }
+  .nouveau { justify-content: center; }
+  .liste ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+  .liste a:not(.bouton) { display: grid; gap: .2rem; padding: .75rem .9rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--trait); color: var(--texte); text-decoration: none; }
+  .liste a[aria-current] { border-left-color: var(--soleil); background: var(--surface-2); }
+  .liste a.nonlu { border-left-color: #ff2a3d; }
+  .liste__sujet { font-weight: 800; display: flex; justify-content: space-between; gap: .5rem; }
+  .liste__extrait { color: var(--doux); font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .liste__meta { color: var(--doux); font-size: .75rem; font-family: var(--chrono); }
+  .pastille { background: #ff2a3d; color: #fff; border-radius: 99px; font-size: .7rem; padding: .05rem .45rem; }
+  .vide { color: var(--doux); }
+  .fil { background: var(--surface); border: 1px solid var(--trait); padding: 1rem 1.2rem 1.2rem; min-width: 0; }
+  .fil__tete h2 { font-size: 1.5rem; margin: .2rem 0 1rem; }
+  .retour { display: none; color: var(--lagon); text-decoration: none; font-weight: 700; font-size: .9rem; }
+  .bulles { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .7rem; }
+  .bulle { max-width: 85%; padding: .75rem .95rem; }
+  .bulle p { margin: 0 0 .35rem; white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
+  .bulle small { color: var(--doux); font-size: .75rem; }
+  .bulle--moi { justify-self: end; background: rgba(0, 224, 255, .1); border: 1px solid rgba(0, 224, 255, .3); }
+  .bulle--club { justify-self: start; background: rgba(212, 255, 30, .08); border: 1px solid rgba(212, 255, 30, .35); }
+  .bulle--club small { color: var(--soleil); }
+  .attente { color: var(--doux); font-size: .9rem; }
+  .repondre { display: grid; gap: .5rem; border-top: 1px solid var(--trait); padding-top: 1rem; }
+  .repondre label { font-weight: 700; }
+  .repondre textarea { font: inherit; padding: .7rem .8rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); resize: vertical; }
+  .repondre .bouton { justify-self: end; }
+  .ok { background: rgba(61, 220, 132, .12); border-left: 4px solid #3ddc84; padding: .6rem .9rem; }
+  .erreur { background: rgba(255, 42, 61, .12); border-left: 4px solid var(--corail); padding: .6rem .9rem; }
+  @media (max-width: 760px) {
+    .msgs__grille, .msgs__grille:not(.msgs__grille--fil) { grid-template-columns: 1fr; }
+    .msgs__grille--fil .liste { display: none; }
+    .retour { display: inline-block; }
+    .bulle { max-width: 92%; }
+  }
+</style>
