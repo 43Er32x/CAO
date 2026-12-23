@@ -610,7 +610,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           </div>
         </div>
       ) : null}
-      {compteLie ? null : (
+      {(compteLie && verifiee) || proprietaire ? null : (
       <div class="lien-fiche" id="lier">
         {admin && (verifiee || n.masque) ? (
           <div class="lien-fiche__ok">
@@ -622,7 +622,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           </div>
         ) : (
           <>
-            {!verifiee ? <p class="lien-fiche__invite">{prenom}{t(", c'est ta fiche ? ", ", is this your profile? ")}<a href={`/compte/nageurs?iuf=${iuf}#ma-fiche`}>{t("Lie-la à ton compte CAO Natation →", "Link it to your CAO Natation account →")}</a></p> : null}
+            {!verifiee && !compteLie ? <p class="lien-fiche__invite">{prenom}{t(", c'est ta fiche ? ", ", is this your profile? ")}<a href={`/compte/nageurs?iuf=${iuf}#ma-fiche`}>{t("Lie-la à ton compte CAO Natation →", "Link it to your CAO Natation account →")}</a></p> : null}
             {erreurLien ? <p class="lien-fiche__err" role="alert">{erreurLien}</p> : null}
             {verifiee ? null : <details class="retrait"><summary>{t("Demander le retrait de cette fiche", "Request removal of this profile")}</summary>
               <form method="post"><input type="hidden" name="action" value="retrait" />
