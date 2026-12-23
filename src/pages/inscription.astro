@@ -5,6 +5,7 @@ import { ACTIVITES } from "../data/club";
 import { db } from "../lib/db.mjs";
 import { compteCourant, origineValide } from "../lib/auth.mjs";
 import { importerEnFond } from "../lib/fiches-inscrits.mjs";
+import { notifierDossier } from "../lib/notifs-dossier.mjs";
 import { MODE_DEMO, placesPrises, nouvelleReference, euros, ageAu } from "../lib/inscriptions.mjs";
 import { saisonCourante } from "../lib/nageur";
 
@@ -62,6 +63,8 @@ if (compte && Astro.request.method === "POST") {
         db.prepare("DELETE FROM inscriptions WHERE membre_id = ? AND groupe_id = ? AND saison = ? AND statut = 'annulee'").run(membre.id, groupe.id, saison);
         db.prepare(`INSERT INTO inscriptions (reference, compte_id, membre_id, groupe_id, saison, statut, montant, certificat_requis, droit_image, autorisation_parentale, contact_urgence)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(ref, compte.id, membre.id, groupe.id, saison, statut, montant, f.get("sante") === "oui" ? 1 : 0, f.get("image") ? 1 : 0, mineur ? 1 : null, urgence);
+        const nouvelle = db.prepare("SELECT id FROM inscriptions WHERE reference = ?").get(ref) as any;
+        if (nouvelle) await notifierDossier(nouvelle.id, statut);
         return Astro.redirect(`/inscription/${ref}`, 303);
       }
     }

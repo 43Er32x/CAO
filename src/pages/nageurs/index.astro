@@ -50,17 +50,17 @@ const nbQ = saisonQ ? actifs.filter((n) => n.qualifs === saisonQ).length : 0;
 const CATS = ["Avenirs", "Jeunes", "Juniors", "Seniors", "Maîtres"];
 // Catégories FFN (valeurs de filtre en français) : libellé et tranche d'âge affichés en anglais
 const CATS_EN: Record<string, [string, string]> = {
-  Avenirs: ["Avenirs (under 11/12)", "FFN category: girls aged 10 and under, boys aged 11 and under"],
-  Jeunes: ["Youth", "FFN category Jeunes: girls aged 11-13, boys aged 12-14"],
-  Juniors: ["Juniors", "FFN category: girls aged 14-17, boys aged 15-18"],
-  Seniors: ["Seniors", "FFN category: girls aged 18-24, boys aged 19-24"],
+  Avenirs: ["Avenirs (under 11/12)", "FFN category: women aged 10 and under, men aged 11 and under"],
+  Jeunes: ["Youth", "FFN category Jeunes: women aged 11-13, men aged 12-14"],
+  Juniors: ["Juniors", "FFN category: women aged 14-17, men aged 15-18"],
+  Seniors: ["Seniors", "FFN category: women aged 18-24, men aged 19-24"],
   Maîtres: ["Masters", "FFN category Maîtres: age 25 and over"],
 };
 // Explication des catégories (survol) : âges et années de naissance pour la saison en cours
 const TRANCHES: Record<string, [number, number, number, number]> = { Avenirs: [0, 10, 0, 11], Jeunes: [11, 13, 12, 14], Juniors: [14, 17, 15, 18], Seniors: [18, 24, 19, 24], Maîtres: [25, 99, 25, 99] };
 const ages = (a: number, b: number) => (b === 99 ? t(`${a} ans et plus`, `${a} and over`) : a === 0 ? t(`${b} ans et moins`, `${b} and under`) : t(`${a} à ${b} ans`, `${a} to ${b}`));
 const nes = (a: number, b: number, f: boolean) => (b === 99 ? t(`né${f ? "es" : "s"} en ${saison - a} ou avant`, `born ${saison - a} or earlier`) : a === 0 ? t(`né${f ? "es" : "s"} en ${saison - b} ou après`, `born ${saison - b} or later`) : t(`né${f ? "es" : "s"} de ${saison - b} à ${saison - a}`, `born ${saison - b}–${saison - a}`));
-const infoCat = (c: string) => { const [fa, fb, ga, gb] = TRANCHES[c]; return c === "Maîtres" ? `${nomCat(c)} : ${ages(fa, fb)} (${nes(fa, fb, true).replace(/^nées/, "nés")})` : `${nomCat(c)} : ${t("Filles", "Girls")}, ${ages(fa, fb)} (${nes(fa, fb, true)}) ; ${t("Garçons", "Boys")}, ${ages(ga, gb)} (${nes(ga, gb, false)})`; };
+const infoCat = (c: string) => { const [fa, fb, ga, gb] = TRANCHES[c]; return c === "Maîtres" ? `${nomCat(c)} : ${ages(fa, fb)} (${nes(fa, fb, true).replace(/^nées/, "nés")})` : `${nomCat(c)} : ${t("Dames", "Women")}, ${ages(fa, fb)} (${nes(fa, fb, true)}) ; ${t("Messieurs", "Men")}, ${ages(ga, gb)} (${nes(ga, gb, false)})`; };
 const infoToutes = t(`Catégories d'âge FFN de la saison ${saison - 1}-${saison}, selon l'âge atteint dans l'année ${saison}.`, `FFN age groups for the ${saison - 1}-${saison} season, by age reached in ${saison}.`);
 const nomCat = (c: string) => (langue === "en" && CATS_EN[c] ? CATS_EN[c][0] : c);
 const titreCat = (c: string) => (langue === "en" && CATS_EN[c] ? CATS_EN[c][1] : undefined);

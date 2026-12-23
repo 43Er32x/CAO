@@ -9,6 +9,7 @@ import Base from "../../../layouts/Base.astro";
 import { db } from "../../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../../lib/auth.mjs";
 import { MODE_DEMO, euros } from "../../../lib/inscriptions.mjs";
+import { notifierDossier } from "../../../lib/notifs-dossier.mjs";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname)}`);
@@ -34,6 +35,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request) && MODE_DEMO
   else {
     db.prepare("UPDATE inscriptions SET statut = 'payee', paiement = ?, paye_le = datetime('now') WHERE id = ? AND statut = 'a_payer'")
       .run(`${mode === "cb3" ? "CB en 3 fois" : "CB"} •••• ${carte.slice(-4)} (démo)`, i.id);
+    await notifierDossier(i.id, "payee");
     return Astro.redirect(`/inscription/${ref}?paye=1`, 303);
   }
 }

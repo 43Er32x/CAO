@@ -11,6 +11,7 @@ import { ACTIVITES } from "../../data/club";
 import { placesPrises, euros } from "../../lib/inscriptions.mjs";
 import { saisonCourante } from "../../lib/nageur";
 import { JOURS, ORDRE_JOURS, BASSINS, heure, majTexte, creneauxDuGroupe, tousLesCreneaux, importerPlanning2027 } from "../../lib/creneaux.mjs";
+import { notifierDossier } from "../../lib/notifs-dossier.mjs";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte?retour=/console/creneaux");
@@ -61,7 +62,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
     if (a === "entraineur-tous" && gid) { const n = db.prepare("UPDATE creneaux SET entraineur_id = ? WHERE groupe_id = ?").run(ent(), gid).changes; message = `Entraîneur attribué aux ${n} créneau${n > 1 ? "x" : ""} du groupe.`; }
     if (a === "promouvoir" && gid) {
       const p = db.prepare("SELECT id FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente' ORDER BY id LIMIT 1").get(gid, saison) as any;
-      if (p) { db.prepare("UPDATE inscriptions SET statut = 'a_payer', paiement = NULL WHERE id = ?").run(p.id); message = "Place proposée au premier de la liste d'attente."; }
+      if (p) { db.prepare("UPDATE inscriptions SET statut = 'a_payer', paiement = NULL WHERE id = ?").run(p.id); message = "Place proposée au premier de la liste d'attente (famille notifiée)."; await notifierDossier(p.id, "place"); }
     }
     if (gid || id) { const g = gid || (db.prepare("SELECT groupe_id FROM creneaux WHERE id = ?").get(id) as any)?.groupe_id || id; if (g) majTexte(g); }
   } catch (e) { erreur = String((e as Error).message); }

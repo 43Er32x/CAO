@@ -9,6 +9,7 @@ import { ficheDe, importerFicheFFN } from "../../lib/fiches-inscrits.mjs";
 import { lireComitiEnLigne } from "../../lib/comiti.mjs";
 import { saisonCourante } from "../../lib/nageur";
 import { messagesNonTraites } from "../../lib/contact.mjs";
+import { notifierDossier, evenementStatut } from "../../lib/notifs-dossier.mjs";
 const nbMessages = messagesNonTraites();
 
 const compte = compteCourant(Astro.cookies);
@@ -21,10 +22,13 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const a = String(f.get("action"));
   if (a === "statut" && Object.keys(STATUTS).includes(String(f.get("statut")))) {
     const st = String(f.get("statut"));
+    const avant = (db.prepare("SELECT statut FROM inscriptions WHERE id = ?").get(Number(f.get("id"))) as any)?.statut;
     db.prepare("UPDATE inscriptions SET statut = ?, paye_le = CASE WHEN ? = 'payee' THEN COALESCE(paye_le, datetime('now')) ELSE paye_le END, paiement = CASE WHEN ? = 'payee' THEN COALESCE(paiement, 'club') WHEN paiement = 'permanence' THEN paiement ELSE NULL END WHERE id = ?").run(st, st, st, Number(f.get("id")));
     // Retour en arrière (plus « payée ») : la date de paiement n'a plus de sens
     if (st !== "payee") db.prepare("UPDATE inscriptions SET paye_le = NULL WHERE id = ?").run(Number(f.get("id")));
     message = "Statut mis à jour.";
+    const evt = evenementStatut(avant, st);
+    if (evt) { const r = await notifierDossier(Number(f.get("id")), evt); message += r?.reussis ? " La famille a été notifiée." : " Étape ajoutée au centre de notifications de la famille."; }
   }
   if (a === "groupe") {
     db.prepare("UPDATE groupes SET places = ?, tarif = ?, actif = ?, test_requis = ? WHERE id = ?").run(Math.max(0, Number(f.get("places")) || 0), Math.round((Number(String(f.get("tarif")).replace(",", ".")) || 0) * 100), f.get("actif") ? 1 : 0, f.get("test") ? 1 : 0, Number(f.get("id")));
@@ -44,7 +48,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   }
   if (a === "promouvoir") {
     const p = db.prepare("SELECT id FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente' ORDER BY id LIMIT 1").get(Number(f.get("id")), saison) as any;
-    if (p) { db.prepare("UPDATE inscriptions SET statut = 'a_payer' WHERE id = ?").run(p.id); message = "Place proposée au premier de la liste d'attente."; }
+    if (p) { db.prepare("UPDATE inscriptions SET statut = 'a_payer', paiement = NULL WHERE id = ?").run(p.id); message = "Place proposée au premier de la liste d'attente (famille notifiée)."; await notifierDossier(p.id, "place"); }
   }
 }
 const filtre = Astro.url.searchParams.get("statut") ?? "";

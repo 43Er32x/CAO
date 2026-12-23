@@ -10,8 +10,8 @@ const langue = langueDe(Astro);
 const t = traducteur(langue);
 const compte = compteCourant(Astro.cookies);
 const { themes, items } = centreNotifications(compte?.id ?? null, 60) as any;
-const EMOJI: Record<string, string> = { resultats: "🏊", records: "🏆", suivis: "⭐", club: "📣" };
-const THEMES_EN: Record<string, string> = { resultats: "CAO results", records: "CAO club records", suivis: "My followed swimmers", club: "Club life" };
+const EMOJI: Record<string, string> = { resultats: "🏊", records: "🏆", suivis: "⭐", admin: "📝", club: "📣" };
+const THEMES_EN: Record<string, string> = { resultats: "CAO results", records: "CAO club records", suivis: "My followed swimmers", admin: "My registrations", club: "Club life" };
 const quand = (d: string) => {
   const ms = Date.now() - Date.parse(d.replace(" ", "T") + "Z"), h = ms / 3600000;
   if (h < 1) return t(`il y a ${Math.max(1, Math.round(ms / 60000))} min`, `${Math.max(1, Math.round(ms / 60000))} min ago`);

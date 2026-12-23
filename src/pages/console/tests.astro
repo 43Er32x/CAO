@@ -21,9 +21,9 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const a = String(f.get("action")), id = Number(f.get("id"));
   try {
-    if (a === "valider") { validerTest(compte, id); message = "Niveau validé : la famille peut maintenant payer l'inscription."; }
-    if (a === "orienter") { orienterTest(compte, id, Number(f.get("groupe"))); message = "Nageur orienté vers l'autre groupe : la famille peut payer."; }
-    if (a === "refuser") { refuserTest(compte, id, String(f.get("motif") ?? "").trim().slice(0, 200)); message = "Niveau non validé : l'inscription est annulée."; }
+    if (a === "valider") { await validerTest(compte, id); message = "Niveau validé : la famille peut maintenant payer l'inscription."; }
+    if (a === "orienter") { await orienterTest(compte, id, Number(f.get("groupe"))); message = "Nageur orienté vers l'autre groupe : la famille est prévenue (test du nouvel entraîneur si le groupe en demande un, sinon paiement)."; }
+    if (a === "refuser") { await refuserTest(compte, id, String(f.get("motif") ?? "").trim().slice(0, 200)); message = "Niveau non validé : l'inscription est annulée."; }
   } catch (e) { erreur = (e as Error).message; }
 }
 const moi = entraineurDuCompte(compte) as any;

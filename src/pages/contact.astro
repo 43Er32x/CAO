@@ -108,13 +108,10 @@ if (Astro.request.method === "POST") {
   ) : null}
 </Base>
 <script>
-  // Fenêtre « vacances » : une fois par période et par navigateur
+  // Fenêtre « vacances » : à chaque ouverture de la page pendant les vacances scolaires
   const vacances = document.getElementById("vacances") as HTMLDialogElement | null;
   if (vacances) {
-    const cle = vacances.dataset.cle!;
-    let vu = false; try { vu = localStorage.getItem(cle) === "1"; } catch {}
-    if (!vu) vacances.showModal();
-    vacances.addEventListener("close", () => { try { localStorage.setItem(cle, "1"); } catch {} });
+    vacances.showModal();
     vacances.addEventListener("click", (e) => { if (e.target === vacances) vacances.close(); });
   }
   // Suggestions en direct pendant la saisie du message (tout se passe dans le navigateur, rien n'est envoyé)

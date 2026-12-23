@@ -86,5 +86,7 @@ try { notes.push(await (await import("../src/lib/notifs.mjs")).notifierResultats
 try { notes.push(await (await import("../src/lib/notifs.mjs")).notifierRecords()); } catch (e) { notes.push(`records : ${e.message}`); }
 // Abonnés « Mes nageurs suivis » : records perso et nouveaux badges des nageurs suivis ou liés à leur compte
 try { notes.push(await (await import("../src/lib/notifs-perso.mjs")).notifierSuivis()); } catch (e) { notes.push(`suivis : ${e.message}`); }
+// Mes inscriptions : relance des paiements en attente depuis 7 jours
+try { notes.push(await (await import("../src/lib/notifs-dossier.mjs")).relancerPaiements()); } catch (e) { notes.push(`dossiers : ${e.message}`); }
 db.prepare("UPDATE synchros SET fin = datetime('now'), nageurs = ?, erreurs = ?, note = ? WHERE id = ?").run(fiches, erreurs, `${compets} compétitions, ${requetes} requêtes | ${notes.join(" | ")}`.slice(0, 4000), synchro);
 console.log(`FFN : ${fiches} fiche(s), ${compets} compétition(s), ${requetes} requête(s), ${erreurs} erreur(s). ${notes.join(" | ")}`);

@@ -30,7 +30,7 @@ const classement = (sexe: string | null) => (db.prepare(`SELECT p.iuf, n.nom, p.
   AND EXISTS (SELECT 1 FROM courses r JOIN competitions k ON k.idcpt = r.idcpt WHERE r.iuf = n.iuf AND k.date >= ?) GROUP BY p.iuf ORDER BY p.points DESC LIMIT 8`).all(sexe, sexe, debutSaison) as any[])
   .map((p) => ({ ...p, epreuve: traduireEpreuve(langue, p.epreuve), prenom: p.nom.split(" ").filter((m: string) => m !== m.toUpperCase()).join(" ") || p.nom, initiale: p.nom.charAt(0) }));
 const top = classement(null);
-const tops = [{ id: "mixte", libelle: t("Mixte", "Mixed"), l: top }, { id: "F", libelle: t("Filles", "Girls"), l: classement("F") }, { id: "M", libelle: t("Garçons", "Boys"), l: classement("M") }];
+const tops = [{ id: "mixte", libelle: t("Mixte", "Mixed"), l: top }, { id: "F", libelle: t("Dames", "Women"), l: classement("F") }, { id: "M", libelle: t("Messieurs", "Men"), l: classement("M") }];
 const CHIFFRES = stats.nageurs > 0 ? [
   { n: stats.nageurs, suffixe: "", libelle: t("nageurs en compétition cette saison", "swimmers competing this season") },
   { n: stats.compets, suffixe: "", libelle: t("compétitions cette saison", "competitions this season") },
@@ -213,7 +213,7 @@ const EPREUVES_ATTENTE = ["50 NL", "100 Dos", "200 4N", "100 Bra.", "50 Pap."].m
 </Base>
 
 <script>
-  // Onglets du classement : mixte, filles, garçons
+  // Onglets du classement : mixte, dames, messieurs
   document.querySelectorAll<HTMLButtonElement>("[data-top]").forEach((b) => b.addEventListener("click", () => {
     document.querySelectorAll<HTMLButtonElement>("[data-top]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
     // Pas d'animation d'allumage en changeant d'onglet : les lignes s'affichent tout de suite

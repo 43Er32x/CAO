@@ -17,11 +17,18 @@ CREATE TABLE IF NOT EXISTS notifications (
   envoyee_le TEXT NOT NULL DEFAULT (datetime('now')), destinataires INTEGER NOT NULL DEFAULT 0, reussis INTEGER NOT NULL DEFAULT 0
 );`);
 
-export const THEMES = { resultats: "Résultats du CAO", records: "Records du CAO", suivis: "Mes nageurs suivis", club: "Vie du club" };
+export const THEMES = { resultats: "Résultats du CAO", records: "Records du CAO", suivis: "Mes nageurs suivis", admin: "Mes inscriptions", club: "Vie du club" };
 // Thème « suivis » : notifications personnelles (records perso, badges) des nageurs suivis par le compte lié à l'abonnement
 try { db.exec("ALTER TABLE abonnements ADD COLUMN compte_id INTEGER"); } catch {}
 // Notifications personnelles : nageur concerné (centre de notifications : visibles par les comptes qui le suivent)
 try { db.exec("ALTER TABLE notifications ADD COLUMN iuf TEXT"); } catch {}
+// Notifications « Mes inscriptions » : réservées au compte concerné
+try { db.exec("ALTER TABLE notifications ADD COLUMN compte_id INTEGER"); } catch {}
+// Abonnés reliés à un compte avant l'arrivée du thème « Mes inscriptions » : on l'ajoute (une fois)
+if (!db.prepare("SELECT 1 FROM reglages WHERE cle = 'theme_admin_init'").get()) {
+  db.prepare("UPDATE abonnements SET themes = themes || ',admin' WHERE compte_id IS NOT NULL AND themes NOT LIKE '%admin%'").run();
+  db.prepare("INSERT OR REPLACE INTO reglages (cle, valeur) VALUES ('theme_admin_init', datetime('now'))").run();
+}
 const SITE = "https://cao.getyourunicorn.com";
 
 export function clesVapid() {
@@ -49,10 +56,10 @@ export function abonner(sub, themes, compteId = null) {
 }
 export const desabonner = (endpoint) => db.prepare("DELETE FROM abonnements WHERE endpoint = ?").run(String(endpoint ?? "")).changes;
 export const themesDe = (endpoint) => db.prepare("SELECT themes FROM abonnements WHERE endpoint = ?").get(String(endpoint ?? ""))?.themes?.split(",") ?? null;
-export const nbAbonnes = () => db.prepare(`SELECT COUNT(*) n, SUM(themes LIKE '%resultats%') resultats, SUM(themes LIKE '%club%') club, SUM(themes LIKE '%records%') records, SUM(themes LIKE '%suivis%' AND compte_id IS NOT NULL) suivis FROM abonnements`).get();
+export const nbAbonnes = () => db.prepare(`SELECT COUNT(*) n, SUM(themes LIKE '%resultats%') resultats, SUM(themes LIKE '%club%') club, SUM(themes LIKE '%records%') records, SUM(themes LIKE '%suivis%' AND compte_id IS NOT NULL) suivis, SUM(themes LIKE '%admin%' AND compte_id IS NOT NULL) admin FROM abonnements`).get();
 
 /** Envoie une notification à tous les abonnés du thème ; une même clé n'est jamais envoyée deux fois */
-export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/actualites", abonnes = null, iuf = null }) {
+export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/actualites", abonnes = null, iuf = null, compte_id = null }) {
   if (!(theme in THEMES)) throw new Error("thème inconnu");
   if (cle && db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle)) return null;
   const { pub, priv } = clesVapid();
@@ -69,7 +76,7 @@ export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/a
       if (e?.statusCode === 404 || e?.statusCode === 410) db.prepare("DELETE FROM abonnements WHERE id = ?").run(s.id);
     }
   }));
-  db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien, destinataires, reussis, iuf) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(cle, theme, titre, texte, lien, subs.length, reussis, iuf);
+  db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien, destinataires, reussis, iuf, compte_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(cle, theme, titre, texte, lien, subs.length, reussis, iuf, compte_id);
   return { destinataires: subs.length, reussis };
 }
 
@@ -206,11 +213,13 @@ export function centreNotifications(compteId = null, limite = 40) {
     themes = t.length ? [...new Set(t)] : [...publics, "suivis"];
     if (themes.includes("suivis")) iufs = db.prepare("SELECT iuf FROM suivis WHERE compte_id = ? UNION SELECT iuf FROM liaisons WHERE compte_id = ? AND statut = 'valide'").all(compteId, compteId).map((r) => r.iuf);
   }
-  const pub = themes.filter((t) => t !== "suivis");
+  const pub = themes.filter((t) => t !== "suivis" && t !== "admin");
   const conds = [];
   const params = [];
   if (pub.length) { conds.push(`theme IN (${pub.map(() => "?").join(",")})`); params.push(...pub); }
   if (iufs.length) { conds.push(`(theme = 'suivis' AND iuf IN (${iufs.map(() => "?").join(",")}))`); params.push(...iufs); }
+  // Son dossier d'inscription : toujours visible dans le centre (le réglage ne concerne que les notifications push)
+  if (compteId) { conds.push("(theme = 'admin' AND compte_id = ?)"); params.push(compteId); }
   if (!conds.length) return { themes, items: [] };
   const items = db.prepare(`SELECT id, theme, titre, texte, lien, envoyee_le, iuf FROM notifications
     WHERE (${conds.join(" OR ")}) AND (cle IS NULL OR cle NOT LIKE 'test-%') AND envoyee_le >= datetime('now', '-90 days')
