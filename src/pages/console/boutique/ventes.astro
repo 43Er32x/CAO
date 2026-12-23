@@ -100,7 +100,7 @@ const STATUTS: Record<string, string> = { payee: "en attente de stock", prete: "
         <article class="carte">
           <h2>⚠️ Stock bas</h2>
           {alertes.length ? <ul class="parts">{alertes.map((a) => <li><span>{a.nom}{a.taille ? ` · ${a.taille}` : ""}</span><b class={a.dispo === 0 ? "rouge" : "jaune"}>{a.dispo === 0 ? "épuisé" : `${a.dispo} dispo`}</b></li>)}</ul> : <p class="vide">{suivis.length ? "Rien à signaler." : "Aucun article n'a de stock suivi."}</p>}
-          <p><a href="/console/boutique">Gérer le stock →</a></p>
+          <p><a href="/console/boutique/articles?f=bas">Gérer le stock →</a></p>
         </article>
 
         <article class="carte large">

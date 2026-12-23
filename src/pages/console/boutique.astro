@@ -1,7 +1,6 @@
 ---
 export const prerender = false;
 import Console from "../../layouts/Console.astro";
-import VisuelProduit from "../../components/VisuelProduit.astro";
 import OngletsBoutique from "../../components/OngletsBoutique.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
@@ -45,49 +44,6 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   if (a === "annuler") {
     if (annulerCommande(id)) { await notifierCommande(id, "annulee"); message = "Commande annulée, réservation libérée. Le client a été notifié."; for (const x of allouer()) await notifierCommande(x, "prete"); }
   }
-  if (a === "stock") {
-    const p = db.prepare("SELECT * FROM produits WHERE id = ?").get(id) as any;
-    if (p) {
-      const dispoAvant = etatStock(p).reduce((s, e) => s + e.dispo, 0);
-      const suivi = f.get("suivi") ? 1 : 0;
-      db.prepare("UPDATE produits SET suivi_stock = ? WHERE id = ?").run(suivi, id);
-      let n = 0;
-      if (suivi) for (const e of etatStock(p)) { const v = f.get(`q_${e.taille}`); if (v !== null && String(v).trim() !== "") n += fixerStock(id, e.taille, v, compte.id, String(f.get("motif") ?? "inventaire") || "inventaire") ? 1 : 0; }
-      const prets = allouer();
-      for (const x of prets) await notifierCommande(x, "prete");
-      message = suivi ? `Stock de « ${p.nom} » enregistré (${n} taille${n > 1 ? "s" : ""} modifiée${n > 1 ? "s" : ""}).` : `« ${p.nom} » : stock non suivi (illimité).`;
-      if (prets.length) message += ` ${prets.length} commande(s) passée(s) en prête, clients notifiés.`;
-      const dispoApres = etatStock({ ...p, suivi_stock: suivi }).reduce((s, e) => s + e.dispo, 0);
-      if (suivi && p.actif && p.suivi_stock && dispoAvant === 0 && dispoApres > 0) { await annoncerArticle(id, "stock"); message += " Retour en stock annoncé."; }
-    }
-  }
-  if (a === "produit") {
-    const ancien = db.prepare("SELECT actif FROM produits WHERE id = ?").get(id) as any;
-    db.prepare("UPDATE produits SET nom = ?, description = ?, categorie = ?, prix = ?, tailles = ?, visuel = COALESCE(NULLIF(?, ''), visuel), actif = ?, source = 'club' WHERE id = ?")
-      .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), String(f.get("visuel") ?? "").trim(), f.get("actif") ? 1 : 0, id);
-    message = "Article enregistré.";
-    // Retour en stock (0 → disponible) ou article remis en vente : annonce aux abonnés « Boutique du club »
-    const apres = db.prepare("SELECT actif FROM produits WHERE id = ?").get(id) as any;
-    if (apres?.actif && !ancien?.actif) { await annoncerArticle(id, "nouveau"); message += " Annonce envoyée aux abonnés Boutique."; }
-  }
-  if (a === "nouveau" && String(f.get("nom") ?? "").trim()) {
-    const q0 = stock(f.get("stock"));
-    const r = db.prepare("INSERT INTO produits (nom, description, categorie, prix, tailles, visuel, ordre, suivi_stock) VALUES (?, ?, ?, ?, ?, ?, 99, ?)")
-      .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), String(f.get("visuel") ?? "").trim() || null, q0 === null ? 0 : 1);
-    if (q0 !== null) { const t = tailles(f.get("tailles")); for (const x of t ? JSON.parse(t) : [""]) fixerStock(Number(r.lastInsertRowid), x, q0, compte.id, "stock initial"); }
-    message = "Article ajouté.";
-    if (f.get("annoncer")) { const res = await annoncerArticle(Number(r.lastInsertRowid), "nouveau"); message += ` Annonce envoyée à ${res?.reussis ?? 0} appareil(s).`; }
-  }
-  if (a === "supprimer") {
-    const deja = db.prepare("SELECT 1 FROM lignes_commande WHERE produit_id = ? LIMIT 1").get(id);
-    if (deja) message = "Cet article a déjà été commandé : décoche « en vente » pour le retirer de la boutique (l'historique des ventes est conservé).";
-    else { db.prepare("DELETE FROM stocks WHERE produit_id = ?").run(id); db.prepare("DELETE FROM mouvements_stock WHERE produit_id = ?").run(id); db.prepare("DELETE FROM produits WHERE id = ?").run(id); message = "Article supprimé."; }
-  }
-  if (a === "exemples") { db.prepare("UPDATE produits SET actif = 0 WHERE source = 'exemple'").run(); message = "Articles d'exemple retirés de la boutique."; }
-  if (a === "comiti") {
-    try { const r = await importerBoutiqueComiti(); message = r.natation ? `${r.natation} article(s) natation repris de Comiti.` : `Aucun article de la section natation sur la boutique Comiti (${r.autres} article(s) d'autres sections du CAO ignoré(s)).`; }
-    catch (e) { message = `Comiti injoignable : ${(e as Error).message}`; }
-  }
 }
 const filtre = Astro.url.searchParams.get("statut") ?? "";
 const cmds = db.prepare(`SELECT c.*, co.email, (SELECT GROUP_CONCAT(quantite || ' × ' || nom || COALESCE(' (' || taille || ')', ''), ', ') FROM lignes_commande WHERE commande_id = c.id) AS resume
@@ -99,10 +55,8 @@ const fiche = (compteId: number) => {
   if (!ficheDe.has(compteId)) { const ls = liaisonsDuCompte(compteId) as any[]; ficheDe.set(compteId, ls.find((x) => x.statut === "valide" && x.role === "nageur") ?? ls.find((x) => x.statut === "valide") ?? null); }
   return ficheDe.get(compteId);
 };
-const produits = (db.prepare("SELECT * FROM produits ORDER BY actif DESC, ordre, id").all() as any[]).map((p) => ({ ...p, etat: etatStock(p) }));
 const aPreparer = db.prepare(`SELECT l.nom, COALESCE(l.taille, '—') taille, SUM(l.quantite) q FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id
   WHERE c.statut = 'payee' GROUP BY l.nom, l.taille ORDER BY l.nom, l.taille`).all() as any[];
-const mouvements = db.prepare(`SELECT m.*, p.nom, c.reference FROM mouvements_stock m JOIN produits p ON p.id = m.produit_id LEFT JOIN commandes c ON c.id = m.commande_id ORDER BY m.id DESC LIMIT 25`).all() as any[];
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 <Console titre="Boutique" actif="boutique">
@@ -110,7 +64,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
     <div class="conteneur">
       
       <h1>Boutique</h1>
-      <OngletsBoutique actif="gestion" />
+      <OngletsBoutique actif="commandes" />
       {message ? <p class="msg">{message}</p> : null}
       <div class="kpi">
         <div><b>{k.n ?? 0}</b>commandes</div><div><b>{euros(k.encaisse ?? 0)}</b>encaissé</div>
@@ -146,63 +100,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         </table>
       </div>
 
-      <h2>Articles</h2>
-      <div class="outils">
-        <form method="post"><input type="hidden" name="action" value="comiti" /><button class="bouton" type="submit">↻ Reprendre les articles natation de Comiti</button></form>
-        {produits.some((p) => p.source === "exemple" && p.actif) ? <form method="post"><input type="hidden" name="action" value="exemples" /><button class="bouton bouton--contour" type="submit">Retirer les articles d'exemple</button></form> : null}
-      </div>
-      <div class="produits">
-        {produits.map((p) => (
-          <div class="p-bloc"><form method="post" class={`p${p.actif ? "" : " p--off"}`}>
-            <input type="hidden" name="action" value="produit" /><input type="hidden" name="id" value={p.id} />
-            <div class="p__img"><VisuelProduit visuel={p.visuel} nom={p.nom} />{p.source !== "club" ? <em>{p.source}</em> : null}</div>
-            <label>Nom<input name="nom" value={p.nom} required /></label>
-            <label>Description<textarea name="description" rows="2">{p.description}</textarea></label>
-            <div class="p__ligne">
-              <label>Catégorie<select name="categorie">{Object.entries(CATEGORIES).map(([c, l]) => <option value={c} selected={p.categorie === c}>{l}</option>)}</select></label>
-              <label>Prix €<input name="prix" inputmode="decimal" value={(p.prix / 100).toFixed(2)} /></label>
-            </div>
-            <label>Tailles (séparées par des virgules)<input name="tailles" value={p.tailles ? JSON.parse(p.tailles).join(", ") : ""} placeholder="vide = taille unique" /></label>
-            <label>Photo (adresse d'image)<input name="visuel" placeholder="https://…" /></label>
-            <div class="p__ligne"><label class="case"><input type="checkbox" name="actif" checked={!!p.actif} /> en vente</label><button class="bouton bouton--abysse" type="submit">Enregistrer</button></div>
-          </form>
-          <form method="post" class="stk">
-            <input type="hidden" name="action" value="stock" /><input type="hidden" name="id" value={p.id} />
-            <div class="stk__tete"><strong>📦 Stock · {p.nom}</strong><label class="case"><input type="checkbox" name="suivi" checked={!!p.suivi_stock} /> suivre le stock</label></div>
-            {p.suivi_stock ? (
-              <table>
-                <thead><tr><th>Taille</th><th>En main</th><th>Réservé</th><th>Dispo</th></tr></thead>
-                <tbody>{p.etat.map((e: any) => <tr class={e.dispo === 0 ? "vide" : e.dispo <= 2 ? "bas" : ""}><td>{e.taille || "unique"}</td><td><input name={`q_${e.taille}`} type="number" min="0" value={e.physique} /></td><td>{e.reserve}</td><td><b>{e.dispo}</b></td></tr>)}</tbody>
-              </table>
-            ) : <p class="aide">Non suivi : quantité illimitée. Coche « suivre le stock » puis enregistre pour saisir les quantités.</p>}
-            <div class="p__ligne">{p.suivi_stock ? <select name="motif"><option value="inventaire">Inventaire</option><option value="réassort">Réassort</option><option value="casse / perte">Casse / perte</option></select> : null}<button class="bouton bouton--contour" type="submit">Enregistrer le stock</button></div>
-          </form>
-          <form method="post" class="p__suppr" onsubmit="return confirm('Supprimer définitivement cet article ?')"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={p.id} /><button class="mini mini--danger" type="submit">🗑 Supprimer l'article</button></form></div>
-        ))}
-        <form method="post" class="p p--nouveau">
-          <input type="hidden" name="action" value="nouveau" />
-          <strong>＋ Nouvel article</strong>
-          <label>Nom<input name="nom" required /></label>
-          <label>Description<textarea name="description" rows="2"></textarea></label>
-          <div class="p__ligne">
-            <label>Catégorie<select name="categorie">{Object.entries(CATEGORIES).map(([c, l]) => <option value={c}>{l}</option>)}</select></label>
-            <label>Prix €<input name="prix" inputmode="decimal" required /></label>
-            <label>Stock initial<input name="stock" type="number" min="0" placeholder="illimité" title="Quantité par taille" /></label>
-          </div>
-          <label>Tailles<input name="tailles" placeholder="XS, S, M, L, XL" /></label>
-          <label>Photo (adresse d'image)<input name="visuel" placeholder="https://…" /></label>
-          <label class="p__annonce"><input type="checkbox" name="annoncer" value="1" checked /> 🔔 Annoncer aux abonnés « Boutique du club »</label>
-          <button class="bouton bouton--soleil" type="submit">Ajouter</button>
-        </form>
-      </div>
-
-      <h2>Mouvements de stock</h2>
-      {mouvements.length ? (
-        <div class="tableau"><table>
-          <thead><tr><th>Date</th><th>Article</th><th>Taille</th><th>Mouvement</th><th>Motif</th></tr></thead>
-          <tbody>{mouvements.map((m) => <tr><td>{new Date(m.cree_le + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" })}</td><td>{m.nom}</td><td>{m.taille || "—"}</td><td class="chrono">{m.delta > 0 ? `+${m.delta}` : m.delta}</td><td>{m.motif}{m.reference ? ` · ${m.reference}` : ""}</td></tr>)}</tbody>
-        </table></div>
-      ) : <p class="aide">Aucun mouvement pour l'instant. Le stock baisse à la remise, quand tu scannes le QR code du client avec l'appareil photo du téléphone (connecté à ton compte responsable).</p>}
+      <p class="aide">Articles et stock : onglet <a href="/console/boutique/articles">📦 Articles & stock</a>.</p>
     </div>
   </section>
 </Console>

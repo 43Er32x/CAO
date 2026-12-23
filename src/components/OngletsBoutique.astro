@@ -1,11 +1,12 @@
 ---
 /** Onglets de la console boutique : commandes & stock / tableau de bord des ventes */
-interface Props { actif: "gestion" | "ventes" }
+interface Props { actif: "commandes" | "articles" | "ventes" }
 const { actif } = Astro.props;
 ---
 <nav class="ob" aria-label="Boutique">
-  <a href="/console/boutique" aria-current={actif === "gestion" ? "page" : undefined}>🛍 Commandes & stock</a>
-  <a href="/console/boutique/ventes" aria-current={actif === "ventes" ? "page" : undefined}>📊 Tableau de bord des ventes</a>
+  <a href="/console/boutique" aria-current={actif === "commandes" ? "page" : undefined}>🧾 Commandes</a>
+  <a href="/console/boutique/articles" aria-current={actif === "articles" ? "page" : undefined}>📦 Articles & stock</a>
+  <a href="/console/boutique/ventes" aria-current={actif === "ventes" ? "page" : undefined}>📊 Ventes</a>
 </nav>
 <style>
   .ob { display: flex; gap: .3rem; border-bottom: 1px solid var(--trait); margin: .6rem 0 1.2rem; flex-wrap: wrap; }
