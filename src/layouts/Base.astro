@@ -237,7 +237,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       .pied__mentions { font-size: .8rem; padding: 1.4rem 0 2rem; border-top: 1px solid rgba(255,255,255,.08); position: relative; z-index: 1; }
       @media (max-width: 900px) { .pied__haut { grid-template-columns: 1fr; } .pied__grille { grid-template-columns: 1fr 1fr; } }
     </style>
-    <AppliMobile chemin={chemin} />
+    {nu ? null : <AppliMobile chemin={chemin} />}
   <Infobulle />
     <div id="fin-page" aria-hidden="true"></div>
       <script is:inline>
