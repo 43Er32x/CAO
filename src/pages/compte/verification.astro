@@ -6,6 +6,7 @@ import Tete from "../../components/Tete.astro";
 import { etapeCourante, terminerEtape, facteurs, verifierTotp, utiliserCodeSecours, deverrouiller, etapeMail, origineValide, tropDEssais, ipDe, retourSur, compteCourant } from "../../lib/auth.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
+import { noter } from "../../lib/journal-auth.mjs";
 
 if (compteCourant(Astro.cookies)) return Astro.redirect("/compte/nageurs");
 const etape = etapeCourante(Astro.cookies) as any;
@@ -19,7 +20,7 @@ if (Astro.request.method === "POST") {
   const code = String(d.get("code") ?? "");
   const type = d.get("type") === "secours" ? "secours" : "totp";
   if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
-  else if (tropDEssais(`mfa:${etape.compte_id}`, 6) || tropDEssais(`mfa-ip:${ipDe(Astro.request, Astro.clientAddress)}`, 15)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+  else if (tropDEssais(`mfa:${etape.compte_id}`, 6) || tropDEssais(`mfa-ip:${ipDe(Astro.request, Astro.clientAddress)}`, 15)) { erreur = "Trop d'essais. Réessaie dans un quart d'heure."; noter("limite", { compteId: etape.compte_id, ip: ipDe(Astro.request, Astro.clientAddress) }); }
   else if (type === "secours" && mailDisponible() && utiliserCodeSecours(etape.compte_id, code)) {
     // Code de secours : confirmation supplémentaire par e-mail
     const c6 = etapeMail(Astro.cookies, etape.compte_id, "/compte/securite?secours=1");
@@ -30,7 +31,10 @@ if (Astro.request.method === "POST") {
     terminerEtape(Astro.cookies, etape.compte_id);
     if (type === "secours") await alerteSecurite(etape.compte_id, "code_utilise", { restants: facteurs(etape.compte_id).codes });
     return Astro.redirect(type === "secours" ? "/compte/securite?secours=1" : retourSur(etape.retour), 303);
-  } else erreur = type === "totp" ? "Code incorrect ou déjà utilisé. Attends le suivant et réessaie." : "Code de secours incorrect ou déjà utilisé.";
+  } else {
+    erreur = type === "totp" ? "Code incorrect ou déjà utilisé. Attends le suivant et réessaie." : "Code de secours incorrect ou déjà utilisé.";
+    noter(type === "totp" ? "mfa" : "secours", { compteId: etape.compte_id, ip: ipDe(Astro.request, Astro.clientAddress) });
+  }
 }
 Astro.response.headers.set("Cache-Control", "no-store");
 ---

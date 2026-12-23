@@ -27,7 +27,10 @@ if (Astro.request.method === "POST") {
     ouvrirSession(Astro.cookies, etape.compte_id);
     await alerteSecurite(etape.compte_id, "code_utilise", { restants: facteurs(etape.compte_id).codes });
     return Astro.redirect("/compte/securite?secours=1", 303);
-  } else erreur = etapeCourante(Astro.cookies) ? "Code incorrect." : "Trop d'erreurs : recommence la connexion avec un autre code de secours.";
+  } else {
+    erreur = etapeCourante(Astro.cookies) ? "Code incorrect." : "Trop d'erreurs : recommence la connexion avec un autre code de secours.";
+    (await import("../../lib/journal-auth.mjs")).noter("mail", { compteId: etape.compte_id, ip: Astro.request.headers.get("cf-connecting-ip") });
+  }
 }
 function texteMail(code: string) {
   return `Bonjour,

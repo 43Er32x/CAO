@@ -7,6 +7,7 @@ import { compteCourant, hashMotDePasse, verifierMotDePasse, apresMotDePasse, ori
 import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { fournisseursActifs } from "../../lib/sso.mjs";
+import { noter } from "../../lib/journal-auth.mjs";
 
 const retourBrut = Astro.url.searchParams.get("retour") ?? "";
 const retour = /^\/[a-z]/.test(retourBrut) ? retourBrut : "/compte/nageurs";
@@ -31,7 +32,7 @@ if (Astro.request.method === "POST") {
   const email = String(f.get("email") ?? "").trim().toLowerCase();
   const mdp = String(f.get("mdp") ?? "");
   if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
-  else if (tropDEssais(`${mode}:${ipDe(Astro.request, Astro.clientAddress)}`)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+  else if (tropDEssais(`${mode}:${ipDe(Astro.request, Astro.clientAddress)}`)) { erreur = "Trop d'essais. Réessaie dans un quart d'heure."; noter("limite", { ip: ipDe(Astro.request, Astro.clientAddress) }); }
   else if (secours) {
     // Appareil perdu : email + code de secours (usage unique) ; la sécurité est ensuite ouverte pour ajouter un nouvel appareil
     const c = db.prepare("SELECT id, hash FROM comptes WHERE email = ?").get(email) as any;
@@ -49,7 +50,7 @@ if (Astro.request.method === "POST") {
       // Pas d'ouverture automatique de la sécurité : un autre code de secours la déverrouille au besoin
       await alerteSecurite(c.id, "code_utilise", { restants: facteurs(c.id).codes });
       return Astro.redirect("/compte/securite?secours=1", 303);
-    } else erreur = "Identifiants ou code de secours incorrects (ou code déjà utilisé).";
+    } else { erreur = "Identifiants ou code de secours incorrects (ou code déjà utilisé)."; noter("secours", { compteId: c?.id ?? null, ip: ipDe(Astro.request, Astro.clientAddress) }); }
   }
   else if (mode === "creer") {
     if (!EMAIL.test(email)) erreur = "Cet email n'a pas l'air valide.";
@@ -62,8 +63,9 @@ if (Astro.request.method === "POST") {
       return Astro.redirect(apresMotDePasse(Astro.cookies, Number(r.lastInsertRowid), retour === "/compte/nageurs" ? "/compte/nageurs?bienvenue=1" : retour), 303);
     }
   } else {
-    const c = db.prepare("SELECT id, hash FROM comptes WHERE email = ?").get(email);
+    const c = db.prepare("SELECT id, hash FROM comptes WHERE email = ?").get(email) as any;
     if (c && verifierMotDePasse(mdp, c.hash)) return Astro.redirect(apresMotDePasse(Astro.cookies, c.id, retour), 303);
+    noter("mdp", { compteId: c?.id ?? null, ip: ipDe(Astro.request, Astro.clientAddress) });
     erreur = "Email ou mot de passe incorrect. (Compte créé avec Google ou une passkey ? Utilise le bouton correspondant.)";
   }
 }

@@ -8,6 +8,7 @@ import type { APIRoute } from "astro";
 import { createHash } from "node:crypto";
 import { compteDuJeton, repondre } from "../../lib/mcp.mjs";
 import { tropDEssais, ipDe } from "../../lib/auth.mjs";
+import { noter } from "../../lib/journal-auth.mjs";
 export const prerender = false;
 const MAX_LOT = 20; // messages par envoi groupé, chacun compte dans la limite
 const json = (corps: unknown, status = 200, h: Record<string, string> = {}) => new Response(JSON.stringify(corps), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...h } });
@@ -27,6 +28,7 @@ export const POST: APIRoute = async ({ request, url, clientAddress }) => {
   if (compte && !/^Bearer\s/i.test(request.headers.get("authorization") ?? "") && !request.headers.get("x-api-key")) compte.par_url = true;
   if (!compte) {
     if (tropDEssais(`mcp-ko:${ipDe(request, clientAddress)}`, 30)) return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Trop d'essais." } }, 429);
+    if (cle) noter("mcp", { ip: ipDe(request, clientAddress) });
     return json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: cle ? "Clé API invalide ou supprimée : crée-en une nouvelle dans Mon espace → Assistant IA." : "Clé API manquante : en-tête « Authorization: Bearer <ta clé> »." } }, 401);
   }
   let msg: any;

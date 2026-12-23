@@ -42,7 +42,10 @@ if (Astro.request.method === "POST") {
       deverrouiller(Astro.cookies);
       message = `Identité confirmée : tu peux modifier la sécurité pendant ${DUREE_DEVERROUILLAGE_MIN} minutes.`;
       if (type === "secours") await alerteSecurite(qui.id, "code_utilise", { restants: facteurs(qui.id).codes });
-    } else erreur = type === "totp" ? "Code incorrect ou déjà utilisé : attends le suivant." : "Code de secours incorrect ou déjà utilisé.";
+    } else {
+      erreur = type === "totp" ? "Code incorrect ou déjà utilisé : attends le suivant." : "Code de secours incorrect ou déjà utilisé.";
+      (await import("../../lib/journal-auth.mjs")).noter(type === "totp" ? "mfa" : "secours", { compteId: qui.id, ip: Astro.request.headers.get("cf-connecting-ip") });
+    }
   } else if (compte && action === "verrouiller") { reverrouiller(Astro.cookies); message = "Modifications verrouillées."; }
   else if (compte && confirmationRequise(Astro.cookies, qui.id)) erreur = "Confirme d'abord ton identité (passkey ou code), en haut de la page.";
   else if (action === "totp-activer") {

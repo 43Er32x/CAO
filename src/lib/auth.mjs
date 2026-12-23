@@ -1,5 +1,6 @@
 import { randomBytes, scryptSync, timingSafeEqual, createHash, createHmac, createCipheriv, createDecipheriv } from "node:crypto";
 import { db } from "./db.mjs";
+import { noter } from "./journal-auth.mjs";
 
 /** Adresse publique du site : origine attendue des passkeys et des retours SSO (CAO_URL en local, ex. http://localhost:4321). */
 export const SITE = (process.env.CAO_URL ?? "https://cao.getyourunicorn.com").replace(/\/$/, "");
@@ -58,6 +59,7 @@ export function ouvrirSession(cookies, compteId) {
   db.prepare("INSERT INTO sessions (jeton, compte_id, expire_le) VALUES (?, ?, datetime('now', ?))").run(hacher(jeton), compteId, `+${DUREE_J} days`);
   cookies.set(COOKIE, jeton, { path: "/", httpOnly: true, secure: true, sameSite: "lax", maxAge: DUREE_J * 86400 });
   poserIndice(cookies, db.prepare("SELECT prenom FROM comptes WHERE id = ?").get(compteId)?.prenom);
+  noter("connexion", { compteId: Number(compteId) });
 }
 export function fermerSession(cookies) {
   const j = cookies.get(COOKIE)?.value;

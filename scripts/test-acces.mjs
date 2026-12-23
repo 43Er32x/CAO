@@ -6,7 +6,7 @@
  */
 import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -108,6 +108,33 @@ try {
   t("coach B ne lit pas les commentaires des convocations de A", !(await (await appel("coachB", "/console/competitions?id=" + comp)).text()).includes("COMMENTAIRE-FAMILLE"));
   t("coach A lit les commentaires de ses convocations", (await (await appel("coachA", "/console/competitions?id=" + comp)).text()).includes("COMMENTAIRE-FAMILLE"));
   await code("coachA", "/console/tests", { corps: { action: "valider", id: iTest } }); t("coach A valide son test", val("SELECT statut FROM inscriptions WHERE id=?", iTest) === "a_payer");
+
+  // ——— Connexion réelle : création, second facteur, erreurs, blocage, journal ———
+  const bocal = {}; const nav = async (chemin, corps, ip = "10.9.0.1") => { const r = await fetch(B + chemin, { redirect: "manual", method: corps ? "POST" : "GET", body: corps ? new URLSearchParams(corps) : undefined, headers: { "user-agent": "Mozilla/5.0 test", "cf-connecting-ip": ip, origin: B, cookie: Object.entries(bocal).map(([k, v]) => k + "=" + v).join("; ") } }); for (const c of r.headers.getSetCookie()) { const [, k, v] = /^([^=]+)=([^;]*)/.exec(c); if (!v || v === "deleted" || /max-age=0/i.test(c)) delete bocal[k]; else bocal[k] = v; } return { s: r.status, l: r.headers.get("location"), t: await r.text() }; };
+  const totp = (secret, decal = 0) => { let bits = ""; for (const x of secret) bits += "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(x).toString(2).padStart(5, "0"); const k = Buffer.from(bits.match(/.{8}/g).map((x) => parseInt(x, 2))), m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + decal)); const x = createHmac("sha1", k).update(m).digest(), o = x[19] & 15; return String((x.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, "0"); };
+  const MDP = "un-long-mot-de-passe", MAIL = "neuf@example.com";
+  let r = await nav("/compte", { mode: "creer", email: MAIL, mdp: MDP, accord: 1 }); t("création de compte → second facteur à configurer", r.l === "/compte/securite", r.l);
+  const neuf = val("SELECT id FROM comptes WHERE email=?", MAIL);
+  t("mot de passe seul : pas de session", !bocal.cao_session && (await nav("/compte/nageurs")).s === 302);
+  const secret = /name="secret"[^>]*value="([A-Z2-7]{32})"|value="([A-Z2-7]{32})"[^>]*name="secret"/.exec((await nav("/compte/securite")).t)?.slice(1).find(Boolean) ?? "";
+  t("secret d'appli proposé", secret.length === 32);
+  if (secret) {
+    r = await nav("/compte/securite", { action: "totp-activer", secret, code: totp(secret, -1) }); t("appli activée → session ouverte", !!bocal.cao_session);
+    t("mot de passe et codes hors du journal", !JSON.stringify(d.prepare("SELECT * FROM journal_auth").all()).includes(MDP));
+    for (const k of Object.keys(bocal)) delete bocal[k];
+    await nav("/compte", { mode: "connexion", email: MAIL, mdp: "faux-mot-de-passe" }); t("mauvais mot de passe refusé et noté", !bocal.cao_etape && val("SELECT COUNT(*) FROM journal_auth WHERE evt='mdp' AND compte_id=? AND ip='10.9.0.1'", neuf) === 1);
+    r = await nav("/compte", { mode: "connexion", email: MAIL, mdp: MDP }); t("bon mot de passe → second facteur demandé", r.l === "/compte/verification" && !bocal.cao_session, r.l);
+    await nav("/compte/verification", { type: "totp", code: "000000" }); t("mauvais code refusé et noté", !bocal.cao_session && val("SELECT COUNT(*) FROM journal_auth WHERE evt='mfa' AND compte_id=?", neuf) === 1);
+    await nav("/compte/verification", { type: "totp", code: totp(secret, -1) }); t("code déjà utilisé refusé", !bocal.cao_session);
+    await nav("/compte/verification", { type: "totp", code: totp(secret, 0) }); t("bon code → session et journal", !!bocal.cao_session && val("SELECT COUNT(*) FROM journal_auth WHERE evt='connexion' AND compte_id=?", neuf) === 2);
+  }
+  for (const k of Object.keys(bocal)) delete bocal[k];
+  for (let k = 0; k < 12; k++) await nav("/compte", { mode: "connexion", email: "inconnu@example.com", mdp: "faux-mot-de-passe" }, "10.9.0.2");
+  t("force brute bloquée après 8 essais", val("SELECT COUNT(*) FROM journal_auth WHERE evt='mdp' AND ip='10.9.0.2'") === 8 && val("SELECT COUNT(*) FROM journal_auth WHERE evt='limite' AND ip='10.9.0.2'") === 1);
+  r = await nav("/compte", { mode: "connexion", email: MAIL, mdp: MDP }, "10.9.0.2"); t("adresse bloquée même avec le bon mot de passe", !r.l);
+  for (let j = 3; j < 6; j++) for (let k = 0; k < 8; k++) await nav("/compte", { mode: "connexion", email: "inconnu@example.com", mdp: "faux" }, "10.9.0." + j);
+  await new Promise((x) => setTimeout(x, 500)); t("vague d'échecs : le responsable est alerté une fois", val("SELECT COUNT(*) FROM notifications WHERE compte_id=? AND cle LIKE '%echecs%'", id.admin) === 1, val("SELECT COUNT(*) FROM notifications WHERE cle LIKE '%echecs%'"));
+  t("journal visible du responsable", (await (await appel("admin", "/console/acces")).text()).includes("10.9.0.2"));
 
   // ——— MCP ———
   t("MCP sans clé refusé", (await mcp(null, { jsonrpc: "2.0", id: 1, method: "ping" })).statut === 401);

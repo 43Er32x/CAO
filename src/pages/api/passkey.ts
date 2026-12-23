@@ -8,6 +8,7 @@ import { db } from "../../lib/db.mjs";
 import { compteCourant, etapeCourante, terminerEtape, ouvrirSession, fermerEtape, origineValide, tropDEssais, ipDe, poserDefi, prendreDefi, facteurs, nouveauxCodesSecours, retourSur, confirmationRequise, deverrouiller } from "../../lib/auth.mjs";
 import { optionsAjout, verifierAjout, optionsConnexion, verifierConnexion } from "../../lib/passkeys.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
+import { noter } from "../../lib/journal-auth.mjs";
 export const prerender = false;
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
@@ -75,6 +76,7 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
     }
     return json({ erreur: "Action inconnue." }, 400);
   } catch (e: any) {
+    if (b.action === "connexion" || b.action === "deverrouiller") noter("passkey", { compteId: compte?.id ?? etape?.compte_id ?? null, ip: ipDe(request, clientAddress) });
     return json({ erreur: /UNIQUE/.test(e?.message) ? "Cette passkey est déjà enregistrée." : e?.message?.startsWith("Passkey") ? e.message : "Passkey refusée. Réessaie." }, 400);
   }
 };
