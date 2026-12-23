@@ -2,6 +2,7 @@
 export const prerender = false;
 import { db } from "../lib/db.mjs";
 import { actusAuto } from "../lib/actus.mjs";
+import { anneeNageurs } from "../lib/classements.mjs";
 import { postsInstagram, widgetInstagram } from "../lib/instagram.mjs";
 import Base from "../layouts/Base.astro";
 import Eau from "../components/Eau.astro";
@@ -16,24 +17,26 @@ const DISCIPLINES = langue === "en"
   ? ["Water discovery", "Swimming school", "Competitive swimming", "Artistic swimming", "Water polo", "Aquaform", "Leisure swimming", "Adult beginners"]
   : ["Jardin aquatique", "École de natation", "Natation course", "Natation artistique", "Water-polo", "Aquaform", "Natation loisir", "Adultes débutants"];
 const q1 = (sql: string, ...a: unknown[]) => (db.prepare(sql).get(...a) as any)?.n ?? 0;
-const debutSaison = `${new Date().getMonth() >= 8 ? new Date().getFullYear() : new Date().getFullYear() - 1}-09-01`;
+// Même période que la page Nageurs et le classement des clubs de la FFN : l'année civile
+const annee = anneeNageurs();
+const debutAnnee = `${annee}-01-01`;
 const stats = {
-  nageurs: q1("SELECT COUNT(DISTINCT r.iuf) n FROM courses r JOIN competitions k ON k.idcpt = r.idcpt JOIN nageurs n ON n.iuf = r.iuf WHERE k.date >= ? AND n.actif = 1 AND n.masque = 0 AND n.maj_le IS NOT NULL AND n.etoile IS NULL AND (n.club IS NULL OR n.club = 'CA ORSAY')", debutSaison),
-  compets: q1("SELECT COUNT(*) n FROM competitions WHERE date >= ?", debutSaison),
-  courses: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ?", debutSaison),
-  podiums: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ? AND c.place <= 3", debutSaison),
+  nageurs: q1("SELECT COUNT(*) n FROM nageurs n WHERE n.cao_fin >= ? AND n.actif = 1 AND n.masque = 0 AND n.maj_le IS NOT NULL AND n.etoile IS NULL AND n.nom GLOB '*[A-Za-z]*' AND (n.club IS NULL OR n.club IN ('', 'CA ORSAY'))", debutAnnee),
+  compets: q1("SELECT COUNT(*) n FROM competitions WHERE date >= ?", debutAnnee),
+  courses: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ?", debutAnnee),
+  podiums: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ? AND c.place <= 3", debutAnnee),
 };
-// Classement : nageurs encore au CAO (licenciés au club et en compétition cette saison), mixte puis par sexe
+// Classement : nageurs encore au CAO (licenciés au club et en compétition cette année), mixte puis par sexe
 const classement = (sexe: string | null) => (db.prepare(`SELECT p.iuf, n.nom, p.epreuve, p.bassin, p.temps, p.points FROM perfs p JOIN nageurs n ON n.iuf = p.iuf
   WHERE n.actif = 1 AND n.masque = 0 AND n.etoile IS NULL AND (n.club IS NULL OR n.club = 'CA ORSAY') AND (? IS NULL OR n.sexe = ?)
   AND p.points = (SELECT MAX(points) FROM perfs WHERE iuf = p.iuf)
-  AND EXISTS (SELECT 1 FROM courses r JOIN competitions k ON k.idcpt = r.idcpt WHERE r.iuf = n.iuf AND k.date >= ?) GROUP BY p.iuf ORDER BY p.points DESC LIMIT 8`).all(sexe, sexe, debutSaison) as any[])
+  AND EXISTS (SELECT 1 FROM courses r JOIN competitions k ON k.idcpt = r.idcpt WHERE r.iuf = n.iuf AND k.date >= ?) GROUP BY p.iuf ORDER BY p.points DESC LIMIT 8`).all(sexe, sexe, debutAnnee) as any[])
   .map((p) => ({ ...p, epreuve: traduireEpreuve(langue, p.epreuve), prenom: p.nom.split(" ").filter((m: string) => m !== m.toUpperCase()).join(" ") || p.nom, initiale: p.nom.charAt(0) }));
 const top = classement(null);
 const tops = [{ id: "mixte", libelle: t("Mixte", "Mixed"), l: top }, { id: "F", libelle: t("Dames", "Women"), l: classement("F") }, { id: "M", libelle: t("Messieurs", "Men"), l: classement("M") }];
 const CHIFFRES = stats.nageurs > 0 ? [
-  { n: stats.nageurs, suffixe: "", libelle: t("nageurs en compétition cette saison", "swimmers competing this season") },
-  { n: stats.compets, suffixe: "", libelle: t("compétitions cette saison", "competitions this season") },
+  { n: stats.nageurs, suffixe: "", libelle: t(`nageurs en compétition en ${annee}`, `swimmers competing in ${annee}`) },
+  { n: stats.compets, suffixe: "", libelle: t(`compétitions en ${annee}`, `competitions in ${annee}`) },
   { n: stats.courses, suffixe: "", libelle: t("courses nagées", "races swum") },
   { n: stats.podiums, suffixe: "", libelle: t("podiums", "podiums") },
 ] : [
@@ -61,7 +64,7 @@ Astro.response.headers.set("Cache-Control", "no-cache");
 // pour ce site à la visite de l'accueil. À retirer d'ici fin janvier 2027.
 Astro.response.headers.set("Clear-Site-Data", '"cache"');
 const PERMANENCE = permanenceDe(langue).permanence;
-const texteHero = stats.nageurs > 0 ? t(`${stats.nageurs} nageurs en compétition cette saison.`, `${stats.nageurs} swimmers competing this season.`) : t("Huit activités, de 3 à 80 ans.", "Eight activities, from age 3 to 80.");
+const texteHero = stats.nageurs > 0 ? t(`${stats.nageurs} nageurs en compétition en ${annee}.`, `${stats.nageurs} swimmers competing in ${annee}.`) : t("Huit activités, de 3 à 80 ans.", "Eight activities, from age 3 to 80.");
 const EPREUVES_ATTENTE = ["50 NL", "100 Dos", "200 4N", "100 Bra.", "50 Pap."].map((e) => (langue === "en" ? e.replace("NL", "Free").replace("Dos", "Back").replace("4N", "IM").replace("Bra.", "Breast").replace("Pap.", "Fly") : e));
 ---
 <Base>

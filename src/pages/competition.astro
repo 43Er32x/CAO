@@ -81,7 +81,7 @@ Astro.response.headers.set("Cache-Control", "no-cache");
               </a>
             ); })}
           </div>
-          <p class="clt__detail"><b>{fr(clt.points)} points</b> {t("marqués par", "scored by")} <b>{fr(clt.competiteurs)} {t("compétiteurs", "competitors")}</b>{t(" : ", ": ")}{fr(clt.pts_nageurs)} {t("pour les performances des nageurs", "for swimmers' performances")}, {fr(clt.pts_club)} {t("au Trophée Élite", "in the Elite Trophy")}, {fr(clt.pts_equipe)} {t("aux interclubs", "in team championships")}.{clt.saison >= 2021 ? t(` La FFN compte les nageurs de janvier à décembre ${clt.saison} ; ailleurs sur le site, une saison commence en septembre.`, ` The FFN counts swimmers from January to December ${clt.saison}; elsewhere on this site, a season starts in September.`) : ""}</p>
+          <p class="clt__detail"><b>{fr(clt.points)} points</b> {t("marqués par", "scored by")} <b>{fr(clt.competiteurs)} {t("compétiteurs", "competitors")}</b>{t(" : ", ": ")}{fr(clt.pts_nageurs)} {t("pour les performances des nageurs", "for swimmers' performances")}, {fr(clt.pts_club)} {t("au Trophée Élite", "in the Elite Trophy")}, {fr(clt.pts_equipe)} {t("aux interclubs", "in team championships")}.{clt.saison >= 2021 ? t(` Nageurs comptés de janvier à décembre ${clt.saison}, comme sur la page Nageurs. Celle-ci n'affiche pas ceux qui ont depuis rejoint un autre club.`, ` Swimmers are counted from January to December ${clt.saison}, as on the Swimmers page, which leaves out those who have since joined another club.`) : ""}</p>
           {classements.length > 1 ? (
             <details class="clt__histo">
               <summary>{t(`Voir les ${classements.length} classements`, `Show all ${classements.length} rankings`)}</summary>

@@ -57,6 +57,15 @@ export async function actualiserClassements(saison, appel = (f) => f()) {
 
 export const saisonDefinitive = (saison) => db.prepare("SELECT COUNT(*) n FROM classements_club WHERE saison = ? AND definitif = 1").get(saison).n === NIVEAUX.length;
 
+/**
+ * Année de référence des nageurs « en compétition », alignée sur la FFN (janvier à décembre) : celle du dernier classement publié.
+ * En janvier, l'année précédente reste donc affichée jusqu'à ce que la FFN publie un classement où figure le club.
+ */
+export function anneeNageurs() {
+  const civile = new Date().getFullYear();
+  return db.prepare("SELECT MAX(saison) s FROM classements_club WHERE saison BETWEEN 2021 AND ?").get(civile)?.s ?? civile;
+}
+
 /** Saisons classées, de la plus récente à la plus ancienne : [{ saison, definitif, points, competiteurs, …, departement, region, national }] */
 export function classementsClub() {
   const saisons = new Map();

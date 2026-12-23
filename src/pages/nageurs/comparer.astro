@@ -4,7 +4,8 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
 import { meilleursParEpreuve, nageursComparables, assurerHistorique, trierEpreuves, epreuveLongue, NAGES } from "../../lib/chronos.mjs";
-import { prenomDe, nomDeFamille, sansZero, dateFr, saisonCourante } from "../../lib/nageur";
+import { prenomDe, nomDeFamille, sansZero, dateFr } from "../../lib/nageur";
+import { anneeNageurs } from "../../lib/classements.mjs";
 import { langueDe, traducteur, localeDe, traduireEpreuve, traduireNage } from "../../lib/i18n";
 import { compteCourant } from "../../lib/auth.mjs";
 const langue = langueDe(Astro);
@@ -36,10 +37,11 @@ const parIuf = new Map(tous.map((x) => [x.iuf, x]));
 const A = parIuf.get(String(p.get("a") ?? "")) ?? null;
 const B = parIuf.get(String(p.get("b") ?? "")) ?? null;
 await Promise.all([assurerHistorique(A), assurerHistorique(B)]);
-const debutSaison = `${saisonCourante() - 1}-09-01`;
+const annee = anneeNageurs();
+const debutAnnee = `${annee}-01-01`;
 const etoiles = tous.filter((x) => x.etoile);
-const actuels = tous.filter((x) => !x.etoile && x.cao_fin >= debutSaison);
-const anciens = tous.filter((x) => !x.etoile && x.cao_fin < debutSaison);
+const actuels = tous.filter((x) => !x.etoile && x.cao_fin >= debutAnnee);
+const anciens = tous.filter((x) => !x.etoile && x.cao_fin < debutAnnee);
 const nomCourt = (x: any) => `${prenomDe(x.nom)} ${nomDeFamille(x.nom)}`;
 // Favoris du compte connecté : proposés en premier dans la recherche
 const compte = compteCourant(Astro.cookies) as any;
@@ -99,7 +101,7 @@ Astro.response.headers.set("Cache-Control", A && B ? "no-cache" : "no-cache");
           <select name="a" required>
             <option value="">{t("Choisir…", "Choose…")}</option>
             {favoris.length ? <optgroup label={t("★ Mes favoris", "★ My favourites")}>{favoris.map((x) => <option {...opt(x, A)}>{nomCourt(x)}{x.etoile ? "" : " (" + x.annee + ")"}</option>)}</optgroup> : null}
-            <optgroup label={t("CAO · cette saison", "CAO · this season")}>{actuels.map((x) => <option {...opt(x, A)}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <optgroup label={t(`CAO · en ${annee}`, `CAO · in ${annee}`)}>{actuels.map((x) => <option {...opt(x, A)}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
             <optgroup label={t("Anciens du CAO", "Former CAO swimmers")}>{anciens.map((x) => <option {...opt(x, A)}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
             <optgroup label={t("⭐ Équipe de France", "⭐ French national team")}>{etoiles.map((x) => <option {...opt(x, A)}>{nomCourt(x)}</option>)}</optgroup>
           </select>
@@ -110,7 +112,7 @@ Astro.response.headers.set("Cache-Control", A && B ? "no-cache" : "no-cache");
             <option value="">{t("Choisir…", "Choose…")}</option>
             {favoris.length ? <optgroup label={t("★ Mes favoris", "★ My favourites")}>{favoris.map((x) => <option {...opt(x, B)}>{nomCourt(x)}{x.etoile ? "" : " (" + x.annee + ")"}</option>)}</optgroup> : null}
             <optgroup label={t("⭐ Équipe de France", "⭐ French national team")}>{etoiles.map((x) => <option {...opt(x, B)}>{nomCourt(x)}</option>)}</optgroup>
-            <optgroup label={t("CAO · cette saison", "CAO · this season")}>{actuels.map((x) => <option {...opt(x, B)}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
+            <optgroup label={t(`CAO · en ${annee}`, `CAO · in ${annee}`)}>{actuels.map((x) => <option {...opt(x, B)}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
             <optgroup label={t("Anciens du CAO", "Former CAO swimmers")}>{anciens.map((x) => <option {...opt(x, B)}>{nomCourt(x)} ({x.annee})</option>)}</optgroup>
           </select>
         </label>
