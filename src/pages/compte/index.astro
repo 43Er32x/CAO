@@ -4,7 +4,8 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import { db } from "../../lib/db.mjs";
 import BoutonsSSO from "../../components/BoutonsSSO.astro";
-import { compteCourant, hashMotDePasse, verifierMotDePasse, apresMotDePasse, origineValide, tropDEssais, ipDe } from "../../lib/auth.mjs";
+import { compteCourant, hashMotDePasse, verifierMotDePasse, apresMotDePasse, origineValide, tropDEssais, ipDe, utiliserCodeSecours, ouvrirSession, deverrouiller, facteurs } from "../../lib/auth.mjs";
+import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { fournisseursActifs } from "../../lib/sso.mjs";
 
 const retourBrut = Astro.url.searchParams.get("retour") ?? "";
@@ -22,14 +23,26 @@ let erreur = MESSAGES_SSO[Astro.url.searchParams.get("sso") ?? ""] ?? "";
 let mode = Astro.url.searchParams.get("mode") === "creer" ? "creer" : "connexion";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const sso = fournisseursActifs();
-const local = Astro.request.method === "POST";
+let local = false, secours = false;
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
   mode = f.get("mode") === "creer" ? "creer" : "connexion";
+  secours = f.get("mode") === "secours"; local = !secours;
   const email = String(f.get("email") ?? "").trim().toLowerCase();
   const mdp = String(f.get("mdp") ?? "");
   if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
   else if (tropDEssais(`${mode}:${ipDe(Astro.request, Astro.clientAddress)}`)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+  else if (secours) {
+    // Appareil perdu : email + code de secours (usage unique) ; la sécurité est ensuite ouverte pour ajouter un nouvel appareil
+    const c = db.prepare("SELECT id FROM comptes WHERE email = ?").get(email) as any;
+    if (tropDEssais(`secours:${email}`, 5)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+    else if (c && utiliserCodeSecours(c.id, String(f.get("code") ?? ""))) {
+      ouvrirSession(Astro.cookies, c.id);
+      deverrouiller(Astro.cookies);
+      await alerteSecurite(c.id, "code_utilise", { restants: facteurs(c.id).codes });
+      return Astro.redirect("/compte/securite?secours=1", 303);
+    } else erreur = "Email ou code de secours incorrect (ou déjà utilisé).";
+  }
   else if (mode === "creer") {
     if (!EMAIL.test(email)) erreur = "Cet email n'a pas l'air valide.";
     else if (mdp.length < 10) erreur = "Choisis un mot de passe d'au moins 10 caractères.";
@@ -57,7 +70,7 @@ if (Astro.request.method === "POST") {
         <a href={`/compte?mode=creer${retour !== "/compte/nageurs" ? `&retour=${encodeURIComponent(retour)}` : ""}`} role="tab" aria-selected={mode === "creer"}>Créer un compte</a>
       </div>
       <div class="carte espace__form">
-        {erreur && !local ? <p class="erreur" role="alert">{erreur}</p> : null}
+        {erreur && !local && !secours ? <p class="erreur" role="alert">{erreur}</p> : null}
         <p class="espace__chapeau">{mode === "creer" ? "Crée ton compte en un clic, sans nouveau mot de passe à retenir." : "Le plus simple : ton compte habituel, ou une passkey."}</p>
         <BoutonsSSO retour={retour} verbe={mode === "creer" ? "S'inscrire avec" : "Continuer avec"} />
         {mode === "connexion" ? (
@@ -90,6 +103,19 @@ if (Astro.request.method === "POST") {
             <button class="bouton bouton--contour" type="submit">{mode === "creer" ? "Créer mon compte" : "Me connecter"} <span class="fleche">→</span></button>
           </form>
         </details>
+        {mode === "connexion" ? (
+          <details class="local" open={secours}>
+            <summary>J'ai perdu ma passkey / mon téléphone : code de secours</summary>
+            <form method="post">
+              <input type="hidden" name="mode" value="secours" />
+              {erreur && secours ? <p class="erreur" role="alert">{erreur}</p> : null}
+              <label>Email du compte<input name="email" type="email" autocomplete="email" required /></label>
+              <label>Code de secours<input name="code" autocomplete="off" placeholder="xxxx-xxxx" required /></label>
+              <p class="local__note">Chaque code ne sert qu'une fois. Une fois connecté, ajoute un nouvel appareil et retire celui perdu dans Sécurité.</p>
+              <button class="bouton bouton--contour" type="submit">Me connecter avec ce code <span class="fleche">→</span></button>
+            </form>
+          </details>
+        ) : null}
         {mode === "creer" && sso.length ? <p class="local__note">En continuant avec {sso.map((f) => f.nom).join(", ").replace(/, ([^,]*)$/, " ou $1")}, tu acceptes que ton email et la liste des nageurs que tu suis soient conservés pour ce service ; tu peux supprimer ton compte à tout moment.</p> : null}
       </div>
       <ul class="espace__plus">
