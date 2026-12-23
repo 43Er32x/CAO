@@ -21,7 +21,7 @@ const img = (n: string) => `/actualites/image/${n}`;
       <p class="actu__retour"><a href="/actualites?type=club">← {t("Vie du club", "Club life")}</a>{admin ? <a class="actu__edit" href={`/console/actus?id=${a.id}`}>✏️ {t("Modifier", "Edit")}</a> : null}</p>
       <p class="surtitre"><time datetime={a.date}>{date}</time>{!a.publie ? " · brouillon" : ""}</p>
       <h1>{a.titre}</h1>
-      {a.image ? <img class="actu__une" src={a.image} alt="" /> : null}
+      {a.image ? <a class="actu__une" href={a.image} target="_blank" style={`--fond:url(${a.image})`}><img src={a.image} alt="" /></a> : null}
       <div class="actu__texte">{paragraphes(a.texte).map((p: string) => <p>{p}</p>)}</div>
       {a.lienExterne ? <p><a class="bouton bouton--soleil" href={a.lienExterne} target={a.lienExterne.startsWith("http") ? "_blank" : undefined} rel="noopener">{t("En savoir plus", "Learn more")} <span class="fleche">→</span></a></p> : null}
       {a.images.length > 1 ? (
@@ -36,9 +36,12 @@ const img = (n: string) => `/actualites/image/${n}`;
   .actu__retour { display: flex; justify-content: space-between; margin: 0 0 1.5rem; }
   .actu__retour a { color: var(--lagon); text-decoration: none; font-weight: 700; }
   .actu h1 { font-size: clamp(2.2rem, 6vw, 3.8rem); margin: .3rem 0 1.5rem; line-height: 1; }
-  .actu__une { width: 100%; max-height: 70vh; object-fit: cover; margin-bottom: 1.6rem; }
+  .actu__une { position: relative; display: block; overflow: hidden; margin-bottom: 1.6rem; background: var(--abysse); }
+  .actu__une::before { content: ""; position: absolute; inset: -30px; background: var(--fond) center / cover; filter: blur(24px) brightness(.5); }
+  .actu__une img { position: relative; display: block; width: 100%; height: auto; max-height: 75vh; object-fit: contain; }
   .actu__texte p { font-size: 1.1rem; line-height: 1.7; white-space: pre-line; }
   .galerie { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: .6rem; margin-top: 2rem; }
+  .galerie a { display: block; overflow: hidden; }
   .galerie img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; transition: transform .2s; }
   .galerie a:hover img { transform: scale(1.02); }
   @media (max-width: 700px) { .actu { padding-top: 6rem; } }

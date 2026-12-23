@@ -74,6 +74,7 @@ const img = (n: string) => `/actualites/image/${n}`;
               <label>Title<input name="titre_en" value={a.titre_en ?? ""} maxlength="140" /></label>
               <label>Text<textarea name="texte_en" rows="5">{a.texte_en ?? ""}</textarea></label>
             </details>
+            <p class="aide">📐 Format conseillé : <b>paysage 1600 × 1000 px</b> (16:10) pour la couverture. Carré (1080 × 1080) ou portrait Instagram (1080 × 1350) acceptés : l'image s'affiche toujours en entier, sur un fond flou.</p>
             <label>Ajouter des images (JPEG, PNG, HEIC… plusieurs possibles, 12 max)<input type="file" name="images" accept="image/*" multiple data-images /></label>
             <p class="aide" data-poids hidden></p>
             <div class="cases">

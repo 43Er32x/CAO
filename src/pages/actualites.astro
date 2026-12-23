@@ -103,7 +103,7 @@ Astro.response.headers.set("Cache-Control", "no-cache");
           </a>
         ) : (
           <a class="post post--club" href={n.lien}>
-            {n.image ? <img class="post__image" src={n.image} alt="" loading="lazy" /> : null}
+            {n.image ? <div class="post__visuel" style={`--fond:url(${n.image})`}><img src={n.image} alt="" loading="lazy" /></div> : null}
             <div class="post__tete"><span class="puce puce--club">{n.epingle ? "📌 " : ""}{t("Vie du club", "Club life")}</span><time datetime={n.date}>{fmt(n.date)}</time></div>
             <h2>{n.titre}</h2><p class="post__texte">{n.texte}</p>
             {n.images.length > 1 ? <span class="post__photos">📷 {n.images.length} photos</span> : null}
@@ -135,6 +135,10 @@ Astro.response.headers.set("Cache-Control", "no-cache");
   .post--ffn, .post--club:has(img) { padding-top: 0; overflow: hidden; }
   .post__texte { margin: 0; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
   .post__photos { font-size: .85rem; color: var(--doux); }
+  /* Image d'une actu du club : toujours entière (paysage, carré ou portrait), sur un fond flou de la même image */
+  .post__visuel { position: relative; margin: 0 -1.8rem .4rem; aspect-ratio: 16 / 10; overflow: hidden; background: var(--abysse); }
+  .post__visuel::before { content: ""; position: absolute; inset: -20px; background: var(--fond) center / cover; filter: blur(18px) brightness(.55); }
+  .post__visuel img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
   .post--ffn:not(:has(img)) { padding-top: 1.8rem; }
   .post__image { width: calc(100% + 3.6rem); margin: 0 -1.8rem .4rem; aspect-ratio: 16 / 9; object-fit: cover; background: var(--surface-2); }
   .post--ffn h2 { font-size: 1.45rem; line-height: 1.15; }
