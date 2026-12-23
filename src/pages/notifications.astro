@@ -1,0 +1,81 @@
+---
+/** Centre de notifications : les dernières notifications du club selon les thèmes choisis (non lues mises en avant). */
+export const prerender = false;
+import Base from "../layouts/Base.astro";
+import Tete from "../components/Tete.astro";
+import { compteCourant } from "../lib/auth.mjs";
+import { centreNotifications, THEMES } from "../lib/notifs.mjs";
+import { langueDe, traducteur } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const compte = compteCourant(Astro.cookies);
+const { themes, items } = centreNotifications(compte?.id ?? null, 60) as any;
+const EMOJI: Record<string, string> = { resultats: "🏊", records: "🏆", suivis: "⭐", club: "📣" };
+const THEMES_EN: Record<string, string> = { resultats: "CAO results", records: "CAO club records", suivis: "My followed swimmers", club: "Club life" };
+const quand = (d: string) => {
+  const ms = Date.now() - Date.parse(d.replace(" ", "T") + "Z"), h = ms / 3600000;
+  if (h < 1) return t(`il y a ${Math.max(1, Math.round(ms / 60000))} min`, `${Math.max(1, Math.round(ms / 60000))} min ago`);
+  if (h < 24) return t(`il y a ${Math.round(h)} h`, `${Math.round(h)} h ago`);
+  if (h < 48) return t("hier", "yesterday");
+  return new Date(d.replace(" ", "T") + "Z").toLocaleDateString(langue === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long" });
+};
+Astro.response.headers.set("Cache-Control", "private, no-store");
+---
+<Base titre={t("Notifications", "Notifications")}>
+  <Tete surtitre={t("Centre de notifications", "Notification centre")} titre={t("Quoi de <em>neuf ?</em>", "What's <em>new?</em>")} />
+  <section class="section section--ecume centre">
+    <div class="conteneur">
+      <div class="centre__barre">
+        <p class="centre__themes">{themes.map((k: string) => <span>{EMOJI[k] ?? "🔔"} {t((THEMES as any)[k] ?? k, THEMES_EN[k] ?? k)}</span>)}</p>
+        <div class="centre__liens">
+          <button type="button" class="lien-b" data-tout-lu>{t("✓ Tout marquer comme lu", "✓ Mark all as read")}</button>
+          <a href={compte ? "/compte/nageurs#notifications" : "/compte?retour=/compte/nageurs%23notifications"}>⚙️ {t("Réglages", "Settings")}</a>
+          <a href="/actualites">📰 {t("Toutes les actus", "All news")}</a>
+        </div>
+      </div>
+      {!compte ? <p class="centre__info">{t("Connecte-toi pour choisir tes thèmes et voir les notifications des nageurs que tu suis.", "Sign in to choose your topics and see notifications about the swimmers you follow.")} <a href="/compte?retour=/notifications">{t("Se connecter →", "Sign in →")}</a></p> : null}
+      {items.length ? (
+        <ul class="centre__liste">
+          {items.map((n: any) => (
+            <li data-id={n.id}><a href={n.lien || "/actualites"}>
+              <span class="ico">{EMOJI[n.theme] ?? "🔔"}</span>
+              <span class="corps"><b>{n.titre}</b>{n.texte ? <span class="txt">{n.texte}</span> : null}<small>{quand(n.envoyee_le)} · {t((THEMES as any)[n.theme] ?? n.theme, THEMES_EN[n.theme] ?? n.theme)}</small></span>
+              <i class="point" aria-label={t("non lue", "unread")}></i>
+            </a></li>
+          ))}
+        </ul>
+      ) : <p class="centre__vide">{t("Rien de neuf pour l'instant. Les résultats arrivent le lendemain de chaque compétition, vers 6 h.", "Nothing new yet. Results arrive the day after each competition, around 6 am.")}</p>}
+    </div>
+  </section>
+</Base>
+<script>
+  const CLE = "cao-notif-vu";
+  const vu = Number(localStorage.getItem(CLE) || 0);
+  const ids = [...document.querySelectorAll<HTMLElement>(".centre__liste li")].map((li) => { if (Number(li.dataset.id) > vu) li.classList.add("non-lu"); return Number(li.dataset.id); });
+  const max = Math.max(vu, ...ids, 0);
+  // Ouvrir le centre = tout est vu (les non lues restent surlignées jusqu'au prochain passage)
+  localStorage.setItem(CLE, String(max));
+  document.querySelectorAll("[data-cloche]").forEach((e) => e.classList.remove("a-lire"));
+  document.querySelector("[data-tout-lu]")?.addEventListener("click", () => document.querySelectorAll(".non-lu").forEach((e) => e.classList.remove("non-lu")));
+</script>
+<style>
+  .centre { padding-top: 2rem; }
+  .centre__barre { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.4rem; }
+  .centre__themes { display: flex; gap: .4rem; flex-wrap: wrap; margin: 0; }
+  .centre__themes span { font-size: .8rem; font-weight: 700; padding: .3rem .7rem; background: var(--surface); border: 1px solid var(--trait); border-radius: 99px; }
+  .centre__liens { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  .centre__liens a, .lien-b { color: var(--lagon); text-decoration: none; font-weight: 700; font-size: .9rem; background: none; border: 0; cursor: pointer; padding: 0; }
+  .centre__info { background: var(--surface); border-left: 4px solid var(--soleil); padding: .9rem 1.1rem; } .centre__info a { color: var(--lagon); }
+  .centre__liste { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; max-width: 52rem; }
+  .centre__liste a { display: grid; grid-template-columns: 2.6rem 1fr auto; gap: .9rem; align-items: start; padding: 1rem 1.1rem; background: var(--surface); border: 1px solid var(--trait); text-decoration: none; color: var(--texte); transition: border-color .2s; }
+  .centre__liste a:hover { border-color: var(--soleil); }
+  .ico { font-size: 1.5rem; line-height: 1; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; background: var(--surface-2, rgba(255,255,255,.05)); border-radius: 50%; }
+  .corps { display: grid; gap: .25rem; min-width: 0; }
+  .corps b { color: var(--fort); font-size: 1rem; }
+  .txt { color: var(--doux); font-size: .9rem; white-space: pre-line; line-height: 1.45; }
+  .corps small { color: var(--doux); font: 600 .72rem var(--chrono); text-transform: uppercase; letter-spacing: .04em; margin-top: .15rem; }
+  .point { width: .6rem; height: .6rem; border-radius: 50%; background: transparent; margin-top: .4rem; }
+  .non-lu a { border-left: 4px solid #ff2a3d; background: linear-gradient(90deg, rgba(255,42,61,.07), var(--surface) 40%); }
+  .non-lu .point { background: #ff2a3d; box-shadow: 0 0 8px rgba(255,42,61,.7); }
+  .centre__vide { color: var(--doux); }
+</style>

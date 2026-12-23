@@ -88,7 +88,7 @@ export async function notifierSuivis({ joursMax = 14, envoyer: envoi = true } = 
         const titre = `${n.nom} : ${prs.length > 1 ? `${prs.length} nouveaux records perso` : "nouveau record perso"}`;
         const texte = prs.map((r) => `${epreuveRecord(r.epreuve)} (${r.bassin}m) en ${tempsLisible(r.temps)} · ancien ${tempsLisible(r.avant)} (−${secondes(r.avant_cs - r.centiemes)} s)`).join("\n");
         nbPR += prs.length;
-        if (envoi) { await envoyer({ cle, theme: "suivis", titre, texte, lien: `/nageurs/${iuf}`, abonnes }); envois++; }
+        if (envoi) { await envoyer({ cle, theme: "suivis", titre, texte, lien: `/nageurs/${iuf}`, abonnes, iuf }); envois++; }
       }
     }
     // 2. Badges débloqués
@@ -101,7 +101,7 @@ export async function notifierSuivis({ joursMax = 14, envoyer: envoi = true } = 
     nbBadges += nouveaux.length;
     const titre = `${n.nom} : ${nouveaux.length > 1 ? `${nouveaux.length} nouveaux badges débloqués` : "nouveau badge débloqué"}`;
     const cle = `perso-badge-${iuf}-${nouveaux.map(([k]) => k).join("-")}`;
-    if (envoi) { await envoyer({ cle, theme: "suivis", titre, texte: nouveaux.map(([, l]) => l).join("\n"), lien: `/nageurs/${iuf}`, abonnes }); envois++; }
+    if (envoi) { await envoyer({ cle, theme: "suivis", titre, texte: nouveaux.map(([, l]) => l).join("\n"), lien: `/nageurs/${iuf}`, abonnes, iuf }); envois++; }
   }
   // 3. Ça fait longtemps : 6 mois sans compétition (une seule fois par pause, seulement pour un nageur encore au club)
   let pauses = 0;
@@ -114,7 +114,7 @@ export async function notifierSuivis({ joursMax = 14, envoyer: envoi = true } = 
     if (jours < PAUSE_JOURS || jours > PAUSE_JOURS + 21) continue; // une pause plus ancienne (nageur arrêté) ne déclenche rien
     const cle = `perso-pause-${iuf}-${der.date}`;
     if (db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle)) continue;
-    if (envoi) { await envoyer({ cle, theme: "suivis", abonnes, ...contenuPause(n, der) }); envois++; }
+    if (envoi) { await envoyer({ cle, theme: "suivis", abonnes, iuf, ...contenuPause(n, der) }); envois++; }
     pauses++;
   }
   return `suivis : ${parNageur.size} nageur(s) suivis par des abonnés, ${nbPR} record(s) perso, ${nbBadges} badge(s), ${pauses} pause(s), ${envois} notification(s)`;

@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS notifications (
 export const THEMES = { resultats: "Résultats du CAO", records: "Records du CAO", suivis: "Mes nageurs suivis", club: "Vie du club" };
 // Thème « suivis » : notifications personnelles (records perso, badges) des nageurs suivis par le compte lié à l'abonnement
 try { db.exec("ALTER TABLE abonnements ADD COLUMN compte_id INTEGER"); } catch {}
+// Notifications personnelles : nageur concerné (centre de notifications : visibles par les comptes qui le suivent)
+try { db.exec("ALTER TABLE notifications ADD COLUMN iuf TEXT"); } catch {}
 const SITE = "https://cao.getyourunicorn.com";
 
 export function clesVapid() {
@@ -50,7 +52,7 @@ export const themesDe = (endpoint) => db.prepare("SELECT themes FROM abonnements
 export const nbAbonnes = () => db.prepare(`SELECT COUNT(*) n, SUM(themes LIKE '%resultats%') resultats, SUM(themes LIKE '%club%') club, SUM(themes LIKE '%records%') records, SUM(themes LIKE '%suivis%' AND compte_id IS NOT NULL) suivis FROM abonnements`).get();
 
 /** Envoie une notification à tous les abonnés du thème ; une même clé n'est jamais envoyée deux fois */
-export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/actualites", abonnes = null }) {
+export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/actualites", abonnes = null, iuf = null }) {
   if (!(theme in THEMES)) throw new Error("thème inconnu");
   if (cle && db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle)) return null;
   const { pub, priv } = clesVapid();
@@ -67,7 +69,7 @@ export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/a
       if (e?.statusCode === 404 || e?.statusCode === 410) db.prepare("DELETE FROM abonnements WHERE id = ?").run(s.id);
     }
   }));
-  db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien, destinataires, reussis) VALUES (?, ?, ?, ?, ?, ?, ?)").run(cle, theme, titre, texte, lien, subs.length, reussis);
+  db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien, destinataires, reussis, iuf) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(cle, theme, titre, texte, lien, subs.length, reussis, iuf);
   return { destinataires: subs.length, reussis };
 }
 
@@ -155,8 +157,8 @@ export async function notifierRecords({ joursMax = 14 } = {}) {
     if (!r.avant?.iuf || r.avant.iuf === r.iuf) continue;
     const abonnes = abonnesSuivant(r.avant.iuf);
     const cle = `perso-battu-${r.avant.iuf}-${r.sexe}|${r.epreuve}|${r.bassin}-${r.centiemes}`;
-    if (!abonnes.length || db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle)) continue;
-    await envoyer({ cle, theme: "suivis", abonnes, ...contenuRecordBattu(r) });
+    if (db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle) || !db.prepare("SELECT 1 FROM (SELECT iuf FROM suivis UNION SELECT iuf FROM liaisons WHERE statut = 'valide') WHERE iuf = ?").get(r.avant.iuf)) continue;
+    await envoyer({ cle, theme: "suivis", abonnes, iuf: r.avant.iuf, ...contenuRecordBattu(r) });
     battus++;
   }
   let envoyes = 0;
@@ -189,4 +191,29 @@ export async function notifierResultats() {
     if (r) envoyees++;
   }
   return `notifications : ${envoyees} envoyée(s)`;
+}
+
+/**
+ * Centre de notifications : les notifications envoyées, filtrées selon les thèmes choisis par le compte
+ * (union des thèmes de ses appareils abonnés ; tous les thèmes publics s'il n'a encore rien configuré).
+ * Les notifications personnelles (thème « suivis ») ne sont visibles que des comptes qui suivent le nageur ou y sont liés.
+ */
+export function centreNotifications(compteId = null, limite = 40) {
+  const publics = ["resultats", "records", "club"];
+  let themes = publics, iufs = [];
+  if (compteId) {
+    const t = db.prepare("SELECT themes FROM abonnements WHERE compte_id = ?").all(compteId).flatMap((r) => r.themes.split(","));
+    themes = t.length ? [...new Set(t)] : [...publics, "suivis"];
+    if (themes.includes("suivis")) iufs = db.prepare("SELECT iuf FROM suivis WHERE compte_id = ? UNION SELECT iuf FROM liaisons WHERE compte_id = ? AND statut = 'valide'").all(compteId, compteId).map((r) => r.iuf);
+  }
+  const pub = themes.filter((t) => t !== "suivis");
+  const conds = [];
+  const params = [];
+  if (pub.length) { conds.push(`theme IN (${pub.map(() => "?").join(",")})`); params.push(...pub); }
+  if (iufs.length) { conds.push(`(theme = 'suivis' AND iuf IN (${iufs.map(() => "?").join(",")}))`); params.push(...iufs); }
+  if (!conds.length) return { themes, items: [] };
+  const items = db.prepare(`SELECT id, theme, titre, texte, lien, envoyee_le, iuf FROM notifications
+    WHERE (${conds.join(" OR ")}) AND (cle IS NULL OR cle NOT LIKE 'test-%') AND envoyee_le >= datetime('now', '-90 days')
+    ORDER BY id DESC LIMIT ?`).all(...params, limite);
+  return { themes, items };
 }

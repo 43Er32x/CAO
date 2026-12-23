@@ -5,6 +5,14 @@ import Console from "../../layouts/Console.astro";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import { toutesActusClub, actuClub, enregistrerActu, ajouterImages, retirerImage, couverture, supprimerActu } from "../../lib/actus-club.mjs";
 import { envoyer } from "../../lib/notifs.mjs";
+import { ACTIVITES } from "../../data/club";
+// Suggestions du champ « Lien » : pages du site
+const LIENS = [
+  ["/inscription", "Inscription en ligne"], ["/inscriptions", "Inscriptions : dates et tarifs"], ["/activites", "Activités"],
+  ...ACTIVITES.map((a: any) => [`/activites/${a.slug}`, `Activité : ${a.nom ?? a.titre ?? a.slug}`]),
+  ["/calendrier", "Calendrier"], ["/competition", "Compétition"], ["/competition/records", "Records du club"], ["/nageurs", "Nageurs"],
+  ["/actualites", "Actualités"], ["/boutique", "Boutique"], ["/club", "Le club"], ["/partenaires", "Partenaires"], ["/contact", "Contact & FAQ"], ["/notifications", "Centre de notifications"],
+];
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte?retour=/console/actus");
@@ -58,7 +66,7 @@ const img = (n: string) => `/actualites/image/${n}`;
             {courante ? <input type="hidden" name="id" value={courante.id} /> : null}
             <div class="ligne2">
               <label>Date<input type="date" name="date" value={a.date} required /></label>
-              <label>Lien « En savoir plus » (facultatif)<input name="lien" value={a.lien ?? ""} placeholder="/inscriptions ou https://…" /></label>
+              <label>Lien « En savoir plus » (facultatif)<input name="lien" value={a.lien ?? ""} placeholder="Choisir une page du site ou https://…" list="liens-site" autocomplete="off" /><datalist id="liens-site">{LIENS.map(([h, l]) => <option value={h}>{l}</option>)}</datalist></label>
             </div>
             <label>Titre<input name="titre" value={a.titre} maxlength="140" required placeholder="Fête du club vendredi 12 juin" /></label>
             <label>Texte<textarea name="texte" rows="9" placeholder="Une ligne vide pour changer de paragraphe.">{a.texte}</textarea></label>
@@ -66,7 +74,8 @@ const img = (n: string) => `/actualites/image/${n}`;
               <label>Title<input name="titre_en" value={a.titre_en ?? ""} maxlength="140" /></label>
               <label>Text<textarea name="texte_en" rows="5">{a.texte_en ?? ""}</textarea></label>
             </details>
-            <label>Ajouter des images (JPEG, PNG, HEIC… plusieurs possibles, 12 max)<input type="file" name="images" accept="image/*" multiple /></label>
+            <label>Ajouter des images (JPEG, PNG, HEIC… plusieurs possibles, 12 max)<input type="file" name="images" accept="image/*" multiple data-images /></label>
+            <p class="aide" data-poids hidden></p>
             <div class="cases">
               <label class="case"><input type="checkbox" name="publie" value="1" checked={!!a.publie} /> Publiée (sinon brouillon)</label>
               <label class="case"><input type="checkbox" name="epingle" value="1" checked={!!a.epingle} /> 📌 Épinglée en tête</label>
@@ -109,6 +118,15 @@ const img = (n: string) => `/actualites/image/${n}`;
     </div>
   </section>
 </Console>
+<script>
+  // Envoi limité à 90 Mo (et 15 Mo par image) : prévenir avant l'envoi
+  const champ = document.querySelector<HTMLInputElement>("[data-images]"), info = document.querySelector<HTMLElement>("[data-poids]");
+  champ?.addEventListener("change", () => {
+    const fs = [...(champ.files ?? [])], total = fs.reduce((s, f) => s + f.size, 0) / 1048576, gros = fs.filter((f) => f.size > 15 * 1048576);
+    info!.hidden = !fs.length;
+    info!.textContent = gros.length ? `⚠️ ${gros.map((f) => f.name).join(", ")} : plus de 15 Mo, à réduire.` : total > 90 ? `⚠️ ${total.toFixed(0)} Mo au total : envoyez les images en plusieurs fois (90 Mo max).` : `${fs.length} image(s), ${total.toFixed(1)} Mo.`;
+  });
+</script>
 <style>
   .tete-a { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
   .aide { color: var(--doux); font-size: .9rem; } .aide a { color: var(--lagon); }

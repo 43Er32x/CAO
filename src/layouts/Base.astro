@@ -18,11 +18,11 @@ const NAV = [
   { href: "/club", libelle: t("Le club", "The club") },
   { href: "/nageurs", libelle: t("Nageurs", "Swimmers") },
   { href: "/competition", libelle: t("Compétition", "Competition") },
-  { href: "/actualites", libelle: t("Actus", "News") },
   { href: "/boutique", libelle: t("Boutique", "Shop") },
   { href: "/partenaires", libelle: t("Partenaires", "Partners") },
 ];
-const NAV_PIED = [...NAV, { href: "/calendrier", libelle: t("Calendrier", "Calendar") }, { href: "/contact", libelle: "Contact" }];
+// « Actus » est remplacé dans l'en-tête par le centre de notifications (cloche) ; le pied de page garde le lien
+const NAV_PIED = [...NAV.slice(0, 5), { href: "/actualites", libelle: t("Actus", "News") }, ...NAV.slice(5), { href: "/calendrier", libelle: t("Calendrier", "Calendar") }, { href: "/contact", libelle: "Contact" }];
 // Sélecteur de langue : lien absolu vers la version française (le middleware préfixe les liens relatifs en /en)
 const recherche = Astro.url.search;
 const lienFR = new URL(chemin + recherche, Astro.site).href;
@@ -113,6 +113,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
         </a>
         <nav id="menu" class="nav" aria-label={t("Navigation principale", "Main navigation")}>
           {NAV.map((l, i) => <a href={l.href} style={`--i:${i}`} aria-current={chemin.startsWith(l.href) ? "page" : undefined}>{l.libelle}</a>)}
+          <a class="nav__cloche" href="/notifications" data-cloche aria-label={t("Notifications", "Notifications")} title={t("Notifications", "Notifications")} aria-current={chemin.startsWith("/notifications") ? "page" : undefined}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span>{t("Notifications", "Notifications")}</span></a>
           <a class="nav__compte si-deconnecte" href="/compte" aria-label={t("Mon espace", "My account")} title={t("Mon espace", "My account")}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>{t("Mon espace", "My account")}</span></a>
           <span class="langues" role="group" aria-label={t("Langue", "Language")}>{langue === "en" ? <a href={lienFR} hreflang="fr" lang="fr" data-langue="fr">FR</a> : <b aria-current="true">FR</b>}{langue === "fr" ? <a href={lienEN} hreflang="en" lang="en" data-langue="en">EN</a> : <b aria-current="true">EN</b>}</span>
           <a class="bouton bouton--soleil nav__cta si-deconnecte" href="/inscription">{t("S'inscrire", "Join")} <span class="fleche">→</span></a>
@@ -187,6 +188,11 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       .nav a { white-space: nowrap; }
       @media (min-width: 1001px) and (max-width: 1500px) { .nav a:not(.bouton) { padding: .5rem .5rem; font-size: .88rem; } .marque__nom { display: none; } }
       .nav__compte:hover { background: rgba(255,255,255,.12); }
+      .nav__cloche { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%; color: inherit; transition: background .25s; }
+      .nav__cloche:hover, .nav__cloche[aria-current] { background: rgba(255,255,255,.12); }
+      .nav__cloche span { display: none; }
+      [data-cloche].a-lire::after { content: ""; position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: #ff2a3d; box-shadow: 0 0 0 2px var(--abysse, #0b1020), 0 0 8px rgba(255,42,61,.8); }
+      @media (max-width: 1000px) { .nav__cloche { width: auto; height: auto; font-family: var(--titre); font-size: clamp(1.7rem, min(7.5vw, 4.6vh), 2.8rem); font-weight: 800; } .nav__cloche svg { display: none; } .nav__cloche span { display: inline; } }
       .langues { display: inline-flex; align-items: center; margin-left: .4rem; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: .15rem; font: 700 .72rem var(--chrono); letter-spacing: .05em; }
       .langues a, .langues b { padding: .3rem .5rem !important; border-radius: 999px; font-size: .72rem !important; line-height: 1; }
       .langues b { background: var(--soleil); color: #06080c; }
@@ -227,5 +233,30 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
     <AppliMobile chemin={chemin} />
   <Infobulle />
     <div id="fin-page" aria-hidden="true"></div>
-  </body>
+      <script is:inline>
+      // Pages privées (inscription, Mon espace, console) : rechargées au retour sur l'appli ou l'onglet,
+      // pour ne jamais afficher un état périmé (ex. une inscription faite depuis un autre appareil)
+      (function () {
+        var prive = /^\/(en\/)?(inscription|compte|console)(\/|$)/.test(location.pathname);
+        if (!prive) return;
+        var cache = 0;
+        addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
+        document.addEventListener("visibilitychange", function () {
+          if (document.hidden) { cache = Date.now(); return; }
+          var actif = document.activeElement;
+          var saisie = actif && /^(INPUT|TEXTAREA|SELECT)$/.test(actif.tagName) && actif.form && actif.value;
+          if (cache && Date.now() - cache > 30000 && !saisie) location.reload();
+        });
+      })();
+    </script>
+    <script is:inline>
+      // Point rouge sur la cloche : une notification plus récente que la dernière vue sur cet appareil
+      (function () {
+        if (location.pathname.replace(/^\/en/, "") === "/notifications") return;
+        fetch("/api/centre?n=1", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+          if (d.dernier > Number(localStorage.getItem("cao-notif-vu") || 0)) document.querySelectorAll("[data-cloche]").forEach(function (e) { e.classList.add("a-lire"); });
+        }).catch(function () {});
+      })();
+    </script>
+</body>
 </html>
