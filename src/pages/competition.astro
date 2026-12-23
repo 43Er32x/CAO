@@ -4,6 +4,7 @@ import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
 import { db } from "../lib/db.mjs";
 import "../lib/relais.mjs"; // crée les tables des relais (base neuve)
+import { classementsClub, urlClassement, NIVEAUX } from "../lib/classements.mjs";
 import { saisonCourante } from "../lib/nageur";
 import { langueDe, traducteur, localeDe } from "../lib/i18n";
 const langue = langueDe(Astro);
@@ -38,6 +39,17 @@ for (const r of db.prepare(`SELECT ${SAISON_SQL} s, COUNT(DISTINCT x.iuf) n, COU
 const saisonsMed = [...parSaisonMed.values()].filter((m) => m.o + m.a + m.b > 0).sort((a, b) => b.s - a.s);
 const maxMed = Math.max(1, ...saisonsMed.map((m) => m.o + m.a + m.b));
 const fr = (n: number) => n.toLocaleString(localeDe(langue));
+// Classement National des Clubs : dernière saison publiée, puis l'historique
+const classements = classementsClub() as any[];
+const clt = classements[0], cltAvant = classements.find((c) => c.saison === clt?.saison - 1);
+const rang = (n: number) => { if (langue !== "en") return n === 1 ? "1er" : `${n}e`; const d = n % 100; return `${n}${d >= 11 && d <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`; };
+const TITRES: Record<string, string> = { departement: "Essonne", region: "Île-de-France", national: "France" };
+const SOUS: Record<string, string> = { departement: t("Classement départemental", "County ranking"), region: t("Classement régional", "Regional ranking"), national: t("Classement national", "National ranking") };
+const evolution = (id: string) => {
+  if (!cltAvant) return null;
+  const e = cltAvant[id].rang - clt[id].rang, n = Math.abs(e), an = `${cltAvant.saison - 1}-${String(cltAvant.saison).slice(2)}`;
+  return e === 0 ? { c: "egal", x: t(`= même place qu'en ${an}`, `= same place as ${an}`) } : { c: e > 0 ? "plus" : "moins", x: `${e > 0 ? "▲" : "▼"} ${n} ${t(`place${n > 1 ? "s" : ""} ${e > 0 ? "gagnée" : "perdue"}${n > 1 ? "s" : ""} depuis ${an}`, `place${n > 1 ? "s" : ""} ${e > 0 ? "up" : "down"} on ${an}`)}` };
+};
 const nbPlus = saisonsMed.length - 8;
 const libellePlus = t(`Voir les ${nbPlus} saisons précédentes`, `Show the ${nbPlus} earlier seasons`);
 const majTexte = maj ? t(` · dernière mise à jour : ${new Date(maj + "Z").toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}`, ` · last updated: ${new Date(maj + "Z").toLocaleString(localeDe(langue), { timeZone: "Europe/Paris" })}`) : "";
@@ -52,6 +64,35 @@ Astro.response.headers.set("Cache-Control", "no-cache");
         <div data-reveler style="--i:1"><strong>{epreuves}</strong><span>{t("qualifications par épreuve", "event qualifications")}</span></div>
         <div data-reveler style="--i:2"><strong>{records}</strong><span>{t("records personnels battus ce mois-ci", "personal bests set this month")}</span></div>
       </div>
+      {clt ? (
+        <section class="clt" id="classement">
+          <h2>{t("Le classement du club.", "The club's ranking.")}</h2>
+          <p class="intro">{t("Classement National des Clubs de la FFN, natation course, saison", "FFN National Club Rankings, competitive swimming,")} {clt.saison - 1}-{clt.saison}{clt.definitif ? "" : t(" (résultats provisoires)", " season (provisional results)")}.</p>
+          <div class="clt__tuiles">
+            {NIVEAUX.map((n, i) => { const e = evolution(n.id); return (
+              <a class="clt__t" href={urlClassement(clt.saison, n.zone)} target="_blank" rel="noopener" data-reveler style={`--i:${i}`}>
+                <span class="clt__sous">{SOUS[n.id]}</span>
+                <span class="clt__zone">{TITRES[n.id]}</span>
+                <strong>{rang(clt[n.id].rang)}</strong>
+                <span class="clt__sur">{t("sur", "of")} {fr(clt[n.id].clubs)} clubs</span>
+                {e ? <small class={`clt__e clt__e--${e.c}`}>{e.x}</small> : null}
+              </a>
+            ); })}
+          </div>
+          <p class="clt__detail"><b>{fr(clt.points)} points</b> {t("marqués par", "scored by")} <b>{fr(clt.competiteurs)} {t("compétiteurs", "competitors")}</b>{t(" : ", ": ")}{fr(clt.pts_nageurs)} {t("pour les performances des nageurs", "for swimmers' performances")}, {fr(clt.pts_club)} {t("au Trophée Élite", "in the Elite Trophy")}, {fr(clt.pts_equipe)} {t("aux interclubs", "in team championships")}.</p>
+          {classements.length > 1 ? (
+            <details class="clt__histo">
+              <summary>{t(`Voir les ${classements.length} saisons`, `Show all ${classements.length} seasons`)}</summary>
+              <div class="clt__defile" tabindex="0" role="region" aria-label={t("Classement du club par saison", "Club ranking by season")}>
+                <table>
+                  <thead><tr><th scope="col">{t("Saison", "Season")}</th>{NIVEAUX.map((n) => <th scope="col">{TITRES[n.id]}</th>)}<th scope="col">Points</th><th scope="col">{t("Compétiteurs", "Competitors")}</th></tr></thead>
+                  <tbody>{classements.map((c) => <tr><th scope="row">{c.saison - 1}-{String(c.saison).slice(2)}</th>{NIVEAUX.map((n) => <td><b>{rang(c[n.id].rang)}</b> <small>/ {fr(c[n.id].clubs)}</small></td>)}<td>{fr(c.points)}</td><td>{fr(c.competiteurs)}</td></tr>)}</tbody>
+                </table>
+              </div>
+            </details>
+          ) : null}
+        </section>
+      ) : null}
       <h2>{t("Qualifiés par championnat.", "Qualifiers by championship.")}</h2>
       <ul class="barres">{parCompet.map((c, i) => <li data-reveler style={`--i:${i}`}><span>{c.competition}</span><i style={`--l:${(c.nageurs / max) * 100}%`}></i><b>{c.nageurs}</b></li>)}</ul>
       {parCompet.length === 0 ? <p class="intro">{t("Les données arrivent à la prochaine mise à jour.", "Data will arrive with the next update.")}</p> : null}
@@ -102,6 +143,24 @@ Astro.response.headers.set("Cache-Control", "no-cache");
   .kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-bottom: 5rem; }
   .kpi div { padding: 2rem; border-radius: var(--rayon); background: radial-gradient(120% 140% at 100% 0%, #1658c4, var(--abysse)); color: #b8cdf0; }
   .kpi strong { display: block; font-family: var(--titre); font-size: clamp(3.5rem, 7vw, 6rem); line-height: 1; color: var(--soleil); letter-spacing: -.05em; }
+  .clt { margin-bottom: 4.5rem; scroll-margin-top: 6rem; }
+  .clt__tuiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin: 1.5rem 0; }
+  .clt__t { display: grid; align-content: start; gap: .2rem; padding: 1.8rem 2rem; border-radius: var(--rayon); background: var(--surface); border: 1px solid var(--trait); border-top: 4px solid var(--soleil); color: var(--texte); text-decoration: none; }
+  .clt__t:hover { border-color: var(--soleil); }
+  .clt__sous { font-size: .82rem; color: var(--doux); }
+  .clt__zone { font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--fort); }
+  .clt__t strong { font-family: var(--titre); font-size: clamp(3rem, 6vw, 5rem); line-height: 1; letter-spacing: -.04em; color: var(--soleil); margin-top: .4rem; }
+  .clt__sur { color: var(--fort); }
+  .clt__e { font-size: .82rem; margin-top: .4rem; color: var(--doux); }
+  .clt__e--plus { color: var(--lagon); }
+  .clt__detail { color: var(--doux); max-width: 48rem; } .clt__detail b { color: var(--fort); }
+  .clt__histo > summary { cursor: pointer; font-weight: 700; color: var(--fort); padding: .6rem 0; }
+  .clt__defile { overflow-x: auto; border: 1px solid var(--trait); background: var(--surface); margin-top: .5rem; }
+  .clt__defile table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .clt__defile th, .clt__defile td { padding: .6rem 1rem; text-align: right; white-space: nowrap; border-top: 1px solid var(--trait); }
+  .clt__defile th:first-child { text-align: left; } .clt__defile thead th { border-top: 0; color: var(--doux); font-size: .82rem; }
+  .clt__defile tbody th, .clt__defile td b { color: var(--fort); } .clt__defile small { color: var(--doux); }
+  @media (max-width: 800px) { .clt__tuiles { grid-template-columns: 1fr; gap: .7rem; } .clt__t { padding: 1.1rem 1.2rem; } .clt__defile th, .clt__defile td { padding: .55rem .6rem; font-size: .85rem; } .clt__defile small { display: none; } }
   .barres { list-style: none; padding: 0; margin: 2rem 0 4rem; display: grid; gap: 1rem; }
   .barres li { display: grid; grid-template-columns: minmax(10rem, 22rem) 1fr 3rem; align-items: center; gap: 1rem; }
   .barres span { font-weight: 700; color: var(--fort); }

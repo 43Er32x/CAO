@@ -12,6 +12,7 @@ import { db, enregistrerHistorique, enregistrerCompetition } from "../src/lib/db
 import { qualifs, historique, resultatsClub, relaisEpreuve } from "../src/lib/ffn.mjs";
 import { enregistrerRelaisCompetition } from "../src/lib/relais.mjs";
 import { ETOILES } from "../src/lib/etoiles.mjs";
+import { actualiserClassements, saisonDefinitive } from "../src/lib/classements.mjs";
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAX = Number(process.env.CAO_MAX_REQUETES ?? 600);
@@ -37,6 +38,13 @@ for (const s of [saison, saison - 1, ...anciennes]) {
     for (const q of liste) { ins.run(s, q.competition, q.iuf, JSON.stringify(q.epreuves)); nag.run(q.iuf, q.nom, q.annee); }
     notes.push(`qualifs ${s}: ${liste.length}`);
   } catch (e) { erreurs++; notes.push(`qualifs ${s}: ${e.message}`); }
+}
+
+// Classement National des Clubs : saison en cours et précédente, jusqu'à ce que la FFN les déclare définitives
+for (const s of [saison, saison - 1]) {
+  if (saisonDefinitive(s)) continue;
+  try { notes.push(`classement ${s}: ${(await actualiserClassements(s, appel)) ? "ok" : "pas encore publié"}`); }
+  catch (e) { erreurs++; notes.push(`classement ${s}: ${e.message}`); }
 }
 
 // File d'attente : nouveaux nageurs, puis les plus récents d'abord (les résultats du week-end passent avant l'histoire)
