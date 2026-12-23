@@ -6,7 +6,7 @@ import { db } from "../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../lib/auth.mjs";
 import { MODE_DEMO, STATUTS, euros, ageAu, naissanceFr } from "../../lib/inscriptions.mjs";
 import { creneauxDuGroupe, JOURS, heure } from "../../lib/creneaux.mjs";
-import { notifierDossier } from "../../lib/notifs-dossier.mjs";
+import { notifierDossier, echeanceFr } from "../../lib/notifs-dossier.mjs";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname)}`);
@@ -52,6 +52,9 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <ol class="parcours">{ETAPES.map(([e, ok]) => <li class={ok ? "ok" : ""}><span>{ok ? "✓" : ""}</span>{e}</li>)}</ol>
         ) : null}
 
+        {i.statut === "a_payer" && i.echeance ? (
+          <p class="echeance">🔒 Place réservée jusqu'au <b>{echeanceFr(i.echeance)}</b>{(() => { const j = Math.ceil((Date.parse(i.echeance.replace(" ", "T") + "Z") - Date.now()) / 86400000); return j > 0 ? ` (encore ${j} jour${j > 1 ? "s" : ""})` : ""; })()}. Sans paiement d'ici là, la candidature sera annulée automatiquement et la place proposée à la liste d'attente.</p>
+        ) : null}
         {i.statut === "a_payer" && i.paiement !== "permanence" && (
           <form method="post" class="carte paiement">
             <input type="hidden" name="action" value="payer" />
@@ -111,6 +114,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   </section>
 </Base>
 <style>
+  .echeance { margin: 0 0 1rem; padding: .9rem 1.1rem; background: rgba(255, 196, 0, .1); border-left: 4px solid var(--soleil); line-height: 1.5; }
   .etat { position: relative; overflow: hidden; padding: 9.5rem 0 4rem; color: #b8cdf0; background: radial-gradient(60% 90% at 90% 0%, rgba(31,216,234,.45), transparent 60%), linear-gradient(160deg, var(--ocean), var(--abysse) 75%); }
   .etat--payee { background: radial-gradient(60% 90% at 90% 0%, rgba(255,210,63,.45), transparent 60%), linear-gradient(160deg, #0a6b5c, var(--abysse) 75%); }
   .etat--annulee { background: linear-gradient(160deg, #3a4256, var(--abysse)); }
