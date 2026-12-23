@@ -6,6 +6,7 @@ import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import { STATUTS_COMMANDE, CATEGORIES, euros, annulerCommande, importerBoutiqueComiti, etatStock, fixerStock, allouer, marquerPayee, commandeParCode, jetonRetrait } from "../../lib/boutique.mjs";
 import { tropDEssais } from "../../lib/auth.mjs";
+import { liaisonsDuCompte } from "../../lib/liaisons.mjs";
 import { notifierCommande, annoncerArticle } from "../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
@@ -86,6 +87,12 @@ const filtre = Astro.url.searchParams.get("statut") ?? "";
 const cmds = db.prepare(`SELECT c.*, co.email, (SELECT GROUP_CONCAT(quantite || ' × ' || nom || COALESCE(' (' || taille || ')', ''), ', ') FROM lignes_commande WHERE commande_id = c.id) AS resume
   FROM commandes c JOIN comptes co ON co.id = c.compte_id WHERE (? = '' OR c.statut = ?) ORDER BY c.cree_le DESC LIMIT 300`).all(filtre, filtre) as any[];
 const k = db.prepare("SELECT COUNT(*) n, SUM(CASE WHEN statut IN ('payee','prete','retiree') THEN total ELSE 0 END) encaisse, SUM(statut = 'payee') apreparer, SUM(statut = 'prete') aretirer, SUM(statut = 'a_payer') apayer FROM commandes WHERE statut != 'annulee'").get() as any;
+// Compte → fiche du nageur lié (nageur en priorité, sinon première liaison validée)
+const ficheDe = new Map<number, any>();
+const fiche = (compteId: number) => {
+  if (!ficheDe.has(compteId)) { const ls = liaisonsDuCompte(compteId) as any[]; ficheDe.set(compteId, ls.find((x) => x.statut === "valide" && x.role === "nageur") ?? ls.find((x) => x.statut === "valide") ?? null); }
+  return ficheDe.get(compteId);
+};
 const produits = (db.prepare("SELECT * FROM produits ORDER BY actif DESC, ordre, id").all() as any[]).map((p) => ({ ...p, etat: etatStock(p) }));
 const aPreparer = db.prepare(`SELECT l.nom, COALESCE(l.taille, '—') taille, SUM(l.quantite) q FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id
   WHERE c.statut = 'payee' GROUP BY l.nom, l.taille ORDER BY l.nom, l.taille`).all() as any[];
@@ -120,7 +127,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <tbody>
             {cmds.length === 0 ? <tr><td colspan="7">Aucune commande.</td></tr> : cmds.map((c) => (
               <tr>
-                <td class="chrono">{c.reference}</td><td>{new Date(c.cree_le + "Z").toLocaleDateString("fr-FR")}</td><td>{c.email}</td><td>{c.resume}</td>
+                <td class="chrono">{c.reference}</td><td>{new Date(c.cree_le + "Z").toLocaleDateString("fr-FR")}</td><td>{fiche(c.compte_id) ? <a class="lien-fiche" href={`/nageurs/${fiche(c.compte_id).iuf}`} title={c.email}>🏊 {[fiche(c.compte_id).prenom, fiche(c.compte_id).nom].filter(Boolean).join(" ") || c.email}</a> : c.email}</td><td>{c.resume}</td>
                 <td class="chrono">{euros(c.total)}</td><td>{c.paiement ?? "—"}</td>
                 <td class="statut"><span class={`st st--${c.statut}`}>{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE].split(" ·")[0].split(" :")[0]}</span>
                   {c.statut === "a_payer" ? <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="id" value={c.id} /><button class="mini" type="submit">Marquer payée</button></form> : null}
@@ -192,6 +199,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   </section>
 </Console>
 <style>
+  .lien-fiche { color: var(--lagon); font-weight: 700; text-decoration: none; } .lien-fiche:hover { text-decoration: underline; }
   .code-retrait { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--soleil); padding: 1rem 1.2rem; margin: 0 0 1.5rem; }
   .code-retrait label { display: grid; gap: .35rem; font-weight: 700; }
   .code-retrait input { font: 700 1.5rem var(--chrono); letter-spacing: .15em; width: 9.5rem; padding: .45rem .6rem; }

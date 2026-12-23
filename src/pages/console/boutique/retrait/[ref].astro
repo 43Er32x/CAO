@@ -10,6 +10,7 @@ import { db } from "../../../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../../../lib/auth.mjs";
 import { STATUTS_COMMANDE, euros, remettre } from "../../../../lib/boutique.mjs";
 import { notifierCommande } from "../../../../lib/notifs-boutique.mjs";
+import { liaisonsDuCompte } from "../../../../lib/liaisons.mjs";
 
 const qui = compteCourant(Astro.cookies);
 if (!qui) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`);
@@ -29,6 +30,8 @@ else if (c.statut === "prete" && Astro.request.method === "GET") {
     try { remettre(c.id, qui.id, { encaisser: true }); ok = `Encaissé (${euros(c.total)}) et remis`; await notifierCommande(c.id, "retiree"); c = charger(); } catch (e) { erreur = (e as Error).message; }
   }
 }
+const ls = c ? (liaisonsDuCompte(c.compte_id) as any[]) : [];
+const fiche = ls.find((x) => x.statut === "valide" && x.role === "nageur") ?? ls.find((x) => x.statut === "valide") ?? null;
 const lignes = c ? db.prepare("SELECT * FROM lignes_commande WHERE commande_id = ?").all(c.id) as any[] : [];
 const quand = (d: string) => new Date(d + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" });
 ---
@@ -44,7 +47,7 @@ const quand = (d: string) => new Date(d + "Z").toLocaleString("fr-FR", { dateSty
           {!ok && c.statut === "retiree" ? <p class="r r--info">Déjà remise le {quand(c.retire_le ?? c.paye_le)}. Ne rien remettre de plus.</p> : null}
           {c.statut === "annulee" ? <p class="r r--ko">⛔ Commande annulée : ne rien remettre.</p> : null}
           {c.statut === "payee" ? <p class="r r--ko">⏳ Payée mais en attente de stock : un article manque, la commande n'est pas encore prête.</p> : null}
-          <p class="client">{c.email} · {euros(c.total)} · <span class="pastille">{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</span></p>
+          <p class="client">{fiche ? <a href={`/nageurs/${fiche.iuf}`}>🏊 {fiche.nom}</a> : c.email} · {euros(c.total)} · <span class="pastille">{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</span></p>
           <ul class="articles">{lignes.map((l) => <li><b>{l.quantite} ×</b> {l.nom}{l.taille ? <span> · taille {l.taille}</span> : null}</li>)}</ul>
           {c.statut === "a_payer" ? (
             <form method="post" class="encaisser">
