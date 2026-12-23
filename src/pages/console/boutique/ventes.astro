@@ -1,5 +1,5 @@
 ---
-/** Tableau de bord des ventes de la boutique (commandes payées, prêtes ou retirées). */
+/** Tableau de bord des ventes (recettes) de la boutique (commandes payées, prêtes ou retirées). */
 export const prerender = false;
 import Console from "../../../layouts/Console.astro";
 import OngletsBoutique from "../../../components/OngletsBoutique.astro";
@@ -21,7 +21,7 @@ const articles = (db.prepare(`SELECT COALESCE(SUM(l.quantite), 0) q FROM lignes_
 const enCours = db.prepare(`SELECT SUM(statut = 'a_payer') apayer, COALESCE(SUM(CASE WHEN statut = 'a_payer' THEN total END), 0) montant_apayer, SUM(statut = 'payee') attente, SUM(statut = 'prete') pretes FROM commandes`).get() as any;
 const annulees = (db.prepare("SELECT COUNT(*) n FROM commandes WHERE statut = 'annulee' AND cree_le >= datetime('now', ?)").get(depuis) as any).n;
 
-// Chiffre d'affaires par mois (12 derniers mois, mois vides inclus)
+// Recettes par mois (12 derniers mois, mois vides inclus)
 const parMoisBrut = new Map((db.prepare(`SELECT strftime('%Y-%m', COALESCE(c.paye_le, c.cree_le)) m, SUM(total) ca, COUNT(*) n FROM commandes c WHERE ${VENDU} AND COALESCE(c.paye_le, c.cree_le) >= date('now', 'start of month', '-11 months') GROUP BY m`).all() as any[]).map((r) => [r.m, r]));
 const mois = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 11 + i); const m = d.toISOString().slice(0, 7); return { m, lib: d.toLocaleDateString("fr-FR", { month: "short", timeZone: "UTC" }).replace(".", ""), ca: parMoisBrut.get(m)?.ca ?? 0, n: parMoisBrut.get(m)?.n ?? 0 }; });
 const maxCa = Math.max(1, ...mois.map((x) => x.ca));
@@ -52,7 +52,7 @@ const STATUTS: Record<string, string> = { payee: "en attente de stock", prete: "
       <nav class="periodes">{Object.entries(PERIODES).map(([c, [l]]) => <a href={`?p=${c}`} aria-current={per === c ? "page" : undefined}>{l}</a>)}</nav>
 
       <div class="kpi">
-        <div><b>{euros(k.ca)}</b>chiffre d'affaires</div>
+        <div><b>{euros(k.ca)}</b>recettes</div>
         <div><b>{k.n}</b>commande{k.n > 1 ? "s" : ""} payée{k.n > 1 ? "s" : ""}</div>
         <div><b>{euros(k.n ? Math.round(k.ca / k.n) : 0)}</b>panier moyen</div>
         <div><b>{articles}</b>article{articles > 1 ? "s" : ""} vendu{articles > 1 ? "s" : ""}</div>
@@ -68,8 +68,8 @@ const STATUTS: Record<string, string> = { payee: "en attente de stock", prete: "
 
       <div class="grille">
         <article class="carte large">
-          <h2>Chiffre d'affaires par mois</h2>
-          <div class="barres" role="img" aria-label="Chiffre d'affaires des 12 derniers mois">
+          <h2>Recettes par mois</h2>
+          <div class="barres" role="img" aria-label="Recettes des 12 derniers mois">
             {mois.map((x) => (
               <div class="barre" title={`${x.lib} : ${euros(x.ca)} · ${x.n} commande(s)`}>
                 <span class="barre__val">{x.ca ? euros(x.ca).replace(/,00\s/, " ") : ""}</span>
