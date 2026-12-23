@@ -58,8 +58,22 @@ export function abonner(sub, themes, compteId = null) {
   if (!t.length) throw new Error("aucun thème");
   db.prepare(`INSERT INTO abonnements (endpoint, p256dh, auth, themes, compte_id) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, themes = excluded.themes, compte_id = COALESCE(excluded.compte_id, compte_id)`).run(e, p, a, t.join(","), compteId);
+  // Compte connecté : ces choix deviennent ceux du compte, appliqués à tous ses appareils
+  if (compteId) {
+    db.prepare("UPDATE comptes SET notif_themes = ? WHERE id = ?").run(t.join(","), compteId);
+    db.prepare("UPDATE abonnements SET themes = ? WHERE compte_id = ?").run(t.join(","), compteId);
+  }
   return t;
 }
+/** Thèmes choisis par le compte (synchronisés entre ses appareils), ou null s'il n'a encore rien choisi */
+export function themesCompte(compteId) {
+  if (!compteId) return null;
+  const c = db.prepare("SELECT notif_themes FROM comptes WHERE id = ?").get(compteId)?.notif_themes;
+  if (c) return c.split(",");
+  const a = db.prepare("SELECT themes FROM abonnements WHERE compte_id = ? ORDER BY rowid DESC LIMIT 1").get(compteId)?.themes;
+  return a ? a.split(",") : null;
+}
+try { db.exec("ALTER TABLE comptes ADD COLUMN notif_themes TEXT"); } catch {}
 export const desabonner = (endpoint) => db.prepare("DELETE FROM abonnements WHERE endpoint = ?").run(String(endpoint ?? "")).changes;
 export const themesDe = (endpoint) => db.prepare("SELECT themes FROM abonnements WHERE endpoint = ?").get(String(endpoint ?? ""))?.themes?.split(",") ?? null;
 export const nbAbonnes = () => db.prepare(`SELECT COUNT(*) n, SUM(themes LIKE '%resultats%') resultats, SUM(themes LIKE '%club%') club, SUM(themes LIKE '%records%') records, SUM(themes LIKE '%suivis%' AND compte_id IS NOT NULL) suivis, SUM(themes LIKE '%admin%' AND compte_id IS NOT NULL) admin, SUM(themes LIKE '%commandes%' AND compte_id IS NOT NULL) commandes, SUM(themes LIKE '%boutique%') boutique FROM abonnements`).get();

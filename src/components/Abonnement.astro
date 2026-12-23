@@ -1,6 +1,8 @@
 ---
 /** Carte d'abonnement aux actualités : notifications push (thèmes au choix) + flux RSS. */
 import { clesVapid, THEMES, nbAbonnes } from "../lib/notifs.mjs";
+import { compteCourant } from "../lib/auth.mjs";
+const connecte = (() => { try { return !!compteCourant(Astro.cookies); } catch { return false; } })();
 interface Props { compact?: boolean }
 const { compact = false } = Astro.props;
 const { pub } = clesVapid();
@@ -10,11 +12,11 @@ const THEMES_EN: Record<string, string> = { resultats: "CAO results", records: "
 const EMOJI: Record<string, string> = { resultats: "🏊", records: "🏆", suivis: "⭐", admin: "📝", commandes: "📦", boutique: "🛍", club: "📣" };
 const themeLibelle = (k: string, l: string) => t(l, THEMES_EN[k] ?? l);
 ---
-<section class:list={["abo", { "abo--compact": compact }]} id="abonnement" data-cle={pub}>
+<section class:list={["abo", { "abo--compact": compact }]} id="abonnement" data-cle={pub} data-connecte={connecte ? "1" : undefined}>
   <div class="abo__icone" aria-hidden="true">🔔</div>
   <div class="abo__corps">
     <h2 class="abo__titre">{t("Ne ratez plus une actu du club", "Never miss club news again")}</h2>
-    <p class="abo__texte">{t("Recevez une notification sur votre téléphone ou votre ordinateur à chaque nouvelle actu. Sur cet appareil, sans e-mail, désabonnement en un clic.", "Get a notification on your phone or computer every time there's news. On this device, no e-mail needed, unsubscribe in one click.")}</p>
+    <p class="abo__texte">{connecte ? t("Tes choix de thèmes sont liés à ton compte : ils s'appliquent à tous tes appareils abonnés (téléphone, ordinateur…). Active les notifications sur chaque appareil où tu veux les recevoir.", "Your topic choices are tied to your account and apply to all your subscribed devices. Turn on notifications on each device where you want them.") : t("Recevez une notification sur votre téléphone ou votre ordinateur à chaque nouvelle actu. Sur cet appareil, sans e-mail, désabonnement en un clic.", "Get a notification on your phone or computer every time there's news. On this device, no e-mail needed, unsubscribe in one click.")}</p>
     <fieldset class="abo__themes">
       <legend class="sr">{t("Thèmes", "Topics")}</legend>
       {Object.entries(THEMES).map(([k, l]) => <label class="case"><input type="checkbox" name="theme" value={k} checked /> {EMOJI[k] ?? "🔔"} {themeLibelle(k, l)}</label>)}
@@ -52,10 +54,17 @@ const themeLibelle = (k: string, l: string) => t(l, THEMES_EN[k] ?? l);
       navigator.serviceWorker.register("/sw.js").then(async (r) => {
         enr = r;
         const sub = await r.pushManager.getSubscription();
+        const cocher = (t: string[]) => boite.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((i) => (i.checked = t.includes(i.value)));
         if (sub && Notification.permission === "granted") {
           const { themes: t } = await envoyer("PUT", { endpoint: sub.endpoint }).catch(() => ({ themes: null }));
           if (t) { boite.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((i) => (i.checked = t.includes(i.value))); afficher(true); dire(en ? "✓ Notifications are on for this device." : "✓ Notifications activées sur cet appareil.", true); }
-        } else if (Notification.permission === "denied") dire(en ? "Notifications are blocked for this site in your browser settings." : "Les notifications sont bloquées pour ce site dans les réglages du navigateur.");
+          else { const { compte } = await envoyer("PUT", {}).catch(() => ({ compte: null })); if (compte) cocher(compte); }
+        } else {
+          // Pas encore abonné sur cet appareil : on pré-coche les choix du compte
+          const { compte } = await envoyer("PUT", {}).catch(() => ({ compte: null }));
+          if (compte) cocher(compte);
+        }
+        if (Notification.permission === "denied") dire(en ? "Notifications are blocked for this site in your browser settings." : "Les notifications sont bloquées pour ce site dans les réglages du navigateur.");
       });
       const abonner = async () => {
         if (!themes().length) return dire(en ? "Choose at least one topic." : "Choisissez au moins un thème.");
@@ -65,7 +74,7 @@ const themeLibelle = (k: string, l: string) => t(l, THEMES_EN[k] ?? l);
           const sub = (await r.pushManager.getSubscription()) ?? (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vers(boite.dataset.cle!) }));
           const res = await envoyer("POST", { abonnement: sub.toJSON(), themes: themes() });
           if (!res.ok) throw new Error(res.erreur);
-          afficher(true); dire(en ? "✓ Done! You'll get the next news on this device." : "✓ C'est fait ! Vous recevrez les prochaines actus sur cet appareil.", true);
+          afficher(true); dire(boite.dataset.connecte ? (en ? "✓ Saved for all your devices." : "✓ Enregistré : ces choix s'appliquent à tous tes appareils.") : (en ? "✓ Done! You'll get the next news on this device." : "✓ C'est fait ! Vous recevrez les prochaines actus sur cet appareil."), true);
         } catch (e: any) {
           const msg = String(e?.message ?? "");
           // « Registration failed - push service error » : le navigateur n'arrive pas à joindre son service push (Brave par défaut, navigation privée, bloqueur, VPN…)
