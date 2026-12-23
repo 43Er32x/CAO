@@ -251,12 +251,24 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       })();
     </script>
     <script is:inline>
-      // Point rouge sur la cloche : une notification plus récente que la dernière vue sur cet appareil
+      // Point rouge sur la cloche : une notification plus récente que la dernière vue sur cet appareil.
+      // Vérifié chaque seconde tant que la page est visible ; sur le centre de notifications, la liste se recharge à l'arrivée d'une nouvelle.
       (function () {
-        if (location.pathname.replace(/^\/en/, "") === "/notifications") return;
-        fetch("/api/centre?n=1", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
-          if (d.dernier > Number(localStorage.getItem("cao-notif-vu") || 0)) document.querySelectorAll("[data-cloche]").forEach(function (e) { e.classList.add("a-lire"); });
-        }).catch(function () {});
+        var centre = location.pathname.replace(/^\/en/, "") === "/notifications", connu = null, enCours = false;
+        function verifier() {
+          if (document.hidden || enCours) return;
+          enCours = true;
+          fetch("/api/centre?n=1", { credentials: "same-origin", cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+            if (centre) { if (connu !== null && d.dernier > connu) location.reload(); connu = d.dernier; return; }
+            var aLire = d.dernier > Number(localStorage.getItem("cao-notif-vu") || 0);
+            document.querySelectorAll("[data-cloche]").forEach(function (e) { e.classList.toggle("a-lire", aLire); });
+          }).catch(function () {}).then(function () { enCours = false; });
+        }
+        verifier();
+        setInterval(verifier, 1000);
+        document.addEventListener("visibilitychange", verifier);
+        // Notification push reçue pendant que le site est ouvert : mise à jour immédiate
+        if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", function (e) { if (e.data && e.data.type === "notif") verifier(); });
       })();
     </script>
     <div class="tirer" aria-hidden="true"><span>↻</span></div>

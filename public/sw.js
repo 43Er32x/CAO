@@ -4,6 +4,7 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { titre: "CAO Natation", texte: e.data ? e.data.text() : "" }; }
+  self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((fen) => fen.forEach((f) => f.postMessage({ type: "notif" })));
   e.waitUntil(self.registration.showNotification(d.titre || "CAO Natation", {
     body: d.texte || "", icon: "/logo-cao.png", badge: "/favicon.png", tag: d.tag, data: { lien: d.lien || "/actualites" }, lang: "fr",
   }));
