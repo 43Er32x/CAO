@@ -1,7 +1,6 @@
 ---
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
-import Tete from "../../components/Tete.astro";
 import Abonnement from "../../components/Abonnement.astro";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs } from "../../lib/auth.mjs";
@@ -125,14 +124,29 @@ const mesInscriptions = db.prepare(`SELECT i.*, m.prenom, m.nom AS nom_membre, g
 const aRegler = mesInscriptions.filter((i) => i.statut === "a_payer" || i.statut === "attente").length;
 const mesCommandes = db.prepare(`SELECT c.*, (SELECT GROUP_CONCAT(quantite || ' × ' || nom, ', ') FROM lignes_commande WHERE commande_id = c.id) AS resume
   FROM commandes c WHERE compte_id = ? ORDER BY cree_le DESC`).all(compte.id) as any[];
+const prenomAff = (maFiche ? prenomDe(maFiche.nom) : "") || (compte as any).prenom || String(compte.email).split("@")[0];
+const photoAff = maFiche?.statut === "valide" && profil?.photo && majeur ? `/nageurs/photo/${maFiche.iuf}.webp?v=${profil.photo}` : null;
 const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compteCourant(Astro.cookies) as any)?.id ?? 0);
 ---
 <Base titre="Mon espace">
-  <Tete surtitre="Mon espace" titre="Mes <em>nageurs.</em>" />
-  <section class="section section--ecume esp">
+  <section class="esp">
     <div class="conteneur">
+      <header class="esp-tete">
+        {photoAff ? <img class="esp-tete__av" src={photoAff} alt="" width="64" height="64" /> : <span class="esp-tete__av">{prenomAff.slice(0, 1).toUpperCase()}</span>}
+        <div class="esp-tete__txt">
+          <p class="esp-tete__sur">Mon espace</p>
+          <h1>Salut {prenomAff}.</h1>
+          <p class="esp-tete__mail">{compte.email}</p>
+        </div>
+        <ul class="esp-tete__stats">
+          <li><a href="#suivis"><b>{suivis.length}</b><span>suivi{suivis.length > 1 ? "s" : ""}</span></a></li>
+          <li class:list={[{ alerte: aRegler }]}><a href="#inscriptions"><b>{aRegler || mesInscriptions.length}</b><span>{aRegler ? "à régler" : "inscription" + (mesInscriptions.length > 1 ? "s" : "")}</span></a></li>
+          <li><a href="#commandes"><b>{mesCommandes.length}</b><span>commande{mesCommandes.length > 1 ? "s" : ""}</span></a></li>
+        </ul>
+      </header>
       {message ? <p class="info">{message}</p> : null}
       {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+      <div class="esp-cadre">
       <nav class="esp-onglets" id="esp-onglets" aria-label="Mon espace">
         <a href="#ma-fiche" data-onglet="ma-fiche"><i>🏊</i> <span class="l-long">Ma fiche</span><span class="l-court">Fiche</span>{maFiche?.statut === "attente" ? <span class="pastille">1</span> : null}</a>
         <a href="#suivis" data-onglet="suivis"><i>⭐</i> Suivis{suivis.length ? <span class="nb-o">{suivis.length}</span> : null}</a>
@@ -142,7 +156,9 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
         <a href="#notifications" data-onglet="notifications"><i>🔔</i> <span class="l-long">Notifications</span><span class="l-court">Notifs</span></a>
         <a href="#assistant" data-onglet="assistant"><i>🤖</i> <span class="l-long">Assistant IA</span><span class="l-court">IA</span></a>
         <a href="#compte" data-onglet="compte"><i>⚙️</i> Compte</a>
+        {roleCompte ? <a href="/console" class="esp-onglets__console"><i>🗂</i> <span class="l-long">Console du club</span><span class="l-court">Console</span></a> : null}
       </nav>
+      <div class="esp-contenu">
       <div class="ma-fiche panneau" data-panneau="ma-fiche">
         <h2>Ma fiche nageur.</h2>
         {!maFiche ? (
@@ -172,10 +188,11 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
               {profil?.photo && majeur ? <img src={`/nageurs/photo/${maFiche.iuf}.webp?v=${profil.photo}`} alt="" width="72" height="72" /> : <span class="mf-init">{prenomDe(maFiche.nom).slice(0, 1)}</span>}
               <span><b>{prenomDe(maFiche.nom)} {maFiche.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</b><em>✓ fiche liée à ton compte · voir ma fiche →</em></span>
             </a>
+            <div class="mf-cols"><div>
             <form method="post" enctype="multipart/form-data" class="mf-profil">
               <input type="hidden" name="action" value="profil" />
               {majeur ? (
-                <label>Photo de profil<input type="file" name="photo" accept="image/*" /><small>Carrée de préférence ; recadrée automatiquement, données de localisation supprimées.</small></label>
+                <label>Photo de profil<input type="file" name="photo" accept="image/*" class="mf-fichier" /><small>Carrée de préférence ; recadrée automatiquement, données de localisation supprimées.</small></label>
               ) : <p class="petit">📷 La photo de profil sera disponible à tes 18 ans.</p>}
               <label>Bio <span class="compteur" data-compteur>{[...(profil?.bio ?? "")].length}/140</span><textarea name="bio" rows="2" maxlength="140" placeholder="Ex. : Brasseur depuis 2009, objectif 50 Bra. sous les 40 s">{profil?.bio ?? ""}</textarea></label>
               <label>Strava<input name="strava" value={profil?.strava ?? ""} placeholder="strava.app.link/… (Partager mon profil dans l'appli)" /></label>
@@ -183,6 +200,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
               <button class="bouton bouton--soleil" type="submit">Enregistrer</button>
             </form>
             {profil?.photo ? <form method="post"><input type="hidden" name="action" value="photo-suppr" /><button class="lien-discret" type="submit">Supprimer ma photo</button></form> : null}
+            </div>
             <div class="mf-reglages">
               <h3>Visibilité de ma fiche</h3>
               <p class={ficheMasquee ? "mf-vis mf-vis--off" : "mf-vis"}>{ficheMasquee ? "🙈 Masquée : elle n'apparaît plus sur le site (seuls toi et le club la voient)." : "👀 Visible par tous sur le site."}</p>
@@ -191,6 +209,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
                 <form method="post"><input type="hidden" name="action" value={ficheMasquee ? "fiche-reafficher" : "fiche-masquer"} /><button class="bouton bouton--contour" type="submit">{ficheMasquee ? "Réafficher ma fiche" : "Masquer ma fiche"}</button></form>
                 <form method="post" onsubmit="return confirm('Ne plus lier cette fiche à ton compte ? Il faudra refaire valider par un entraîneur pour la relier.')"><input type="hidden" name="action" value="fiche-delier" /><button class="lien-discret" type="submit">Délier ma fiche de mon compte</button></form>
               </div>
+            </div>
             </div>
           </div>
         )}
@@ -323,6 +342,8 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
         <form method="post" action="/compte/deconnexion"><button class="bouton bouton--contour" type="submit">Se déconnecter</button></form>
         <details class="danger"><summary>Supprimer mon compte</summary><form method="post"><input type="hidden" name="action" value="supprimer-compte" /><p>Ton compte, ta liste de suivi et la liaison de ta fiche seront effacés immédiatement.</p><button class="bouton bouton--contour" type="submit">Supprimer définitivement</button></form></details>
       </div>
+      </div>
+      </div>
     </div>
   </section>
 </Base>
@@ -360,7 +381,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
   @media (max-width: 700px) { .insc-l { grid-template-columns: 1fr auto; } .insc-l span:not(.insc-badge) { grid-column: 1 / -1; order: 3; } }
   @media (max-width: 700px) {
     .esp { padding-top: 1.5rem; }
-    .esp-onglets { scroll-margin-top: 5.5rem; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; overflow: visible; }
+    .esp-onglets { scroll-margin-top: 5.5rem; }
     .esp-onglets .l-court { display: inline; }
     .esp-onglets a { flex-direction: column; gap: .2rem; padding: .6rem 0 .7rem; font-size: .62rem; letter-spacing: -.01em; position: relative; min-width: 0; white-space: nowrap; }
     .esp-onglets i { font-size: 1.25rem; }
@@ -439,6 +460,57 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
   .fil em { font-style: normal; color: var(--doux); font-size: .92rem; } .fil b { color: #13863f; }
   .danger summary { cursor: pointer; color: var(--doux); font-size: .9rem; }
   @media (max-width: 900px) { .mes { grid-template-columns: 1fr; } .nageur { grid-template-columns: 3rem 1fr auto; } .nageur__stat:last-child { display: none; } }
+
+  /* ——— Mise en page « Mon espace » ——— */
+  .esp { padding: calc(var(--hauteur-nav, 110px) + 2rem) 0 5rem; min-height: 100vh; background: radial-gradient(1000px 420px at 10% -8%, rgba(31,216,234,.1), transparent 60%), radial-gradient(800px 400px at 100% 0%, rgba(212,255,30,.06), transparent 60%); }
+  .esp-tete { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; padding: 1.3rem 1.5rem; margin-bottom: 1.5rem; background: var(--surface); border: 1px solid var(--trait); border-radius: 8px; }
+  .esp-tete__av { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; flex: none; font: 800 1.8rem var(--titre); color: #06080c; background: linear-gradient(135deg, var(--soleil), var(--lagon)); border: 2px solid var(--soleil); }
+  .esp-tete__txt { flex: 1; min-width: 12rem; }
+  .esp-tete__sur { margin: 0; font: 700 .68rem var(--chrono); letter-spacing: .14em; text-transform: uppercase; color: var(--lagon); }
+  .esp-tete h1 { margin: .15rem 0 .1rem; font-family: var(--titre); font-style: italic; text-transform: uppercase; font-size: clamp(1.6rem, 3.4vw, 2.3rem); line-height: 1; color: var(--fort); }
+  .esp-tete__mail { margin: 0; color: var(--doux); font-size: .85rem; word-break: break-all; }
+  .esp-tete__stats { list-style: none; margin: 0; padding: 0; display: flex; gap: .6rem; }
+  .esp-tete__stats a { display: grid; justify-items: center; min-width: 5.2rem; padding: .6rem .8rem; border: 1px solid var(--trait); border-radius: 6px; text-decoration: none; background: rgba(255,255,255,.02); transition: border-color .2s; }
+  .esp-tete__stats a:hover { border-color: var(--soleil); }
+  .esp-tete__stats b { font: 800 1.5rem var(--titre); color: var(--fort); line-height: 1; }
+  .esp-tete__stats span { font-size: .72rem; color: var(--doux); margin-top: .2rem; }
+  .esp-tete__stats .alerte a { border-color: var(--soleil); } .esp-tete__stats .alerte b { color: var(--soleil); }
+  .esp-cadre { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 1.8rem; align-items: start; }
+  .esp-contenu { min-width: 0; }
+  .esp-contenu > .panneau { padding: clamp(1.2rem, 2.5vw, 1.8rem); background: var(--surface); border: 1px solid var(--trait); border-radius: 8px; }
+  .esp-contenu > .panneau h2 { margin-top: 0; font-size: clamp(1.6rem, 2.6vw, 2.1rem); }
+  .esp-contenu .mes > div > h2, .esp-contenu .mes aside h2 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); }
+  .esp-contenu .nageur, .esp-contenu .fil li, .esp-contenu .resultats li, .esp-contenu .insc-l, .esp-contenu .cmd-liste a, .esp-contenu .tuile-c, .esp-contenu .ia__exemples li, .esp-contenu .ia__liste li { background: rgba(255,255,255,.03); box-shadow: none; }
+  .esp-contenu .recherche.carte { background: rgba(255,255,255,.03); box-shadow: none; }
+  .ma-fiche { border-left: 1px solid var(--trait); }
+  .mf-cols { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
+  .mf-cols .mf-reglages { margin-top: 0; padding: 1.2rem 1.3rem; border: 1px solid var(--trait); border-radius: 6px; background: rgba(255,255,255,.02); }
+  .mf-cols .mf-profil { max-width: none; }
+  .mf-profil input, .mf-profil textarea { background: var(--nuit, #06080c); color: var(--fort); border-radius: 4px; }
+  .mf-fichier::file-selector-button { font: 700 .8rem inherit; margin-right: .8rem; padding: .5rem .9rem; border: 1px solid var(--soleil); border-radius: 3px; background: transparent; color: var(--soleil); cursor: pointer; }
+  .mf-carte { padding: .9rem 1rem; border: 1px solid rgba(61,220,132,.35); border-radius: 8px; background: rgba(61,220,132,.06); }
+  .esp-cadre .esp-onglets { position: sticky; top: calc(var(--hauteur-nav, 110px) + 1rem); flex-direction: column; gap: .2rem; margin: 0; padding: .5rem; border: 1px solid var(--trait); border-radius: 8px; background: var(--surface); overflow: visible; }
+  .esp-cadre .esp-onglets a { padding: .7rem .8rem; border-bottom: 0; border-left: 3px solid transparent; border-radius: 4px; margin: 0; font-size: .93rem; }
+  .esp-cadre .esp-onglets a:hover { background: rgba(255,255,255,.04); }
+  .esp-cadre .esp-onglets a[aria-current="page"] { background: rgba(212,255,30,.08); border-left-color: var(--soleil); }
+  .esp-cadre .esp-onglets .nb-o, .esp-cadre .esp-onglets .pastille { margin-left: auto; }
+  .esp-onglets__console { margin-top: .4rem !important; border-top: 1px solid var(--trait) !important; border-radius: 0 !important; padding-top: .9rem !important; color: var(--lagon) !important; }
+  @media (max-width: 900px) {
+    .mf-cols { grid-template-columns: 1fr; }
+    .esp-cadre { grid-template-columns: 1fr; gap: 1rem; }
+    .esp-tete__stats { width: 100%; } .esp-tete__stats li { flex: 1; } .esp-tete__stats a { min-width: 0; }
+  }
+  @media (max-width: 700px) {
+    .esp { padding-top: calc(var(--hauteur-nav, 80px) + 1rem); }
+    .esp-tete { padding: 1rem; gap: .9rem; }
+    .esp-tete__av { width: 52px; height: 52px; font-size: 1.5rem; }
+    .esp-cadre .esp-onglets { position: static; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .2rem; padding: .35rem; }
+    .esp-cadre .esp-onglets a { flex-direction: column; gap: .2rem; padding: .55rem 0 .5rem; font-size: .66rem; border-left: 0; border-bottom: 2px solid transparent; text-align: center; justify-content: center; }
+    .esp-cadre .esp-onglets a[aria-current="page"] { border-bottom-color: var(--soleil); }
+    .esp-cadre .esp-onglets .nb-o, .esp-cadre .esp-onglets .pastille { position: absolute; top: .25rem; left: calc(50% + .6rem); margin: 0; }
+    .esp-onglets__console { margin-top: 0 !important; border-top: 0 !important; padding-top: .55rem !important; }
+    .esp-contenu > .panneau { padding: 1.1rem; }
+  }
 </style>
 <script>
   const zone = document.querySelector<HTMLTextAreaElement>('.mf-profil textarea[name="bio"]');
