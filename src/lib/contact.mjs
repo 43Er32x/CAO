@@ -39,7 +39,7 @@ export async function repondreClub(messageId, admin, texte, { traiter = true } =
     try {
       const { envoyer } = await import("./notifs.mjs");
       const abonnes = db.prepare("SELECT * FROM abonnements WHERE compte_id = ?").all(m.compte_id);
-      await envoyer({ cle: `msg-${m.id}-${rid}`, theme: "messages", titre: `💬 Réponse du CAO · ${m.sujet}`, texte: t.replace(/\s+/g, " ").slice(0, 160), lien: `/compte/messages?id=${m.id}`, abonnes, compte_id: m.compte_id });
+      await envoyer({ cle: `msg-${m.id}-${rid}`, theme: "messages", titre: `💬 Réponse du CAO · ${m.sujet}`, texte: t.replace(/\s+/g, " ").slice(0, 160), lien: `/compte/messages?id=${m.id}#fin`, abonnes, compte_id: m.compte_id });
     } catch (e) { console.error("notification réponse", e); }
   }
   return rid;

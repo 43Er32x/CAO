@@ -15,7 +15,8 @@ self.addEventListener("notificationclick", (e) => {
   e.waitUntil((async () => {
     const fen = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const deja = fen.find((f) => f.url === url);
-    if (deja) return deja.focus();
+    // Page déjà ouverte (ex. la conversation) : on la recharge pour afficher la nouveauté
+    if (deja) { try { await deja.focus(); } catch {} try { if ("navigate" in deja) { const n = await deja.navigate(url); if (n) return; } } catch {} deja.postMessage({ type: "cao-ouvrir", url }); return; }
     // Appli déjà ouverte (iPhone : elle revient au premier plan sur sa page) : on l'emmène sur le lien
     const f = fen[0];
     if (f) {

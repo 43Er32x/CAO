@@ -66,6 +66,11 @@ const quand = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString(
     </div>
   </section>
 </Base>
+<script>
+  // Nouvelle réponse reçue pendant que la conversation est ouverte : on recharge pour l'afficher
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.type === "notif" && new URLSearchParams(location.search).get("id")) location.reload(); });
+  document.querySelector(".bulles li:last-child")?.scrollIntoView({ block: "center" });
+</script>
 <style>
   .msgs .conteneur { padding-top: 1.5rem; padding-bottom: 5rem; }
   .msgs h1 { font-size: clamp(2.2rem, 5vw, 3.6rem); margin: .3rem 0 1.4rem; } .msgs h1 em { color: var(--soleil); }
