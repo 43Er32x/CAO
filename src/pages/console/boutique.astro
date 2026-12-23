@@ -2,6 +2,7 @@
 export const prerender = false;
 import Console from "../../layouts/Console.astro";
 import VisuelProduit from "../../components/VisuelProduit.astro";
+import OngletsBoutique from "../../components/OngletsBoutique.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import { STATUTS_COMMANDE, CATEGORIES, euros, annulerCommande, importerBoutiqueComiti, etatStock, fixerStock, allouer, marquerPayee, commandeParCode, jetonRetrait } from "../../lib/boutique.mjs";
@@ -104,6 +105,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
     <div class="conteneur">
       
       <h1>Boutique</h1>
+      <OngletsBoutique actif="gestion" />
       {message ? <p class="msg">{message}</p> : null}
       <div class="kpi">
         <div><b>{k.n ?? 0}</b>commandes</div><div><b>{euros(k.encaisse ?? 0)}</b>encaissé</div>

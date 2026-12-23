@@ -1,0 +1,148 @@
+---
+/** Tableau de bord des ventes de la boutique (commandes payées, prêtes ou retirées). */
+export const prerender = false;
+import Console from "../../../layouts/Console.astro";
+import OngletsBoutique from "../../../components/OngletsBoutique.astro";
+import { db } from "../../../lib/db.mjs";
+import { compteCourant, estAdmin } from "../../../lib/auth.mjs";
+import { euros, etatStock, CATEGORIES } from "../../../lib/boutique.mjs";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect("/compte?retour=/console/boutique/ventes");
+if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+Astro.response.headers.set("Cache-Control", "private, no-store");
+
+const PERIODES: Record<string, [string, string]> = { "30j": ["30 derniers jours", "-30 days"], "90j": ["3 derniers mois", "-90 days"], "12m": ["12 derniers mois", "-12 months"], tout: ["Depuis le début", "-100 years"] };
+const per = Astro.url.searchParams.get("p") in PERIODES ? String(Astro.url.searchParams.get("p")) : "12m";
+const depuis = PERIODES[per][1];
+const VENDU = "c.statut IN ('payee','prete','retiree')";
+const k = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(total), 0) ca, COUNT(DISTINCT compte_id) clients FROM commandes c WHERE ${VENDU} AND COALESCE(c.paye_le, c.cree_le) >= datetime('now', ?)`).get(depuis) as any;
+const articles = (db.prepare(`SELECT COALESCE(SUM(l.quantite), 0) q FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id WHERE ${VENDU} AND COALESCE(c.paye_le, c.cree_le) >= datetime('now', ?)`).get(depuis) as any).q;
+const enCours = db.prepare(`SELECT SUM(statut = 'a_payer') apayer, COALESCE(SUM(CASE WHEN statut = 'a_payer' THEN total END), 0) montant_apayer, SUM(statut = 'payee') attente, SUM(statut = 'prete') pretes FROM commandes`).get() as any;
+const annulees = (db.prepare("SELECT COUNT(*) n FROM commandes WHERE statut = 'annulee' AND cree_le >= datetime('now', ?)").get(depuis) as any).n;
+
+// Chiffre d'affaires par mois (12 derniers mois, mois vides inclus)
+const parMoisBrut = new Map((db.prepare(`SELECT strftime('%Y-%m', COALESCE(c.paye_le, c.cree_le)) m, SUM(total) ca, COUNT(*) n FROM commandes c WHERE ${VENDU} AND COALESCE(c.paye_le, c.cree_le) >= date('now', 'start of month', '-11 months') GROUP BY m`).all() as any[]).map((r) => [r.m, r]));
+const mois = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 11 + i); const m = d.toISOString().slice(0, 7); return { m, lib: d.toLocaleDateString("fr-FR", { month: "short", timeZone: "UTC" }).replace(".", ""), ca: parMoisBrut.get(m)?.ca ?? 0, n: parMoisBrut.get(m)?.n ?? 0 }; });
+const maxCa = Math.max(1, ...mois.map((x) => x.ca));
+
+const top = db.prepare(`SELECT l.produit_id, l.nom, SUM(l.quantite) q, SUM(l.quantite * l.prix) ca FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id
+  WHERE ${VENDU} AND COALESCE(c.paye_le, c.cree_le) >= datetime('now', ?) GROUP BY l.produit_id, l.nom ORDER BY ca DESC LIMIT 10`).all(depuis) as any[];
+const maxTop = Math.max(1, ...top.map((x) => x.ca));
+const categories = db.prepare(`SELECT p.categorie, SUM(l.quantite * l.prix) ca FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id JOIN produits p ON p.id = l.produit_id
+  WHERE ${VENDU} AND COALESCE(c.paye_le, c.cree_le) >= datetime('now', ?) GROUP BY p.categorie ORDER BY ca DESC`).all(depuis) as any[];
+const tailles = db.prepare(`SELECT l.taille, SUM(l.quantite) q FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id
+  WHERE ${VENDU} AND l.taille IS NOT NULL AND COALESCE(c.paye_le, c.cree_le) >= datetime('now', ?) GROUP BY l.taille ORDER BY q DESC`).all(depuis) as any[];
+const maxT = Math.max(1, ...tailles.map((x) => x.q));
+const paiements = db.prepare(`SELECT CASE WHEN paiement LIKE 'CB%' OR paiement LIKE 'cb%' THEN 'Carte en ligne' WHEN paiement LIKE '%retrait%' OR paiement LIKE '%permanence%' THEN 'Sur place (permanence)' ELSE 'Autre (console)' END mode, COUNT(*) n, SUM(total) ca
+  FROM commandes c WHERE ${VENDU} AND COALESCE(c.paye_le, c.cree_le) >= datetime('now', ?) GROUP BY mode ORDER BY ca DESC`).all(depuis) as any[];
+const recentes = db.prepare(`SELECT c.reference, c.total, c.statut, COALESCE(c.paye_le, c.cree_le) quand, (SELECT GROUP_CONCAT(quantite || ' × ' || nom, ', ') FROM lignes_commande WHERE commande_id = c.id) resume FROM commandes c WHERE ${VENDU} ORDER BY quand DESC LIMIT 8`).all() as any[];
+// Stock : alertes (articles suivis avec une taille à 2 ou moins de disponible) et valeur du stock en main
+const suivis = (db.prepare("SELECT * FROM produits WHERE actif = 1 AND suivi_stock = 1").all() as any[]).map((p) => ({ p, etat: etatStock(p) }));
+const alertes = suivis.flatMap(({ p, etat }) => etat.filter((e: any) => e.dispo <= 2).map((e: any) => ({ nom: p.nom, taille: e.taille, dispo: e.dispo })));
+const valeurStock = suivis.reduce((s, { p, etat }) => s + etat.reduce((x: number, e: any) => x + e.physique * p.prix, 0), 0);
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+const STATUTS: Record<string, string> = { payee: "en attente de stock", prete: "prête", retiree: "retirée" };
+---
+<Console titre="Ventes boutique" actif="boutique">
+  <section class="console">
+    <div class="conteneur">
+      <h1>Boutique</h1>
+      <OngletsBoutique actif="ventes" />
+      <nav class="periodes">{Object.entries(PERIODES).map(([c, [l]]) => <a href={`?p=${c}`} aria-current={per === c ? "page" : undefined}>{l}</a>)}</nav>
+
+      <div class="kpi">
+        <div><b>{euros(k.ca)}</b>chiffre d'affaires</div>
+        <div><b>{k.n}</b>commande{k.n > 1 ? "s" : ""} payée{k.n > 1 ? "s" : ""}</div>
+        <div><b>{euros(k.n ? Math.round(k.ca / k.n) : 0)}</b>panier moyen</div>
+        <div><b>{articles}</b>article{articles > 1 ? "s" : ""} vendu{articles > 1 ? "s" : ""}</div>
+        <div><b>{k.clients}</b>famille{k.clients > 1 ? "s" : ""} cliente{k.clients > 1 ? "s" : ""}</div>
+        <div><b>{annulees}</b>annulée{annulees > 1 ? "s" : ""}</div>
+      </div>
+      <div class="kpi kpi--encours">
+        <div><b>{enCours.apayer ?? 0}</b>à régler · {euros(enCours.montant_apayer ?? 0)}</div>
+        <div><b>{enCours.attente ?? 0}</b>en attente de stock</div>
+        <div><b>{enCours.pretes ?? 0}</b>prêtes, à remettre</div>
+        <div><b>{euros(valeurStock)}</b>valeur du stock en main</div>
+      </div>
+
+      <div class="grille">
+        <article class="carte large">
+          <h2>Chiffre d'affaires par mois</h2>
+          <div class="barres" role="img" aria-label="Chiffre d'affaires des 12 derniers mois">
+            {mois.map((x) => (
+              <div class="barre" title={`${x.lib} : ${euros(x.ca)} · ${x.n} commande(s)`}>
+                <span class="barre__val">{x.ca ? euros(x.ca).replace(/,00\s/, " ") : ""}</span>
+                <i style={`height:${Math.max(x.ca ? 3 : 0, (x.ca / maxCa) * 100)}%`}></i>
+                <span class="barre__lib">{x.lib}</span>
+              </div>
+            ))}
+          </div>
+        </article>
+
+        <article class="carte">
+          <h2>Meilleures ventes</h2>
+          {top.length ? <ol class="hbar">{top.map((x) => <li><span class="hbar__nom">{x.nom}</span><span class="hbar__val">{x.q} · {euros(x.ca)}</span><i style={`width:${(x.ca / maxTop) * 100}%`}></i></li>)}</ol> : <p class="vide">Aucune vente sur la période.</p>}
+        </article>
+
+        <article class="carte">
+          <h2>Tailles les plus vendues</h2>
+          {tailles.length ? <ol class="hbar">{tailles.map((x) => <li><span class="hbar__nom">{x.taille}</span><span class="hbar__val">{x.q}</span><i style={`width:${(x.q / maxT) * 100}%`}></i></li>)}</ol> : <p class="vide">Pas encore de vente d'article à taille.</p>}
+        </article>
+
+        <article class="carte">
+          <h2>Par catégorie</h2>
+          {categories.length ? <ul class="parts">{categories.map((x) => <li><span>{(CATEGORIES as any)[x.categorie] ?? x.categorie}</span><b>{euros(x.ca)}</b><small>{pct(x.ca, k.ca)} %</small></li>)}</ul> : <p class="vide">—</p>}
+          <h2>Moyens de paiement</h2>
+          {paiements.length ? <ul class="parts">{paiements.map((x) => <li><span>{x.mode}</span><b>{euros(x.ca)}</b><small>{x.n} cmd · {pct(x.ca, k.ca)} %</small></li>)}</ul> : <p class="vide">—</p>}
+        </article>
+
+        <article class="carte">
+          <h2>⚠️ Stock bas</h2>
+          {alertes.length ? <ul class="parts">{alertes.map((a) => <li><span>{a.nom}{a.taille ? ` · ${a.taille}` : ""}</span><b class={a.dispo === 0 ? "rouge" : "jaune"}>{a.dispo === 0 ? "épuisé" : `${a.dispo} dispo`}</b></li>)}</ul> : <p class="vide">{suivis.length ? "Rien à signaler." : "Aucun article n'a de stock suivi."}</p>}
+          <p><a href="/console/boutique">Gérer le stock →</a></p>
+        </article>
+
+        <article class="carte large">
+          <h2>Dernières ventes</h2>
+          {recentes.length ? (
+            <table class="rec"><tbody>{recentes.map((r) => <tr><td>{new Date(r.quand + "Z").toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}</td><td class="chrono">{r.reference}</td><td>{r.resume}</td><td>{STATUTS[r.statut] ?? r.statut}</td><td class="chrono">{euros(r.total)}</td></tr>)}</tbody></table>
+          ) : <p class="vide">Aucune vente pour l'instant.</p>}
+        </article>
+      </div>
+    </div>
+  </section>
+</Console>
+<style>
+  .periodes { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .4rem; }
+  .periodes a { padding: .35rem .8rem; border: 1px solid var(--trait); color: var(--doux); text-decoration: none; font-size: .85rem; font-weight: 600; }
+  .periodes a[aria-current="page"] { background: var(--soleil); color: #06080c; border-color: var(--soleil); }
+  .kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; margin: 1rem 0; }
+  .kpi div { background: var(--surface); border: 1px solid var(--trait); padding: .9rem 1rem; color: var(--doux); font-size: .85rem; }
+  .kpi b { display: block; font-family: var(--chrono); font-size: 1.5rem; color: var(--texte); }
+  .kpi--encours div { border-left: 3px solid var(--lagon); }
+  .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
+  .carte { background: var(--surface); border: 1px solid var(--trait); padding: 1.1rem 1.2rem; min-width: 0; }
+  .carte.large { grid-column: 1 / -1; }
+  .carte h2 { font-size: 1.15rem; margin: 0 0 .8rem; }
+  .carte h2:not(:first-child) { margin-top: 1.2rem; }
+  .barres { display: grid; grid-template-columns: repeat(12, 1fr); gap: .4rem; height: 220px; align-items: end; }
+  .barre { display: grid; grid-template-rows: auto 1fr auto; height: 100%; text-align: center; min-width: 0; }
+  .barre i { align-self: end; display: block; background: var(--soleil); border-radius: 3px 3px 0 0; }
+  .barre__val { font-family: var(--chrono); font-size: .62rem; color: var(--doux); white-space: nowrap; overflow: hidden; }
+  .barre__lib { font-size: .72rem; color: var(--doux); padding-top: .3rem; border-top: 1px solid var(--trait); }
+  .hbar { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+  .hbar li { position: relative; display: flex; justify-content: space-between; gap: .6rem; padding: .35rem .5rem; font-size: .88rem; z-index: 0; }
+  .hbar i { position: absolute; inset: 0 auto 0 0; background: rgba(0, 224, 255, .16); z-index: -1; border-radius: 2px; }
+  .hbar__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hbar__val { font-family: var(--chrono); white-space: nowrap; color: var(--doux); }
+  .parts { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+  .parts li { display: grid; grid-template-columns: 1fr auto auto; gap: .6rem; align-items: baseline; font-size: .9rem; border-bottom: 1px dashed var(--trait); padding-bottom: .3rem; }
+  .parts b { font-family: var(--chrono); } .parts small { color: var(--doux); min-width: 3rem; text-align: right; }
+  .rouge { color: var(--corail); } .jaune { color: #f4c430; }
+  .vide { color: var(--doux); }
+  .rec { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  .rec td { padding: .45rem .4rem; border-bottom: 1px solid var(--trait); }
+  .rec td:last-child { text-align: right; white-space: nowrap; }
+  @media (max-width: 640px) { .barre__val { display: none; } .rec td:nth-child(3) { display: none; } }
+</style>
