@@ -7,18 +7,19 @@ const etapes = [
   { cibles: ["#menu", ".appli-barre"], m: { cibles: [".appli-barre"] }, emoji: "🧭", titre: t("Le menu", "The menu"), texte: t("Tout le club en un clic : activités, inscriptions, histoire du club, nageurs et compétition. Les icônes à droite mènent au contact, à la boutique et aux notifications. Sur téléphone, la barre en bas fonctionne comme une appli.", "The whole club in one click: activities, registration, club history, swimmers and competition. The icons on the right lead to contact, shop and notifications. On a phone, the bottom bar works like an app.") },
   { cibles: ["#menu a[href$='/nageurs']", ".appli-barre a[href$='/nageurs']"], emoji: "🏊", titre: t("Les nageurs et leurs temps", "Swimmers and their times"), texte: t("Cherche n'importe quel nageur du club par son nom. Sur sa fiche : meilleurs temps en bassin de 25 m et 50 m, courbe de progression, points FFN, badges, et un comparateur pour se mesurer à un autre nageur. Les résultats arrivent de la FFN chaque matin vers 6 h.", "Look up any club swimmer by name. On their page: best times in 25 m and 50 m pools, progress chart, FFN points, badges, and a comparison tool. Results come from the FFN every morning around 6 am."), illu: "fiche" },
   { cibles: ["#menu a[href$='/competition']", ".appli-barre a[href$='/competition']"], emoji: "🏆", titre: t("La compétition", "Competition"), texte: t("Le calendrier des compétitions de la saison, les résultats du club week-end après week-end et le tableau des records du CAO par catégorie d'âge, en bassin de 25 m et de 50 m.", "The season's meet calendar, club results weekend after weekend, and the CAO records table by age group, in 25 m and 50 m pools.") },
-  { seulMobile: true, cibles: [], m: { feuille: true, cibles: [".appli-tuiles"] }, emoji: "☰", titre: t("Le bouton Menu", "The Menu button"), texte: t("Il ouvre toutes les autres rubriques : activités, inscriptions, histoire du club, records, calendrier, boutique, contact… et ton espace quand tu es connecté.", "It opens every other section: activities, registration, club history, records, calendar, shop, contact… and your space when signed in.") },
-  { cibles: ["#menu a[href$='/inscriptions']"], m: { feuille: true, cibles: [".appli-tuiles a[href$='/inscriptions']"] }, emoji: "📝", titre: t("S'inscrire en ligne", "Register online"), texte: t("Tout se fait en ligne, sans dossier papier :", "Everything happens online, no paper forms:"), illu: "inscription" },
-  { cibles: [".nav__boutique"], m: { feuille: true, cibles: [".appli-tuiles a[href$='/boutique']"] }, emoji: "🛍️", titre: t("La boutique du club", "The club shop"), texte: t("Bonnets, maillots, tenues aux couleurs du CAO. Tu choisis ta taille, tu paies en ligne, puis tu récupères la commande au club. Le suivi de chaque commande est dans Mon espace → Commandes.", "Caps, swimsuits and CAO kit. Pick your size, pay online, then collect your order at the club. Track every order in My space → Orders.") },
-  { cibles: ["[data-espace]", ".nav__compte"], m: { feuille: true, cibles: [".appli-espace", ".appli-feuille__ctas"] }, emoji: "👤", titre: t("Créer ton compte", "Create your account"), texte: t("Clique sur « Mon espace » : un compte se crée en quelques secondes, sans mot de passe à retenir si tu veux.", "Click “My space”: an account takes a few seconds, with no password to remember if you like."), illu: "connexion" },
+  { seulMobile: true, cibles: [], m: { cibles: [".appli-barre__menu"], doigt: true }, emoji: "☰", titre: t("Le bouton Menu, en bas à droite", "The Menu button, bottom right"), texte: t("C'est la porte d'entrée de tout le site sur téléphone. Il est toujours là, même quand tu fais défiler la page. Touche-le pour ouvrir toutes les rubriques. On l'ouvre pour toi à l'étape suivante !", "It's the gateway to the whole site on a phone. It's always there, even when you scroll. Tap it to open every section. We'll open it for you in the next step!") },
+  { seulMobile: true, cibles: [], m: { feuille: true, chemin: "☰ Menu", cibles: [".appli-tuiles"] }, emoji: "📂", titre: t("Le menu est ouvert", "The menu is open"), texte: t("Toutes les rubriques en tuiles : activités, inscriptions, club, records, calendrier, boutique, contact… En dessous, les raccourcis de ton espace quand tu es connecté. Pour le refermer : ✕ en haut, ou fais-le glisser vers le bas.", "Every section as tiles: activities, registration, club, records, calendar, shop, contact… Below, shortcuts to your space when signed in. To close it: ✕ at the top, or swipe it down.") },
+  { cibles: ["#menu a[href$='/inscriptions']"], m: { feuille: true, chemin: "☰ Menu → " + t("Inscriptions", "Registration"), cibles: [".appli-tuiles a[href$='/inscriptions']"] }, emoji: "📝", titre: t("S'inscrire en ligne", "Register online"), texte: t("Tout se fait en ligne, sans dossier papier :", "Everything happens online, no paper forms:"), illu: "inscription" },
+  { cibles: [".nav__boutique"], m: { feuille: true, chemin: "☰ Menu → " + t("Boutique", "Shop"), cibles: [".appli-tuiles a[href$='/boutique']"] }, emoji: "🛍️", titre: t("La boutique du club", "The club shop"), texte: t("Bonnets, maillots, tenues aux couleurs du CAO. Tu choisis ta taille, tu paies en ligne, puis tu récupères la commande au club. Le suivi de chaque commande est dans Mon espace → Commandes.", "Caps, swimsuits and CAO kit. Pick your size, pay online, then collect your order at the club. Track every order in My space → Orders.") },
+  { cibles: ["[data-espace]", ".nav__compte"], m: { feuille: true, chemin: "☰ Menu → " + t("Se connecter", "Sign in"), cibles: [".appli-espace", ".appli-feuille__ctas"] }, emoji: "👤", titre: t("Créer ton compte", "Create your account"), texte: t("Clique sur « Mon espace » : un compte se crée en quelques secondes, sans mot de passe à retenir si tu veux.", "Click “My space”: an account takes a few seconds, with no password to remember if you like."), illu: "connexion" },
   { emoji: "🏠", titre: t("Voici ton espace une fois connecté", "Your space once signed in"), texte: t("Tout ce qui concerne ta famille est rangé dans des onglets. Les pastilles signalent ce qui attend une action de ta part.", "Everything about your family is sorted into tabs. Badges flag what needs your attention."), illu: "espace" },
   { emoji: "🗂️", titre: t("Les onglets de Mon espace", "The tabs in My space"), texte: t("À quoi sert chaque onglet :", "What each tab is for:"), illu: "onglets" },
   { cibles: ["#menu [data-cloche]", ".appli-barre [data-cloche]"], emoji: "🔔", titre: t("Les notifications", "Notifications"), texte: t("La cloche rassemble tout ce qui est nouveau : résultats et records, messages d'un entraîneur, convocations, suivi de tes inscriptions et commandes. Un point rouge apparaît quand il y a du nouveau.", "The bell gathers everything new: results and records, coach messages, call-ups, updates on your registrations and orders. A red dot shows when there's something new.") },
-  { emoji: "⚙️", titre: t("Configurer tes notifications", "Set up your notifications"), texte: t("Pour être prévenu directement sur ton téléphone ou ton ordinateur :", "To be notified right on your phone or computer:"), illu: "notifs" },
-  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#agenda']"] }, emoji: "🏁", titre: t("Convocations aux compétitions", "Meet call-ups"), texte: t("L'entraîneur convoque le nageur depuis la console du club. Tu reçois une notification avec la date, la piscine, l'heure de rendez-vous et les épreuves. Tu réponds « Présent » ou « Absent » en un clic, avec un petit mot si besoin, et un rappel arrive la veille à partir de 17 h.", "The coach calls up the swimmer from the club console. You get a notification with the date, pool, meeting time and events. Answer “Present” or “Absent” in one click, with a note if needed, and a reminder arrives the day before from 5 pm.") },
-  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#agenda']"] }, emoji: "📅", titre: t("L'agenda du nageur", "The swimmer's calendar"), texte: t("Mon espace → Agenda regroupe les compétitions où le nageur est convoqué et les championnats où il est qualifié d'après la FFN. Le bouton « S'abonner » l'ajoute à l'agenda de ton iPhone, à Google Agenda ou à Outlook : les compétitions apparaissent et se mettent à jour toutes seules.", "My space → Calendar lists the meets the swimmer is called up for and the championships they qualified for according to the FFN. The “Subscribe” button adds it to your iPhone calendar, Google Calendar or Outlook: meets appear and update automatically.") },
-  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#messages']"] }, emoji: "💬", titre: t("Messages des entraîneurs", "Coach messages"), texte: t("Les entraîneurs écrivent à un nageur en particulier ou à tout un groupe (une info d'entraînement, un changement d'horaire…). Tu lis et tu réponds dans Mon espace → Messages ; l'entraîneur voit ta réponse dans sa console.", "Coaches write to one swimmer or a whole group (a training note, a schedule change…). Read and reply in My space → Messages; the coach sees your answer in their console.") },
-  { nouveau: true, m: { feuille: true, cibles: [".appli-espace__liens a[href$='#compte']"] }, emoji: "🔐", titre: t("Un compte bien protégé", "A well-protected account"), texte: t("Dans Mon espace → Compte → Sécurité : ajoute une passkey (connexion avec ton empreinte ou ton visage), active la double authentification avec une appli comme Google Authenticator, et garde tes codes de secours en lieu sûr. Ils sont aussi demandés pour supprimer le compte.", "In My space → Account → Security: add a passkey (sign in with your fingerprint or face), turn on two-step sign-in with an app like Google Authenticator, and keep your backup codes safe. They're also required to delete the account.") },
+  { m: { chemin: "☰ Menu → " + t("Mon espace → Notifs", "My space → Alerts") }, emoji: "⚙️", titre: t("Configurer tes notifications", "Set up your notifications"), texte: t("Pour être prévenu directement sur ton téléphone ou ton ordinateur :", "To be notified right on your phone or computer:"), illu: "notifs" },
+  { nouveau: true, m: { feuille: true, chemin: "☰ Menu → " + t("Mon espace → Agenda", "My space → Calendar"), cibles: [".appli-espace__liens a[href$='#agenda']"] }, emoji: "🏁", titre: t("Convocations aux compétitions", "Meet call-ups"), texte: t("L'entraîneur convoque le nageur depuis la console du club. Tu reçois une notification avec la date, la piscine, l'heure de rendez-vous et les épreuves. Tu réponds « Présent » ou « Absent » en un clic, avec un petit mot si besoin, et un rappel arrive la veille à partir de 17 h.", "The coach calls up the swimmer from the club console. You get a notification with the date, pool, meeting time and events. Answer “Present” or “Absent” in one click, with a note if needed, and a reminder arrives the day before from 5 pm.") },
+  { nouveau: true, m: { feuille: true, chemin: "☰ Menu → " + t("Mon espace → Agenda", "My space → Calendar"), cibles: [".appli-espace__liens a[href$='#agenda']"] }, emoji: "📅", titre: t("L'agenda du nageur", "The swimmer's calendar"), texte: t("Mon espace → Agenda regroupe les compétitions où le nageur est convoqué et les championnats où il est qualifié d'après la FFN. Le bouton « S'abonner » l'ajoute à l'agenda de ton iPhone, à Google Agenda ou à Outlook : les compétitions apparaissent et se mettent à jour toutes seules.", "My space → Calendar lists the meets the swimmer is called up for and the championships they qualified for according to the FFN. The “Subscribe” button adds it to your iPhone calendar, Google Calendar or Outlook: meets appear and update automatically.") },
+  { nouveau: true, m: { feuille: true, chemin: "☰ Menu → " + t("Mon espace → Messages", "My space → Messages"), cibles: [".appli-espace__liens a[href$='#messages']"] }, emoji: "💬", titre: t("Messages des entraîneurs", "Coach messages"), texte: t("Les entraîneurs écrivent à un nageur en particulier ou à tout un groupe (une info d'entraînement, un changement d'horaire…). Tu lis et tu réponds dans Mon espace → Messages ; l'entraîneur voit ta réponse dans sa console.", "Coaches write to one swimmer or a whole group (a training note, a schedule change…). Read and reply in My space → Messages; the coach sees your answer in their console.") },
+  { nouveau: true, m: { feuille: true, chemin: "☰ Menu → " + t("Mon espace → Compte", "My space → Account"), cibles: [".appli-espace__liens a[href$='#compte']"] }, emoji: "🔐", titre: t("Un compte bien protégé", "A well-protected account"), texte: t("Dans Mon espace → Compte → Sécurité : ajoute une passkey (connexion avec ton empreinte ou ton visage), active la double authentification avec une appli comme Google Authenticator, et garde tes codes de secours en lieu sûr. Ils sont aussi demandés pour supprimer le compte.", "In My space → Account → Security: add a passkey (sign in with your fingerprint or face), turn on two-step sign-in with an app like Google Authenticator, and keep your backup codes safe. They're also required to delete the account.") },
   { fin: true, emoji: "🌊", titre: t("À toi de jouer !", "Over to you!"), texte: t("Tu peux revoir cette visite à tout moment avec le lien « Visite guidée » en bas de chaque page.", "You can replay this tour anytime with the “Guided tour” link at the bottom of every page.") },
 ];
 const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "Back"), passer: t("Passer la visite", "Skip the tour"), terminer: t("Terminer", "Finish"), nouveau: t("Nouveau", "New"), sur: t("sur", "of") };
@@ -111,8 +112,10 @@ const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "B
 <div class="guide" data-guide hidden data-etapes={JSON.stringify(etapes)} data-libelles={JSON.stringify(libelles)}>
   <div class="guide__voile" data-guide-voile></div>
   <div class="guide__trou" data-guide-trou aria-hidden="true"></div>
+  <div class="guide__doigt" data-guide-doigt aria-hidden="true" hidden>👇</div>
   <div class="guide__bulle" data-guide-bulle role="dialog" aria-modal="true" aria-labelledby="guide-b-titre" aria-describedby="guide-b-texte">
     <div class="guide__haut"><span class="guide__nouveau" data-guide-nouveau hidden></span><span class="guide__compte" data-guide-compte></span><button type="button" class="guide__x" data-guide-fermer aria-label={libelles.passer}>✕</button></div>
+    <p class="guide__chemin" data-guide-chemin hidden></p>
     <p class="guide__titre" id="guide-b-titre"><span data-guide-emoji aria-hidden="true"></span> <span data-guide-titre></span></p>
     <p class="guide__texte" id="guide-b-texte" data-guide-texte></p>
     <div class="guide__illu" data-guide-illu hidden></div>
@@ -138,39 +141,51 @@ const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "B
     var CLE = "cao-guide-v1";
     var toutes = JSON.parse(racine.getAttribute("data-etapes")), etapes = toutes, L = JSON.parse(racine.getAttribute("data-libelles"));
     var q = function (s) { return racine.querySelector(s); };
-    var trou = q("[data-guide-trou]"), bulle = q("[data-guide-bulle]"), i = 0, cible = null, retour = null, suivi = 0;
+    var trou = q("[data-guide-trou]"), bulle = q("[data-guide-bulle]"), i = 0, cible = null, retour = null, suivi = 0, doigt = false, eCourante = null;
     var marquer = function () { try { localStorage.setItem(CLE, String(Date.now())); } catch (e) {} };
     var visible = function (el) { if (!el) return false; var r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return false; var s = getComputedStyle(el); return s.visibility !== "hidden" && s.display !== "none" && r.bottom > 0 && r.top < innerHeight; };
     var feuille = document.getElementById("appli-feuille"), boutonMenu = document.querySelector(".appli-barre__menu"), mobile = false;
     var feuilleOuverte = function () { return !!feuille && feuille.classList.contains("ouverte"); };
-    var menu = function (o) { if (boutonMenu && feuilleOuverte() !== o) boutonMenu.click(); };
+    var jeton = 0;
+    var menu = function (o) {
+      if (!boutonMenu || feuilleOuverte() === o) return;
+      var n = ++jeton;
+      if (!o) { boutonMenu.click(); return; }
+      boutonMenu.classList.add("guide-tape");
+      setTimeout(function () { boutonMenu.classList.remove("guide-tape"); if (n === jeton && !racine.hidden && feuilleOuverte() !== o) { boutonMenu.click(); setTimeout(function () { if (n === jeton) { cible = trouver(eCourante); placer(); } }, 420); setTimeout(placer, 800); } }, 650);
+    };
     var trouver = function (e) { var l = e.cibles || [];
       if (mobile && e.feuille && feuille) { for (var a = 0; a < l.length; a++) { var x = feuille.querySelector(l[a]); if (x && x.offsetWidth) { x.scrollIntoView({ block: "nearest" }); return x; } } return null; } for (var k = 0; k < l.length; k++) { var els = document.querySelectorAll(l[k]); for (var j = 0; j < els.length; j++) if (visible(els[j])) return els[j]; } return null; };
     var placer = function () {
       var bw = bulle.offsetWidth, bh = bulle.offsetHeight, m = 12;
       if (!cible || !visible(cible)) {
         trou.style.opacity = "0"; trou.style.left = (innerWidth / 2) + "px"; trou.style.top = (innerHeight / 2) + "px"; trou.style.width = "0px"; trou.style.height = "0px";
-        racine.classList.add("guide--centre");
+        racine.classList.add("guide--centre"); q("[data-guide-doigt]").hidden = true;
         bulle.style.left = Math.max(m, (innerWidth - bw) / 2) + "px"; bulle.style.top = Math.max(m, (innerHeight - bh) / 2) + "px";
         return;
       }
       racine.classList.remove("guide--centre");
       var r = cible.getBoundingClientRect(), p = 6;
       trou.style.opacity = "1"; trou.style.left = (r.left - p) + "px"; trou.style.top = (r.top - p) + "px"; trou.style.width = (r.width + 2 * p) + "px"; trou.style.height = (r.height + 2 * p) + "px";
-      var haut = r.bottom + p + 14 + bh > innerHeight - m && r.top - p - 14 - bh > m;
-      var y = haut ? r.top - p - 14 - bh : Math.min(r.bottom + p + 14, innerHeight - bh - m);
+      var ecart = doigt ? 66 : 14;
+      var haut = r.bottom + p + 14 + bh > innerHeight - m && r.top - p - ecart - bh > m;
+      var y = haut ? r.top - p - ecart - bh : Math.min(r.bottom + p + 14, innerHeight - bh - m);
       var x = Math.min(Math.max(m, r.left + r.width / 2 - bw / 2), innerWidth - bw - m);
       bulle.style.left = x + "px"; bulle.style.top = Math.max(m, y) + "px";
       bulle.style.setProperty("--fl", Math.min(Math.max(18, r.left + r.width / 2 - x), bw - 18) + "px");
       bulle.setAttribute("data-cote", haut ? "haut" : "bas");
+      var dg = q("[data-guide-doigt]"); dg.hidden = !doigt; if (doigt) { dg.style.left = (r.left + r.width / 2 - 22) + "px"; dg.style.top = (r.top - p - 52) + "px"; }
     };
     var montrer = function (n) {
       i = Math.max(0, Math.min(etapes.length - 1, n));
       var e = etapes[i]; if (mobile && e.m) e = Object.assign({}, e, e.m);
-      menu(!!(mobile && e.feuille));
+      jeton++; menu(!!(mobile && e.feuille));
+      var ch = q("[data-guide-chemin]"); ch.hidden = !(mobile && e.chemin); ch.textContent = e.chemin || "";
+      doigt = !!(mobile && e.doigt);
       setTimeout(placer, 380);
       var ent = document.querySelector("[data-entete]"); if (ent) ent.classList.remove("entete--cache");
-      cible = trouver(e);
+      eCourante = e;
+      cible = (mobile && e.feuille && !feuilleOuverte() && boutonMenu) ? boutonMenu : trouver(e);
       q("[data-guide-emoji]").textContent = e.emoji; q("[data-guide-titre]").textContent = e.titre; q("[data-guide-texte]").textContent = e.texte;
       var nv = q("[data-guide-nouveau]"); nv.hidden = !e.nouveau; nv.textContent = "✨ " + L.nouveau;
       q("[data-guide-compte]").textContent = (i + 1) + " " + L.sur + " " + etapes.length;
@@ -204,7 +219,7 @@ const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "B
       montrer(0);
     };
     var fermer = function () {
-      marquer(); racine.hidden = true; clearInterval(suivi); if (mobile) menu(false); document.documentElement.classList.remove("guide-actif");
+      marquer(); racine.hidden = true; clearInterval(suivi); jeton++; if (mobile) menu(false); document.documentElement.classList.remove("guide-actif");
       if (retour && retour.focus) try { retour.focus({ preventScroll: true }); } catch (e) {}
     };
     var suivant = function () { if (i >= etapes.length - 1) fermer(); else montrer(i + 1); };
@@ -330,6 +345,13 @@ const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "B
   .gi-cases span.on::before { content: "☑ "; color: var(--soleil, #d4ff1e); }
   .gi-note { margin: .7rem 0 0; padding: .5rem .6rem; border-radius: .45rem; background: rgba(43, 123, 255, .12); font-size: .8rem; line-height: 1.4; color: #c3cfe0; }
   @media (max-width: 420px) { .gi-liste { grid-template-columns: 1fr; gap: 0; } .gi-liste dd { margin-bottom: .35rem; } }
+  .guide__chemin { margin: .5rem 0 -.1rem; display: inline-block; font-size: .78rem; font-weight: 800; padding: .2rem .55rem; border-radius: .4rem; background: rgba(212, 255, 30, .14); color: var(--soleil, #d4ff1e); }
+  .guide__chemin[hidden] { display: none; }
+  .guide__doigt { position: fixed; z-index: 2; width: 44px; text-align: center; font-size: 2.3rem; line-height: 1; pointer-events: none; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .6)); animation: guide-doigt 1s ease-in-out infinite; }
+  .guide__doigt[hidden] { display: none; }
+  @keyframes guide-doigt { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(10px); } }
+  .appli-barre__menu.guide-tape { animation: guide-tape .6s ease; }
+  @keyframes guide-tape { 0% { transform: scale(1); } 35% { transform: scale(.82); background: rgba(212, 255, 30, .35); } 100% { transform: scale(1); } }
   .pied__guide { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
   @keyframes guide-entree { from { transform: translateY(24px) scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
   @keyframes guide-bulle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
