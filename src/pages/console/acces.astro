@@ -5,7 +5,6 @@ import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, adminServeur, origineValide } from "../../lib/auth.mjs";
 import { listeAcces } from "../../lib/console.mjs";
-import { derniersEvenements, bilanJour, EVENEMENTS } from "../../lib/journal-auth.mjs";
 import { dateFr } from "../../lib/nageur";
 
 const compte = compteCourant(Astro.cookies) as any;
@@ -35,9 +34,6 @@ if (Astro.request.method === "POST") {
   }
 }
 const acces = listeAcces();
-const evts = derniersEvenements(60) as any[], jour = bilanJour() as Record<string, number>;
-const echecsJour = Object.entries(jour).filter(([k]) => k !== "connexion").reduce((s, [, n]) => s + n, 0);
-const quand = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" });
 const ROLES: Record<string, string> = { admin: "Responsable", entraineur: "Entraîneur" };
 const SOURCES: Record<string, string> = { serveur: "Fixé sur le serveur (CAO_ADMINS)", console: "Donné dans la console", fiche: "E-mail renseigné dans Entraîneurs & groupes" };
 ---
@@ -69,12 +65,7 @@ const SOURCES: Record<string, string> = { serveur: "Fixé sur le serveur (CAO_AD
   </form>
   <p class="aide">La personne doit avoir créé son compte sur le site avec cette adresse. Pour changer le rôle de quelqu'un, donne-lui à nouveau l'accès avec l'autre rôle.</p>
 
-  <h2>Journal de sécurité</h2>
-  <p class="aide">Dernières 24 h : <b>{jour.connexion ?? 0}</b> connexion(s), <b>{echecsJour}</b> échec(s). Gardé 6 mois. Les mots de passe, codes et adresses saisis ne sont jamais enregistrés. Au-delà de 25 échecs en une heure, les responsables reçoivent une alerte.</p>
-  {evts.length ? <table class="acces">
-    <thead><tr><th>Date</th><th>Événement</th><th>Compte</th><th>Adresse IP</th></tr></thead>
-    <tbody>{evts.map((e) => <tr><td>{quand(e.cree_le)}</td><td><span class={e.evt === "connexion" ? "ok" : "ko"}>{(EVENEMENTS as any)[e.evt] ?? e.evt}</span></td><td>{e.email ?? "compte inconnu"}</td><td><small>{e.ip ?? "–"}</small></td></tr>)}</tbody>
-  </table> : <p class="aide">Aucun événement pour l'instant.</p>}
+  <p class="aide">Connexions, échecs et adresses bloquées : <a class="lien" href="/console/securite">journal de sécurité</a>.</p>
 </Console>
 <style>
   .aide { color: var(--doux); font-size: .9rem; max-width: 75ch; }

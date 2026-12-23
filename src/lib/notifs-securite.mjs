@@ -8,7 +8,7 @@ import { envoyer } from "./notifs.mjs";
 const SINON = " Si ce n'est pas toi, change ton mot de passe et contacte le CAO.";
 const NOMS = { google: "Google", apple: "Apple", microsoft: "Microsoft", facebook: "Facebook" };
 const TEXTES = {
-  echecs: (x) => ["🚨 Échecs de connexion inhabituels", `${x.n} tentatives refusées sur le site en une heure. Détail dans Console → Accès.`],
+  echecs: (x) => ["🚨 Échecs de connexion inhabituels", `${x.n} tentatives refusées sur le site en une heure. ${x.bloquees ? `${x.bloquees} adresse${x.bloquees > 1 ? "s" : ""} IP bloquée${x.bloquees > 1 ? "s" : ""} pour 90 jours.` : "Aucune adresse bloquée pour l'instant."} Touche pour voir le journal.`],
   mfa_rappel: () => ["🛡 Sécurise ton compte", "Ajoute une passkey ou une appli d'authentification : même si ton mot de passe ou ton compte Google fuite, personne ne pourra se connecter à ta place."],
   codes: () => ["🔑 Nouveaux codes de secours générés", "Les anciens codes ne fonctionnent plus." + SINON],
   code_utilise: (x) => ["🔑 Code de secours utilisé", `Un code de secours vient de servir à te connecter. Il t'en reste ${x.restants ?? "?"}.` + SINON],
@@ -28,15 +28,15 @@ export async function alerteSecurite(compteId, evt, x = {}) {
     const t = TEXTES[evt]?.(x);
     if (!t || !compteId) return null;
     const abonnes = db.prepare("SELECT * FROM abonnements WHERE compte_id = ?").all(compteId);
-    return await envoyer({ cle: `secu-${compteId}-${evt}-${Date.now()}`, theme: "securite", titre: t[0], texte: t[1], lien: "/compte/securite", abonnes, compte_id: compteId });
+    return await envoyer({ cle: `secu-${compteId}-${evt}-${Date.now()}`, theme: "securite", titre: t[0], texte: t[1], lien: x.lien ?? "/compte/securite", abonnes, compte_id: compteId });
   } catch (e) { console.error("alerte sécurité", e); return null; }
 }
 
 /** Vague d'échecs de connexion : tous les responsables sont prévenus (une fois par heure au plus) */
-export async function alerterResponsables(n) {
+export async function alerterResponsables(n, bloquees = 0) {
   const { adminServeur } = await import("./auth.mjs");
   const ids = db.prepare("SELECT c.id, c.email, a.role FROM comptes c LEFT JOIN acces_console a ON a.compte_id = c.id WHERE c.email_verifie = 1").all().filter((c) => c.role === "admin" || adminServeur(c.email)).map((c) => c.id);
-  for (const id of ids) await alerteSecurite(id, "echecs", { n });
+  for (const id of ids) await alerteSecurite(id, "echecs", { n, bloquees, lien: "/console/securite" });
 }
 
 /** Rappel « second facteur » : comptes sans passkey ni appli, 3 rappels au plus, un par semaine (après la synchro de nuit) */

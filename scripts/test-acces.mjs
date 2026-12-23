@@ -26,7 +26,7 @@ const mcp = async (cle, corps, { url = false } = {}) => { const r = await fetch(
 const outils = async (cle, o) => ((await mcp(cle, { jsonrpc: "2.0", id: 1, method: "tools/list" }, o)).json?.result?.tools ?? []).map((x) => x.name);
 const outil = async (cle, name, args = {}) => { const r = (await mcp(cle, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })).json; return r?.error ? "REFUS " + r.error.message : r.result.content[0].text; };
 
-const CONSOLE_ADMIN = ["inscriptions", "messages", "creneaux", "entraineurs", "actus", "acces", "theme", "notifications", "boutique", "boutique/articles", "boutique/ventes", "export.csv"];
+const CONSOLE_ADMIN = ["inscriptions", "messages", "creneaux", "entraineurs", "actus", "acces", "securite", "theme", "notifications", "boutique", "boutique/articles", "boutique/ventes", "export.csv"];
 const CONSOLE_COACH = ["", "tests", "competitions", "messagerie", "liaisons", "assistant"];
 try {
   for (let k = 0; k < 50 && !journal.includes("listening"); k++) await new Promise((r) => setTimeout(r, 100));
@@ -135,7 +135,25 @@ try {
   r = await nav("/compte", { mode: "connexion", email: MAIL, mdp: MDP }, "10.9.0.2"); t("adresse bloquée même avec le bon mot de passe", !r.l);
   for (let j = 3; j < 6; j++) for (let k = 0; k < 8; k++) await nav("/compte", { mode: "connexion", email: "inconnu@example.com", mdp: "faux" }, "10.9.0." + j);
   await new Promise((x) => setTimeout(x, 500)); t("vague d'échecs : le responsable est alerté une fois", val("SELECT COUNT(*) FROM notifications WHERE compte_id=? AND cle LIKE '%echecs%'", id.admin) === 1, val("SELECT COUNT(*) FROM notifications WHERE cle LIKE '%echecs%'"));
-  t("journal visible du responsable", (await (await appel("admin", "/console/acces")).text()).includes("10.9.0.2"));
+  t("journal visible du responsable", (await (await appel("admin", "/console/securite")).text()).includes("10.9.0.2"));
+  t("l'alerte ouvre le journal de sécurité", val("SELECT lien FROM notifications WHERE cle LIKE '%echecs%'") === "/console/securite");
+  const bloc = (r) => val("SELECT COUNT(*) FROM ip_bloquees WHERE reseau=? AND expire_le > datetime('now', '+89 days')", r) === 1;
+  const vue = async (ip, p = "/", cookie = "") => { const x = await fetch(B + p, { redirect: "manual", headers: { "user-agent": "Mozilla/5.0 test", "cf-connecting-ip": ip, cookie } }); await x.arrayBuffer(); return x.status; };
+  t("adresses de la vague bloquées 90 jours", bloc("10.9.0.2") && bloc("10.9.0.3") && bloc("10.9.0.4"));
+  t("adresse peu fautive non bloquée", !bloc("10.9.0.1") && (await vue("10.9.0.1")) === 200);
+  t("adresse bloquée : site fermé, FR et EN", (await vue("10.9.0.3")) === 403 && (await vue("10.9.0.3", "/compte")) === 403 && (await vue("10.9.0.3", "/en/nageurs")) === 403);
+  t("adresse bloquée : contact ouvert", (await vue("10.9.0.3", "/contact")) === 200 && (await vue("10.9.0.3", "/confidentialite")) === 200);
+  t("adresse bloquée : MCP jugé sur sa clé", (await vue("10.9.0.3", "/mcp")) !== 403);
+  t("adresse bloquée : personne déjà connectée admise", (await vue("10.9.0.3", "/compte/nageurs", "cao_session=s-famA")) === 200);
+  t("adresse bloquée : faux cookie refusé", (await vue("10.9.0.3", "/", "cao_session=faux")) === 403);
+  const rate = async (ip, k) => { for (let j = 0; j < k; j++) await nav("/compte", { mode: "connexion", email: "inconnu@example.com", mdp: "faux" }, ip); };
+  await rate("2001:db8:1:2::a", 3); await rate("2001:db8:1:2::b", 3); t("IPv6 : bloc /64 bloqué d'un coup", bloc("2001:db8:1:2") && (await vue("2001:db8:1:2:9::1")) === 403 && (await vue("2001:db8:1:3::1")) === 200);
+  ins("journal_auth", { evt: "connexion", compte_id: id.admin, ip: "10.9.0.7", reseau: "10.9.0.7" }); await rate("10.9.0.7", 7); t("adresse de l'équipe jamais bloquée", !bloc("10.9.0.7"));
+  for (const q of ["coachA", "famA"]) await code(q, "/console/securite", { corps: { action: "debloquer", reseau: "10.9.0.3" } }); t("seul un responsable débloque", bloc("10.9.0.3"));
+  await code("admin", "/console/securite", { corps: { action: "debloquer", reseau: "10.9.0.3" } }); t("responsable débloque", (await vue("10.9.0.3")) === 200);
+  d.prepare("DELETE FROM essais").run(); await new Promise((x) => setTimeout(x, 1100)); await rate("10.9.0.3", 1); t("débloquée : un nouvel échec ne rebloque pas", (await vue("10.9.0.3")) === 200);
+  await code("admin", "/console/securite", { corps: { action: "bloquer", reseau: "10.9.0.3" } }); t("responsable bloque à la main", (await vue("10.9.0.3")) === 403);
+  d.prepare("DELETE FROM journal_auth WHERE reseau NOT LIKE '10.9.0.1'").run(); await rate("10.9.0.8", 8); d.prepare("DELETE FROM essais").run(); await rate("10.9.0.8", 6); t("hors vague : 14 échecs ne bloquent pas", !bloc("10.9.0.8")); await rate("10.9.0.8", 1); t("hors vague : le 15e bloque", bloc("10.9.0.8"));
 
   // ——— MCP ———
   t("MCP sans clé refusé", (await mcp(null, { jsonrpc: "2.0", id: 1, method: "ping" })).statut === 401);

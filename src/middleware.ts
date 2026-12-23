@@ -2,6 +2,7 @@ import { defineMiddleware } from "astro:middleware";
 import type { APIContext, MiddlewareNext } from "astro";
 import { compteCourant, facteurs, ipDe } from "./lib/auth.mjs";
 import { roleConsole } from "./lib/console.mjs";
+import { reseau, estBloquee } from "./lib/journal-auth.mjs";
 // Charge dès le démarrage la vérification des échéances de paiement (toutes les 10 min)
 import "./lib/notifs-dossier.mjs";
 import "./lib/notifs-boutique.mjs";
@@ -50,12 +51,6 @@ function attenteFiche(qui: string, page: string): number {
   m.set(page, now); vues.set(qui, m);
   return 0;
 }
-/** IPv6 : un abonné dispose de tout un bloc /64, compté comme une seule adresse */
-const reseau = (ip: string) => {
-  if (!ip.includes(":") || ip.includes(".")) return ip;
-  const [g, d = ""] = ip.split("::"), a = g ? g.split(":") : [], b = d ? d.split(":") : [];
-  return [...a, ...(ip.includes("::") ? Array(Math.max(0, 8 - a.length - b.length)).fill("0") : []), ...b].slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "").toLowerCase()).join(":");
-};
 const ROBOT = /(?<!cu)bot\b|bot[\/_-]|crawl|spider|slurp|scrap|archiver|headless|phantomjs|puppeteer|playwright|selenium|curl|wget|python|aiohttp|httpx|go-http|libwww|java\/|okhttp|axios|node-fetch|undici|guzzle|gptbot|chatgpt|oai-|openai|claude|anthropic|perplexity|meta-external|bytedance|google-extended|googleother|mediapartners/i;
 /** Aperçu d'un lien partagé par une famille (WhatsApp, iMessage, Facebook…) : autorisé, toujours en noindex */
 const APERCU = /facebookexternalhit|whatsapp|twitterbot|telegrambot|slackbot-linkexpanding|discordbot|linkedinbot/i;
@@ -86,10 +81,19 @@ const avecEntete = (res: Response, nom: string, valeur: string) => {
   catch { const h = new Headers(res.headers); h.set(nom, valeur); return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h }); }
 };
 
+/**
+ * Adresse bloquée après trop d'échecs de connexion : tout le site sauf le contact et la confidentialité (pour demander le déblocage)
+ * et le MCP (protégé par clé, appelé depuis les serveurs partagés des assistants). Une personne déjà connectée garde l'accès.
+ */
+const TOUJOURS_OUVERT = /^\/(?:contact|confidentialite|mcp)(?:\/|$)/i;
+const pageBloquee = () => new Response(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Accès bloqué · CAO Natation</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#06080c;color:#e8edf5;font:1.05rem/1.6 system-ui,sans-serif}main{max-width:34rem;padding:2rem}h1{line-height:1.1}a{color:#d4ff1e}small{color:#9aa6b8}</style></head><body><main><h1>Accès bloqué</h1><p>Trop de tentatives de connexion ont échoué depuis ta connexion internet. Par sécurité, elle est bloquée pendant 90 jours au plus.</p><p>C'est une erreur, ou tu partages ce réseau avec d'autres personnes ? <a href="/contact">Écris au club</a> pour demander le déblocage, ou essaie depuis un autre réseau.</p><p lang="en"><small>Too many failed logins came from your internet connection, so it is blocked for up to 90 days. If this is a mistake, <a href="/en/contact">contact the club</a>.</small></p></main></body></html>`,
+  { status: 403, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" } });
+
 export const onRequest = defineMiddleware(async (ctx, next) => {
   let chemin = ctx.url.pathname;
   try { chemin = decodeURIComponent(chemin); } catch {}
   chemin = chemin.replace(/\/{2,}/g, "/").replace(/^\/en(?=\/|$)/i, "") || "/";
+  if (!ctx.isPrerendered && !TOUJOURS_OUVERT.test(chemin) && estBloquee(ipDe(ctx.request, ctx.clientAddress)) && !compteCourant(ctx.cookies)) return pageBloquee();
   const nageurs = !ctx.isPrerendered && NAGEURS.test(chemin);
   if (nageurs) {
     if (estRobot(ctx.request.headers.get("user-agent") ?? "")) return refuserRobot();
