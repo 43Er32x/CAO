@@ -54,12 +54,12 @@ export function verifierMotDePasse(mdp, stocke) {
   return timingSafeEqual(calc, Buffer.from(h, "hex"));
 }
 
-export function ouvrirSession(cookies, compteId) {
+export function ouvrirSession(cookies, compteId, ip) {
   const jeton = randomBytes(32).toString("base64url");
   db.prepare("INSERT INTO sessions (jeton, compte_id, expire_le) VALUES (?, ?, datetime('now', ?))").run(hacher(jeton), compteId, `+${DUREE_J} days`);
   cookies.set(COOKIE, jeton, { path: "/", httpOnly: true, secure: true, sameSite: "lax", maxAge: DUREE_J * 86400 });
   poserIndice(cookies, db.prepare("SELECT prenom FROM comptes WHERE id = ?").get(compteId)?.prenom);
-  noter("connexion", { compteId: Number(compteId) });
+  noter("connexion", { compteId: Number(compteId), ip });
 }
 export function fermerSession(cookies) {
   const j = cookies.get(COOKIE)?.value;
@@ -143,9 +143,9 @@ export function fermerEtape(cookies) {
   cookies.delete(COOKIE_ETAPE, { path: "/" });
 }
 /** Étape franchie : la vraie session s'ouvre. */
-export function terminerEtape(cookies, compteId) {
+export function terminerEtape(cookies, compteId, ip) {
   fermerEtape(cookies);
-  ouvrirSession(cookies, compteId);
+  ouvrirSession(cookies, compteId, ip);
 }
 export const retourSur = (r, defaut = "/compte/nageurs") => (typeof r === "string" && /^\/[a-z]/.test(r) && !r.startsWith("//") ? r : defaut);
 

@@ -32,7 +32,7 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
         if (d?.type !== "connexion") return json({ erreur: "La demande a expiré. Réessaie." }, 400);
         const id = await verifierConnexion(b.reponse, d.defi, d.compte);
         const retour = retourSur(etape?.retour);
-        if (d.compte) terminerEtape(cookies, id); else { fermerEtape(cookies); ouvrirSession(cookies, id); }
+        if (d.compte) terminerEtape(cookies, id, ipDe(request, clientAddress)); else { fermerEtape(cookies); ouvrirSession(cookies, id, ipDe(request, clientAddress)); }
         return json({ ok: true, retour });
       }
       // Confirmation d'identité par passkey avant de modifier la sécurité
@@ -70,7 +70,7 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
         await alerteSecurite(qui, "passkey_on", { nom: String(b.nom ?? "").slice(0, 60) });
         // Premier second facteur : codes de secours générés et montrés une seule fois
         const codes = premier ? nouveauxCodesSecours(qui) : null;
-        if (!compte) terminerEtape(cookies, qui);
+        if (!compte) terminerEtape(cookies, qui, ipDe(request, clientAddress));
         return json({ ok: true, codes, retour: retourSur(etape?.retour) });
       }
     }

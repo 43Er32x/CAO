@@ -128,6 +128,7 @@ try {
     await nav("/compte/verification", { type: "totp", code: totp(secret, -1) }); t("code déjà utilisé refusé", !bocal.cao_session);
     await nav("/compte/verification", { type: "totp", code: totp(secret, 0) }); t("bon code → session et journal", !!bocal.cao_session && val("SELECT COUNT(*) FROM journal_auth WHERE evt='connexion' AND compte_id=?", neuf) === 2);
   }
+  t("adresse IP notée à chaque connexion", val("SELECT COUNT(*) FROM journal_auth WHERE evt='connexion' AND ip='10.9.0.1'") === 2 && val("SELECT COUNT(*) FROM journal_auth WHERE ip IS NULL") === 0);
   for (const k of Object.keys(bocal)) delete bocal[k];
   for (let k = 0; k < 12; k++) await nav("/compte", { mode: "connexion", email: "inconnu@example.com", mdp: "faux-mot-de-passe" }, "10.9.0.2");
   t("force brute bloquée après 8 essais", val("SELECT COUNT(*) FROM journal_auth WHERE evt='mdp' AND ip='10.9.0.2'") === 8 && val("SELECT COUNT(*) FROM journal_auth WHERE evt='limite' AND ip='10.9.0.2'") === 1);

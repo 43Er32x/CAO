@@ -46,7 +46,7 @@ if (Astro.request.method === "POST") {
         await envoyerMail({ a: email, sujet: "Ton code de connexion CAO Natation", texte: `Bonjour,\n\nUn code de secours vient d'être utilisé pour se connecter à ton compte CAO Natation.\nPour terminer la connexion, saisis ce code (valable 10 minutes) :\n\n    ${code}\n\nSi ce n'est pas toi : ne communique ce code à personne, connecte-toi dès que possible et régénère tes codes de secours dans Mon espace → Compte → Sécurité.\n\nCAO Natation` });
         return Astro.redirect("/compte/confirmation", 303);
       }
-      ouvrirSession(Astro.cookies, c.id);
+      ouvrirSession(Astro.cookies, c.id, ipDe(Astro.request, Astro.clientAddress));
       // Pas d'ouverture automatique de la sécurité : un autre code de secours la déverrouille au besoin
       await alerteSecurite(c.id, "code_utilise", { restants: facteurs(c.id).codes });
       return Astro.redirect("/compte/securite?secours=1", 303);

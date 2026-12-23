@@ -9,7 +9,7 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import BoutonsSSO from "../../components/BoutonsSSO.astro";
 import { db } from "../../lib/db.mjs";
-import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, retourSur, verifierMotDePasse, changerMotDePasse, verifierTotp, utiliserCodeSecours, confirmationRequise, deverrouiller, reverrouiller, finDeverrouillage, DUREE_DEVERROUILLAGE_MIN, fermerAutresSessions } from "../../lib/auth.mjs";
+import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, ipDe, retourSur, verifierMotDePasse, changerMotDePasse, verifierTotp, utiliserCodeSecours, confirmationRequise, deverrouiller, reverrouiller, finDeverrouillage, DUREE_DEVERROUILLAGE_MIN, fermerAutresSessions } from "../../lib/auth.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { passkeysDuCompte } from "../../lib/passkeys.mjs";
 import { FOURNISSEURS, fournisseursActifs } from "../../lib/sso.mjs";
@@ -44,7 +44,7 @@ if (Astro.request.method === "POST") {
       if (type === "secours") await alerteSecurite(qui.id, "code_utilise", { restants: facteurs(qui.id).codes });
     } else {
       erreur = type === "totp" ? "Code incorrect ou déjà utilisé : attends le suivant." : "Code de secours incorrect ou déjà utilisé.";
-      (await import("../../lib/journal-auth.mjs")).noter(type === "totp" ? "mfa" : "secours", { compteId: qui.id, ip: Astro.request.headers.get("cf-connecting-ip") });
+      (await import("../../lib/journal-auth.mjs")).noter(type === "totp" ? "mfa" : "secours", { compteId: qui.id, ip: ipDe(Astro.request, Astro.clientAddress) });
     }
   } else if (compte && action === "verrouiller") { reverrouiller(Astro.cookies); message = "Modifications verrouillées."; }
   else if (compte && confirmationRequise(Astro.cookies, qui.id)) erreur = "Confirme d'abord ton identité (passkey ou code), en haut de la page.";
@@ -57,7 +57,7 @@ if (Astro.request.method === "POST") {
       message = "Appli d'authentification activée.";
       await alerteSecurite(qui.id, "totp_on");
       if (!avant.mfa) codes = nouveauxCodesSecours(qui.id);
-      if (config) terminerEtape(Astro.cookies, qui.id);
+      if (config) terminerEtape(Astro.cookies, qui.id, ipDe(Astro.request, Astro.clientAddress));
     }
   } else if (config) erreur = "Configure d'abord un second facteur.";
   else if (action === "totp-desactiver") {

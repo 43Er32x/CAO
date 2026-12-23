@@ -6,18 +6,19 @@
 import type { APIRoute } from "astro";
 import { db } from "../../../../lib/db.mjs";
 import { FOURNISSEURS, terminer } from "../../../../lib/sso.mjs";
-import { compteCourant, ouvrirSession, fermerEtape, retourSur, facteurs, apresMotDePasse, marquerEmailVerifie, reinitialiserAcces } from "../../../../lib/auth.mjs";
+import { compteCourant, ouvrirSession, fermerEtape, retourSur, facteurs, apresMotDePasse, marquerEmailVerifie, reinitialiserAcces, ipDe } from "../../../../lib/auth.mjs";
 import { alerteSecurite } from "../../../../lib/notifs-securite.mjs";
 export const prerender = false;
 
 /** Ouvre la session, ou passe par le second facteur si le compte en a un (passkey, appli) */
-const entrer = (cookies: any, compteId: number, retour: string) => {
+const entrer = (cookies: any, compteId: number, retour: string, ip: string) => {
   fermerEtape(cookies);
   if (facteurs(compteId).mfa) return apresMotDePasse(cookies, compteId, retour);
-  ouvrirSession(cookies, compteId);
+  ouvrirSession(cookies, compteId, ip);
   return retour;
 };
-const traiter: APIRoute = async ({ params, request, url, cookies, redirect }) => {
+const traiter: APIRoute = async ({ params, request, url, cookies, redirect, clientAddress }) => {
+  const ip = ipDe(request, clientAddress);
   const cle = String(params.fournisseur);
   if (!(FOURNISSEURS as any)[cle]) return redirect("/compte?sso=indisponible", 303);
   const champs = request.method === "POST" ? await request.formData() : url.searchParams;
@@ -37,7 +38,7 @@ const traiter: APIRoute = async ({ params, request, url, cookies, redirect }) =>
     }
     return redirect(`/compte/securite?sso=lie&f=${cle}`, 303);
   }
-  if (identite) return redirect(entrer(cookies, identite.compte_id, retourSur(p.retour)), 303);
+  if (identite) return redirect(entrer(cookies, identite.compte_id, retourSur(p.retour), ip), 303);
   if (!p.email) return redirect("/compte?sso=sansemail", 303);
   const existant = db.prepare("SELECT id, email_verifie FROM comptes WHERE email = ?").get(p.email) as any;
   if (existant) {
@@ -48,12 +49,12 @@ const traiter: APIRoute = async ({ params, request, url, cookies, redirect }) =>
     db.prepare("INSERT INTO identites (fournisseur, sujet, compte_id, email) VALUES (?, ?, ?, ?)").run(cle, p.sujet, existant.id, p.email);
     marquerEmailVerifie(existant.id);
     await alerteSecurite(existant.id, "sso_lie", { fournisseur: cle, email: p.email });
-    return redirect(entrer(cookies, existant.id, retourSur(p.retour)), 303);
+    return redirect(entrer(cookies, existant.id, retourSur(p.retour), ip), 303);
   }
   const r = db.prepare("INSERT INTO comptes (email, prenom, hash, email_verifie) VALUES (?, '', '', ?)").run(p.email, p.emailVerifie ? 1 : 0);
   const id = Number(r.lastInsertRowid);
   db.prepare("INSERT INTO identites (fournisseur, sujet, compte_id, email) VALUES (?, ?, ?, ?)").run(cle, p.sujet, id, p.email);
-  fermerEtape(cookies); ouvrirSession(cookies, id);
+  fermerEtape(cookies); ouvrirSession(cookies, id, ip);
   const retour = retourSur(p.retour);
   return redirect(retour === "/compte/nageurs" ? "/compte/nageurs?bienvenue=1" : retour, 303);
 };

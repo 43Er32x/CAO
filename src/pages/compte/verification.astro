@@ -28,7 +28,7 @@ if (Astro.request.method === "POST") {
     return Astro.redirect("/compte/confirmation", 303);
   }
   else if (type === "totp" ? verifierTotp(etape.compte_id, code) : utiliserCodeSecours(etape.compte_id, code)) {
-    terminerEtape(Astro.cookies, etape.compte_id);
+    terminerEtape(Astro.cookies, etape.compte_id, ipDe(Astro.request, Astro.clientAddress));
     if (type === "secours") await alerteSecurite(etape.compte_id, "code_utilise", { restants: facteurs(etape.compte_id).codes });
     return Astro.redirect(type === "secours" ? "/compte/securite?secours=1" : retourSur(etape.retour), 303);
   } else {

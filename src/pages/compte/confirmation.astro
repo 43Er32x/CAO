@@ -2,7 +2,7 @@
 /** Code de secours utilisé : confirmation par un code à 6 chiffres envoyé à l'adresse e-mail du compte. */
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
-import { etapeCourante, fermerEtape, ouvrirSession, deverrouiller, verifierCodeMail, etapeMail, facteurs, origineValide, tropDEssais, compteCourant } from "../../lib/auth.mjs";
+import { etapeCourante, fermerEtape, ouvrirSession, deverrouiller, verifierCodeMail, etapeMail, facteurs, origineValide, tropDEssais, ipDe, compteCourant } from "../../lib/auth.mjs";
 import { envoyerMail } from "../../lib/mail.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 
@@ -24,12 +24,12 @@ if (Astro.request.method === "POST") {
   } else if (tropDEssais(`mail-code:${etape.compte_id}`, 8)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
   else if (verifierCodeMail(Astro.cookies, f.get("code"))) {
     fermerEtape(Astro.cookies);
-    ouvrirSession(Astro.cookies, etape.compte_id);
+    ouvrirSession(Astro.cookies, etape.compte_id, ipDe(Astro.request, Astro.clientAddress));
     await alerteSecurite(etape.compte_id, "code_utilise", { restants: facteurs(etape.compte_id).codes });
     return Astro.redirect("/compte/securite?secours=1", 303);
   } else {
     erreur = etapeCourante(Astro.cookies) ? "Code incorrect." : "Trop d'erreurs : recommence la connexion avec un autre code de secours.";
-    (await import("../../lib/journal-auth.mjs")).noter("mail", { compteId: etape.compte_id, ip: Astro.request.headers.get("cf-connecting-ip") });
+    (await import("../../lib/journal-auth.mjs")).noter("mail", { compteId: etape.compte_id, ip: ipDe(Astro.request, Astro.clientAddress) });
   }
 }
 function texteMail(code: string) {
