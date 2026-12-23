@@ -16,12 +16,12 @@ const md = (d) => d.toISOString().slice(5, 10);
 const decale = (d, j) => new Date(d.getTime() + j * 86400000);
 
 export const FETES = {
-  noel: { nom: "Noël", emoji: "🎄", accent: "#ff3b4a", particules: ["❄", "❅", "❆"], sens: "tombe", message: "Joyeux Noël à tous les nageurs ! 🎄", periode: () => ["12-01", "12-26"] },
-  "nouvel-an": { nom: "Nouvel an", emoji: "🎆", accent: "#ffd23f", particules: ["✨", "🎉", "🎊", "⭐"], sens: "tombe", message: "Bonne année ! Que la saison soit pleine de records 🎆", periode: () => ["12-27", "01-07"] },
-  "saint-valentin": { nom: "Saint-Valentin", emoji: "💘", accent: "#ff5fa2", particules: ["💘", "💖", "❤️"], sens: "monte", message: "Joyeuse Saint-Valentin 💘", periode: () => ["02-12", "02-14"] },
-  paques: { nom: "Pâques", emoji: "🐣", accent: "#ffb3e6", particules: ["🥚", "🐣", "🌷"], sens: "tombe", message: "Joyeuses Pâques ! 🐣", periode: (an) => { const p = paques(an); return [md(decale(p, -3)), md(decale(p, 1))]; } },
-  ete: { nom: "Été", emoji: "☀️", accent: "#00e0ff", particules: ["🫧", "🫧", "☀️"], sens: "monte", message: "Bel été ! Rendez-vous à la rentrée 🌊", periode: () => ["07-01", "08-31"] },
-  halloween: { nom: "Halloween", emoji: "🎃", accent: "#ff8a00", particules: ["🦇", "🎃", "👻", "🕸"], sens: "tombe", message: "Joyeux Halloween 🎃 Attention aux requins-zombies dans le grand bain…", periode: () => ["10-25", "11-01"] },
+  noel: { nom: "Noël", emoji: "🎄", accent: "#ff3b4a", particules: ["❄", "❅", "❆"], sens: "tombe", message: "Joyeux Noël à tous les nageurs et à leurs familles !", periode: () => ["12-01", "12-26"] },
+  "nouvel-an": { nom: "Nouvel an", emoji: "🎆", accent: "#ffd23f", particules: ["✨", "🎉", "🎊", "⭐"], sens: "tombe", message: "Bonne année ! Que la saison soit pleine de records.", periode: () => ["12-27", "01-07"] },
+  "saint-valentin": { nom: "Saint-Valentin", emoji: "💘", accent: "#ff5fa2", particules: ["💘", "💖", "❤️"], sens: "monte", message: "Joyeuse Saint-Valentin !", periode: () => ["02-12", "02-14"] },
+  paques: { nom: "Pâques", emoji: "🐣", accent: "#ffb3e6", particules: ["🥚", "🐣", "🌷"], sens: "tombe", message: "Joyeuses Pâques !", periode: (an) => { const p = paques(an); return [md(decale(p, -3)), md(decale(p, 1))]; } },
+  ete: { nom: "Été", emoji: "☀️", accent: "#00e0ff", particules: ["🫧", "🫧", "☀️"], sens: "monte", message: "Bel été ! Rendez-vous à la rentrée.", periode: () => ["07-01", "08-31"] },
+  halloween: { nom: "Halloween", emoji: "🎃", accent: "#ff8a00", particules: ["🦇", "🎃", "👻", "🕸"], sens: "tombe", message: "Joyeux Halloween ! Attention aux requins-zombies dans le grand bain…", periode: () => ["10-25", "11-01"] },
 };
 
 const REGLAGE_DEFAUT = { mode: "auto", theme: null, fin: null, message: "", animations: true };

@@ -28,6 +28,8 @@ const NAV_PIED = [...NAV.slice(0, 5), { href: "/actualites", libelle: t("Actus",
 // Thème festif (Noël, Halloween…) réglé dans la console ; ?fete=xxx pour un aperçu ; pas dans la console
 const fete = nu ? null : (feteActive(Astro.url.searchParams.get("fete")) as any);
 const flocons = fete?.animations ? particules(fete) : [];
+// Clé de la fenêtre « une seule fois » : thème + année + message (un nouveau message la réaffiche)
+const feteCle = fete ? "cao-fete-" + fete.id + "-" + new Date().getFullYear() + "-" + [...String(fete.message)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36) : "";
 const recherche = Astro.url.search;
 const lienFR = new URL(chemin + recherche, Astro.site).href;
 const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
@@ -114,13 +116,19 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       </div>
     ) : null}
     {flocons.length ? <script is:inline>try { if (localStorage.getItem("cao-fete-anim") === "0") document.documentElement.classList.add("fete-calme"); } catch {}</script> : null}
-    <header class="entete" data-entete hidden={nu ? true : undefined}>
-      {fete ? (
-        <div class="fete-bandeau" data-fete-bandeau>
-          <span>{fete.emoji} {fete.message}</span>
-          {flocons.length ? <button type="button" class="fete-bandeau__anim" data-fete-anim aria-pressed="true" title={t("Animations du thème", "Theme animations")}>{t("Animations", "Animations")}</button> : null}
+    {fete ? (
+      <dialog class="fete-pop" data-fete-pop data-cle={feteCle} data-apercu={fete.source === "apercu" ? "1" : undefined}>
+        <div class="fete-pop__boite">
+          <span class="fete-pop__emoji" aria-hidden="true">{fete.emoji}</span>
+          <p class="fete-pop__msg">{fete.message}</p>
+          <div class="fete-pop__act">
+            <button type="button" class="bouton bouton--soleil" data-fete-ok>{t("Merci !", "Thanks!")}</button>
+            {flocons.length ? <button type="button" class="fete-pop__anim" data-fete-anim aria-pressed="true">{t("Couper les animations", "Turn off animations")}</button> : null}
+          </div>
         </div>
-      ) : null}
+      </dialog>
+    ) : null}
+    <header class="entete" data-entete hidden={nu ? true : undefined}>
       <div class="avertissement"><span class="avert-long">{t("Proposition de refonte 2027, non officielle", "Unofficial 2027 redesign proposal")}</span><span class="avert-court">{t("Refonte 2027 non officielle", "Unofficial 2027 redesign")}</span> · <a href={CLUB.siteOfficiel}>{t("site actuel du club", "current club website")}</a></div>
       <div class="conteneur entete__barre">
         <a href="/" class="marque" aria-label={t("Accueil CA Orsay Natation", "CA Orsay Natation home")}>
@@ -164,9 +172,25 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       const entete = document.querySelector<HTMLElement>("[data-entete]")!;
       const maj = () => entete.classList.toggle("entete--defile", scrollY > 40);
       // Hauteur réelle de l'en-tête fixe (bandeau compris) : les barres collantes des pages se placent juste dessous
-      const hauteur = () => document.documentElement.style.setProperty("--hauteur-nav", `${entete.offsetHeight}px`);
+      const hauteur = () => { if (!entete.classList.contains("entete--cache")) document.documentElement.style.setProperty("--hauteur-nav", `${entete.offsetHeight}px`); };
       hauteur(); new ResizeObserver(hauteur).observe(entete);
       maj(); addEventListener("scroll", maj, { passive: true });
+      // Téléphone : en descendant, l'en-tête disparaît pour laisser la place au contenu ; il revient en remontant ou en haut de page
+      const mobile = matchMedia("(max-width: 900px)");
+      let dernierY = scrollY, cache = false;
+      const cacher = (oui: boolean) => {
+        if (oui === cache) return; cache = oui;
+        entete.classList.toggle("entete--cache", oui);
+        document.documentElement.style.setProperty("--hauteur-nav", oui ? "0px" : `${entete.offsetHeight}px`);
+      };
+      addEventListener("scroll", () => {
+        const y = scrollY, dy = y - dernierY;
+        if (!mobile.matches || entete.querySelector('[aria-expanded="true"]')) { cacher(false); dernierY = y; return; }
+        if (y < 80) cacher(false);
+        else if (dy > 6) cacher(true);
+        else if (dy < -12) cacher(false);
+        if (Math.abs(dy) > 6) dernierY = y;
+      }, { passive: true });
       // Notifications : le service worker peut demander d'ouvrir un lien (clic sur une notification, appli déjà ouverte)
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.type === "cao-ouvrir" && typeof e.data.url === "string" && e.data.url.startsWith(location.origin)) { if (e.data.url.split("#")[0] === location.href.split("#")[0]) location.reload(); else location.href = e.data.url; } });
@@ -355,13 +379,23 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       .tirer.charge span { animation: tourne .7s linear infinite; display: block; }
       @keyframes tourne { to { transform: rotate(360deg); } }
     </style>
-    {flocons.length ? (
+    {fete ? (
       <script is:inline>
         (function () {
-          var b = document.querySelector("[data-fete-anim]"); if (!b) return;
-          var maj = function () { var calme = document.documentElement.classList.contains("fete-calme"); b.setAttribute("aria-pressed", calme ? "false" : "true"); };
-          b.addEventListener("click", function () { var calme = document.documentElement.classList.toggle("fete-calme"); try { localStorage.setItem("cao-fete-anim", calme ? "0" : "1"); } catch (e) {} maj(); });
-          maj();
+          var d = document.querySelector("[data-fete-pop]"); if (!d || !d.showModal) return;
+          var cle = d.getAttribute("data-cle"), apercu = d.hasAttribute("data-apercu");
+          var vu = false; try { vu = !!localStorage.getItem(cle); } catch (e) {}
+          var fermer = function () { try { if (!apercu) localStorage.setItem(cle, "1"); } catch (e) {} d.close(); };
+          d.querySelector("[data-fete-ok]").addEventListener("click", fermer);
+          d.addEventListener("cancel", function () { try { if (!apercu) localStorage.setItem(cle, "1"); } catch (e) {} });
+          d.addEventListener("click", function (e) { if (e.target === d) fermer(); });
+          var b = d.querySelector("[data-fete-anim]");
+          if (b) {
+            var lib = function () { var calme = document.documentElement.classList.contains("fete-calme"); b.textContent = calme ? (document.documentElement.lang === "en" ? "Turn animations back on" : "Remettre les animations") : (document.documentElement.lang === "en" ? "Turn off animations" : "Couper les animations"); b.setAttribute("aria-pressed", calme ? "false" : "true"); };
+            b.addEventListener("click", function () { var calme = document.documentElement.classList.toggle("fete-calme"); try { localStorage.setItem("cao-fete-anim", calme ? "0" : "1"); } catch (e) {} lib(); });
+            lib();
+          }
+          if (!vu || apercu) setTimeout(function () { if (!document.querySelector("dialog[open]")) d.showModal(); }, 900);
         })();
       </script>
     ) : null}
@@ -370,10 +404,16 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
 
 <style is:global>
   /* ——— Thèmes festifs ——— */
-  .fete-bandeau { display: flex; justify-content: center; align-items: center; gap: .8rem; padding: .35rem 1rem; font-size: .8rem; font-weight: 700; color: #fff;
-    background: linear-gradient(90deg, color-mix(in srgb, var(--fete) 55%, #020a1c), color-mix(in srgb, var(--fete) 25%, #020a1c), color-mix(in srgb, var(--fete) 55%, #020a1c)); text-align: center; }
-  .fete-bandeau__anim { font: inherit; font-size: .7rem; font-weight: 700; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.35); border-radius: 99px; padding: .1rem .55rem; cursor: pointer; white-space: nowrap; }
-  .fete-bandeau__anim[aria-pressed="false"] { opacity: .6; text-decoration: line-through; }
+  .fete-pop { border: 0; padding: 0; background: transparent; color: var(--texte, #fff); max-width: min(92vw, 26rem); }
+  .fete-pop::backdrop { background: rgba(2, 10, 28, .6); backdrop-filter: blur(4px); }
+  .fete-pop[open] { animation: fete-pop .45s cubic-bezier(.2, 1.4, .4, 1); }
+  .fete-pop__boite { display: grid; justify-items: center; gap: .9rem; text-align: center; padding: 1.8rem 1.6rem 1.5rem; background: #0b1426; border: 1px solid color-mix(in srgb, var(--fete) 60%, transparent); border-top: 5px solid var(--fete); box-shadow: 0 30px 80px -20px color-mix(in srgb, var(--fete) 45%, transparent); }
+  .fete-pop__emoji { font-size: 3.6rem; line-height: 1; animation: fete-balance 2.4s ease-in-out infinite; }
+  .fete-pop__msg { margin: 0; font-size: 1.15rem; font-weight: 700; line-height: 1.45; }
+  .fete-pop__act { display: grid; gap: .5rem; justify-items: center; }
+  .fete-pop__anim { font: inherit; font-size: .8rem; color: var(--doux, #9fb0c8); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+  @keyframes fete-pop { from { transform: scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes fete-balance { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
   .marque__logo { position: relative; }
   .marque__fete { position: absolute; top: -.55rem; right: -.6rem; font-size: 1.05rem; line-height: 1; transform: rotate(14deg); filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); pointer-events: none; }
   [data-fete] ::selection { background: var(--fete); color: #06080c; }
@@ -383,6 +423,11 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
   @keyframes fete-tombe { from { transform: translate3d(0, 0, 0) rotate(0); } 50% { transform: translate3d(2.5rem, 55vh, 0) rotate(180deg); } to { transform: translate3d(-1rem, 110vh, 0) rotate(360deg); } }
   @keyframes fete-monte { from { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(-2rem, -55vh, 0); } to { transform: translate3d(1rem, -110vh, 0); opacity: 0; } }
   .fete-calme .fete-particules { display: none; }
-  @media (prefers-reduced-motion: reduce) { .fete-particules { display: none; } .fete-bandeau__anim { display: none; } }
-  @media (max-width: 600px) { .fete-bandeau { font-size: .74rem; padding: .3rem .7rem; } .fete-particules span:nth-child(n+9) { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .fete-particules { display: none; } .fete-pop__anim { display: none; } .fete-pop[open], .fete-pop__emoji { animation: none; } }
+  @media (max-width: 600px) { .fete-particules span:nth-child(n+9) { display: none; } }
+  /* Téléphone : l'en-tête (logo) s'efface quand on descend dans la page, revient quand on remonte */
+  @media (max-width: 900px) {
+    .entete { transition: transform .3s ease, background .4s, box-shadow .4s, color .4s; }
+    .entete.entete--cache { transform: translateY(-100%); box-shadow: none; }
+  }
 </style>

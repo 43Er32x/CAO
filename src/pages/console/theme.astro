@@ -33,7 +33,7 @@ const nomCal = calendrier ? " (aujourd'hui : " + FETES[calendrier].nom + ")" : "
   <section class="section">
     <div class="conteneur">
       <h1>Thème du site.</h1>
-      <p class="intro">Un décor de fête pour tous les visiteurs : bandeau avec un message, petit emoji sur le logo et une animation discrète (que chacun peut couper ; désactivée pour ceux qui limitent les animations sur leur appareil).</p>
+      <p class="intro">Un décor de fête pour tous les visiteurs : une fenêtre de vœux affichée une seule fois par visiteur, un petit emoji sur le logo et une animation discrète (que chacun peut couper ; désactivée pour ceux qui limitent les animations sur leur appareil).</p>
       {info ? <p class="msg ok" role="status">{info}</p> : null}
       {erreur ? <p class="msg ko" role="alert">{erreur}</p> : null}
       <div class="etat" style={actif ? STYLES[actif.id] : undefined}>
@@ -71,7 +71,7 @@ const nomCal = calendrier ? " (aujourd'hui : " + FETES[calendrier].nom + ")" : "
           <label class="ch">Jusqu'au <small>(vide = jusqu'à nouvel ordre)</small><input type="date" name="fin" min={demain} value={r.fin ?? ""} /></label>
         </fieldset>
 
-        <label class="ch">Message du bandeau <small>(facultatif ; sinon le message du thème)</small><input name="message" maxlength="160" value={r.message} placeholder="Ex. : Joyeux Noël ! Reprise des entraînements le lundi 5 janvier." /></label>
+        <label class="ch">Message de la fenêtre <small>(facultatif ; sinon le message du thème. Un nouveau message s'affiche à nouveau à tout le monde)</small><input name="message" maxlength="160" value={r.message} placeholder="Ex. : Joyeux Noël ! Reprise des entraînements le lundi 5 janvier." /></label>
         <label class="case"><input type="checkbox" name="animations" value="1" checked={r.animations} /> Animation (flocons, chauves-souris, bulles…)</label>
         <button class="bouton bouton--soleil" type="submit">Enregistrer</button>
       </form>
