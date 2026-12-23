@@ -3,6 +3,7 @@
  * (push sur ses appareils abonnés au thème, et toujours visible dans son centre de notifications).
  */
 import { db } from "./db.mjs";
+import "./inscriptions.mjs"; // crée les tables avant les requêtes ci-dessous (base neuve)
 import { envoyer } from "./notifs.mjs";
 
 // Place réservée 7 jours quand l'inscription passe « à payer » ; sans paiement, annulation automatique

@@ -4,6 +4,7 @@
  * - « Boutique du club » (au choix) : nouvel article, article de retour en stock.
  */
 import { db } from "./db.mjs";
+import "./boutique.mjs"; // crée les tables (base neuve)
 import { envoyer } from "./notifs.mjs";
 // Chargé aussi par le script de nuit (node seul, sans .ts) : infos de permanence recopiées de src/data/club.ts
 const CLUB = { permanence: "lundi et vendredi, 18 h – 20 h (hors vacances scolaires)", permanenceLieu: "local du CAO, 1er étage de la piscine d'Orsay" };

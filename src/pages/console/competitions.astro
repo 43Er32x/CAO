@@ -5,7 +5,7 @@ import Console from "../../layouts/Console.astro";
 import { compteCourant, estAdmin, origineValide, tropDEssais } from "../../lib/auth.mjs";
 import { estEntraineur } from "../../lib/liaisons.mjs";
 import { groupesJoignables, nageursJoignables } from "../../lib/messagerie.mjs";
-import { competsAVenir, competsPassees, compet, convocationsDe, enregistrerCompet, majConvoques, envoyerConvocations, annulerCompet, supprimerCompet, peutModifier, STATUTS } from "../../lib/convocations.mjs";
+import { competsAVenir, competsPassees, compet, convocationsPour, enregistrerCompet, majConvoques, envoyerConvocations, annulerCompet, supprimerCompet, peutModifier, STATUTS } from "../../lib/convocations.mjs";
 
 const compte = compteCourant(Astro.cookies) as any;
 if (!compte) return Astro.redirect("/compte?retour=/console/competitions");
@@ -40,7 +40,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
 const c = id ? (compet(id) as any) : null;
 let modifiable = false;
 if (c) { try { peutModifier(compte, c.id); modifiable = true; } catch {} }
-const convs = c ? (convocationsDe(c.id) as any[]) : [];
+const convs = c ? (convocationsPour(compte, c.id) as any[]) : [];
 const dejaConv = new Map(convs.map((v) => [v.iuf, v]));
 const groupes = groupesJoignables(compte) as any[];
 const nageurs = nageursJoignables(compte) as any[];

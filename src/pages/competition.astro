@@ -3,6 +3,7 @@ export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
 import { db } from "../lib/db.mjs";
+import "../lib/relais.mjs"; // crée les tables des relais (base neuve)
 import { saisonCourante } from "../lib/nageur";
 import { langueDe, traducteur, localeDe } from "../lib/i18n";
 const langue = langueDe(Astro);
