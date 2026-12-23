@@ -14,7 +14,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const t = (k: string) => String(f.get(k) ?? "").trim();
   const theme = t("theme") in THEMES && !["suivis", "admin", "commandes"].includes(t("theme")) ? t("theme") : "club";
-  const lien = t("lien").startsWith("/") ? t("lien") : "/actualites";
+  const lien = /^\/(?!\/|\\)/.test(t("lien")) ? t("lien") : "/actualites";
   if (!t("titre")) erreur = "Le titre est obligatoire.";
   else {
     try {

@@ -96,7 +96,6 @@ export async function envoyerConvocations(compte, competId, { relance = false } 
 const iufsGeres = (compteId) => [...new Set([
   ...db.prepare("SELECT iuf FROM liaisons WHERE compte_id = ? AND statut = 'valide'").all(compteId).map((r) => r.iuf),
   ...db.prepare("SELECT 'm' || id iuf FROM membres WHERE compte_id = ?").all(compteId).map((r) => r.iuf),
-  ...db.prepare("SELECT g.iuf FROM groupes_saison_membres g JOIN membres mb ON mb.id = g.membre_id WHERE mb.compte_id = ?").all(compteId).map((r) => r.iuf),
 ])];
 /** Convocations envoyées aux nageurs du compte (à venir), avec la compétition */
 export function agendaDuCompte(compteId, { passees = false } = {}) {

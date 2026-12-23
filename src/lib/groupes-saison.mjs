@@ -57,8 +57,16 @@ export function synchroniserInscriptions(saison) {
   const deplaceMain = db.prepare("SELECT 1 FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id WHERE g.saison = ? AND (m.iuf = ? OR m.membre_id = ?) AND m.source = 'manuel'");
   const nbInsc = new Map(); for (const l of lignes) nbInsc.set(l.membre_id, (nbInsc.get(l.membre_id) ?? 0) + 1);
   const ajouter = db.prepare("INSERT OR IGNORE INTO groupes_saison_membres (groupe_id, iuf, membre_id, source) VALUES (?, ?, ?, 'inscription')");
+  // Fiche FFN reprise seulement si le compte qui inscrit y est lié (liaison validée par le club) : une licence saisie ou un
+  // homonyme ne suffit pas, sinon n'importe qui recevrait les convocations et messages d'un autre nageur. Sinon : clé m<id>.
+  const lieAuCompte = db.prepare("SELECT 1 FROM liaisons l JOIN membres m ON m.compte_id = l.compte_id WHERE m.id = ? AND l.iuf = ? AND l.statut = 'valide'");
+  const cleDe = (l) => { const iuf = iufDuMembre(l); return iuf && lieAuCompte.get(l.membre_id, iuf) ? iuf : `m${l.membre_id}`; };
+  // Lignes déjà créées avec une fiche non liée au compte : ramenées à la clé du membre
+  for (const r of db.prepare(`SELECT m.groupe_id, m.iuf, m.membre_id FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id
+    WHERE g.saison = ? AND m.source = 'inscription' AND m.membre_id IS NOT NULL AND m.iuf NOT LIKE 'm%'`).all(saison))
+    if (!lieAuCompte.get(r.membre_id, r.iuf)) db.prepare("UPDATE OR REPLACE groupes_saison_membres SET iuf = ? WHERE groupe_id = ? AND iuf = ?").run(`m${r.membre_id}`, r.groupe_id, r.iuf);
   for (const l of lignes) {
-    const cle = iufDuMembre(l) ?? `m${l.membre_id}`;
+    const cle = cleDe(l);
     if (dansGroupe.get(groupeDe.get(l.groupe_id), cle, l.membre_id)) continue;
     if (nbInsc.get(l.membre_id) === 1 && deplaceMain.get(saison, cle, l.membre_id)) continue;
     places += ajouter.run(groupeDe.get(l.groupe_id), cle, l.membre_id).changes;

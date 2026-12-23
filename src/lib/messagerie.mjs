@@ -56,9 +56,8 @@ export function nomNageur(iuf) {
 export function comptesDuNageur(iuf) {
   const m = /^m(\d+)$/.exec(iuf);
   const rows = m ? db.prepare("SELECT compte_id FROM membres WHERE id = ?").all(Number(m[1]))
-    : db.prepare(`SELECT compte_id FROM liaisons WHERE iuf = ? AND statut = 'valide'
-      UNION SELECT mb.compte_id FROM groupes_saison_membres g JOIN membres mb ON mb.id = g.membre_id WHERE g.iuf = ?
-      UNION SELECT compte_id FROM membres WHERE licence = ?`).all(iuf, iuf, iuf);
+    // Fiche FFN : uniquement les comptes dont la liaison a été validée par le club (une licence saisie ou une inscription ne suffit pas)
+    : db.prepare(`SELECT compte_id FROM liaisons WHERE iuf = ? AND statut = 'valide'`).all(iuf);
   return [...new Set(rows.map((r) => r.compte_id).filter(Boolean))];
 }
 
@@ -139,8 +138,6 @@ export const marquerLuCoach = (filId) => db.prepare("UPDATE coach_msgs SET lu_le
 // ——— Côté famille (Mon espace) ———
 const iufsDuCompte = (compteId) => [...new Set([
   ...db.prepare("SELECT iuf FROM liaisons WHERE compte_id = ? AND statut = 'valide'").all(compteId).map((r) => r.iuf),
-  ...db.prepare("SELECT g.iuf FROM groupes_saison_membres g JOIN membres mb ON mb.id = g.membre_id WHERE mb.compte_id = ?").all(compteId).map((r) => r.iuf),
-  ...db.prepare("SELECT licence iuf FROM membres WHERE compte_id = ? AND licence IS NOT NULL AND licence <> ''").all(compteId).map((r) => r.iuf),
   ...db.prepare("SELECT 'm' || id iuf FROM membres WHERE compte_id = ?").all(compteId).map((r) => r.iuf),
 ])];
 export function filsDeFamille(compteId) {

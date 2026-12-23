@@ -16,8 +16,10 @@ const prefixer = (url: string) => (NE_PAS_PREFIXER.test(url) || url.startsWith("
 export const onRequest = defineMiddleware(async (ctx, next) => {
   const p = ctx.url.pathname;
   const enAnglais = /^\/en(?:\/|$)/.test(p);
-  // Console : un responsable ou un entraîneur doit avoir une passkey ou une appli d'authentification (pas seulement Google)
-  if (/^\/console(?:\/|$)/.test(p) && !ctx.isPrerendered) {
+  // Console : un responsable ou un entraîneur doit avoir une passkey ou une appli d'authentification (pas seulement Google).
+  // Testé sur le chemin sans préfixe /en : la réécriture anglaise ne repasse pas par ce middleware.
+  const chemin = p.replace(/^\/en(?=\/|$)/i, "") || "/";
+  if (/^\/console(?:\/|$)/i.test(chemin) && !ctx.isPrerendered) {
     const compte = compteCourant(ctx.cookies) as any;
     if (compte && roleConsole(compte) && !facteurs(compte.id).mfa) return ctx.redirect(`/compte/securite?console=1`, 302);
   }

@@ -105,7 +105,10 @@ export function traiter(id, statut, admin, validateurId = null) {
     if (l && db.prepare("SELECT 1 FROM liaisons WHERE statut = 'valide' AND id <> ? AND (compte_id = ? OR iuf = ?)").get(id, l.compte_id, l.iuf))
       throw new Error("Impossible de valider : ce compte est déjà lié à une autre fiche, ou cette fiche à un autre compte.");
   }
-  return db.prepare("UPDATE liaisons SET statut = ?, traite_le = datetime('now'), traite_par = ? WHERE id = ?").run(statut, admin, id).changes;
+  // Seules les demandes en attente se traitent ici (révoquer une liaison validée reste réservé aux responsables)
+  const n = db.prepare("UPDATE liaisons SET statut = ?, traite_le = datetime('now'), traite_par = ? WHERE id = ? AND statut = 'attente'").run(statut, admin, id).changes;
+  if (!n) throw new Error("Cette demande a déjà été traitée.");
+  return n;
 }
 
 /* ——— Pré-approbation par import CSV (e-mail, IUF) : liaison validée sans passer par un entraîneur ——— */

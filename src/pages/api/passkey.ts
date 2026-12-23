@@ -51,6 +51,8 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
       case "options-ajout": {
         const qui = compte ?? (etape?.nature === "config" ? { id: etape.compte_id, email: etape.email, prenom: etape.prenom } : null);
         if (!qui) return json({ erreur: "Connecte-toi d'abord." }, 401);
+        // Étape « config » : seulement tant que le compte n'a aucun second facteur
+        if (!compte && facteurs(qui.id).mfa) return json({ erreur: "Ce compte a déjà un second facteur : reconnecte-toi." }, 403);
         if (compte && confirmationRequise(cookies, compte.id)) return json({ erreur: "Confirme d'abord ton identité (en haut de la page Sécurité)." }, 403);
         const o = await optionsAjout(qui);
         poserDefi(cookies, { type: "ajout", defi: o.challenge, compte: qui.id });
@@ -60,6 +62,7 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
         const d = prendreDefi(cookies);
         const qui = compte?.id ?? (etape?.nature === "config" ? etape.compte_id : null);
         if (d?.type !== "ajout" || !qui || d.compte !== qui) return json({ erreur: "La demande a expiré. Réessaie." }, 400);
+        if (!compte && facteurs(qui).mfa) return json({ erreur: "Ce compte a déjà un second facteur : reconnecte-toi." }, 403);
         if (compte && confirmationRequise(cookies, compte.id)) return json({ erreur: "Confirme d'abord ton identité (en haut de la page Sécurité)." }, 403);
         const premier = !facteurs(qui).mfa;
         await verifierAjout(qui, b.reponse, d.defi, b.nom);
