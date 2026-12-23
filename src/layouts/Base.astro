@@ -2,6 +2,7 @@
 import LabelFFN from "../components/LabelFFN.astro";
 import Infobulle from "../components/Infobulle.astro";
 import AppliMobile from "../components/AppliMobile.astro";
+import Bienvenue from "../components/Bienvenue.astro";
 import "../styles/global.css";
 import { CLUB } from "../data/club";
 import { langueDe, traducteur } from "../lib/i18n";
@@ -170,7 +171,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
         </div>
       </div>
       <p class="pied__mot" aria-hidden="true">CAO NATATION</p>
-      <p class="conteneur pied__mentions">{t("Maquette de refonte proposée pour 2027 · Contenus repris du site officiel du club · N'engage pas le CA Orsay Natation.", "Redesign mock-up proposed for 2027 · Content taken from the club's official website · Not endorsed by CA Orsay Natation.")}<span class="pied__legal"><a href="/mentions-legales">{t("Mentions légales", "Legal notice")}</a><a href="/confidentialite">{t("Confidentialité", "Privacy")}</a><a href="/conditions">{t("Conditions générales", "Terms")}</a></span></p>
+      <p class="conteneur pied__mentions">{t("Maquette de refonte proposée pour 2027 · Contenus repris du site officiel du club · N'engage pas le CA Orsay Natation.", "Redesign mock-up proposed for 2027 · Content taken from the club's official website · Not endorsed by CA Orsay Natation.")}<span class="pied__legal"><a href="/mentions-legales">{t("Mentions légales", "Legal notice")}</a><a href="/confidentialite">{t("Confidentialité", "Privacy")}</a><a href="/conditions">{t("Conditions générales", "Terms")}</a><button type="button" class="pied__guide" data-guide-ouvrir>{t("Visite guidée", "Guided tour")}</button></span></p>
     </footer>
     <script>
       const entete = document.querySelector<HTMLElement>("[data-entete]")!;
@@ -406,10 +407,12 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
             document.documentElement.classList.add("fetes-off"); fermer();
           });
           if (document.documentElement.classList.contains("fetes-off") && !apercu) return;
-          if (!vu || apercu) setTimeout(function () { if (!document.querySelector("dialog[open]")) d.showModal(); }, 900);
+          var guideVu = true; try { guideVu = !!localStorage.getItem("cao-guide-v1"); } catch (e) {}
+          if ((!vu && guideVu) || apercu) setTimeout(function () { if (!document.querySelector("dialog[open]") && !document.documentElement.classList.contains("guide-actif")) d.showModal(); }, 900);
         })();
       </script>
     ) : null}
+  {nu ? null : <Bienvenue />}
 </body>
 </html>
 

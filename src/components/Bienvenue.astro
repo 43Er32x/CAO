@@ -1,0 +1,205 @@
+---
+/** Popup de bienvenue (première visite) + visite guidée pas à pas, passable à tout moment. Relançable depuis le pied de page (bouton [data-guide-ouvrir]) ou avec ?guide=1. */
+import { langueDe, traducteur } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const etapes = [
+  { cibles: ["#menu", ".appli-barre"], emoji: "🧭", titre: t("Le menu", "The menu"), texte: t("Tout le club en un clic : activités, inscriptions, histoire du club, nageurs et compétition. Sur téléphone, la barre en bas fonctionne comme une appli.", "The whole club in one click: activities, registration, club history, swimmers and competition. On a phone, the bottom bar works like an app.") },
+  { cibles: ["#menu a[href$='/nageurs']", ".appli-barre a[href$='/nageurs']"], emoji: "🏊", titre: t("Les nageurs et leurs temps", "Swimmers and their times"), texte: t("Chaque nageur du club a sa fiche : temps FFN mis à jour chaque matin, courbe de progression, records personnels et badges. Tu peux aussi comparer deux nageurs.", "Every club swimmer has a page: FFN times updated every morning, progress chart, personal bests and badges. You can also compare two swimmers.") },
+  { cibles: ["#menu a[href$='/competition']", ".appli-barre a[href$='/competition']"], emoji: "🏆", titre: t("La compétition", "Competition"), texte: t("Le calendrier des compétitions, les résultats du club et les records du CAO, bassin 25 m et 50 m.", "Meet calendar, club results and CAO records, 25 m and 50 m pools.") },
+  { cibles: ["#menu a[href$='/inscriptions']"], emoji: "📝", titre: t("S'inscrire en ligne", "Register online"), texte: t("L'inscription se fait entièrement en ligne : choix du créneau, documents, paiement. Plus de dossier papier.", "Registration is fully online: pick a slot, upload documents, pay. No more paper forms.") },
+  { cibles: [".nav__boutique", ".appli-barre__menu"], emoji: "🛍️", titre: t("La boutique du club", "The club shop"), texte: t("Bonnets, maillots, tenues aux couleurs du CAO : tu commandes en ligne et tu récupères ta commande au club.", "Caps, swimsuits and CAO kit: order online and pick it up at the club.") },
+  { cibles: ["[data-espace]", ".nav__compte"], emoji: "👤", titre: t("Ton espace", "Your space"), texte: t("Connecte-toi avec Google, Apple ou une passkey, puis relie la fiche de ton nageur : inscriptions, factures, messages et réglages au même endroit.", "Sign in with Google, Apple or a passkey, then link your swimmer: registrations, invoices, messages and settings in one place.") },
+  { cibles: ["#menu [data-cloche]", ".appli-barre [data-cloche]"], emoji: "🔔", titre: t("Les notifications", "Notifications"), texte: t("Nouveau résultat, nouveau record, message d'un entraîneur, convocation : tu es prévenu ici, et sur ton téléphone si tu actives les notifications.", "New result, new record, coach message, meet call-up: you're told here, and on your phone if you turn on notifications.") },
+  { nouveau: true, emoji: "🎯", titre: t("Objectifs personnels", "Personal goals"), texte: t("Sur sa fiche, le nageur (ou ses parents) se fixe un temps à battre. Une jauge montre ce qu'il reste à gagner, et une notification arrive quand l'objectif tombe en compétition.", "On their page, the swimmer (or their parents) sets a target time. A gauge shows how far there is to go, and a notification arrives when the goal is beaten at a meet.") },
+  { nouveau: true, emoji: "🏁", titre: t("Convocations aux compétitions", "Meet call-ups"), texte: t("Les entraîneurs convoquent les nageurs depuis la console. La famille répond « présent » ou « absent » en un clic, avec un petit mot, et reçoit un rappel la veille.", "Coaches call up swimmers from the console. The family answers “present” or “absent” in one click, with a note, and gets a reminder the day before.") },
+  { nouveau: true, emoji: "📅", titre: t("L'agenda du nageur", "The swimmer's calendar"), texte: t("Dans Mon espace → Agenda : toutes les compétitions du nageur et ses qualifications FFN. Abonne-toi depuis ton iPhone ou Google Agenda pour qu'elles s'ajoutent toutes seules.", "In My space → Calendar: all the swimmer's meets and FFN qualifications. Subscribe from your iPhone or Google Calendar so they appear automatically.") },
+  { nouveau: true, emoji: "💬", titre: t("Messages des entraîneurs", "Coach messages"), texte: t("Les entraîneurs écrivent à un nageur ou à tout un groupe, et tu réponds directement depuis Mon espace → Messages.", "Coaches write to one swimmer or a whole group, and you reply right from My space → Messages.") },
+  { nouveau: true, emoji: "🔐", titre: t("Un compte bien protégé", "A well-protected account"), texte: t("Passkey, application d'authentification et codes de secours : active la double authentification dans Mon espace → Sécurité.", "Passkey, authenticator app and backup codes: turn on two-step sign-in in My space → Security.") },
+  { nouveau: true, emoji: "🎄", titre: t("Le site se met aux couleurs des fêtes", "Holiday themes"), texte: t("Noël, Halloween, l'été… le site change de couleurs selon la saison. Tu n'aimes pas ? Désactive les thèmes dans Mon espace → Compte → Préférences.", "Christmas, Halloween, summer… the site changes colours with the seasons. Not your thing? Turn themes off in My space → Account → Preferences.") },
+  { fin: true, emoji: "🌊", titre: t("À toi de jouer !", "Over to you!"), texte: t("Tu peux revoir cette visite à tout moment avec le lien « Visite guidée » en bas de chaque page.", "You can replay this tour anytime with the “Guided tour” link at the bottom of every page.") },
+];
+const libelles = { suivant: t("Suivant", "Next"), precedent: t("Précédent", "Back"), passer: t("Passer la visite", "Skip the tour"), terminer: t("Terminer", "Finish"), nouveau: t("Nouveau", "New"), sur: t("sur", "of") };
+---
+<dialog class="guide-accueil" data-guide-accueil aria-labelledby="guide-titre">
+  <div class="guide-accueil__boite">
+    <img src="/logo-cao.png" alt="" width="64" height="64" class="guide-accueil__logo" />
+    <p class="guide-accueil__sur">{t("Bienvenue au", "Welcome to")}</p>
+    <h2 id="guide-titre">CAO <em>Natation</em></h2>
+    <p class="guide-accueil__intro">{t("Le site du club a fait peau neuve : résultats des nageurs en direct, inscriptions et boutique en ligne, espace famille, convocations aux compétitions… On te fait faire le tour en une minute ?", "The club website has a new look: live swimmer results, online registration and shop, family space, meet call-ups… Shall we show you around in a minute?")}</p>
+    <ul class="guide-accueil__points">
+      <li><span aria-hidden="true">🏊</span>{t("Les temps FFN de tous les nageurs, chaque matin", "FFN times for every swimmer, every morning")}</li>
+      <li><span aria-hidden="true">📝</span>{t("Inscription, paiement et boutique en ligne", "Online registration, payment and shop")}</li>
+      <li><span aria-hidden="true">🎯</span>{t("Nouveau : objectifs, agenda et convocations", "New: goals, calendar and call-ups")}</li>
+    </ul>
+    <div class="guide-accueil__act">
+      <button type="button" class="bouton bouton--soleil" data-guide-go>{t("Faire la visite", "Take the tour")} <span class="fleche">→</span></button>
+      <button type="button" class="guide-lien" data-guide-passer>{t("Non merci, je découvre seul", "No thanks, I'll explore")}</button>
+    </div>
+  </div>
+</dialog>
+<div class="guide" data-guide hidden data-etapes={JSON.stringify(etapes)} data-libelles={JSON.stringify(libelles)}>
+  <div class="guide__voile" data-guide-voile></div>
+  <div class="guide__trou" data-guide-trou aria-hidden="true"></div>
+  <div class="guide__bulle" data-guide-bulle role="dialog" aria-modal="true" aria-labelledby="guide-b-titre" aria-describedby="guide-b-texte">
+    <div class="guide__haut"><span class="guide__nouveau" data-guide-nouveau hidden></span><span class="guide__compte" data-guide-compte></span><button type="button" class="guide__x" data-guide-fermer aria-label={libelles.passer}>✕</button></div>
+    <p class="guide__titre" id="guide-b-titre"><span data-guide-emoji aria-hidden="true"></span> <span data-guide-titre></span></p>
+    <p class="guide__texte" id="guide-b-texte" data-guide-texte></p>
+    <div class="guide__fin" data-guide-liens hidden>
+      <a class="bouton bouton--soleil si-deconnecte" href="/inscription">{t("Je m'inscris", "Sign me up")}</a>
+      <a class="bouton bouton--soleil si-deconnecte" href="/compte">{t("Créer mon espace", "Create my space")}</a>
+      <a class="bouton bouton--soleil si-connecte" href="/compte/nageurs">{t("Aller dans Mon espace", "Go to My space")}</a>
+    </div>
+    <div class="guide__points" data-guide-points aria-hidden="true"></div>
+    <div class="guide__act">
+      <button type="button" class="guide-lien" data-guide-fermer2>{libelles.passer}</button>
+      <span>
+        <button type="button" class="guide__btn guide__btn--sec" data-guide-prec>{libelles.precedent}</button>
+        <button type="button" class="guide__btn" data-guide-suiv>{libelles.suivant}</button>
+      </span>
+    </div>
+  </div>
+</div>
+<script is:inline>
+  (function () {
+    var racine = document.querySelector("[data-guide]"), accueil = document.querySelector("[data-guide-accueil]");
+    if (!racine || !accueil) return;
+    var CLE = "cao-guide-v1";
+    var etapes = JSON.parse(racine.getAttribute("data-etapes")), L = JSON.parse(racine.getAttribute("data-libelles"));
+    var q = function (s) { return racine.querySelector(s); };
+    var trou = q("[data-guide-trou]"), bulle = q("[data-guide-bulle]"), i = 0, cible = null, retour = null, suivi = 0;
+    var marquer = function () { try { localStorage.setItem(CLE, String(Date.now())); } catch (e) {} };
+    var visible = function (el) { if (!el) return false; var r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return false; var s = getComputedStyle(el); return s.visibility !== "hidden" && s.display !== "none" && r.bottom > 0 && r.top < innerHeight; };
+    var trouver = function (e) { var l = e.cibles || []; for (var k = 0; k < l.length; k++) { var els = document.querySelectorAll(l[k]); for (var j = 0; j < els.length; j++) if (visible(els[j])) return els[j]; } return null; };
+    var placer = function () {
+      var bw = bulle.offsetWidth, bh = bulle.offsetHeight, m = 12;
+      if (!cible || !visible(cible)) {
+        trou.style.opacity = "0"; trou.style.left = (innerWidth / 2) + "px"; trou.style.top = (innerHeight / 2) + "px"; trou.style.width = "0px"; trou.style.height = "0px";
+        racine.classList.add("guide--centre");
+        bulle.style.left = Math.max(m, (innerWidth - bw) / 2) + "px"; bulle.style.top = Math.max(m, (innerHeight - bh) / 2) + "px";
+        return;
+      }
+      racine.classList.remove("guide--centre");
+      var r = cible.getBoundingClientRect(), p = 6;
+      trou.style.opacity = "1"; trou.style.left = (r.left - p) + "px"; trou.style.top = (r.top - p) + "px"; trou.style.width = (r.width + 2 * p) + "px"; trou.style.height = (r.height + 2 * p) + "px";
+      var haut = r.bottom + p + 14 + bh > innerHeight - m && r.top - p - 14 - bh > m;
+      var y = haut ? r.top - p - 14 - bh : Math.min(r.bottom + p + 14, innerHeight - bh - m);
+      var x = Math.min(Math.max(m, r.left + r.width / 2 - bw / 2), innerWidth - bw - m);
+      bulle.style.left = x + "px"; bulle.style.top = Math.max(m, y) + "px";
+      bulle.style.setProperty("--fl", Math.min(Math.max(18, r.left + r.width / 2 - x), bw - 18) + "px");
+      bulle.setAttribute("data-cote", haut ? "haut" : "bas");
+    };
+    var montrer = function (n) {
+      i = Math.max(0, Math.min(etapes.length - 1, n));
+      var e = etapes[i];
+      var ent = document.querySelector("[data-entete]"); if (ent) ent.classList.remove("entete--cache");
+      cible = trouver(e);
+      q("[data-guide-emoji]").textContent = e.emoji; q("[data-guide-titre]").textContent = e.titre; q("[data-guide-texte]").textContent = e.texte;
+      var nv = q("[data-guide-nouveau]"); nv.hidden = !e.nouveau; nv.textContent = "✨ " + L.nouveau;
+      q("[data-guide-compte]").textContent = (i + 1) + " " + L.sur + " " + etapes.length;
+      q("[data-guide-liens]").hidden = !e.fin;
+      q("[data-guide-prec]").hidden = i === 0;
+      q("[data-guide-suiv]").textContent = e.fin ? L.terminer : L.suivant + " →";
+      q("[data-guide-fermer2]").hidden = !!e.fin;
+      var pts = q("[data-guide-points]"); pts.innerHTML = ""; for (var k = 0; k < etapes.length; k++) { var b = document.createElement("i"); if (k === i) b.className = "on"; else if (k < i) b.className = "vu"; pts.appendChild(b); }
+      bulle.classList.remove("guide__bulle--anim"); void bulle.offsetWidth; bulle.classList.add("guide__bulle--anim");
+      placer();
+      q("[data-guide-suiv]").focus({ preventScroll: true });
+    };
+    var clavier = function (ev) {
+      if (racine.hidden) return;
+      if (ev.key === "Escape") { ev.preventDefault(); fermer(); }
+      else if (ev.key === "ArrowRight") { ev.preventDefault(); suivant(); }
+      else if (ev.key === "ArrowLeft") { ev.preventDefault(); montrer(i - 1); }
+      else if (ev.key === "Tab") { var f = [].slice.call(bulle.querySelectorAll("button:not([hidden]), a")).filter(function (x) { return x.offsetParent; }); if (!f.length) return; var a = f[0], z = f[f.length - 1]; if (ev.shiftKey && document.activeElement === a) { ev.preventDefault(); z.focus(); } else if (!ev.shiftKey && document.activeElement === z) { ev.preventDefault(); a.focus(); } }
+    };
+    var demarrer = function () {
+      marquer(); retour = document.activeElement;
+      if (accueil.open) accueil.close();
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document.documentElement.classList.add("guide-actif");
+      racine.hidden = false;
+      clearInterval(suivi); suivi = setInterval(function () { if (!racine.hidden) placer(); }, 300);
+      montrer(0);
+    };
+    var fermer = function () {
+      marquer(); racine.hidden = true; clearInterval(suivi); document.documentElement.classList.remove("guide-actif");
+      if (retour && retour.focus) try { retour.focus({ preventScroll: true }); } catch (e) {}
+    };
+    var suivant = function () { if (i >= etapes.length - 1) fermer(); else montrer(i + 1); };
+    q("[data-guide-suiv]").addEventListener("click", suivant);
+    q("[data-guide-prec]").addEventListener("click", function () { montrer(i - 1); });
+    q("[data-guide-fermer]").addEventListener("click", fermer);
+    q("[data-guide-fermer2]").addEventListener("click", fermer);
+    q("[data-guide-liens]").addEventListener("click", function () { fermer(); });
+    document.addEventListener("keydown", clavier);
+    addEventListener("resize", function () { if (!racine.hidden) placer(); });
+    addEventListener("scroll", function () { if (!racine.hidden) placer(); }, { passive: true });
+    accueil.querySelector("[data-guide-go]").addEventListener("click", demarrer);
+    accueil.querySelector("[data-guide-passer]").addEventListener("click", function () { marquer(); accueil.close(); });
+    accueil.addEventListener("cancel", marquer);
+    accueil.addEventListener("click", function (e) { if (e.target === accueil) { marquer(); accueil.close(); } });
+    document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("[data-guide-ouvrir]"); if (b) { e.preventDefault(); if (accueil.open) accueil.close(); demarrer(); } });
+    var force = /[?&]guide=1/.test(location.search), vu = false;
+    try { vu = !!localStorage.getItem(CLE); } catch (e) { vu = true; }
+    if (force) setTimeout(demarrer, 300);
+    else if (!vu && !/[?&]fete=/.test(location.search) && !/^\/(en\/)?compte\/sso/.test(location.pathname) && accueil.showModal) setTimeout(function () { if (racine.hidden && !document.querySelector("dialog[open]")) accueil.showModal(); }, 600);
+  })();
+</script>
+<style is:global>
+  .guide-accueil { border: 0; padding: 0; background: transparent; color: var(--texte, #fff); max-width: min(94vw, 30rem); }
+  .guide-accueil::backdrop { background: rgba(2, 10, 28, .7); backdrop-filter: blur(5px); }
+  .guide-accueil[open] { animation: guide-entree .5s cubic-bezier(.2, 1.3, .4, 1); }
+  .guide-accueil__boite { position: relative; overflow: hidden; display: grid; justify-items: center; gap: .7rem; text-align: center; padding: 2rem 1.6rem 1.5rem; background: radial-gradient(120% 70% at 50% 0%, #12305c 0%, #0b1426 60%); border: 1px solid rgba(255, 255, 255, .12); border-top: 5px solid var(--soleil, #d4ff1e); box-shadow: 0 30px 90px -20px rgba(0, 0, 0, .7); }
+  .guide-accueil__boite::after { content: ""; position: absolute; inset: auto -10% -40px; height: 80px; background: repeating-radial-gradient(circle at 50% -20px, transparent 0 18px, rgba(80, 170, 255, .12) 19px 21px); pointer-events: none; }
+  .guide-accueil__logo { width: 64px; height: 64px; animation: guide-flotte 3s ease-in-out infinite; }
+  .guide-accueil__sur { margin: 0; text-transform: uppercase; letter-spacing: .18em; font-size: .75rem; color: var(--doux, #9fb0c8); }
+  .guide-accueil h2 { margin: -.3rem 0 0; font-size: 2.1rem; line-height: 1; }
+  .guide-accueil h2 em { color: var(--soleil, #d4ff1e); }
+  .guide-accueil__intro { margin: .2rem 0 0; line-height: 1.5; color: #dbe5f3; }
+  .guide-accueil__points { list-style: none; margin: .2rem 0 .4rem; padding: 0; display: grid; gap: .45rem; text-align: left; width: 100%; }
+  .guide-accueil__points li { display: flex; gap: .6rem; align-items: center; padding: .55rem .8rem; background: rgba(255, 255, 255, .05); border-radius: .6rem; font-size: .92rem; }
+  .guide-accueil__act { display: grid; gap: .55rem; justify-items: center; position: relative; z-index: 1; }
+  .guide-lien { font: inherit; font-size: .85rem; color: var(--doux, #9fb0c8); background: none; border: 0; text-decoration: underline; cursor: pointer; padding: .3rem; }
+  .guide-lien:hover { color: #fff; }
+  .guide { position: fixed; inset: 0; z-index: 1000; }
+  .guide[hidden] { display: none; }
+  .guide__voile { position: absolute; inset: 0; }
+  .guide--centre .guide__voile { background: rgba(2, 10, 28, .72); backdrop-filter: blur(3px); }
+  .guide__trou { position: fixed; border-radius: .7rem; box-shadow: 0 0 0 200vmax rgba(2, 10, 28, .72); outline: 2px solid var(--soleil, #d4ff1e); outline-offset: 2px; transition: left .35s ease, top .35s ease, width .35s ease, height .35s ease, opacity .2s; pointer-events: none; }
+  .guide__trou::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; animation: guide-pulse 1.8s ease-out infinite; }
+  .guide__bulle { position: fixed; width: min(92vw, 22rem); padding: 1rem 1.1rem .9rem; background: #0b1426; color: #fff; border: 1px solid rgba(255, 255, 255, .14); border-radius: .9rem; box-shadow: 0 24px 70px -18px rgba(0, 0, 0, .8); transition: left .35s ease, top .35s ease; }
+  .guide__bulle--anim { animation: guide-bulle .35s ease; }
+  .guide__bulle::before { content: ""; position: absolute; left: calc(var(--fl, 50%) - 8px); width: 16px; height: 16px; background: inherit; border: inherit; transform: rotate(45deg); }
+  .guide__bulle[data-cote="bas"]::before { top: -9px; border-right: 0; border-bottom: 0; }
+  .guide__bulle[data-cote="haut"]::before { bottom: -9px; border-left: 0; border-top: 0; }
+  .guide--centre .guide__bulle::before { display: none; }
+  .guide--centre .guide__bulle { width: min(92vw, 25rem); }
+  .guide__haut { display: flex; align-items: center; gap: .5rem; font-size: .75rem; color: var(--doux, #9fb0c8); }
+  .guide__nouveau { background: var(--soleil, #d4ff1e); color: #000; font-weight: 800; padding: .15rem .5rem; border-radius: 99px; text-transform: uppercase; letter-spacing: .05em; font-size: .68rem; }
+  .guide__nouveau[hidden] { display: none; }
+  .guide__x { margin-left: auto; background: none; border: 0; color: inherit; font-size: 1rem; cursor: pointer; padding: .2rem .35rem; border-radius: .4rem; }
+  .guide__x:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+  .guide__titre { margin: .45rem 0 .35rem; font-size: 1.15rem; font-weight: 800; line-height: 1.25; }
+  .guide--centre .guide__titre span:first-child { display: block; font-size: 2.6rem; margin-bottom: .3rem; }
+  .guide__texte { margin: 0; line-height: 1.5; color: #dbe5f3; font-size: .95rem; }
+  .guide__fin { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+  .guide__fin[hidden] { display: none; }
+  .guide__points { display: flex; gap: 4px; margin: .9rem 0 .7rem; }
+  .guide__points i { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .15); }
+  .guide__points i.vu { background: rgba(212, 255, 30, .45); }
+  .guide__points i.on { background: var(--soleil, #d4ff1e); }
+  .guide__act { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .guide__act .guide-lien { padding-left: 0; }
+  .guide__act > span { display: flex; gap: .4rem; margin-left: auto; }
+  .guide__btn { font: inherit; font-weight: 800; font-size: .9rem; padding: .5rem .9rem; border-radius: .55rem; border: 0; cursor: pointer; background: var(--soleil, #d4ff1e); color: #000; }
+  .guide__btn--sec { background: rgba(255, 255, 255, .1); color: #fff; }
+  .guide__btn[hidden], .guide-lien[hidden] { display: none; }
+  .guide__btn:focus-visible, .guide-lien:focus-visible, .guide__x:focus-visible { outline: 2px solid var(--soleil, #d4ff1e); outline-offset: 2px; }
+  .pied__guide { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  @keyframes guide-entree { from { transform: translateY(24px) scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes guide-bulle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes guide-flotte { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-6px) rotate(3deg); } }
+  @keyframes guide-pulse { from { box-shadow: 0 0 0 0 rgba(212, 255, 30, .55); } to { box-shadow: 0 0 0 14px rgba(212, 255, 30, 0); } }
+  @media (prefers-reduced-motion: reduce) { .guide-accueil[open], .guide__bulle--anim, .guide-accueil__logo, .guide__trou::after { animation: none; } .guide__trou, .guide__bulle { transition: none; } }
+</style>
