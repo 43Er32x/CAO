@@ -5,7 +5,6 @@ import Tete from "../components/Tete.astro";
 import { db } from "../lib/db.mjs";
 import "../lib/relais.mjs"; // crée les tables des relais (base neuve)
 import { classementsClub, urlClassement, NIVEAUX } from "../lib/classements.mjs";
-import { saisonCourante } from "../lib/nageur";
 import { langueDe, traducteur, localeDe } from "../lib/i18n";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
@@ -26,14 +25,14 @@ const medailles = [
   { e: "🥉", nom: "Bronze", classe: "bronze", i: indiv.b ?? 0, r: rel.b ?? 0 },
 ];
 const totalMed = medailles.reduce((s, m) => s + m.i + m.r, 0);
-const SAISON_SQL = "CASE WHEN substr(c.date, 6, 2) >= '09' THEN CAST(substr(c.date, 1, 4) AS INTEGER) + 1 ELSE CAST(substr(c.date, 1, 4) AS INTEGER) END";
+const ANNEE_SQL = "CAST(substr(c.date, 1, 4) AS INTEGER)"; // année civile, comme la page Nageurs
 const parSaisonMed = new Map<number, any>();
-for (const t of ["courses", "relais"]) for (const r of db.prepare(`SELECT ${SAISON_SQL} s, SUM(place = 1) o, SUM(place = 2) a, SUM(place = 3) b FROM ${t} x JOIN competitions c ON c.idcpt = x.idcpt WHERE c.date IS NOT NULL GROUP BY s`).all() as any[]) {
+for (const t of ["courses", "relais"]) for (const r of db.prepare(`SELECT ${ANNEE_SQL} s, SUM(place = 1) o, SUM(place = 2) a, SUM(place = 3) b FROM ${t} x JOIN competitions c ON c.idcpt = x.idcpt WHERE c.date IS NOT NULL GROUP BY s`).all() as any[]) {
   const m = parSaisonMed.get(r.s) ?? { s: r.s, o: 0, a: 0, b: 0 };
   m.o += r.o ?? 0; m.a += r.a ?? 0; m.b += r.b ?? 0; parSaisonMed.set(r.s, m);
 }
-// Nageurs du CAO engagés en compétition chaque saison (individuel), pour mettre les médailles en perspective
-for (const r of db.prepare(`SELECT ${SAISON_SQL} s, COUNT(DISTINCT x.iuf) n, COUNT(DISTINCT CASE WHEN x.place BETWEEN 1 AND 3 THEN x.iuf END) med FROM courses x JOIN competitions c ON c.idcpt = x.idcpt WHERE c.date IS NOT NULL GROUP BY s`).all() as any[]) {
+// Nageurs du CAO engagés en compétition chaque année (individuel), pour mettre les médailles en perspective
+for (const r of db.prepare(`SELECT ${ANNEE_SQL} s, COUNT(DISTINCT x.iuf) n, COUNT(DISTINCT CASE WHEN x.place BETWEEN 1 AND 3 THEN x.iuf END) med FROM courses x JOIN competitions c ON c.idcpt = x.idcpt WHERE c.date IS NOT NULL GROUP BY s`).all() as any[]) {
   const m = parSaisonMed.get(r.s); if (m) { m.nageurs = r.n; m.medailles = r.med; }
 }
 const saisonsMed = [...parSaisonMed.values()].filter((m) => m.o + m.a + m.b > 0).sort((a, b) => b.s - a.s);
@@ -53,7 +52,7 @@ const evolution = (id: string) => {
   return e === 0 ? { c: "egal", x: t(`= même place qu'en ${an}`, `= same place as ${an}`) } : { c: e > 0 ? "plus" : "moins", x: `${e > 0 ? "▲" : "▼"} ${n} ${t(`place${n > 1 ? "s" : ""} ${e > 0 ? "gagnée" : "perdue"}${n > 1 ? "s" : ""} depuis ${an}`, `place${n > 1 ? "s" : ""} ${e > 0 ? "up" : "down"} on ${an}`)}` };
 };
 const nbPlus = saisonsMed.length - 8;
-const libellePlus = t(`Voir les ${nbPlus} saisons précédentes`, `Show the ${nbPlus} earlier seasons`);
+const libellePlus = t(`Voir les ${nbPlus} années précédentes`, `Show the ${nbPlus} earlier years`);
 const majTexte = maj ? t(` · dernière mise à jour : ${new Date(maj + "Z").toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}`, ` · last updated: ${new Date(maj + "Z").toLocaleString(localeDe(langue), { timeZone: "Europe/Paris" })}`) : "";
 Astro.response.headers.set("Cache-Control", "no-cache");
 ---
@@ -110,11 +109,11 @@ Astro.response.headers.set("Cache-Control", "no-cache");
           </div>
         ))}
       </div>
-      <h3 class="med__h">{t("Saison par saison", "Season by season")}</h3>
+      <h3 class="med__h">{t("Année par année", "Year by year")}</h3>
       <ul class="med__saisons">
         {saisonsMed.map((m, i) => (
           <li data-plus={i >= 8 ? "1" : undefined} hidden={i >= 8}>
-            <span>{m.s - 1}-{String(m.s).slice(2)}{m.s === saisonCourante() ? <small class="med__encours">{t("en cours", "ongoing")}</small> : null}{m.nageurs ? <small class="med__nb" title={t(`${m.nageurs} nageurs du CAO en compétition, dont ${m.medailles ?? 0} médaillés en individuel`, `${m.nageurs} CAO swimmers competing, ${m.medailles ?? 0} of them individual medallists`)}>{m.nageurs} {t("nageurs", "swimmers")}</small> : null}</span>
+            <span>{m.s}{m.s === new Date().getFullYear() ? <small class="med__encours">{t("en cours", "ongoing")}</small> : null}{m.nageurs ? <small class="med__nb" title={t(`${m.nageurs} nageurs du CAO en compétition, dont ${m.medailles ?? 0} médaillés en individuel`, `${m.nageurs} CAO swimmers competing, ${m.medailles ?? 0} of them individual medallists`)}>{m.nageurs} {t("nageurs", "swimmers")}</small> : null}</span>
             <i style={`--l:${((m.o + m.a + m.b) / maxMed) * 100}%`}><em class="o" style={`flex:${m.o}`}></em><em class="a" style={`flex:${m.a}`}></em><em class="b" style={`flex:${m.b}`}></em></i>
             <b>🥇 {m.o} · 🥈 {m.a} · 🥉 {m.b}</b>
           </li>
@@ -138,7 +137,7 @@ Astro.response.headers.set("Cache-Control", "no-cache");
     b.setAttribute("aria-expanded", String(ouvrir));
     const en = document.documentElement.lang === "en";
     const n = document.querySelectorAll(".med__saisons [data-plus]").length;
-    b.textContent = ouvrir ? (en ? "Show less" : "Voir moins") : en ? `Show the ${n} earlier seasons` : `Voir les ${n} saisons précédentes`;
+    b.textContent = ouvrir ? (en ? "Show less" : "Voir moins") : en ? `Show the ${n} earlier years` : `Voir les ${n} années précédentes`;
   });
 </script>
 <style>
