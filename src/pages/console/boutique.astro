@@ -46,8 +46,11 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   }
 }
 const filtre = Astro.url.searchParams.get("statut") ?? "";
-const cmds = db.prepare(`SELECT c.*, co.email, (SELECT GROUP_CONCAT(quantite || ' × ' || nom || COALESCE(' (' || taille || ')', ''), ', ') FROM lignes_commande WHERE commande_id = c.id) AS resume
-  FROM commandes c JOIN comptes co ON co.id = c.compte_id WHERE (? = '' OR c.statut = ?) ORDER BY c.cree_le DESC LIMIT 300`).all(filtre, filtre) as any[];
+// ?ref=<référence> : une seule commande (lien depuis le journal des mouvements de stock)
+const refQ = String(Astro.url.searchParams.get("ref") ?? "").trim().slice(0, 40);
+const cmds = db.prepare(`SELECT c.*, co.email, (SELECT GROUP_CONCAT(quantite || ' × ' || nom || COALESCE(' (' || taille || ')', ''), ', ') FROM lignes_commande WHERE commande_id = c.id) AS resume,
+  (SELECT prenom || ' <' || email || '>' FROM comptes WHERE id = c.retire_par) AS remis_par, (SELECT COUNT(*) FROM mouvements_stock WHERE commande_id = c.id) AS nmvt
+  FROM commandes c JOIN comptes co ON co.id = c.compte_id WHERE (? = '' OR c.statut = ?) AND (? = '' OR c.reference = ?) ORDER BY c.cree_le DESC LIMIT 300`).all(filtre, filtre, refQ, refQ) as any[];
 const k = db.prepare("SELECT COUNT(*) n, SUM(CASE WHEN statut IN ('payee','prete','retiree') THEN total ELSE 0 END) encaisse, SUM(statut = 'payee') apreparer, SUM(statut = 'prete') aretirer, SUM(statut = 'a_payer') apayer FROM commandes WHERE statut != 'annulee'").get() as any;
 // Compte → fiche du nageur lié (nageur en priorité, sinon première liaison validée)
 const ficheDe = new Map<number, any>();
@@ -82,19 +85,21 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <div class="prep"><h2>Manque en stock (commandes payées)</h2><p>{aPreparer.map((x) => <span><b>{x.q} ×</b> {x.nom}{x.taille !== "—" ? ` (${x.taille})` : ""}</span>)}</p></div>
       ) : null}
       <nav class="filtres">{[["", "Toutes"], ...Object.entries(STATUTS_COMMANDE)].map(([s, l]) => <a href={`/console/boutique?statut=${s}`} aria-current={filtre === s ? "page" : undefined}>{l.split(" ·")[0].split(" :")[0]}</a>)}</nav>
+      {refQ ? <p class="filtre-ref">Commande <b>{refQ}</b> · <a href="/console/boutique">voir toutes les commandes</a></p> : null}
       <div class="tableau">
         <table>
           <thead><tr><th>Référence</th><th>Date</th><th>Compte</th><th>Articles</th><th>Total</th><th>Paiement</th><th>Statut</th></tr></thead>
           <tbody>
             {cmds.length === 0 ? <tr><td colspan="7">Aucune commande.</td></tr> : cmds.map((c) => (
-              <tr>
-                <td class="chrono">{c.reference}</td><td>{new Date(c.cree_le + "Z").toLocaleDateString("fr-FR")}</td><td>{fiche(c.compte_id) ? <a class="lien-fiche" href={`/nageurs/${fiche(c.compte_id).iuf}`} title={c.email}>🏊 {[fiche(c.compte_id).prenom, fiche(c.compte_id).nom].filter(Boolean).join(" ") || c.email}</a> : c.email}</td><td>{c.resume}</td>
+              <tr id={`cmd-${c.reference}`}>
+                <td class="chrono"><a class="lien-ref" href={`/console/boutique?ref=${encodeURIComponent(c.reference)}`}>{c.reference}</a></td><td>{new Date(c.cree_le + "Z").toLocaleDateString("fr-FR")}</td><td>{fiche(c.compte_id) ? <a class="lien-fiche" href={`/nageurs/${fiche(c.compte_id).iuf}`} title={c.email}>🏊 {[fiche(c.compte_id).prenom, fiche(c.compte_id).nom].filter(Boolean).join(" ") || c.email}</a> : c.email}</td><td>{c.resume}</td>
                 <td class="chrono">{euros(c.total)}</td><td>{c.paiement ?? "—"}</td>
                 <td class="statut"><span class={`st st--${c.statut}`}>{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE].split(" ·")[0].split(" :")[0]}</span>
                   {c.statut === "a_payer" ? <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="id" value={c.id} /><button class="mini" type="submit">Marquer payée</button></form> : null}
                   {["a_payer", "payee", "prete"].includes(c.statut) ? <form method="post" data-confirmer="Annuler cette commande ?"><input type="hidden" name="action" value="annuler" /><input type="hidden" name="id" value={c.id} /><button class="mini mini--danger" type="submit">Annuler</button></form> : null}
                   {c.statut === "a_payer" ? <small>expire le {echeanceCommande(c).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}</small> : null}
-                  {c.statut === "retiree" && c.retire_le ? <small>remise le {new Date(c.retire_le + "Z").toLocaleDateString("fr-FR")}</small> : null}</td>
+                  {c.statut === "retiree" && c.retire_le ? <small>remise le {new Date(c.retire_le + "Z").toLocaleDateString("fr-FR")}{c.remis_par ? ` par ${c.remis_par}` : ""}</small> : null}
+                  {c.nmvt ? <a class="mini" href={`/console/boutique/articles?ref=${encodeURIComponent(c.reference)}#mouvements`}>📦 {c.nmvt} mouvement{c.nmvt > 1 ? "s" : ""} de stock</a> : null}</td>
               </tr>
             ))}
           </tbody>
@@ -106,6 +111,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   </section>
 </Console>
 <style>
+  .lien-ref { color: inherit; text-decoration: none; } .lien-ref:hover { text-decoration: underline; }
+  .filtre-ref { margin: 0 0 .8rem; }
   .lien-fiche { color: var(--lagon); font-weight: 700; text-decoration: none; } .lien-fiche:hover { text-decoration: underline; }
   .code-retrait { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--soleil); padding: 1rem 1.2rem; margin: 0 0 1.5rem; }
   .code-retrait label { display: grid; gap: .35rem; font-weight: 700; }

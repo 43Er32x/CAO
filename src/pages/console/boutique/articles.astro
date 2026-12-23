@@ -73,10 +73,10 @@ const tous = (db.prepare("SELECT p.*, (SELECT COALESCE(SUM(l.quantite), 0) FROM 
 const compte_ = { tous: tous.length, vente: tous.filter((p) => p.actif).length, off: tous.filter((p) => !p.actif).length, bas: tous.filter((p) => p.actif && p.bas).length };
 const produits = tous.filter((p) => filtre === "vente" ? p.actif : filtre === "off" ? !p.actif : filtre === "bas" ? p.actif && p.bas : true);
 // Journal des mouvements, filtrable par auteur (?par=<compte>) et par sens (?sens=entree|sortie)
-const par = Number(Astro.url.searchParams.get("par")) || 0, sens = Astro.url.searchParams.get("sens") ?? "";
+const par = Number(Astro.url.searchParams.get("par")) || 0, sens = Astro.url.searchParams.get("sens") ?? "", refM = String(Astro.url.searchParams.get("ref") ?? "").trim().slice(0, 40);
 const auteurs = db.prepare("SELECT compte_id id, MAX(auteur) auteur, COUNT(*) n FROM mouvements_stock WHERE compte_id IS NOT NULL GROUP BY compte_id ORDER BY MAX(id) DESC").all() as any[];
 const mouvements = db.prepare(`SELECT m.*, COALESCE(p.nom, m.article, 'article supprimé') nom, c.reference FROM mouvements_stock m LEFT JOIN produits p ON p.id = m.produit_id LEFT JOIN commandes c ON c.id = m.commande_id
-  WHERE (? = 0 OR m.compte_id = ?) AND (? = '' OR (? = 'entree' AND m.delta > 0) OR (? = 'sortie' AND m.delta < 0)) ORDER BY m.id DESC LIMIT 200`).all(par, par, sens, sens, sens) as any[];
+  WHERE (? = 0 OR m.compte_id = ?) AND (? = '' OR (? = 'entree' AND m.delta > 0) OR (? = 'sortie' AND m.delta < 0)) AND (? = '' OR c.reference = ?) ORDER BY m.id DESC LIMIT 200`).all(par, par, sens, sens, sens, refM, refM) as any[];
 const valeur = tous.reduce((s, p) => s + (p.suivi_stock ? p.etat.reduce((x: number, e: any) => x + e.physique, 0) * p.prix : 0), 0);
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
@@ -186,9 +186,11 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         {tous.some((p) => p.source === "exemple" && p.actif) ? <form method="post"><input type="hidden" name="action" value="exemples" /><button class="mini" type="submit">Retirer les articles d'exemple</button></form> : null}
       </div>
 
-      <details class="mvts" open={!!(par || sens)}>
+      <details class="mvts" id="mouvements" open={!!(par || sens || refM)}>
         <summary><h2>Mouvements de stock</h2></summary>
+        {refM ? <p class="aide">Commande <b>{refM}</b> · <a href={`/console/boutique?ref=${encodeURIComponent(refM)}`}>voir la commande</a> · <a href="/console/boutique/articles#mouvements">tous les mouvements</a></p> : null}
         <form method="get" class="filtre-mvts">
+          {refM ? <input type="hidden" name="ref" value={refM} /> : null}
           <label>Par <select name="par" data-auto-envoi><option value="">Tout le monde</option>{auteurs.map((u) => <option value={u.id} selected={par === u.id}>{u.auteur ?? `compte n° ${u.id}`} ({u.n})</option>)}</select></label>
           <label>Sens <select name="sens" data-auto-envoi><option value="">Entrées et sorties</option><option value="entree" selected={sens === "entree"}>Ajouts (+)</option><option value="sortie" selected={sens === "sortie"}>Sorties (−)</option></select></label>
           <noscript><button class="mini" type="submit">Filtrer</button></noscript>
@@ -196,7 +198,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         {mouvements.length ? (
           <div class="tableau"><table>
             <thead><tr><th>Date</th><th>Article</th><th>Taille</th><th>Mouvement</th><th>Motif</th><th>Par</th></tr></thead>
-            <tbody>{mouvements.map((m) => <tr><td>{new Date(m.cree_le + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" })}</td><td>{m.nom}</td><td>{m.taille || "—"}</td><td class:list={["chrono", m.delta > 0 ? "vert" : "rouge"]}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td><td>{m.motif}{m.reference ? ` · ${m.reference}` : ""}</td><td>{m.auteur ?? (m.compte_id ? `compte n° ${m.compte_id}` : "—")}</td></tr>)}</tbody>
+            <tbody>{mouvements.map((m) => <tr><td>{new Date(m.cree_le + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" })}</td><td>{m.nom}</td><td>{m.taille || "—"}</td><td class:list={["chrono", m.delta > 0 ? "vert" : "rouge"]}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td><td>{m.motif}{m.reference ? <> · <a href={`/console/boutique?ref=${encodeURIComponent(m.reference)}`} title="Voir la commande">{m.reference}</a></> : ""}</td><td>{m.auteur ?? (m.compte_id ? `compte n° ${m.compte_id}` : "—")}</td></tr>)}</tbody>
           </table></div>
         ) : <p class="aide">Aucun mouvement pour l'instant. Le stock baisse à la remise (scan du QR code ou code à 6 chiffres).</p>}
       </details>
