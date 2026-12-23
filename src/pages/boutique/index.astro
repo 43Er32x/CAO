@@ -97,9 +97,10 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
       </div>
     </div>
   </section>
+  <div class="panier-voile" id="panier-voile" hidden></div>
   <aside class="panier" id="panier" hidden>
-    <button type="button" class="panier__barre" id="panier-bascule" aria-controls="panier-corps"><span>🛒 <b id="panier-resume"></b></span><span class="panier__voir">{t("Voir le panier", "View basket")} ▴</span></button>
-    <div class="panier__tete"><strong>{t("Panier", "Basket")}</strong><span id="panier-nb"></span><button type="button" class="panier__fermer" id="panier-fermer" aria-label={t("Replier le panier", "Collapse basket")}>▾</button></div>
+    <button type="button" class="panier__barre" id="panier-bascule" aria-expanded="false"><span class="panier__ico" aria-hidden="true">🛒<i id="panier-badge"></i></span><span class="panier__resume"><small>{t("Mon panier", "My basket")}</small><b id="panier-resume"></b></span><span class="panier__voir">{t("Voir", "View")}</span></button>
+    <div class="panier__tete"><strong>{t("Panier", "Basket")}</strong><span id="panier-nb"></span><button type="button" class="panier__fermer" id="panier-fermer" aria-label={t("Fermer le panier", "Close basket")}>✕</button></div>
     <ul id="panier-lignes"></ul>
     <form method="post" action="/boutique/commander" id="panier-form">
       <input type="hidden" name="panier" id="panier-json" />
@@ -128,14 +129,28 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
     else if (local > s.maj && (lire().length || s.lignes?.length)) pousser();
   }
   const eur = (c: number) => (c / 100).toLocaleString(en ? "en-GB" : "fr-FR", { style: "currency", currency: "EUR" });
+  function ouvrirPanier() {
+    document.getElementById("panier")?.classList.add("panier--ouvert");
+    document.getElementById("panier-voile")?.removeAttribute("hidden");
+    document.documentElement.classList.add("feuille-ouverte");
+    document.getElementById("panier-bascule")?.setAttribute("aria-expanded", "true");
+  }
+  function fermerPanier() {
+    document.getElementById("panier")?.classList.remove("panier--ouvert");
+    document.getElementById("panier-voile")?.setAttribute("hidden", "");
+    document.documentElement.classList.remove("feuille-ouverte");
+    document.getElementById("panier-bascule")?.setAttribute("aria-expanded", "false");
+  }
   function afficher() {
     const l = lire();
     const panier = document.getElementById("panier")!;
     panier.hidden = l.length === 0;
     document.getElementById("panier-nb")!.textContent = `${l.reduce((s, x) => s + x.quantite, 0)} ${en ? "item(s)" : "article(s)"}`;
     document.getElementById("panier-total")!.textContent = eur(l.reduce((s, x) => s + x.prix * x.quantite, 0));
-    const resume = document.getElementById("panier-resume");
-    if (resume) resume.textContent = `${l.reduce((s, x) => s + x.quantite, 0)} ${en ? "item(s)" : "article(s)"} · ${eur(l.reduce((s, x) => s + x.prix * x.quantite, 0))}`;
+    const resume = document.getElementById("panier-resume"), badge = document.getElementById("panier-badge");
+    if (resume) resume.textContent = eur(l.reduce((s, x) => s + x.prix * x.quantite, 0));
+    if (badge) badge.textContent = String(l.reduce((s, x) => s + x.quantite, 0));
+    if (!l.length) fermerPanier();
     (document.getElementById("panier-json") as HTMLInputElement).value = JSON.stringify(l.map(({ id, taille, quantite }) => ({ id, taille, quantite })));
     const ul = document.getElementById("panier-lignes")!;
     ul.innerHTML = "";
@@ -173,30 +188,15 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tirer(); });
   window.addEventListener("storage", (e) => { if (e.key === CLE) afficher(); });
   // Téléphone : panier replié en barre, déplié au toucher
-  const panierEl = document.getElementById("panier")!;
-  document.getElementById("panier-bascule")?.addEventListener("click", () => panierEl.classList.toggle("panier--ouvert"));
-  document.getElementById("panier-fermer")?.addEventListener("click", () => panierEl.classList.remove("panier--ouvert"));
+  document.getElementById("panier-bascule")?.addEventListener("click", ouvrirPanier);
+  document.getElementById("panier-fermer")?.addEventListener("click", fermerPanier);
+  document.getElementById("panier-voile")?.addEventListener("click", fermerPanier);
+  if (location.hash === "#panier" && lire().length && matchMedia("(max-width: 760px)").matches) ouvrirPanier();
   // Retour après connexion : la commande part toute seule
   if (new URLSearchParams(location.search).get("commander") && lire().length) (document.getElementById("panier-form") as HTMLFormElement).requestSubmit();
 </script>
 <style>
   .produit__neuf { background: #ff2a3d !important; color: #fff !important; border-color: #ff2a3d !important; }
-  .panier__barre, .panier__fermer { display: none; }
-  @media (max-width: 760px) {
-    /* Téléphone : barre compacte au-dessus de la barre d'onglets, panier déplié en feuille */
-    .panier { left: .6rem; right: .6rem; width: auto; bottom: calc(4.6rem + env(safe-area-inset-bottom)); padding: 0; border-top-width: 3px; }
-    .panier__barre { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: .6rem; padding: .8rem 1rem; background: none; border: 0; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
-    .panier__barre b { font-family: var(--chrono); }
-    .panier__barre > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    .panier__voir { color: var(--soleil); font-size: .85rem; white-space: nowrap; }
-    .panier:not(.panier--ouvert) > :not(.panier__barre) { display: none; }
-    .panier--ouvert .panier__barre { display: none; }
-    .panier--ouvert { padding: .9rem 1rem 1rem; max-height: calc(100dvh - 7rem); overflow: auto; }
-    .panier__fermer { display: inline-block; margin-left: auto; background: none; border: 1px solid var(--trait); color: #fff; width: 2.2rem; height: 2.2rem; font-size: 1rem; cursor: pointer; }
-    .panier__tete { gap: .8rem; align-items: center; }
-    .panier ul { max-height: 42vh; }
-    .panier :global(.q button) { width: 2.2rem; height: 2.2rem; }
-  }
   .mescmd { margin: 0 0 1.8rem; }
   .mescmd h2 { font-size: 1.3rem; margin: 0 0 .6rem; }
   .mescmd ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
@@ -242,4 +242,28 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
   .panier__total b { font-size: 1.5rem; color: var(--soleil); }
   .panier .bouton { width: 100%; justify-content: center; }
   .panier__info { font-size: .75rem; color: var(--doux); margin: .6rem 0 0; text-align: center; }
+  .panier__barre, .panier__fermer, .panier-voile { display: none; }
+  @media (max-width: 760px) {
+    /* Téléphone : barre pleine largeur au-dessus des onglets ; le panier s'ouvre en feuille depuis le bas */
+    .produits { padding-bottom: 6rem; }
+    .panier { left: 0; right: 0; width: auto; bottom: calc(3.9rem + env(safe-area-inset-bottom)); padding: 0; border: 0; border-top: 1px solid var(--trait); box-shadow: 0 -10px 30px -10px rgba(0,0,0,.7); z-index: 79; background: rgba(11, 15, 21, .97); backdrop-filter: blur(14px); }
+    .panier__barre { display: flex; width: 100%; align-items: center; gap: .8rem; padding: .6rem .9rem; background: none; border: 0; color: #fff; font: inherit; cursor: pointer; text-align: left; }
+    .panier__ico { position: relative; font-size: 1.4rem; line-height: 1; }
+    .panier__ico i { position: absolute; top: -.45rem; right: -.65rem; min-width: 1.15rem; height: 1.15rem; padding: 0 .25rem; border-radius: 99px; background: var(--soleil); color: #06080c; font: 800 .7rem/1.15rem var(--chrono); text-align: center; font-style: normal; }
+    .panier__resume { display: grid; line-height: 1.15; flex: 1; min-width: 0; }
+    .panier__resume small { color: var(--doux); font-size: .72rem; }
+    .panier__resume b { font-family: var(--chrono); font-size: 1.05rem; }
+    .panier__voir { background: var(--soleil); color: #06080c; font-weight: 800; padding: .55rem 1.1rem; font-size: .9rem; clip-path: var(--biais); }
+    .panier > :not(.panier__barre) { display: none; }
+    .panier--ouvert { bottom: 0; z-index: 120; max-height: 85dvh; display: flex; flex-direction: column; border-top: 4px solid var(--soleil); padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
+    .panier--ouvert > :not(.panier__barre) { display: revert; }
+    .panier--ouvert .panier__barre { display: none; }
+    .panier--ouvert .panier__tete { display: flex; align-items: center; gap: .8rem; }
+    .panier__fermer { display: inline-grid; place-items: center; margin-left: auto; background: var(--surface-2); border: 1px solid var(--trait); color: #fff; width: 2.4rem; height: 2.4rem; font-size: 1rem; cursor: pointer; }
+    .panier--ouvert ul { flex: 1; max-height: none; overflow: auto; }
+    .panier :global(li) { padding: .7rem 0; }
+    .panier :global(.q button) { width: 2.4rem; height: 2.4rem; font-size: 1.1rem; }
+    .panier :global(.q em) { min-width: 1.6rem; font-size: 1.05rem; }
+    .panier-voile:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 110; background: rgba(0, 0, 0, .6); }
+  }
 </style>

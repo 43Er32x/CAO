@@ -50,7 +50,7 @@ export async function annoncerArticle(produitId, evt = "nouveau") {
     if (!p) return null;
     const titre = evt === "stock" ? `🛍 De retour en stock : ${p.nom}` : `🛍 Nouveau dans la boutique : ${p.nom}`;
     const texte = `${euros(p.prix)}${p.description ? ` · ${p.description}` : ""}`.slice(0, 200);
-    return await envoyer({ cle: `boutique-${evt}-${p.id}-${evt === "stock" ? Date.now() : "1"}`, theme: "boutique", titre, texte, lien: `/boutique#p-${p.id}` });
+    return await envoyer({ cle: `boutique-${evt}-${p.id}-${Date.now()}`, theme: "boutique", titre, texte, lien: `/boutique#p-${p.id}` });
   } catch (e) { console.error("annonce boutique", e); return null; }
 }
 

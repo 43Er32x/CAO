@@ -233,7 +233,8 @@ export function centreNotifications(compteId = null, limite = 40) {
     themes = t.length ? [...new Set(t)] : [...publics, "suivis"];
     if (themes.includes("suivis")) iufs = db.prepare("SELECT iuf FROM suivis WHERE compte_id = ? UNION SELECT iuf FROM liaisons WHERE compte_id = ? AND statut = 'valide'").all(compteId, compteId).map((r) => r.iuf);
   }
-  const pub = themes.filter((t) => !["suivis", "admin", "commandes"].includes(t));
+  // Annonces de la boutique : toujours visibles dans le centre (le réglage ne concerne que les notifications push)
+  const pub = [...new Set([...themes, "boutique"])].filter((t) => !["suivis", "admin", "commandes"].includes(t));
   const conds = [];
   const params = [];
   if (pub.length) { conds.push(`theme IN (${pub.map(() => "?").join(",")})`); params.push(...pub); }
