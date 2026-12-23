@@ -4,7 +4,8 @@ export const prerender = false;
 import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
-import { fil, repondreClub } from "../../lib/contact.mjs";
+import { fil, repondreClub, fermetureContact, fermerContact, rouvrirContact } from "../../lib/contact.mjs";
+import { vacancesEnCours } from "../../data/vacances";
 import { liaisonsDuCompte } from "../../lib/liaisons.mjs";
 
 const compte = compteCourant(Astro.cookies) as any;
@@ -20,6 +21,8 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
     try { await repondreClub(id, compte, f.get("texte"), { traiter: !!f.get("traiter") }); info = "Réponse envoyée."; }
     catch (e) { erreur = (e as Error).message; }
   }
+  if (a === "fermer-contact") { try { fermerContact(f.get("reprise"), f.get("motif"), compte.email); info = "Boîte de contact fermée : le message s'affiche sur la page Contact."; } catch (e) { erreur = (e as Error).message; } }
+  if (a === "rouvrir-contact") { rouvrirContact(); info = "Boîte de contact rouverte."; }
   if (a === "traiter" && id) { db.prepare("UPDATE messages_contact SET traite_le = datetime('now'), traite_par = ? WHERE id = ?").run(compte.email, id); info = "Échange classé comme traité."; }
   if (a === "rouvrir" && id) { db.prepare("UPDATE messages_contact SET traite_le = NULL, traite_par = NULL WHERE id = ?").run(id); info = "Échange remis à traiter."; }
   if (a === "supprimer" && id) { db.prepare("DELETE FROM messages_contact WHERE id = ?").run(id); info = "Échange supprimé."; id = 0; }
@@ -41,12 +44,36 @@ const MODELES = [
   ["Signature", "\n\nSportivement,\nLe CAO Natation"],
 ];
 Astro.response.headers.set("Cache-Control", "private, no-store");
+const fermeture = fermetureContact() as any;
+const vacC = vacancesEnCours();
+const dateFr = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+const demain = new Date(Date.now() + 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 ---
 <Console titre="Messages" actif="messages">
   <section class="section">
     <div class="conteneur">
       <h1>Messages reçus.</h1>
       <nav class="vues"><a href="/console/messages" aria-current={vue === "a-traiter" ? "page" : undefined}>À traiter <b>{nb.a ?? 0}</b></a><a href="/console/messages?vue=traites" aria-current={vue === "traites" ? "page" : undefined}>Traités <b>{nb.t ?? 0}</b></a></nav>
+      <details class:list={["boite", { "boite--fermee": !!fermeture }]} open={fermeture ? true : undefined}>
+        <summary>{fermeture ? <>⛔ Boîte de contact <b>fermée</b>{fermeture.reprise ? <> jusqu'au {dateFr(fermeture.reprise)}</> : <> jusqu'à nouvel ordre</>}</> : vacC ? <>🏖 Fermée automatiquement (vacances scolaires) jusqu'au {dateFr(vacC.reprise)}</> : <>✅ Boîte de contact ouverte</>}</summary>
+        {fermeture ? (
+          <form method="post" class="boite__f">
+            <input type="hidden" name="action" value="rouvrir-contact" />
+            <p>Fermée le {dateFr(fermeture.debut)} par {fermeture.par}{fermeture.motif ? <> · « {fermeture.motif} »</> : null}. Le formulaire reste utilisable : les visiteurs voient un avertissement.</p>
+            <button class="bouton bouton--soleil" type="submit">Rouvrir maintenant</button>
+          </form>
+        ) : (
+          <form method="post" class="boite__f">
+            <input type="hidden" name="action" value="fermer-contact" />
+            <p>Ferme la boîte en plus des vacances scolaires (absence des bénévoles, période chargée…) : la page Contact affiche un bandeau et une fenêtre d'avertissement. Les messages restent possibles.</p>
+            <div class="boite__ch">
+              <label>Réouverture le <input type="date" name="reprise" min={demain} /><small>vide = jusqu'à nouvel ordre</small></label>
+              <label>Message affiché (facultatif)<input name="motif" maxlength="200" placeholder="Ex. : Les bénévoles sont en déplacement au championnat." /></label>
+            </div>
+            <button class="bouton bouton--contour" type="submit">⛔ Fermer la boîte de contact</button>
+          </form>
+        )}
+      </details>
       {info ? <p class="msg ok">{info}</p> : null}
       {erreur ? <p class="msg ko">{erreur}</p> : null}
       <div class:list={["deux", { "deux--ouvert": !!m }]}>
@@ -111,6 +138,17 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   document.querySelector(".bulles li:last-child")?.scrollIntoView({ block: "nearest" });
 </script>
 <style>
+  .boite { margin: 0 0 1.2rem; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid #3ddc84; border-radius: 4px; }
+  .boite--fermee { border-left-color: var(--corail); }
+  .boite summary { cursor: pointer; font-weight: 700; }
+  .boite__f { display: grid; gap: .8rem; margin-top: .8rem; }
+  .boite__f p { margin: 0; color: var(--doux); font-size: .9rem; }
+  .boite__ch { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); gap: .8rem; }
+  .boite__ch label { display: grid; gap: .3rem; font-size: .85rem; font-weight: 700; }
+  .boite__ch small { font-weight: 400; color: var(--doux); }
+  .boite__ch input { font: inherit; padding: .55rem .7rem; background: var(--nuit, #06080c); color: var(--fort); border: 1px solid var(--trait); color-scheme: dark; }
+  .boite__f .bouton { justify-self: start; }
+  @media (max-width: 700px) { .boite__ch { grid-template-columns: 1fr; } }
   .vues { display: flex; gap: .5rem; margin: 1rem 0 1.2rem; }
   .vues a { font-weight: 700; padding: .45rem .9rem; border: 1px solid var(--trait); color: var(--texte); text-decoration: none; }
   .vues a b { font-family: var(--chrono); margin-left: .3rem; color: var(--doux); }

@@ -53,3 +53,25 @@ export function repondreMembre(messageId, compteId, texte) {
   db.prepare("INSERT INTO reponses_contact (message_id, auteur, compte_id, texte) VALUES (?, 'membre', ?, ?)").run(m.id, compteId, t);
   db.prepare("UPDATE messages_contact SET dernier_le = datetime('now'), traite_le = NULL, traite_par = NULL WHERE id = ?").run(m.id);
 }
+
+// ——— Fermeture manuelle de la boîte de contact (en plus des vacances scolaires) ———
+db.exec("CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL)");
+const aujourdhui = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+/** Fermeture en cours : { debut, reprise (AAAA-MM-JJ ou null), motif } ou null */
+export function fermetureContact() {
+  const r = db.prepare("SELECT valeur FROM reglages WHERE cle = 'contact_fermeture'").get();
+  if (!r) return null;
+  try {
+    const f = JSON.parse(r.valeur);
+    if (f.reprise && f.reprise <= aujourdhui()) { db.prepare("DELETE FROM reglages WHERE cle = 'contact_fermeture'").run(); return null; }
+    return f;
+  } catch { return null; }
+}
+export function fermerContact(reprise, motif, par) {
+  const rep = /^\d{4}-\d{2}-\d{2}$/.test(String(reprise ?? "")) ? String(reprise) : null;
+  if (rep && rep <= aujourdhui()) throw new Error("La date de réouverture doit être dans le futur.");
+  const f = { debut: aujourdhui(), reprise: rep, motif: String(motif ?? "").trim().slice(0, 200), par };
+  db.prepare("INSERT OR REPLACE INTO reglages (cle, valeur) VALUES ('contact_fermeture', ?)").run(JSON.stringify(f));
+  return f;
+}
+export const rouvrirContact = () => db.prepare("DELETE FROM reglages WHERE cle = 'contact_fermeture'").run().changes;

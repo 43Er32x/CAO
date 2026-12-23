@@ -5,7 +5,7 @@ import Tete from "../components/Tete.astro";
 import { faqThemesDe, permanenceDe } from "../data/club";
 import { vacancesEnCours } from "../data/vacances";
 import { langueDe, traducteur } from "../lib/i18n";
-import { SUJETS, emailValide, enregistrerMessage } from "../lib/contact.mjs";
+import { SUJETS, emailValide, enregistrerMessage, fermetureContact } from "../lib/contact.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe } from "../lib/auth.mjs";
 Astro.response.headers.set("Cache-Control", "no-cache");
 const langue = langueDe(Astro);
@@ -18,6 +18,8 @@ const jourLong = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(lan
 const dernierJour = vac ? new Date(new Date(`${vac.reprise}T12:00:00`).getTime() - 86400000).toISOString().slice(0, 10) : "";
 const nomVac = vac ? vac.nom[langue === "en" ? 1 : 0] : "";
 const nomMin = nomVac.charAt(0).toLowerCase() + nomVac.slice(1); // « vacances de Noël »
+// Fermeture décidée depuis la console (prioritaire sur les vacances)
+const fermeture = fermetureContact() as any;
 // Libellés affichés des sujets ; la valeur envoyée reste le sujet français
 const SUJETS_EN: Record<string, string> = { "Inscriptions": "Registration", "Questions administratives": "Admin questions", "Jardin aquatique": "Water discovery", "École de natation": "Swimming school", "Natation course": "Competitive swimming", "Natation artistique": "Artistic swimming", "Natation loisir": "Leisure swimming", "Aquaform": "Aquaform", "Water-polo": "Water polo", "Devenir officiel": "Become an official", "Partenariat": "Partnership", "Don": "Donation", "Le site / mon compte": "The website / my account", "Autre": "Other" };
 const OPTIONS_SUJET = SUJETS.map((s: string) => ({ s, libelle: langue === "en" ? SUJETS_EN[s] ?? s : s, valeur: langue === "en" ? s : undefined }));
@@ -45,7 +47,7 @@ if (Astro.request.method === "POST") {
         <p><a class="lien-faq" href="#faq">{t("Voir d'abord les questions fréquentes ↓", "Check the frequently asked questions first ↓")}</a></p>
         <div class="carte">
           <h3>{t("Permanence", "Office hours")}</h3>
-          {vac ? <p class="ferme">🏖 {t(`Fermée pendant les ${nomMin}, réouverture le ${jourLong(vac.reprise)}.`, `Closed during the ${nomMin}, reopening on ${jourLong(vac.reprise)}.`)}</p> : null}
+          {fermeture ? <p class="ferme">⛔ {fermeture.reprise ? t(`Boîte fermée, réouverture le ${jourLong(fermeture.reprise)}.`, `Mailbox closed, reopening on ${jourLong(fermeture.reprise)}.`) : t("Boîte temporairement fermée.", "Mailbox temporarily closed.")}{fermeture.motif ? ` ${fermeture.motif}` : ""}</p> : vac ? <p class="ferme">🏖 {t(`Fermée pendant les ${nomMin}, réouverture le ${jourLong(vac.reprise)}.`, `Closed during the ${nomMin}, reopening on ${jourLong(vac.reprise)}.`)}</p> : null}
           <p><strong>{PERMANENCE.permanence}</strong><br />{PERMANENCE.lieu}</p>
           <h3>{t("Par écrit", "In writing")}</h3>
           <p>{compte
@@ -109,7 +111,15 @@ if (Astro.request.method === "POST") {
       </div>
     </div>
   </section>
-  {vac ? (
+  {fermeture ? (
+    <dialog class="vacances" id="vacances" aria-labelledby="vacances-titre">
+      <span class="vacances__ico" aria-hidden="true">⛔</span>
+      <h2 id="vacances-titre">{t("Boîte de contact fermée", "Contact mailbox closed")}</h2>
+      {fermeture.motif ? <p>{fermeture.motif}</p> : null}
+      <p>{fermeture.reprise ? t(`Tu peux quand même nous écrire : les bénévoles répondront à partir du ${jourLong(fermeture.reprise)}.`, `You can still write to us: our volunteers will reply from ${jourLong(fermeture.reprise)}.`) : t("Tu peux quand même nous écrire : les bénévoles répondront dès la réouverture.", "You can still write to us: our volunteers will reply as soon as it reopens.")}</p>
+      <form method="dialog"><button class="bouton" value="ok">{t("J'ai compris", "Got it")}</button></form>
+    </dialog>
+  ) : vac ? (
     <dialog class="vacances" id="vacances" data-cle={`cao-vacances-${vac.debut}`} aria-labelledby="vacances-titre">
       <span class="vacances__ico" aria-hidden="true">🏖</span>
       <h2 id="vacances-titre">{t("Bureau fermé pendant les vacances", "Office closed for the holidays")}</h2>
