@@ -7,6 +7,7 @@ import type { APIRoute } from "astro";
 import { db } from "../../../../lib/db.mjs";
 import { FOURNISSEURS, terminer } from "../../../../lib/sso.mjs";
 import { compteCourant, ouvrirSession, fermerEtape, retourSur } from "../../../../lib/auth.mjs";
+import { alerteSecurite } from "../../../../lib/notifs-securite.mjs";
 export const prerender = false;
 
 const traiter: APIRoute = async ({ params, request, url, cookies, redirect }) => {
@@ -22,7 +23,7 @@ const traiter: APIRoute = async ({ params, request, url, cookies, redirect }) =>
 
   if (p.lier && courant) {
     if (identite && identite.compte_id !== courant.id) return redirect(`/compte/securite?sso=deja&f=${cle}`, 303);
-    if (!identite) db.prepare("INSERT INTO identites (fournisseur, sujet, compte_id, email) VALUES (?, ?, ?, ?)").run(cle, p.sujet, courant.id, p.email);
+    if (!identite) { db.prepare("INSERT INTO identites (fournisseur, sujet, compte_id, email) VALUES (?, ?, ?, ?)").run(cle, p.sujet, courant.id, p.email); await alerteSecurite(courant.id, "sso_lie", { fournisseur: cle, email: p.email }); }
     return redirect(`/compte/securite?sso=lie&f=${cle}`, 303);
   }
   if (identite) {
@@ -34,6 +35,7 @@ const traiter: APIRoute = async ({ params, request, url, cookies, redirect }) =>
   if (existant) {
     if (!p.emailVerifie) return redirect(`/compte?sso=email&f=${cle}`, 303);
     db.prepare("INSERT INTO identites (fournisseur, sujet, compte_id, email) VALUES (?, ?, ?, ?)").run(cle, p.sujet, existant.id, p.email);
+    await alerteSecurite(existant.id, "sso_lie", { fournisseur: cle, email: p.email });
     fermerEtape(cookies); ouvrirSession(cookies, existant.id);
     return redirect(retourSur(p.retour), 303);
   }

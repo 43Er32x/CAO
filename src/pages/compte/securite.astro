@@ -9,7 +9,8 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import BoutonsSSO from "../../components/BoutonsSSO.astro";
 import { db } from "../../lib/db.mjs";
-import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, retourSur } from "../../lib/auth.mjs";
+import { compteCourant, etapeCourante, terminerEtape, facteurs, nouveauSecretTotp, uriTotp, activerTotp, desactiverTotp, nouveauxCodesSecours, origineValide, tropDEssais, retourSur, verifierMotDePasse, changerMotDePasse } from "../../lib/auth.mjs";
+import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { passkeysDuCompte } from "../../lib/passkeys.mjs";
 import { FOURNISSEURS, fournisseursActifs } from "../../lib/sso.mjs";
 
@@ -38,25 +39,39 @@ if (Astro.request.method === "POST") {
     else if (!activerTotp(qui.id, String(f.get("secret")), String(f.get("code")))) erreur = "Ce code ne correspond pas. Vérifie l'heure de ton téléphone et tape le code affiché maintenant.";
     else {
       message = "Appli d'authentification activée.";
+      await alerteSecurite(qui.id, "totp_on");
       if (!avant.mfa) codes = nouveauxCodesSecours(qui.id);
       if (config) terminerEtape(Astro.cookies, qui.id);
     }
   } else if (config) erreur = "Configure d'abord un second facteur.";
   else if (action === "totp-desactiver") {
     if (avant.motDePasse && !avant.passkeys) erreur = "Ajoute d'abord une passkey : un compte à mot de passe garde toujours un second facteur.";
-    else { desactiverTotp(qui.id); message = "Appli d'authentification retirée."; }
+    else { desactiverTotp(qui.id); message = "Appli d'authentification retirée."; await alerteSecurite(qui.id, "totp_off"); }
   } else if (action === "passkey-suppr") {
     if (avant.motDePasse && !avant.totp && avant.passkeys <= 1) erreur = "C'est ta seule passkey : active l'appli d'authentification ou ajoute une autre passkey avant de la retirer.";
-    else { db.prepare("DELETE FROM passkeys WHERE id = ? AND compte_id = ?").run(String(f.get("id")), qui.id); message = "Passkey retirée. Pense à la supprimer aussi de ton gestionnaire (iCloud, Google, 1Password…)."; }
+    else { const pk = db.prepare("SELECT nom FROM passkeys WHERE id = ? AND compte_id = ?").get(String(f.get("id")), qui.id) as any; db.prepare("DELETE FROM passkeys WHERE id = ? AND compte_id = ?").run(String(f.get("id")), qui.id); if (pk) await alerteSecurite(qui.id, "passkey_off", { nom: pk.nom }); message = "Passkey retirée. Pense à la supprimer aussi de ton gestionnaire (iCloud, Google, 1Password…)."; }
   } else if (action === "passkey-nom") {
     db.prepare("UPDATE passkeys SET nom = ? WHERE id = ? AND compte_id = ?").run(String(f.get("nom") ?? "").trim().slice(0, 60) || null, String(f.get("id")), qui.id); message = "Nom enregistré.";
   } else if (action === "codes") {
     if (!avant.mfa) erreur = "Ajoute d'abord une passkey ou une appli d'authentification.";
-    else { codes = nouveauxCodesSecours(qui.id); message = "Nouveaux codes de secours : les anciens ne marchent plus."; }
+    else { codes = nouveauxCodesSecours(qui.id); message = "Nouveaux codes de secours : les anciens ne marchent plus."; await alerteSecurite(qui.id, "codes"); }
   } else if (action === "sso-delier") {
     const cle = String(f.get("fournisseur"));
     if (!avant.motDePasse && avant.identites <= 1 && !avant.passkeys) erreur = "C'est ton seul moyen de connexion : ajoute une passkey ou relie un autre compte avant de le retirer.";
-    else { db.prepare("DELETE FROM identites WHERE compte_id = ? AND fournisseur = ?").run(qui.id, cle); message = `Compte ${(FOURNISSEURS as any)[cle]?.nom ?? ""} retiré.`; }
+    else { db.prepare("DELETE FROM identites WHERE compte_id = ? AND fournisseur = ?").run(qui.id, cle); message = `Compte ${(FOURNISSEURS as any)[cle]?.nom ?? ""} retiré.`; await alerteSecurite(qui.id, "sso_delie", { fournisseur: cle }); }
+  } else if (action === "mdp") {
+    const actuel = String(f.get("actuel") ?? ""), nouveau = String(f.get("nouveau") ?? ""), confirme = String(f.get("confirme") ?? "");
+    const hash = (db.prepare("SELECT hash FROM comptes WHERE id = ?").get(qui.id) as any)?.hash;
+    if (tropDEssais(`mdp:${qui.id}`, 6)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+    else if (avant.motDePasse && !verifierMotDePasse(actuel, hash)) erreur = "Mot de passe actuel incorrect.";
+    else if (nouveau.length < 10) erreur = "Choisis un nouveau mot de passe d'au moins 10 caractères.";
+    else if (nouveau !== confirme) erreur = "Les deux nouveaux mots de passe ne sont pas identiques.";
+    else if (avant.motDePasse && actuel === nouveau) erreur = "Le nouveau mot de passe doit être différent de l'actuel.";
+    else {
+      changerMotDePasse(Astro.cookies, qui.id, nouveau);
+      message = avant.motDePasse ? "Mot de passe modifié. Tes autres appareils ont été déconnectés." : "Mot de passe défini : tu peux aussi te connecter avec ton e-mail.";
+      await alerteSecurite(qui.id, avant.motDePasse ? "mdp" : "mdp_ajout");
+    }
   }
 }
 const fa = facteurs(qui.id);
@@ -165,6 +180,22 @@ Astro.response.headers.set("Cache-Control", "no-store");
               <p class="aide">{fa.motDePasse ? "Ton compte a aussi un mot de passe (avec second facteur obligatoire)." : "Ton compte n'a pas de mot de passe : tu te connectes avec les comptes ci-dessus ou une passkey."}</p>
             </article>
           ) : null}
+
+          {!config ? (
+            <article class="carte bloc" id="mot-de-passe">
+              <h2>🔒 Mot de passe</h2>
+              <p>{fa.motDePasse ? "Change ton mot de passe : tes autres appareils seront déconnectés." : "Ton compte n'a pas de mot de passe. Tu peux en définir un pour te connecter aussi avec ton e-mail (un second facteur sera alors demandé)."}</p>
+              <form method="post" class="mdp-form">
+                <input type="hidden" name="action" value="mdp" />
+                <input type="email" name="email" value={qui.email} autocomplete="username" hidden readonly />
+                {fa.motDePasse ? <label>Mot de passe actuel<input type="password" name="actuel" autocomplete="current-password" required /></label> : null}
+                <label>Nouveau mot de passe<input type="password" name="nouveau" autocomplete="new-password" minlength="10" required /></label>
+                <label>Confirmer<input type="password" name="confirme" autocomplete="new-password" minlength="10" required /></label>
+                <button type="submit" class="bouton bouton--contour">{fa.motDePasse ? "Changer le mot de passe" : "Définir un mot de passe"}</button>
+              </form>
+              {fa.motDePasse ? <p class="aide">Mot de passe actuel oublié ? Connecte-toi avec une passkey ou un compte relié, puis reviens ici : sinon, écris au club depuis la page Contact.</p> : null}
+            </article>
+          ) : null}
         </div>
       ) : null}
       {!config ? <p><a class="aide" href="/compte/nageurs#compte">← Mon espace</a></p> : null}
@@ -188,6 +219,10 @@ Astro.response.headers.set("Cache-Control", "no-store");
   document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((x) => x.addEventListener("click", () => navigator.clipboard?.writeText(x.dataset.copier!).then(() => { x.textContent = "Copiés ✓"; })));
 </script>
 <style>
+  .mdp-form { display: grid; gap: .7rem; max-width: 24rem; margin: .8rem 0; }
+  .mdp-form label { display: grid; gap: .3rem; font-weight: 600; font-size: .9rem; }
+  .mdp-form input { padding: .65rem .8rem; border: 1px solid var(--trait); background: var(--surface); color: var(--texte); font: inherit; }
+  .mdp-form .bouton { justify-self: start; }
   .secu { display: grid; gap: 1.5rem; }
   .secu__grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.5rem; align-items: start; }
   .bloc { display: grid; gap: 1rem; }

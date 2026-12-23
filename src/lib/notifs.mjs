@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS notifications (
 );`);
 
 export const THEMES = { resultats: "Résultats du CAO", records: "Records du CAO", suivis: "Mes nageurs suivis", admin: "Mes inscriptions", club: "Vie du club" };
+// Thèmes système, sans case à cocher : toujours envoyés aux appareils du compte concerné
+export const THEMES_SYSTEME = { securite: "Sécurité du compte" };
 // Thème « suivis » : notifications personnelles (records perso, badges) des nageurs suivis par le compte lié à l'abonnement
 try { db.exec("ALTER TABLE abonnements ADD COLUMN compte_id INTEGER"); } catch {}
 // Notifications personnelles : nageur concerné (centre de notifications : visibles par les comptes qui le suivent)
@@ -60,7 +62,7 @@ export const nbAbonnes = () => db.prepare(`SELECT COUNT(*) n, SUM(themes LIKE '%
 
 /** Envoie une notification à tous les abonnés du thème ; une même clé n'est jamais envoyée deux fois */
 export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/actualites", abonnes = null, iuf = null, compte_id = null }) {
-  if (!(theme in THEMES)) throw new Error("thème inconnu");
+  if (!(theme in THEMES) && !(theme in THEMES_SYSTEME)) throw new Error("thème inconnu");
   if (cle && db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle)) return null;
   const { pub, priv } = clesVapid();
   webpush.setVapidDetails(SITE, pub, priv);
@@ -219,7 +221,7 @@ export function centreNotifications(compteId = null, limite = 40) {
   if (pub.length) { conds.push(`theme IN (${pub.map(() => "?").join(",")})`); params.push(...pub); }
   if (iufs.length) { conds.push(`(theme = 'suivis' AND iuf IN (${iufs.map(() => "?").join(",")}))`); params.push(...iufs); }
   // Son dossier d'inscription : toujours visible dans le centre (le réglage ne concerne que les notifications push)
-  if (compteId) { conds.push("(theme = 'admin' AND compte_id = ?)"); params.push(compteId); }
+  if (compteId) { conds.push("(theme IN ('admin', 'securite') AND compte_id = ?)"); params.push(compteId); }
   if (!conds.length) return { themes, items: [] };
   const items = db.prepare(`SELECT id, theme, titre, texte, lien, envoyee_le, iuf FROM notifications
     WHERE (${conds.join(" OR ")}) AND (cle IS NULL OR cle NOT LIKE 'test-%') AND envoyee_le >= datetime('now', '-90 days')

@@ -7,6 +7,7 @@ import type { APIRoute } from "astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, etapeCourante, terminerEtape, ouvrirSession, fermerEtape, origineValide, tropDEssais, ipDe, poserDefi, prendreDefi, facteurs, nouveauxCodesSecours, retourSur } from "../../lib/auth.mjs";
 import { optionsAjout, verifierAjout, optionsConnexion, verifierConnexion } from "../../lib/passkeys.mjs";
+import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 export const prerender = false;
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
@@ -46,6 +47,7 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
         if (d?.type !== "ajout" || !qui || d.compte !== qui) return json({ erreur: "La demande a expiré. Réessaie." }, 400);
         const premier = !facteurs(qui).mfa;
         await verifierAjout(qui, b.reponse, d.defi, b.nom);
+        await alerteSecurite(qui, "passkey_on", { nom: String(b.nom ?? "").slice(0, 60) });
         // Premier second facteur : codes de secours générés et montrés une seule fois
         const codes = premier ? nouveauxCodesSecours(qui) : null;
         if (!compte) terminerEtape(cookies, qui);

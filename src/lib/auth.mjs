@@ -223,3 +223,10 @@ export function prendreDefi(cookies) {
   if (id) defis.delete(id);
   return d && d.t > Date.now() - 5 * 60_000 ? d.valeur : null;
 }
+
+/** Change (ou définit) le mot de passe et ferme les autres sessions du compte. */
+export function changerMotDePasse(cookies, compteId, nouveau) {
+  db.prepare("UPDATE comptes SET hash = ? WHERE id = ?").run(hashMotDePasse(nouveau), compteId);
+  const j = cookies.get(COOKIE)?.value;
+  db.prepare("DELETE FROM sessions WHERE compte_id = ? AND jeton <> ?").run(compteId, j ? hacher(j) : "");
+}
