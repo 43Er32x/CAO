@@ -1,0 +1,80 @@
+---
+/** Code de secours utilisé : confirmation par un code à 6 chiffres envoyé à l'adresse e-mail du compte. */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import { etapeCourante, fermerEtape, ouvrirSession, deverrouiller, verifierCodeMail, etapeMail, facteurs, origineValide, tropDEssais, compteCourant } from "../../lib/auth.mjs";
+import { envoyerMail } from "../../lib/mail.mjs";
+import { alerteSecurite } from "../../lib/notifs-securite.mjs";
+
+if (compteCourant(Astro.cookies)) return Astro.redirect("/compte/nageurs");
+const etape = etapeCourante(Astro.cookies) as any;
+if (!etape || etape.nature !== "mail") return Astro.redirect("/compte?sso=expire");
+Astro.response.headers.set("Cache-Control", "no-store");
+const masque = (e: string) => e.replace(/^(.)(.*)(.@.*)$/, (_m, a, b, c) => a + "•".repeat(Math.min(b.length, 6)) + c);
+let erreur = "", info = "";
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
+  else if (f.get("action") === "renvoyer") {
+    if (tropDEssais(`mail-renvoi:${etape.compte_id}`, 3)) erreur = "Trop d'envois. Réessaie dans un quart d'heure.";
+    else {
+      const code = etapeMail(Astro.cookies, etape.compte_id, etape.retour);
+      info = (await envoyerMail({ a: etape.email, sujet: "Ton code de connexion CAO Natation", texte: texteMail(code) })) ? "Nouveau code envoyé." : "L'e-mail n'a pas pu partir. Réessaie dans un instant.";
+    }
+  } else if (tropDEssais(`mail-code:${etape.compte_id}`, 8)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+  else if (verifierCodeMail(Astro.cookies, f.get("code"))) {
+    fermerEtape(Astro.cookies);
+    ouvrirSession(Astro.cookies, etape.compte_id);
+    deverrouiller(Astro.cookies);
+    await alerteSecurite(etape.compte_id, "code_utilise", { restants: facteurs(etape.compte_id).codes });
+    return Astro.redirect("/compte/securite?secours=1", 303);
+  } else erreur = etapeCourante(Astro.cookies) ? "Code incorrect." : "Trop d'erreurs : recommence la connexion avec un autre code de secours.";
+}
+function texteMail(code: string) {
+  return `Bonjour,
+
+Un code de secours vient d'être utilisé pour se connecter à ton compte CAO Natation.
+Pour terminer la connexion, saisis ce code (valable 10 minutes) :
+
+    ${code}
+
+Si ce n'est pas toi : ne communique ce code à personne. Ton code de secours a déjà été utilisé : connecte-toi dès que possible et régénère tes codes dans Mon espace → Compte → Sécurité.
+
+CAO Natation`;
+}
+---
+<Base titre="Confirmation par e-mail">
+  <section class="conf">
+    <div class="conteneur">
+      <div class="conf__carte">
+        <p class="conf__sur">Connexion · code de secours</p>
+        <h1>Vérifie tes e-mails.</h1>
+        <p>Nous avons envoyé un code à 6 chiffres à <b>{masque(etape.email)}</b>. Il est valable 10 minutes.</p>
+        {info ? <p class="ok" role="status">{info}</p> : null}
+        {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+        <form method="post" class="conf__form">
+          <label>Code reçu par e-mail<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus /></label>
+          <button class="bouton bouton--soleil" type="submit">Valider <span class="fleche">→</span></button>
+        </form>
+        <form method="post"><input type="hidden" name="action" value="renvoyer" /><button class="lien" type="submit">Je n'ai rien reçu : renvoyer un code</button></form>
+        <p class="note">Pense à regarder dans les indésirables. Plus accès à cette adresse ? Écris au club depuis la page <a href="/contact">Contact</a>.</p>
+        <a class="note" href="/compte">← Revenir à la connexion</a>
+      </div>
+    </div>
+  </section>
+</Base>
+<style>
+  .conf { padding: calc(var(--hauteur-nav, 110px) + 2.5rem) 0 5rem; min-height: 80vh; }
+  .conf__carte { max-width: 480px; display: grid; gap: 1rem; padding: clamp(1.4rem, 3vw, 2.2rem); background: var(--surface); border: 1px solid var(--trait); border-top: 3px solid var(--soleil); border-radius: 6px; }
+  .conf__sur { margin: 0; font: 700 .7rem var(--chrono); letter-spacing: .14em; text-transform: uppercase; color: var(--lagon); }
+  .conf h1 { margin: 0; font-family: var(--titre); font-style: italic; text-transform: uppercase; font-size: clamp(1.9rem, 4vw, 2.5rem); line-height: 1; color: var(--fort); }
+  .conf p { margin: 0; }
+  .conf__form { display: grid; gap: .9rem; }
+  .conf__form label { display: grid; gap: .4rem; font-weight: 700; color: var(--fort); }
+  .conf__form input { font: 1.4rem var(--chrono); letter-spacing: .3em; padding: .85rem 1rem; border: 1px solid var(--trait-hex); border-radius: 4px; background: var(--nuit, #06080c); color: var(--fort); }
+  .conf__form .bouton { justify-content: center; }
+  .lien { background: none; border: 0; padding: 0; color: var(--lagon); font: inherit; font-weight: 600; cursor: pointer; }
+  .note { color: var(--doux); font-size: .85rem; } .note a, a.note { color: var(--lagon); }
+  .ok { background: rgba(61,220,132,.12); border-left: 4px solid #3ddc84; padding: .6rem .9rem; }
+  .erreur { background: #ffe9e6; color: #a5281b; padding: .8rem 1rem; border-radius: 4px; font-weight: 600; }
+</style>

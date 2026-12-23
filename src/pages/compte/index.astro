@@ -3,7 +3,8 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import { db } from "../../lib/db.mjs";
 import BoutonsSSO from "../../components/BoutonsSSO.astro";
-import { compteCourant, hashMotDePasse, verifierMotDePasse, apresMotDePasse, origineValide, tropDEssais, ipDe, utiliserCodeSecours, ouvrirSession, deverrouiller, facteurs } from "../../lib/auth.mjs";
+import { compteCourant, hashMotDePasse, verifierMotDePasse, apresMotDePasse, origineValide, tropDEssais, ipDe, utiliserCodeSecours, ouvrirSession, deverrouiller, facteurs, etapeMail } from "../../lib/auth.mjs";
+import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { fournisseursActifs } from "../../lib/sso.mjs";
 
@@ -36,6 +37,12 @@ if (Astro.request.method === "POST") {
     const c = db.prepare("SELECT id FROM comptes WHERE email = ?").get(email) as any;
     if (tropDEssais(`secours:${email}`, 5)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
     else if (c && utiliserCodeSecours(c.id, String(f.get("code") ?? ""))) {
+      // Second contrôle : code envoyé à l'adresse e-mail du compte
+      if (mailDisponible()) {
+        const code = etapeMail(Astro.cookies, c.id, "/compte/securite?secours=1");
+        await envoyerMail({ a: email, sujet: "Ton code de connexion CAO Natation", texte: `Bonjour,\n\nUn code de secours vient d'être utilisé pour se connecter à ton compte CAO Natation.\nPour terminer la connexion, saisis ce code (valable 10 minutes) :\n\n    ${code}\n\nSi ce n'est pas toi : ne communique ce code à personne, connecte-toi dès que possible et régénère tes codes de secours dans Mon espace → Compte → Sécurité.\n\nCAO Natation` });
+        return Astro.redirect("/compte/confirmation", 303);
+      }
       ouvrirSession(Astro.cookies, c.id);
       deverrouiller(Astro.cookies);
       await alerteSecurite(c.id, "code_utilise", { restants: facteurs(c.id).codes });
@@ -113,7 +120,7 @@ const ssoNoms = sso.map((f: any) => f.nom).join(", ").replace(/, ([^,]*)$/, " ou
                 {erreur && secours ? <p class="erreur" role="alert">{erreur}</p> : null}
                 <label>Email du compte<input name="email" type="email" autocomplete="email" required /></label>
                 <label>Code de secours<input name="code" autocomplete="off" placeholder="xxxx-xxxx" required class="code" /></label>
-                <p class="note">Chaque code ne sert qu'une fois. Une fois connecté, ajoute un nouvel appareil et retire celui perdu dans Sécurité.</p>
+                <p class="note">Chaque code ne sert qu'une fois. Un code de confirmation te sera ensuite envoyé par e-mail. Une fois connecté, ajoute un nouvel appareil et retire celui perdu dans Sécurité.</p>
                 <button class="bouton bouton--contour" type="submit">Me connecter avec ce code <span class="fleche">→</span></button>
               </form>
             </details>

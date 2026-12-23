@@ -256,3 +256,26 @@ export function finDeverrouillage(cookies) {
   const r = j ? db.prepare("SELECT datetime(eleve_le, ?) f FROM sessions WHERE jeton = ? AND eleve_le > datetime('now', ?)").get(`+${DUREE_DEVERROUILLAGE_MIN} minutes`, hacher(j), `-${DUREE_DEVERROUILLAGE_MIN} minutes`) : null;
   return r?.f ? r.f.replace(" ", "T") + "Z" : null;
 }
+
+// ——— Confirmation par e-mail après un code de secours ———
+// Le code de secours est consommé, puis un code à 6 chiffres est envoyé à l'adresse du compte (10 minutes, 5 essais).
+try { db.exec("ALTER TABLE etapes ADD COLUMN code TEXT"); } catch {}
+try { db.exec("ALTER TABLE etapes ADD COLUMN essais INTEGER NOT NULL DEFAULT 0"); } catch {}
+export function etapeMail(cookies, compteId, retour) {
+  const code = String(randomBytes(4).readUInt32BE(0) % 1000000).padStart(6, "0");
+  const jeton = randomBytes(32).toString("base64url");
+  db.prepare("DELETE FROM etapes WHERE expire_le < datetime('now') OR (compte_id = ? AND nature = 'mail')").run(compteId);
+  db.prepare("INSERT INTO etapes (jeton, compte_id, nature, retour, expire_le, code) VALUES (?, ?, 'mail', ?, datetime('now', '+10 minutes'), ?)").run(hacher(jeton), compteId, retour ?? null, hacher(code));
+  cookies.set(COOKIE_ETAPE, jeton, { path: "/", httpOnly: true, secure: true, sameSite: "lax", maxAge: 600 });
+  return code;
+}
+/** Vrai si le code e-mail est bon ; après 5 erreurs, l'étape est annulée */
+export function verifierCodeMail(cookies, code) {
+  const j = cookies.get(COOKIE_ETAPE)?.value;
+  if (!j) return false;
+  const e = db.prepare("SELECT code, essais FROM etapes WHERE jeton = ? AND nature = 'mail' AND expire_le > datetime('now')").get(hacher(j));
+  if (!e) return false;
+  const ok = /^\d{6}$/.test(String(code ?? "").replace(/\s/g, "")) && timingSafeEqual(Buffer.from(hacher(String(code).replace(/\s/g, ""))), Buffer.from(e.code));
+  if (!ok) { db.prepare("UPDATE etapes SET essais = essais + 1 WHERE jeton = ?").run(hacher(j)); if (e.essais + 1 >= 5) db.prepare("DELETE FROM etapes WHERE jeton = ?").run(hacher(j)); }
+  return ok;
+}

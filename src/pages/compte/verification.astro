@@ -3,13 +3,15 @@
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
-import { etapeCourante, terminerEtape, facteurs, verifierTotp, utiliserCodeSecours, deverrouiller, origineValide, tropDEssais, ipDe, retourSur, compteCourant } from "../../lib/auth.mjs";
+import { etapeCourante, terminerEtape, facteurs, verifierTotp, utiliserCodeSecours, deverrouiller, etapeMail, origineValide, tropDEssais, ipDe, retourSur, compteCourant } from "../../lib/auth.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
+import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
 
 if (compteCourant(Astro.cookies)) return Astro.redirect("/compte/nageurs");
 const etape = etapeCourante(Astro.cookies) as any;
 if (!etape) return Astro.redirect("/compte?sso=expire");
 if (etape.nature === "config") return Astro.redirect("/compte/securite");
+if (etape.nature === "mail") return Astro.redirect("/compte/confirmation");
 const f = facteurs(etape.compte_id);
 let erreur = "";
 if (Astro.request.method === "POST") {
@@ -18,6 +20,12 @@ if (Astro.request.method === "POST") {
   const type = d.get("type") === "secours" ? "secours" : "totp";
   if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
   else if (tropDEssais(`mfa:${etape.compte_id}`, 6) || tropDEssais(`mfa-ip:${ipDe(Astro.request, Astro.clientAddress)}`, 15)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+  else if (type === "secours" && mailDisponible() && utiliserCodeSecours(etape.compte_id, code)) {
+    // Code de secours : confirmation supplémentaire par e-mail
+    const c6 = etapeMail(Astro.cookies, etape.compte_id, "/compte/securite?secours=1");
+    await envoyerMail({ a: etape.email, sujet: "Ton code de connexion CAO Natation", texte: `Bonjour,\n\nUn code de secours vient d'être utilisé pour se connecter à ton compte CAO Natation.\nPour terminer la connexion, saisis ce code (valable 10 minutes) :\n\n    ${c6}\n\nSi ce n'est pas toi : ne communique ce code à personne, connecte-toi dès que possible et régénère tes codes de secours dans Mon espace → Compte → Sécurité.\n\nCAO Natation` });
+    return Astro.redirect("/compte/confirmation", 303);
+  }
   else if (type === "totp" ? verifierTotp(etape.compte_id, code) : utiliserCodeSecours(etape.compte_id, code)) {
     terminerEtape(Astro.cookies, etape.compte_id);
     if (type === "secours") deverrouiller(Astro.cookies);

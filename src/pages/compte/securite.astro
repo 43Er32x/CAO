@@ -17,6 +17,7 @@ import { FOURNISSEURS, fournisseursActifs } from "../../lib/sso.mjs";
 const compte = compteCourant(Astro.cookies) as any;
 const etape = compte ? null : (etapeCourante(Astro.cookies) as any);
 if (!compte && etape?.nature === "mfa") return Astro.redirect("/compte/verification");
+if (!compte && etape?.nature === "mail") return Astro.redirect("/compte/confirmation");
 if (!compte && !etape) return Astro.redirect("/compte?retour=/compte/securite");
 const config = !compte;
 const qui = compte ?? { id: etape.compte_id, email: etape.email, prenom: etape.prenom };
