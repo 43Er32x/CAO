@@ -3,6 +3,7 @@ import LabelFFN from "../components/LabelFFN.astro";
 import Infobulle from "../components/Infobulle.astro";
 import AppliMobile from "../components/AppliMobile.astro";
 import Bienvenue from "../components/Bienvenue.astro";
+import Confirmation from "../components/Confirmation.astro";
 import "../styles/global.css";
 import { CLUB } from "../data/club";
 import { langueDe, traducteur } from "../lib/i18n";
@@ -175,11 +176,6 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
     </footer>
     <script>
       // Actions déclaratives (remplacent les onclick/onsubmit en ligne, interdits par la CSP)
-      document.addEventListener("submit", (e) => {
-        const f = e.target as HTMLFormElement, s = (e as SubmitEvent).submitter as HTMLElement | null;
-        const msg = s?.dataset.confirmer ?? f.dataset?.confirmer;
-        if (msg && !confirm(msg)) { e.preventDefault(); e.stopImmediatePropagation(); }
-      }, true);
       document.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest?.("[data-imprimer]")) window.print(); });
       document.addEventListener("change", (e) => {
         const el = (e.target as HTMLElement).closest?.("[data-auto-envoi]") as HTMLSelectElement | null;
@@ -429,6 +425,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
         })();
       </script>
     ) : null}
+  <Confirmation />
   {nu ? null : <Bienvenue />}
 </body>
 </html>

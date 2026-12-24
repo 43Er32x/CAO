@@ -168,12 +168,13 @@ const signature = signatureCoach(compte);
   document.querySelector(".bulles li:last-child")?.scrollIntoView({ block: "nearest" });
   // Envoi groupé : confirmation avec le nombre de destinataires
   const sel = document.querySelector<HTMLSelectElement>("[data-cible]"), aide = document.querySelector<HTMLElement>("[data-aide]");
-  const majAide = () => { if (sel && aide) aide.hidden = !/^[gl]:/.test(sel.value); };
+  const majAide = () => {
+    if (!sel) return;
+    const o = sel.selectedOptions[0], groupe = /^[gl]:/.test(sel.value);
+    if (aide) aide.hidden = !groupe;
+    if (sel.form) { if (groupe) sel.form.dataset.confirmer = `Envoyer ce message à ${o.dataset.nb} nageur${Number(o.dataset.nb) > 1 ? "s" : ""} ? ${o.textContent!.replace(/^\S+\s/, "").replace(/\s\(.*$/, "")}`; else delete sel.form.dataset.confirmer; }
+  };
   sel?.addEventListener("change", majAide); majAide();
-  sel?.form?.addEventListener("submit", (e) => {
-    const o = sel.selectedOptions[0];
-    if (/^[gl]:/.test(sel.value) && !confirm(`Envoyer ce message à ${o.dataset.nb} nageurs (${o.textContent!.replace(/^\S+\s/, "").replace(/\s\(.*$/, "")}) ?`)) e.preventDefault();
-  });
   // Éditeur de liste : tout cocher par groupe, filtre, compteur
   const compteur = document.querySelector<HTMLElement>("[data-compte]");
   const maj = () => { if (compteur) { const n = new Set([...document.querySelectorAll<HTMLInputElement>('input[name="iuf"]:checked')].map((i) => i.value)).size; compteur.textContent = `${n} sélectionné${n > 1 ? "s" : ""}`; } };

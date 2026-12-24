@@ -1,6 +1,7 @@
 ---
 /** Fiche nageur : objectifs avec jauge, visibles par tous. Réservés aux comptes liés (gere) : fixer, retirer, convocations, objectifs restés privés. */
-import { objectifsDe, EPREUVES, ecrireTemps, ecart, MAX_OBJECTIFS } from "../lib/objectifs.mjs";
+import { objectifsDe, recordsPourObjectif, ecrireTemps, ecart, MAX_OBJECTIFS } from "../lib/objectifs.mjs";
+import ChoixTemps from "./ChoixTemps.astro";
 import { db } from "../lib/db.mjs";
 import { langueDe, traducteur, traduireEpreuve } from "../lib/i18n";
 interface Props { iuf: string; gere: boolean; moi: boolean; prenom: string; info?: string; erreur?: string }
@@ -17,12 +18,13 @@ const jour = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(langue 
 const LIB: Record<string, string> = { oui: t("✅ présent", "✅ attending"), non: t("❌ absent", "❌ not attending"), attente: t("⏳ à confirmer", "⏳ to confirm") };
 const visible = gere || objs.length > 0;
 const qui = moi ? t("Mon", "My") : t("Son", "Their");
+const choix = gere ? recordsPourObjectif(iuf) : null;
 const plein = enCours.length >= MAX_OBJECTIFS;
 ---
 {visible ? <section class="obj" id="objectifs">
   <div class="obj__tete">
     <h2>🎯 {qui} {t("objectif", "goal")}</h2>
-    {gere ? <p>{moi ? t("Fixe-toi un temps à battre (un seul à la fois, pour rester concentré) : la jauge avance à chaque compétition, et tu es prévenu dès que c'est fait.", "Set yourself a time to beat: the gauge moves with every competition, and you get notified when you've done it.") : t(`Fixe un temps à battre pour ${prenom} (un seul à la fois) : la jauge avance à chaque compétition, notification dès que c'est fait.`, `Set a target time for ${prenom}: the gauge moves with every competition, with a notification when it's done.`)} <small>{t("(visible par tous sur la fiche)", "(visible to everyone on the profile)")}</small></p> : <p>{t(`Le temps que ${prenom} veut battre : la jauge avance à chaque compétition.`, `The time ${prenom} wants to beat: the gauge moves with every competition.`)}</p>}
+    {gere ? <p>{moi ? t("Un temps à battre, un seul à la fois. La jauge avance à chaque compétition, et tu es prévenu dès que c'est fait.", "One time to beat, one at a time. The gauge moves with every competition, and you get notified when you've done it.") : t(`Un temps à battre pour ${prenom}, un seul à la fois. La jauge avance à chaque compétition, et tu es prévenu dès que c'est fait.`, `One time to beat for ${prenom}, one at a time. The gauge moves with every competition, and you get notified when it's done.`)}{enCours.some((o) => !o.public) ? null : <small>👁 {t("Visible par tous sur la fiche", "Visible to everyone on the profile")}</small>}</p> : <p>{t(`Le temps que ${prenom} veut battre : la jauge avance à chaque compétition.`, `The time ${prenom} wants to beat: the gauge moves with every competition.`)}</p>}
   </div>
   {info ? <p class="obj__ok" role="status">{info}</p> : null}
   {erreur ? <p class="obj__ko" role="alert">{erreur}</p> : null}
@@ -35,25 +37,30 @@ const plein = enCours.length >= MAX_OBJECTIFS;
     {enCours.map((o) => (
       <article class="obj__carte">
         <header><b>{tE(o.epreuve)}</b><small>{t("bassin", "pool")} {o.bassin} m</small></header>
-        <p class="obj__cible">{t("Objectif", "Goal")} <b class="chrono">{ecrireTemps(o.cible)}</b></p>
-        <div class="jauge" role="progressbar" aria-valuenow={o.pct} aria-valuemin="0" aria-valuemax="100" style={"--p:" + o.pct + "%"}><span></span></div>
-        <p class="obj__etat">{o.actuel == null ? t("Pas encore nagée en compétition", "Not raced yet") : <>{t("Record perso", "PB")} <b class="chrono">{ecrireTemps(o.actuel)}</b> · {t("encore", "still")} <b class="manque">−{ecart(o.reste)}</b></>}</p>
+        <p class="obj__cible"><b class="chrono">{ecrireTemps(o.cible)}</b>{o.actuel == null ? null : <span>{t("encore", "still")} <b class="manque">−{ecart(o.reste)}</b></span>}</p>
+        <div class="jauge" role="progressbar" aria-label={t("Progression vers l'objectif", "Progress to the goal")} aria-valuenow={o.pct} aria-valuemin="0" aria-valuemax="100" style={"--p:" + o.pct + "%"}><span></span></div>
+        <p class="obj__etat">{o.actuel == null ? t("Pas encore nagée en compétition", "Not raced yet") : <><span>{t("Record perso", "PB")} <b class="chrono">{ecrireTemps(o.actuel)}</b></span><span>{o.pct} %</span></>}</p>
         {gere && !o.public ? <form method="post" class="obj__prive"><input type="hidden" name="action" value="obj-publier" /><input type="hidden" name="id" value={o.id} /><small>🔒 {t("Visible seulement par le nageur et ses parents.", "Only visible to the swimmer and their parents.")}</small><button class="bouton bouton--contour" type="submit">{t("Rendre visible par tous", "Make visible to everyone")}</button></form> : null}
-        {gere ? <form method="post" data-confirmer={t("Retirer cet objectif ?", "Remove this goal?")}><input type="hidden" name="action" value="obj-retirer" /><input type="hidden" name="id" value={o.id} /><button class="obj__x" type="submit" aria-label={t("Retirer", "Remove")}>✕</button></form> : null}
+        {gere ? <div class="obj__gerer">
+          <details>
+            <summary>{t("Changer le temps", "Change the time")}</summary>
+            <form method="post" class="obj__form">
+              <input type="hidden" name="action" value="obj-modifier" /><input type="hidden" name="id" value={o.id} />
+              <ChoixTemps records={choix!.records} epreuve={o.epreuve} bassin={o.bassin} cible={o.cible} fixe />
+              <button class="bouton bouton--soleil" type="submit">{t("Enregistrer ce temps", "Save this time")}</button>
+            </form>
+          </details>
+          <form method="post" data-confirmer={t(`Retirer cet objectif ? ${tE(o.epreuve)} en ${ecrireTemps(o.cible)}, bassin de ${o.bassin} m. Tu pourras en fixer un nouveau juste après.`, `Remove this goal? ${tE(o.epreuve)} in ${ecrireTemps(o.cible)}, ${o.bassin} m pool. You can set a new one right after.`)} data-confirmer-oui={t("Retirer l'objectif", "Remove goal")}><input type="hidden" name="action" value="obj-retirer" /><input type="hidden" name="id" value={o.id} /><button class="obj__x" type="submit">{t("Retirer", "Remove")}</button></form>
+        </div> : null}
       </article>
     ))}
-    {plein || !gere ? null : <form method="post" class="obj__carte obj__nouveau">
+    {plein || !gere ? null : <form method="post" class="obj__carte obj__nouveau obj__form">
       <input type="hidden" name="action" value="obj-ajouter" />
-      <header><b>＋ {t("Fixer mon objectif", "Set a goal")}</b></header>
-      <div class="obj__ch">
-        <select name="epreuve" required aria-label={t("Épreuve", "Event")}>{EPREUVES.map((e) => <option value={e}>{tE(e)}</option>)}</select>
-        <select name="bassin" aria-label={t("Bassin", "Pool")}><option value="25">25 m</option><option value="50">50 m</option></select>
-      </div>
-      <input name="temps" required inputmode="decimal" placeholder={t("Temps cible : 1:05.30", "Target: 1:05.30")} aria-label={t("Temps cible", "Target time")} />
-      <button class="bouton bouton--soleil" type="submit">{t("Fixer l'objectif", "Set goal")}</button>
+      <header><b>{moi ? t("Quel temps veux-tu battre ?", "Which time do you want to beat?") : t("Quel temps battre ?", "Which time to beat?")}</b></header>
+      <ChoixTemps records={choix!.records} epreuve={choix!.epreuve} bassin={choix!.bassin} />
+      <button class="bouton bouton--soleil" type="submit">🎯 {t("Fixer cet objectif", "Set this goal")}</button>
     </form>}
   </div>
-  {plein && gere ? <p class="obj__un">{t("Un seul objectif à la fois : bats-le (ou retire-le avec ✕) pour en fixer un nouveau.", "One goal at a time: beat it (or remove it with ✕) to set a new one.")}</p> : null}
   {atteints.length ? (
     <details class="obj__faits"><summary>🏆 {t("Objectifs atteints", "Goals achieved")} ({atteints.length})</summary>
       <ul>{atteints.map((o) => <li><b>{tE(o.epreuve)}</b> ({o.bassin} m) · {t("visé", "target")} {ecrireTemps(o.cible)} → <b class="chrono">{o.atteint_temps}</b>{o.atteint_lieu ? " · " + o.atteint_lieu : ""}{o.atteint_le ? " · " + new Date(o.atteint_le.slice(0, 10) + "T12:00:00").toLocaleDateString("fr-FR") : ""}</li>)}</ul>
@@ -61,29 +68,28 @@ const plein = enCours.length >= MAX_OBJECTIFS;
   ) : null}
 </section> : null}
 <style>
-  .obj__un { margin: .6rem 0 0; font-size: .85rem; color: var(--doux, #9fb0c8); }
   .obj { margin: 0 0 2.2rem; padding: 1.3rem 1.4rem 1.4rem; background: var(--surface); border: 1px solid var(--trait); border-top: 4px solid var(--soleil); }
   .obj__tete h2 { margin: 0 0 .3rem; font-size: 1.6rem; }
-  .obj__tete p { margin: 0 0 1rem; color: var(--doux); max-width: 48rem; } .obj__tete small { opacity: .75; }
+  .obj__tete p { margin: 0 0 1rem; color: var(--doux); max-width: 48rem; } .obj__tete small { display: block; margin-top: .3rem; font-size: .82rem; opacity: .85; }
   .obj__ok { background: rgba(61, 220, 132, .12); border-left: 4px solid #3ddc84; padding: .55rem .9rem; }
   .obj__ko { background: rgba(255, 42, 61, .12); border-left: 4px solid var(--corail); padding: .55rem .9rem; }
   .obj__compets { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .35rem; }
   .obj__compets a { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; padding: .55rem .8rem; border: 1px solid var(--trait); color: var(--texte); text-decoration: none; background: var(--surface-2, var(--surface)); }
   .obj__compets small { color: var(--doux); }
   .st { margin-left: auto; font-style: normal; font-size: .78rem; font-weight: 700; } .st--oui { color: #3ddc84; } .st--non { color: var(--corail); } .st--attente { color: var(--soleil); }
-  .obj__grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .7rem; }
+  .obj__grille { display: grid; gap: .7rem; max-width: 36rem; }
   .obj__carte { position: relative; display: grid; gap: .5rem; align-content: start; padding: .9rem 1rem; background: var(--surface-2, var(--surface)); border: 1px solid var(--trait); }
   .obj__carte header { display: flex; align-items: baseline; gap: .5rem; } .obj__carte header b { font-size: 1.05rem; } .obj__carte header small { color: var(--doux); font-size: .78rem; }
-  .obj__cible { margin: 0; color: var(--doux); font-size: .88rem; } .obj__cible b { color: var(--soleil); font-size: 1.25rem; margin-left: .2rem; }
+  .obj__cible { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; color: var(--doux); font-size: .9rem; } .obj__cible > b { color: var(--soleil); font-size: 2.3rem; line-height: 1; }
   .jauge { height: .55rem; background: rgba(255,255,255,.08); border-radius: 99px; overflow: hidden; }
   .jauge span { display: block; height: 100%; width: var(--p); min-width: .55rem; background: linear-gradient(90deg, var(--ocean, #00e0ff), var(--soleil)); border-radius: 99px; transition: width .8s; }
-  .obj__etat { margin: 0; font-size: .82rem; color: var(--doux); } .obj__etat b { color: var(--texte); } .manque { color: var(--soleil) !important; }
-  .obj__x { position: absolute; top: .45rem; right: .5rem; background: none; border: 0; color: var(--doux); cursor: pointer; font-size: .85rem; }
+  .obj__etat { display: flex; justify-content: space-between; gap: .8rem; margin: 0; font-size: .82rem; color: var(--doux); } .obj__etat b { color: var(--texte); } .manque { color: var(--soleil) !important; }
+  .obj__gerer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .5rem 1rem; padding-top: .6rem; border-top: 1px solid var(--trait); }
+  .obj__gerer details[open] { flex: 1 1 100%; } .obj__gerer summary { cursor: pointer; color: var(--lagon); font-size: .88rem; font-weight: 600; }
+  .obj__x { background: none; border: 0; padding: 0; color: var(--doux); cursor: pointer; font: inherit; font-size: .88rem; text-decoration: underline; } .obj__x:hover { color: var(--corail); }
   .obj__prive { display: grid; gap: .4rem; justify-items: start; } .obj__prive small { color: var(--doux); }
-  .obj__nouveau { border-style: dashed; }
-  .obj__ch { display: flex; gap: .4rem; } .obj__ch select:first-child { flex: 1; }
-  .obj__nouveau select, .obj__nouveau input { font: inherit; font-size: .9rem; padding: .5rem .6rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); min-width: 0; }
-  .obj__nouveau .bouton { justify-content: center; }
+  .obj__form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; } .obj__gerer .obj__form { margin-top: .9rem; }
+  .obj__form > .bouton { justify-content: center; }
   .obj__faits { margin-top: 1rem; } .obj__faits summary { cursor: pointer; font-weight: 700; }
   .obj__faits ul { margin: .6rem 0 0; padding-left: 1.2rem; display: grid; gap: .3rem; color: var(--doux); } .obj__faits b { color: var(--texte); }
 </style>

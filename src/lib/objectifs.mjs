@@ -51,12 +51,32 @@ export function objectifsDe(iuf) {
   });
 }
 
+const lireCible = (tempsTxt) => {
+  const cible = lireTemps(tempsTxt);
+  if (!cible || cible < 1500 || cible > 360000) throw new Error("Choisis un temps entre 15 secondes et 1 heure.");
+  return cible;
+};
+/** Records de toutes les épreuves : { "100 NL|25": 6540, … }, et l'épreuve la plus forte (points FFN) pour préremplir le choix */
+export function recordsPourObjectif(iuf) {
+  const records = {};
+  for (const e of EPREUVES) for (const b of [25, 50]) { const m = meilleur(iuf, e, b); if (m) records[`${e}|${b}`] = m.centiemes; }
+  const fort = db.prepare("SELECT epreuve, bassin FROM perfs WHERE iuf = ? ORDER BY points DESC").all(iuf).find((p) => records[`${p.epreuve}|${p.bassin}`]);
+  return { records, epreuve: fort?.epreuve ?? "50 NL", bassin: fort?.bassin ?? 25 };
+}
+/** Changer le temps visé d'un objectif en cours : la jauge garde son point de départ */
+export function modifierObjectif(compteId, id, tempsTxt) {
+  const o = db.prepare("SELECT * FROM objectifs WHERE id = ? AND atteint_le IS NULL").get(Number(id));
+  if (!o || !peutGerer(compteId, o.iuf)) throw new Error("Objectif introuvable.");
+  const cible = lireCible(tempsTxt), b = meilleur(o.iuf, o.epreuve, o.bassin);
+  if (b && b.centiemes <= cible) throw new Error(`Déjà fait : le record perso est ${b.temps}. Vise plus vite !`);
+  db.prepare("UPDATE objectifs SET cible = ? WHERE id = ?").run(cible, o.id);
+}
+
 export function ajouterObjectif(compteId, iuf, epreuve, bassin, tempsTxt) {
   if (!peutGerer(compteId, iuf)) throw new Error("Seuls le nageur et ses parents (fiche liée) peuvent fixer ses objectifs.");
   if (!EPREUVES.includes(epreuve)) throw new Error("Épreuve inconnue.");
   const bs = Number(bassin) === 50 ? 50 : 25;
-  const cible = lireTemps(tempsTxt);
-  if (!cible || cible < 1500 || cible > 360000) throw new Error("Temps cible illisible : écris par exemple 1:05.30 ou 32.45.");
+  const cible = lireCible(tempsTxt);
   if (db.prepare("SELECT COUNT(*) n FROM objectifs WHERE iuf = ? AND atteint_le IS NULL").get(iuf).n >= MAX_OBJECTIFS) throw new Error("Un seul objectif à la fois : bats-le ou retire-le pour en fixer un autre.");
   if (db.prepare("SELECT 1 FROM objectifs WHERE iuf = ? AND epreuve = ? AND bassin = ? AND atteint_le IS NULL").get(iuf, epreuve, bs)) throw new Error("Il y a déjà un objectif en cours sur cette épreuve : retire-le d'abord.");
   const b = meilleur(iuf, epreuve, bs);

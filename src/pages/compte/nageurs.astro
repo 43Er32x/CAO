@@ -454,14 +454,14 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
               <form method="post" id="suppr-passkey"><input type="hidden" name="action" value="supprimer-compte" /><button class="bouton bouton--contour bouton-danger" type="button" data-suppr-passkey>🔑 Confirmer avec ma passkey et supprimer</button></form>
             ) : null}
             {secu.totp ? (
-              <form method="post" class="suppr-code" data-confirmer-suppr><input type="hidden" name="action" value="supprimer-compte" /><input type="hidden" name="type" value="totp" /><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="Code de l'appli" required /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer</button></form>
+              <form method="post" class="suppr-code" data-confirmer="Supprimer définitivement ton compte ? Cette action est irréversible."><input type="hidden" name="action" value="supprimer-compte" /><input type="hidden" name="type" value="totp" /><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="Code de l'appli" required /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer</button></form>
             ) : null}
             {secu.mfa ? (
               <details class="suppr-secours"><summary>Utiliser un code de secours</summary>
-                <form method="post" class="suppr-code" data-confirmer-suppr><input type="hidden" name="action" value="supprimer-compte" /><input type="hidden" name="type" value="secours" /><input name="code" autocomplete="off" placeholder="xxxx-xxxx" required /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer</button></form>
+                <form method="post" class="suppr-code" data-confirmer="Supprimer définitivement ton compte ? Cette action est irréversible."><input type="hidden" name="action" value="supprimer-compte" /><input type="hidden" name="type" value="secours" /><input name="code" autocomplete="off" placeholder="xxxx-xxxx" required /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer</button></form>
               </details>
             ) : (
-              <form method="post" data-confirmer-suppr><input type="hidden" name="action" value="supprimer-compte" /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer définitivement</button></form>
+              <form method="post" data-confirmer="Supprimer définitivement ton compte ? Cette action est irréversible."><input type="hidden" name="action" value="supprimer-compte" /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer définitivement</button></form>
             )}
             <p class="erreur" role="alert" id="suppr-erreur" hidden></p>
           </div>
@@ -664,11 +664,10 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
 <script>
   // Suppression du compte : passkey présentée juste avant (session déverrouillée), puis envoi
   import { deverrouillerAvecPasskey } from "../../scripts/passkey";
-  const avertir = () => confirm("Supprimer définitivement ton compte ? Cette action est irréversible.");
-  document.querySelectorAll<HTMLFormElement>("[data-confirmer-suppr]").forEach((f) => f.addEventListener("submit", (e) => { if (!avertir()) e.preventDefault(); }));
+  const avertir = () => (window as any).caoConfirmer("Supprimer définitivement ton compte ? Cette action est irréversible.", { oui: "Supprimer définitivement", danger: true }) as Promise<boolean>;
   document.querySelector<HTMLButtonElement>("[data-suppr-passkey]")?.addEventListener("click", async (e) => {
     const b = e.currentTarget as HTMLButtonElement, err = document.getElementById("suppr-erreur")!;
-    if (!avertir()) return;
+    if (!(await avertir())) return;
     b.disabled = true; err.hidden = true;
     try { await deverrouillerAvecPasskey(); (document.getElementById("suppr-passkey") as HTMLFormElement).submit(); }
     catch (x: any) { err.textContent = x.message; err.hidden = false; b.disabled = false; }

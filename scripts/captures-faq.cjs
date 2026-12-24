@@ -29,7 +29,7 @@ fs.mkdirSync(SORTIE, { recursive: true });
     ins("progres", { iuf: "990001", epreuve: "100 NL", bassin: 25, ancien: "1:07.30", nouveau: "1:05.40", gain: 190, date: "2026-11-15" });
     ins("liaisons", { compte_id: lea, iuf: "990001", role: "nageur", statut: "valide" }); ins("liaisons", { compte_id: noe, iuf: "990002", role: "nageur", statut: "attente", jeton: "exemple-faq" });
     ins("suivis", { compte_id: lea, iuf: "990001" });
-    ins("objectifs", { iuf: "990001", compte_id: lea, epreuve: "100 NL", bassin: 25, cible: 6400, depart: 6730 });
+    ins("objectifs", { iuf: "990001", compte_id: lea, epreuve: "100 NL", bassin: 25, cible: 6400, depart: 6730, public: 1 });
     const comp = ins("compets_club", { titre: "Meeting d'hiver", lieu: "Piscine de Massy", debut: "2099-01-18", fin: "2099-01-18", bassin: 25, rdv: "8 h 15 devant la piscine", cree_par: coach });
     ins("convocations", { compet_id: comp, iuf: "990001", epreuves: "50 NL, 100 Dos", envoyee_le: "2026-01-01 00:00:00" });
     const fil = ins("coach_fils", { coach_id: coach, iuf: "990001" });

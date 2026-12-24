@@ -1,0 +1,130 @@
+---
+/** Choix d'un temps cible sans rien taper : épreuve et bassin en boutons, gros chrono à flèches, curseur et propositions calculées sur le record perso. */
+import { EPREUVES, ecrireTemps } from "../lib/objectifs.mjs";
+import { langueDe, traducteur } from "../lib/i18n";
+interface Props { records: Record<string, number>; epreuve: string; bassin: number; cible?: number; fixe?: boolean }
+const { records, epreuve, bassin, cible = 0, fixe = false } = Astro.props;
+const t = traducteur(langueDe(Astro));
+const NAGES: [string, string][] = [["NL", t("Crawl", "Free")], ["Dos", t("Dos", "Back")], ["Bra.", t("Brasse", "Breast")], ["Pap.", t("Papillon", "Fly")], ["4 N.", t("4 nages", "Medley")]];
+const decoupe = (e: string) => { const i = e.indexOf(" "); return { d: e.slice(0, i), n: e.slice(i + 1) }; };
+const choix = decoupe(epreuve);
+const textes = { record: t("Record perso", "PB"), aucun: t("Pas encore de temps sur cette épreuve : choisis librement.", "No time yet on this event: pick freely."), gagner: t("à gagner", "to gain"), niveaux: [t("À portée", "Within reach"), t("Motivant", "Motivating"), t("Ambitieux", "Ambitious"), t("Très ambitieux", "Very ambitious")], sous: t("Sous", "Under") };
+---
+<div class="ct" data-choix-temps data-records={JSON.stringify(records)} data-textes={JSON.stringify(textes)} data-cible={cible}>
+  <input type="hidden" name="epreuve" value={epreuve} /><input type="hidden" name="bassin" value={bassin} /><input type="hidden" name="temps" value={ecrireTemps(cible || 0)} />
+  {fixe ? null : (
+    <div class="ct__epreuve">
+      <div class="ct__rang" role="group" aria-label={t("Nage", "Stroke")}>{NAGES.map(([n, nom]) => <button type="button" data-nage={n} aria-pressed={String(n === choix.n)}>{nom}</button>)}</div>
+      <div class="ct__rang" role="group" aria-label="Distance">{EPREUVES.map(decoupe).map((e) => <button type="button" data-distance={e.d} data-de={e.n} hidden={e.n !== choix.n} aria-pressed={String(e.n === choix.n && e.d === choix.d)}>{e.d} m</button>)}</div>
+      <div class="ct__rang ct__rang--bassin" role="group" aria-label={t("Bassin", "Pool")}><span>{t("Bassin", "Pool")}</span>{[25, 50].map((b) => <button type="button" data-bassin={b} aria-pressed={String(b === bassin)}>{b} m</button>)}</div>
+    </div>
+  )}
+  <div class="ct__chrono" role="group" aria-label={t("Temps cible", "Target time")}>
+    {[["6000", "min", t("minutes", "minutes")], ["100", "s", t("secondes", "seconds")], ["1", t("cent.", "hund."), t("centièmes", "hundredths")]].map(([pas, court, nom], i) => <>
+      {i ? <i class="ct__sep" data-sep={pas} aria-hidden="true">{i === 1 ? ":" : "."}</i> : null}
+      <div class="ct__col" data-col={pas}>
+        <button type="button" data-pas={pas} tabindex="-1" aria-label={`+ 1 ${nom}`}>▲</button>
+        <b tabindex="0" role="spinbutton" aria-label={nom} data-chiffre={pas}>00</b>
+        <button type="button" data-pas={"-" + pas} tabindex="-1" aria-label={`− 1 ${nom}`}>▼</button>
+        <small>{court}</small>
+      </div>
+    </>)}
+  </div>
+  <p class="ct__etat" data-etat aria-live="polite"></p>
+  <div class="ct__curseur">
+    <input type="range" min="0" max="100" step="1" value="0" data-curseur aria-label={t("Plus ou moins ambitieux", "More or less ambitious")} />
+    <div aria-hidden="true"><span>{t("Prudent", "Safe")}</span><span>{t("Audacieux", "Bold")}</span></div>
+  </div>
+  <div class="ct__idees" data-idees></div>
+</div>
+<script>
+  const ecrire = (c: number) => { const m = Math.floor(c / 6000), s = Math.floor((c % 6000) / 100); return (m ? m + ":" + String(s).padStart(2, "0") : String(s)) + "." + String(c % 100).padStart(2, "0"); };
+  const BASE: Record<string, number> = { 50: 4000, 100: 9000, 200: 19500, 400: 41000, 800: 85000, 1500: 162000 }, FACTEUR: Record<string, number> = { NL: 1, Dos: 1.12, "Bra.": 1.25, "Pap.": 1.12, "4 N.": 1.15 };
+  document.querySelectorAll<HTMLElement>("[data-choix-temps]").forEach((z) => {
+    const q = <T extends HTMLElement>(s: string) => z.querySelector<T>(s)!, tous = (s: string) => [...z.querySelectorAll<HTMLElement>(s)];
+    const records = JSON.parse(z.dataset.records!) as Record<string, number>, X = JSON.parse(z.dataset.textes!);
+    const iE = q<HTMLInputElement>("[name=epreuve]"), iB = q<HTMLInputElement>("[name=bassin]"), iT = q<HTMLInputElement>("[name=temps]"), curseur = q<HTMLInputElement>("[data-curseur]");
+    let temps = 0, record = 0, lent = 0, rapide = 0;
+    const borner = (c: number) => Math.max(1500, Math.min(record ? record - 1 : 360000, Math.round(c)));
+    const montrer = (garderCurseur = false) => {
+      iT.value = ecrire(temps);
+      const parts: Record<string, number> = { 6000: Math.floor(temps / 6000), 100: Math.floor((temps % 6000) / 100), 1: temps % 100 };
+      tous("[data-chiffre]").forEach((b) => { const v = parts[b.dataset.chiffre!]; b.textContent = b.dataset.chiffre === "6000" ? String(v) : String(v).padStart(2, "0"); b.setAttribute("aria-valuenow", String(v)); b.setAttribute("aria-valuetext", iT.value); });
+      const minutes = temps >= 6000 || !iE.value.startsWith("50 ");
+      q("[data-col='6000']").hidden = !minutes; q("[data-sep='100']").hidden = !minutes;
+      if (!garderCurseur) curseur.value = String(Math.round(((lent - temps) / (lent - rapide)) * 100));
+      curseur.style.setProperty("--v", curseur.value + "%"); curseur.setAttribute("aria-valuetext", iT.value);
+      const etat = q("[data-etat]");
+      if (record) {
+        const gain = record - temps, pc = (gain / record) * 100, n = pc < 1.5 ? 0 : pc < 3.5 ? 1 : pc < 7 ? 2 : 3;
+        etat.replaceChildren(Object.assign(document.createElement("b"), { textContent: X.niveaux[n], className: "n" + n }), ` ${X.record} ${ecrire(record)} · ${gain < 6000 ? ecrire(gain).replace(".", '"') : ecrire(gain)} ${X.gagner}`);
+      } else etat.textContent = X.aucun;
+      tous("[data-idees] button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.t) === temps)));
+    };
+    const poser = (c: number, garder = false) => { temps = borner(c); montrer(garder); };
+    const epreuve = (cible = 0) => {
+      const [d, ...r] = iE.value.split(" "), n = r.join(" "), autre = records[iE.value + "|" + (iB.value === "25" ? 50 : 25)];
+      record = records[iE.value + "|" + iB.value] ?? 0;
+      const ref = record || autre || BASE[d] * (FACTEUR[n] ?? 1);
+      lent = record ? record - 1 : Math.round(ref * 1.35); rapide = Math.max(1500, Math.round(ref * (record ? .88 : .7)));
+      const idees: [string, number][] = [];
+      if (record) {
+        const rond = (c: number) => Math.floor(c / 10) * 10, palier = Number(d) <= 100 ? 100 : Number(d) === 200 ? 500 : 1000, sous = Math.floor((record - 1) / palier) * palier;
+        idees.push([X.niveaux[0], rond(record * .99)], [X.niveaux[1], rond(record * .975)], [X.niveaux[2], rond(record * .95)]);
+        if (sous > 1500) idees.splice(1, 0, [X.sous + " " + ecrire(sous).replace(/\.00$/, sous < 6000 ? " s" : ""), sous - 1]);
+      }
+      idees.sort((a, b) => b[1] - a[1]);
+      q("[data-idees]").replaceChildren(...idees.map(([nom, c]) => { const b = document.createElement("button"); b.type = "button"; b.dataset.t = String(c); b.append(Object.assign(document.createElement("small"), { textContent: nom }), Object.assign(document.createElement("b"), { textContent: ecrire(c) })); b.addEventListener("click", () => poser(c)); return b; }));
+      poser(cible || (record ? idees.find((i) => i[0] === X.niveaux[1])![1] : Math.round(ref / 100) * 100));
+    };
+    const presser = (s: string, el: HTMLElement) => tous(s).forEach((b) => b.setAttribute("aria-pressed", String(b === el)));
+    const distance = (b: HTMLElement) => { presser("[data-distance]", b); iE.value = b.dataset.distance + " " + b.dataset.de; epreuve(); };
+    tous("[data-nage]").forEach((b) => b.addEventListener("click", () => {
+      presser("[data-nage]", b); const avant = iE.value.split(" ")[0], ds = tous("[data-distance]");
+      ds.forEach((x) => (x.hidden = x.dataset.de !== b.dataset.nage));
+      const dispo = ds.filter((x) => !x.hidden); distance(dispo.find((x) => x.dataset.distance === avant) ?? dispo[0]);
+    }));
+    tous("[data-distance]").forEach((b) => b.addEventListener("click", () => distance(b)));
+    tous("[data-bassin]").forEach((b) => b.addEventListener("click", () => { presser("[data-bassin]", b); iB.value = b.dataset.bassin!; epreuve(); }));
+    curseur.addEventListener("input", () => { const c = lent - ((lent - rapide) * Number(curseur.value)) / 100; poser(curseur.value === "0" ? c : Math.round(c / 10) * 10, true); });
+    // Flèches : un appui = un pas, appui prolongé = défilement de plus en plus rapide
+    tous("[data-pas]").forEach((b) => {
+      let h = 0; const pas = Number(b.dataset.pas), stop = () => clearTimeout(h);
+      const suite = (attente: number) => { h = window.setTimeout(() => { poser(temps + pas); suite(Math.max(35, attente * .85)); }, attente); };
+      b.addEventListener("pointerdown", (e) => { if (e.button) return; poser(temps + pas); stop(); suite(380); });
+      for (const evt of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(evt, stop);
+      b.addEventListener("contextmenu", (e) => e.preventDefault());
+      b.addEventListener("click", (e) => { if (!e.detail) poser(temps + pas); }); // clavier et lecteurs d'écran
+    });
+    tous("[data-chiffre]").forEach((b) => {
+      const pas = Number(b.dataset.chiffre);
+      b.addEventListener("keydown", (e) => { const s = ({ ArrowUp: 1, ArrowDown: -1, PageUp: 10, PageDown: -10 } as Record<string, number>)[e.key]; if (s) { e.preventDefault(); poser(temps + s * pas); } });
+    });
+    epreuve(Number(z.dataset.cible) || 0);
+  });
+</script>
+<style is:global>
+  .ct { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; min-width: 0; }
+  .ct [hidden] { display: none !important; }
+  .ct button { font: inherit; cursor: pointer; color: var(--texte); background: rgba(255,255,255,.05); border: 1px solid var(--trait); border-radius: 99px; }
+  .ct button:focus-visible, .ct [tabindex]:focus-visible { outline: 2px solid var(--soleil); outline-offset: 2px; }
+  .ct button[aria-pressed="true"] { background: var(--soleil); border-color: var(--soleil); color: #06080c; font-weight: 800; }
+  .ct__epreuve { display: grid; gap: .5rem; }
+  .ct__rang { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; } .ct__rang button { padding: .5rem .9rem; font-size: .88rem; font-weight: 600; } .ct__rang span { font-size: .85rem; color: var(--doux); margin-right: .2rem; }
+  .ct__chrono { display: flex; justify-content: center; align-items: center; gap: .35rem; padding: .6rem .5rem .5rem; background: #06080c; border: 1px solid var(--trait); border-radius: .6rem; user-select: none; -webkit-user-select: none; }
+  .ct__col { display: grid; justify-items: center; gap: .1rem; flex: 0 1 5.5rem; min-width: 0; }
+  .ct__col button { width: 100%; padding: .45rem 0; border: 0; background: none; color: var(--doux); font-size: .85rem; border-radius: .4rem; touch-action: manipulation; } .ct__col button:hover { background: rgba(255,255,255,.07); color: var(--soleil); } .ct__col button:active { background: rgba(212,255,30,.18); color: var(--soleil); }
+  .ct__col b { font: 700 clamp(2.2rem, 10.5vw, 3.2rem)/1 var(--chrono); color: var(--soleil); font-variant-numeric: tabular-nums; border-radius: .3rem; }
+  .ct__col small { font-size: .68rem; text-transform: uppercase; letter-spacing: .1em; color: var(--doux); }
+  .ct__sep { font: 700 2.2rem/1 var(--chrono); font-style: normal; color: var(--soleil); opacity: .6; padding-bottom: 1rem; }
+  .ct__etat { margin: 0; text-align: center; font-size: .88rem; color: var(--doux); font-variant-numeric: tabular-nums; }
+  .ct__etat b { display: inline-block; margin-right: .35rem; padding: .12rem .55rem; border-radius: 99px; font-size: .78rem; color: #06080c; background: #3ddc84; } .ct__etat .n1 { background: var(--soleil); } .ct__etat .n2 { background: #ffb020; } .ct__etat .n3 { background: #d91e33; color: #fff; }
+  .ct__curseur div { display: flex; justify-content: space-between; font-size: .75rem; color: var(--doux); }
+  .ct__curseur input { appearance: none; -webkit-appearance: none; width: 100%; height: 2rem; margin: 0; background: none; cursor: pointer; }
+  .ct__curseur input::-webkit-slider-runnable-track { height: .55rem; border-radius: 99px; background: linear-gradient(90deg, var(--ocean, #00e0ff), var(--soleil)) 0 / var(--v, 0%) 100% no-repeat, rgba(255,255,255,.12); }
+  .ct__curseur input::-moz-range-track { height: .55rem; border-radius: 99px; background: linear-gradient(90deg, var(--ocean, #00e0ff), var(--soleil)) 0 / var(--v, 0%) 100% no-repeat, rgba(255,255,255,.12); }
+  .ct__curseur input::-webkit-slider-thumb { -webkit-appearance: none; width: 1.6rem; height: 1.6rem; margin-top: -.53rem; border-radius: 50%; background: #fff; border: 4px solid var(--soleil); box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+  .ct__curseur input::-moz-range-thumb { width: 1.1rem; height: 1.1rem; border-radius: 50%; background: #fff; border: 4px solid var(--soleil); }
+  .ct__idees { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.6rem, 1fr)); gap: .45rem; } .ct__idees:empty { display: none; }
+  .ct__idees button { display: grid; gap: .1rem; padding: .5rem .6rem; border-radius: .5rem; text-align: center; } .ct__idees small { font-size: .74rem; opacity: .8; } .ct__idees b { font-family: var(--chrono); font-variant-numeric: tabular-nums; }
+</style>

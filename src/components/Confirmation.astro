@@ -1,0 +1,70 @@
+---
+/**
+ * Fenêtre de confirmation du site, à la place de celle du navigateur. Pour un formulaire ou un bouton : data-confirmer="Question ? Précision."
+ * (facultatif : data-confirmer-oui="Texte du bouton"). Depuis un script : await window.caoConfirmer("Question ?", { oui, danger }).
+ */
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+---
+<dialog class="cf" id="cao-confirmation" aria-labelledby="cf-titre" aria-describedby="cf-texte" data-titre={t("Tu confirmes ?", "Are you sure?")} data-oui={t("Confirmer", "Confirm")}>
+  <div class="cf__boite">
+    <span class="cf__signe" aria-hidden="true"></span>
+    <h2 id="cf-titre"></h2>
+    <p id="cf-texte"></p>
+    <div class="cf__act">
+      <button type="button" class="cf__non" data-cf="non">{t("Retour", "Go back")}</button>
+      <button type="button" class="cf__oui" data-cf="oui"></button>
+    </div>
+  </div>
+</dialog>
+<script>
+  const d = document.getElementById("cao-confirmation") as HTMLDialogElement;
+  const titre = d.querySelector<HTMLElement>("#cf-titre")!, texte = d.querySelector<HTMLElement>("#cf-texte")!;
+  const oui = d.querySelector<HTMLButtonElement>("[data-cf=oui]")!, non = d.querySelector<HTMLButtonElement>("[data-cf=non]")!;
+  let finir: ((r: boolean) => void) | null = null;
+  const clore = (r: boolean) => { const f = finir; finir = null; if (d.open) d.close(); f?.(r); };
+  oui.addEventListener("click", () => clore(true)); non.addEventListener("click", () => clore(false));
+  d.addEventListener("close", () => clore(false));
+  d.addEventListener("click", (e) => { if (e.target === d) clore(false); });
+  const confirmer = (msg: string, o: { oui?: string; danger?: boolean } = {}) => new Promise<boolean>((ok) => {
+    finir?.(false);
+    // « Question ? Précision » : la question en titre, le reste en dessous
+    const m = /^(.{3,80}?\?)\s*([\s\S]*)$/.exec(msg);
+    titre.textContent = m ? m[1] : d.dataset.titre!; texte.textContent = m ? m[2] : msg; texte.hidden = !texte.textContent;
+    oui.textContent = o.oui || d.dataset.oui!; d.classList.toggle("cf--danger", !!o.danger);
+    finir = ok; d.showModal(); (o.danger ? non : oui).focus();
+  });
+  (window as any).caoConfirmer = confirmer;
+  const acceptes = new WeakSet<HTMLFormElement>();
+  document.addEventListener("submit", async (e) => {
+    const f = e.target as HTMLFormElement, s = (e as SubmitEvent).submitter as HTMLElement | null;
+    const msg = s?.dataset.confirmer ?? f.dataset?.confirmer;
+    if (!msg || acceptes.delete(f)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const nom = (s?.textContent ?? "").replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "").replace(/\s+/g, " "), libelle = s?.dataset.confirmerOui ?? f.dataset.confirmerOui ?? (/^\p{L}[\p{L}\s'’-]{3,30}$/u.test(nom) ? nom.charAt(0).toUpperCase() + nom.slice(1) : undefined);
+    const danger = /supprim|retir|annul|révoqu|déli|refus|déconnect|bloquer|désactiv|remove/i.test(msg + " " + (libelle ?? ""));
+    if (!(await confirmer(msg, { oui: libelle, danger }))) return;
+    acceptes.add(f); f.requestSubmit(s as HTMLButtonElement | null); acceptes.delete(f);
+  }, true);
+</script>
+<style>
+  .cf { border: 0; padding: 0; margin: auto; background: transparent; color: var(--texte); width: min(92vw, 25rem); }
+  .cf::backdrop { background: rgba(2, 10, 28, .72); backdrop-filter: blur(4px); }
+  .cf[open] { animation: cf-entree .28s cubic-bezier(.2, 1.2, .4, 1); }
+  .cf__boite { display: grid; justify-items: center; gap: .7rem; padding: 1.7rem 1.5rem 1.4rem; text-align: center; background: #0b1426; border: 1px solid rgba(255, 255, 255, .14); border-top: 4px solid var(--soleil); border-radius: .5rem; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .8); }
+  .cf__signe { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: rgba(212, 255, 30, .12); color: var(--soleil); font: 800 1.5rem var(--titre); }
+  .cf__signe::before { content: "?"; }
+  .cf h2 { margin: 0; font-size: 1.45rem; line-height: 1.15; color: #fff; }
+  .cf p { margin: 0; line-height: 1.5; font-size: .95rem; color: #c3cfe0; }
+  .cf p[hidden] { display: none; }
+  .cf__act { display: flex; flex-wrap: wrap; gap: .6rem; width: 100%; margin-top: .5rem; }
+  .cf__act button { flex: 1 1 9rem; font: inherit; font-weight: 800; padding: .8rem 1rem; border: 0; border-radius: .4rem; cursor: pointer; }
+  .cf__non { background: rgba(255, 255, 255, .1); color: #fff; } .cf__non:hover { background: rgba(255, 255, 255, .18); }
+  .cf__oui { background: var(--soleil); color: #06080c; }
+  .cf__act button:focus-visible { outline: 2px solid var(--soleil); outline-offset: 2px; }
+  .cf--danger .cf__boite { border-top-color: var(--corail); }
+  .cf--danger .cf__signe { background: rgba(255, 42, 61, .14); color: var(--corail); } .cf--danger .cf__signe::before { content: "!"; }
+  .cf--danger .cf__oui { background: #d91e33; color: #fff; }
+  @keyframes cf-entree { from { transform: translateY(16px) scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .cf[open] { animation: none; } }
+</style>

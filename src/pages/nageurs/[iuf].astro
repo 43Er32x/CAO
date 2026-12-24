@@ -14,7 +14,7 @@ import { prenomDe, nomDeFamille, sansZero, dateFr as dateFrFr, categorie, saison
 import { langueDe, traducteur, localeDe, traduireEpreuve, traduirePhase, traduireNage } from "../../lib/i18n";
 import { entraineursDuNageur } from "../../lib/groupes-saison.mjs";
 import Objectifs from "../../components/Objectifs.astro";
-import { ajouterObjectif, retirerObjectif, publierObjectif, peutGerer, verifierObjectifs } from "../../lib/objectifs.mjs";
+import { ajouterObjectif, modifierObjectif, retirerObjectif, publierObjectif, peutGerer, verifierObjectifs } from "../../lib/objectifs.mjs";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const en = langue === "en";
@@ -34,14 +34,15 @@ const admin = !!compte && estAdmin(compte) && facteurs(compte.id).mfa;
 const n = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND actif = 1 AND etoile IS NULL").get(iuf) as any;
 const proprietaire = !!n && !!compte && lienValide(compte.id, iuf);
 if (!n || (n.masque && !proprietaire && !admin)) return new Response(null, { status: 404 });
-let objInfo = Astro.url.searchParams.get("obj") === "ok" ? t("Objectif fixé. À toi de jouer !", "Goal set. Go for it!") : "", objErreur = "";
+let objInfo = Astro.url.searchParams.get("obj") === "ok" ? t("Objectif fixé. À toi de jouer !", "Goal set. Go for it!") : Astro.url.searchParams.get("obj") === "maj" ? t("Temps mis à jour.", "Time updated.") : "", objErreur = "";
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
-  if (["obj-ajouter", "obj-retirer", "obj-publier"].includes(action) && compte) {
+  if (["obj-ajouter", "obj-modifier", "obj-retirer", "obj-publier"].includes(action) && compte) {
     try {
       if (tropDEssais(`obj:${compte.id}`, 30)) throw new Error(t("Trop de changements d'affilée, réessaie plus tard.", "Too many changes, try again later."));
       if (action === "obj-ajouter") { ajouterObjectif(compte.id, iuf, String(f.get("epreuve")), f.get("bassin"), f.get("temps")); return Astro.redirect(`/nageurs/${iuf}?obj=ok#objectifs`, 303); }
+      if (action === "obj-modifier") { modifierObjectif(compte.id, f.get("id"), f.get("temps")); return Astro.redirect(`/nageurs/${iuf}?obj=maj#objectifs`, 303); }
       if (action === "obj-publier") publierObjectif(compte.id, f.get("id")); else retirerObjectif(compte.id, f.get("id"));
       return Astro.redirect(`/nageurs/${iuf}#objectifs`, 303);
     } catch (e) { objErreur = (e as Error).message; }

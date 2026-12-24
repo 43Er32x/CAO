@@ -96,6 +96,8 @@ try {
   await code("famB", "/nageurs/990001", { corps: { action: "obj-retirer", id: objA } }); t("famille B ne retire pas l'objectif de A", val("SELECT COUNT(*) FROM objectifs WHERE id = ?", objA) === 1);
   await code("famA", "/nageurs/990001", { corps: { action: "obj-retirer", id: objA } }); await code("famA", "/nageurs/990001", { corps: { action: "obj-ajouter", epreuve: "50 NL", bassin: 25, temps: "30.22" } });
   t("nouvel objectif public d'office", (await fiche(null)).includes("30.22"));
+  { const oN = val("SELECT id FROM objectifs WHERE iuf = '990001'"), cib = () => val("SELECT cible FROM objectifs WHERE id = ?", oN), mod = (q, temps) => code(q, "/nageurs/990001", { corps: { action: "obj-modifier", id: oN, temps } });
+    await mod("famB", "29.11"); t("famille B ne change pas le temps visé", cib() === 3022); await mod("famA", "n'importe"); t("temps illisible refusé", cib() === 3022); await mod("famA", "29.80"); t("temps visé modifié par la famille", cib() === 2980); await mod("famA", "30.22"); }
   d.exec("UPDATE nageurs SET masque = 1 WHERE iuf = '990001'"); t("fiche masquée : objectif caché aussi", (await code(null, "/nageurs/990001")) === 404);
 
   // ——— Horaires d'entraînement dans l'agenda : groupes de la saison du compte seulement ———
