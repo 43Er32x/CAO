@@ -46,16 +46,16 @@ function cadre(format, { accent, surtitre, contenu, droite }) {
   <g transform="translate(0 ${marge})">
   <text x="${M}" y="104" font-family="${F}" font-weight="700" font-size="31" letter-spacing="6" fill="${CYAN}">▶ ${x(surtitre)}</text>
   ${contenu}
-  <rect x="0" y="${h - 152}" width="${W}" height="${152 + marge}" fill="#000"/>
-  ${logo ? `<image x="${M - 8}" y="${h - 142}" width="132" height="132" filter="url(#noir)" href="${logo}" xlink:href="${logo}"/>` : ""}
-  <text x="${M + 142}" y="${h - 74}" font-family="${F}" font-weight="900" font-style="italic" font-size="50" fill="#fff">CAO NATATION</text>
-  <text x="${M + 142}" y="${h - 34}" font-family="${F}" font-weight="700" font-size="32" letter-spacing="1" fill="${CYAN}">cao-natation.com</text>
-  <text x="${W - M}" y="${h - 66}" text-anchor="end" font-family="${F}" font-weight="700" font-size="27" fill="${JAUNE}">${droite}</text>
+  <rect x="0" y="${h - 164}" width="${W}" height="${164 + marge}" fill="#000"/>
+  ${logo ? `<image x="${M - 20}" y="${h - 168}" width="172" height="172" filter="url(#noir)" href="${logo}" xlink:href="${logo}"/>` : ""}
+  <text x="${M + 160}" y="${h - 80}" font-family="${F}" font-weight="900" font-style="italic" font-size="50" fill="#fff">CAO NATATION</text>
+  <text x="${M + 160}" y="${h - 40}" font-family="${F}" font-weight="700" font-size="32" letter-spacing="1" fill="${CYAN}">cao-natation.com</text>
+  <text x="${W - M}" y="${h - 72}" text-anchor="end" font-family="${F}" font-weight="700" font-size="27" fill="${JAUNE}">${droite}</text>
   </g>
 </svg>`;
 }
 /** Bas du contenu (au-dessus du bandeau) */
-const basDe = (format) => FORMATS[format].H - 2 * FORMATS[format].marge - 172;
+const basDe = (format) => FORMATS[format].H - 2 * FORMATS[format].marge - 184;
 /** Lignes : hauteur ajustée à la place (min à max), nombre de lignes montrées, et décalage pour centrer s'il reste du vide */
 function repartir(place, n, min, max) {
   let rh = Math.min(max, Math.floor(place / Math.max(1, n))), nb = n;

@@ -18,7 +18,7 @@ const parNageur = r.nageurs.map((n: any) => ({ ...n, courses: r.courses.filter((
   .sort((a: any, b: any) => a.courses[0].place - b.courses[0].place || (b.courses[0].points ?? 0) - (a.courses[0].points ?? 0));
 Astro.response.headers.set("Cache-Control", "no-cache");
 ---
-<Base titre={r.titre} description={r.texte} image={`/actualites/resultats/${r.idcpt}/visuel.png?v=3`}>
+<Base titre={r.titre} description={r.texte} image={`/actualites/resultats/${r.idcpt}/visuel.png?v=4`}>
   <section class="res vitesse">
     <div class="conteneur res__in">
       <a class="res__retour" href="/actualites?type=resultats">{t("← Tous les résultats", "← All results")}</a>
@@ -33,7 +33,7 @@ Astro.response.headers.set("Cache-Control", "no-cache");
   </section>
   <section class="section section--ecume">
     <div class="conteneur">
-      <div class="bloc-partage"><h2>{t("Partage", "Share")} <em>{t("les résultats", "the results")}</em></h2><Partage url={`/actualites/resultats/${r.idcpt}`} titre={`${r.titre} · CAO Natation`} visuel={`/actualites/resultats/${r.idcpt}/visuel.png?v=3`} /></div>
+      <div class="bloc-partage"><h2>{t("Partage", "Share")} <em>{t("les résultats", "the results")}</em></h2><Partage url={`/actualites/resultats/${r.idcpt}`} titre={`${r.titre} · CAO Natation`} visuel={`/actualites/resultats/${r.idcpt}/visuel.png?v=4`} /></div>
       {r.records.length ? (<>
         <h2>{t("Records", "Personal")} <em>{t("personnels", "bests")}</em></h2>
         <div class="rps">
