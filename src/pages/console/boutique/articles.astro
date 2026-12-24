@@ -6,7 +6,7 @@ import VisuelProduit from "../../../components/VisuelProduit.astro";
 import OngletsBoutique from "../../../components/OngletsBoutique.astro";
 import { db } from "../../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../../lib/auth.mjs";
-import { CATEGORIES, euros, importerBoutiqueComiti, etatStock, fixerStock, supprimerStock, allouer, motVariante, enregistrerImagesProduit, ajouterPhotos, retirerPhoto, photoCouverture, effacerPhotos, photosDe, IMAGE_MAX_MO, PHOTOS_MAX } from "../../../lib/boutique.mjs";
+import { CATEGORIES, euros, importerBoutiqueComiti, etatStock, fixerStock, supprimerStock, allouer, motVariante, enregistrerImagesProduit, ajouterPhotos, retirerPhoto, photoCouverture, effacerPhotos, photosDe, couleursPhotos, associerPhoto, arriveeFr, IMAGE_MAX_MO, PHOTOS_MAX } from "../../../lib/boutique.mjs";
 import { notifierCommande, annoncerArticle } from "../../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
@@ -16,6 +16,7 @@ let message = "";
 const prix = (v: unknown) => Math.max(0, Math.round((Number(String(v ?? "").replace(",", ".")) || 0) * 100));
 const tailles = (v: unknown) => { const t = String(v ?? "").split(",").map((s) => s.trim()).filter(Boolean); return t.length ? JSON.stringify(t) : null; };
 const stock = (v: unknown) => (String(v ?? "").trim() === "" ? null : Math.max(0, Math.floor(Number(v) || 0)));
+const dateOu = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? "")) ? String(v) : null);
 let ouvert = 0, volet = "";
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
@@ -26,13 +27,14 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
     const p = db.prepare("SELECT * FROM produits WHERE id = ?").get(id) as any;
     if (p) {
       const dispoAvant = etatStock(p).reduce((s, e) => s + e.dispo, 0);
-      const suivi = f.get("suivi") ? 1 : 0;
-      db.prepare("UPDATE produits SET suivi_stock = ? WHERE id = ?").run(suivi, id);
+      // Précommande : quantité illimitée à la vente, mais stock suivi pour savoir quand remettre les commandes
+      const pre = f.get("precommande") ? 1 : 0, suivi = pre || f.get("suivi") ? 1 : 0;
+      db.prepare("UPDATE produits SET suivi_stock = ?, precommande = ?, arrivee = ? WHERE id = ?").run(suivi, pre, pre ? dateOu(f.get("arrivee")) : null, id);
       let n = 0;
       if (suivi) for (const e of etatStock(p)) { const v = f.get(`q_${e.taille}`); if (v !== null && String(v).trim() !== "") n += fixerStock(id, e.taille, v, compte.id, String(f.get("motif") ?? "inventaire") || "inventaire") ? 1 : 0; }
       const prets = allouer();
       for (const x of prets) await notifierCommande(x, "prete");
-      message = suivi ? `Stock de « ${p.nom} » enregistré (${n} quantité${n > 1 ? "s" : ""} modifiée${n > 1 ? "s" : ""}).` : `« ${p.nom} » : stock non suivi (illimité).`;
+      message = suivi ? `Stock de « ${p.nom} » enregistré (${n} quantité${n > 1 ? "s" : ""} modifiée${n > 1 ? "s" : ""})${pre ? ", article en précommande" : ""}.` : `« ${p.nom} » : stock non suivi (illimité).`;
       if (prets.length) message += ` ${prets.length} commande(s) passée(s) en prête, clients notifiés.`;
       const dispoApres = etatStock({ ...p, suivi_stock: suivi }).reduce((s, e) => s + e.dispo, 0);
       if (suivi && p.actif && p.suivi_stock && dispoAvant === 0 && dispoApres > 0) { await annoncerArticle(id, "stock"); message += " Retour en stock annoncé."; }
@@ -53,15 +55,16 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
     if (apres?.actif && !ancien?.actif) { await annoncerArticle(id, "nouveau"); message += " Annonce envoyée aux abonnés Boutique."; }
   }
   if (a === "nouveau" && !photoRefusee && String(f.get("nom") ?? "").trim()) {
-    const q0 = stock(f.get("stock"));
-    const r = db.prepare("INSERT INTO produits (nom, description, categorie, prix, tailles, ordre, suivi_stock, publie_le) VALUES (?, ?, ?, ?, ?, 99, ?, ?)")
-      .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), q0 === null ? 0 : 1, Date.now());
+    const q0 = stock(f.get("stock")), pre = f.get("precommande") ? 1 : 0;
+    const r = db.prepare("INSERT INTO produits (nom, description, categorie, prix, tailles, ordre, suivi_stock, publie_le, precommande, arrivee) VALUES (?, ?, ?, ?, ?, 99, ?, ?, ?, ?)")
+      .run(String(f.get("nom")).trim(), String(f.get("description") ?? "").trim() || null, String(f.get("categorie")), prix(f.get("prix")), tailles(f.get("tailles")), q0 === null && !pre ? 0 : 1, Date.now(), pre, pre ? dateOu(f.get("arrivee")) : null);
     if (q0 !== null) { const t = tailles(f.get("tailles")); for (const x of t ? JSON.parse(t) : [""]) fixerStock(Number(r.lastInsertRowid), x, q0, compte.id, "stock initial"); }
     ajouterPhotos(Number(r.lastInsertRowid), photos);
     message = "Article ajouté.";
     if (f.get("annoncer")) { const res = await annoncerArticle(Number(r.lastInsertRowid), "nouveau"); message += ` Annonce envoyée à ${res?.reussis ?? 0} appareil(s).`; }
   }
   if (a === "photo-retirer") message = retirerPhoto(id, String(f.get("photo"))) ? "Photo retirée." : "Photo introuvable.";
+  if (a === "photo-couleur") message = associerPhoto(id, String(f.get("photo")), String(f.get("couleur") ?? "")) ? (f.get("couleur") ? `Photo associée à la couleur ${f.get("couleur")}.` : "Photo sans couleur associée.") : "Photo ou couleur introuvable.";
   if (a === "photo-couverture") message = photoCouverture(id, String(f.get("photo"))) ? "Photo mise en couverture." : "Photo introuvable.";
   if (a === "supprimer") {
     const deja = db.prepare("SELECT 1 FROM lignes_commande WHERE produit_id = ? LIMIT 1").get(id);
@@ -76,7 +79,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
 }
 const filtre = Astro.url.searchParams.get("f") ?? "";
 const tous = (db.prepare("SELECT p.*, (SELECT COALESCE(SUM(l.quantite), 0) FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id WHERE l.produit_id = p.id AND c.statut IN ('payee','prete','retiree')) vendus FROM produits p ORDER BY actif DESC, ordre, id").all() as any[])
-  .map((p) => { const etat = etatStock(p); const dispo = etat.reduce((s: number, e: any) => s + e.dispo, 0); return { ...p, etat, dispo, bas: !!p.suivi_stock && etat.some((e: any) => e.dispo <= 2) }; });
+  .map((p) => { const etat = etatStock(p); const dispo = etat.reduce((s: number, e: any) => s + e.dispo, 0); return { ...p, etat, dispo, bas: !!p.suivi_stock && !p.precommande && etat.some((e: any) => e.dispo <= 2) }; });
 const compte_ = { tous: tous.length, vente: tous.filter((p) => p.actif).length, off: tous.filter((p) => !p.actif).length, bas: tous.filter((p) => p.actif && p.bas).length };
 const produits = tous.filter((p) => filtre === "vente" ? p.actif : filtre === "off" ? !p.actif : filtre === "bas" ? p.actif && p.bas : true);
 // Journal des mouvements, filtrable par auteur (?par=<compte>) et par sens (?sens=entree|sortie)
@@ -115,6 +118,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             <label>Photos <small>{PHOTOS_MAX} max, JPEG, PNG ou WebP, {IMAGE_MAX_MO} Mo chacune</small><input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp" data-photo={IMAGE_MAX_MO} data-reste={PHOTOS_MAX} /></label>
           </div>
           <div class="formu__pied">
+            <span class="precmd"><label class="case"><input type="checkbox" name="precommande" value="1" /> 🕒 Précommande <small>(vente illimitée, remise à l'arrivée du stock)</small></label><label>Arrivée prévue <small>facultatif</small><input type="date" name="arrivee" /></label></span>
             <label class="case"><input type="checkbox" name="annoncer" value="1" checked /> 🔔 Annoncer aux abonnés « Boutique du club »</label>
             <button class="bouton bouton--soleil" type="submit">Créer l'article</button>
           </div>
@@ -134,8 +138,9 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                   {p.source !== "club" ? <span class="tag">{p.source}</span> : null}
                   <span class="art__vendus">{p.vendus} vendu{p.vendus > 1 ? "s" : ""}</span>
                 </p>
+                {p.precommande ? <p class="art__pre">🕒 En précommande{arriveeFr(p.arrivee) ? ` · arrivée vers le ${arriveeFr(p.arrivee)}` : ""} · <b>{p.etat.reduce((s: number, e: any) => s + Math.max(0, e.reserve - e.physique), 0)}</b> à recevoir{p.etat.some((e: any) => e.taille && e.reserve > e.physique) ? ` (${p.etat.filter((e: any) => e.reserve > e.physique).map((e: any) => `${e.reserve - e.physique} × ${e.taille}`).join(", ")})` : ""}</p> : null}
                 <div class="pastilles">
-                  {p.suivi_stock ? p.etat.map((e: any) => <span class:list={["pas", { "pas--vide": e.dispo === 0, "pas--bas": e.dispo > 0 && e.dispo <= 2 }]} title={`En main ${e.physique} · réservé ${e.reserve}`}><b>{e.taille || "unique"}</b> {e.dispo}</span>) : <span class="pas pas--inf">stock illimité</span>}
+                  {p.suivi_stock ? p.etat.map((e: any) => <span class:list={["pas", { "pas--vide": e.dispo === 0 && !p.precommande, "pas--bas": e.dispo > 0 && e.dispo <= 2 }]} title={`En main ${e.physique} · réservé ${e.reserve}`}><b>{e.taille || "unique"}</b> {e.dispo}</span>) : <span class="pas pas--inf">stock illimité</span>}
                 </div>
               </div>
             </div>
@@ -145,6 +150,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               <form method="post" class="stk">
                 <input type="hidden" name="action" value="stock" /><input type="hidden" name="id" value={p.id} />
                 <label class="case"><input type="checkbox" name="suivi" checked={!!p.suivi_stock} /> Suivre le stock de cet article <small>(sinon quantité illimitée)</small></label>
+                <span class="precmd"><label class="case"><input type="checkbox" name="precommande" value="1" checked={!!p.precommande} /> 🕒 Précommande <small>(vente illimitée ; la commande passe en « prête » quand le stock arrive)</small></label><label>Arrivée prévue <small>facultatif</small><input type="date" name="arrivee" value={p.arrivee ?? ""} /></label></span>
                 {p.suivi_stock ? (
                   <div class="stk__grille">
                     <span class="stk__h">{p.tailles && motVariante(JSON.parse(p.tailles)) === "couleur" ? "Couleur" : "Taille"}</span><span class="stk__h">En main</span><span class="stk__h">Réservé</span><span class="stk__h">Dispo</span>
@@ -189,6 +195,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                       {i > 0 ? <form method="post"><input type="hidden" name="action" value="photo-couverture" /><input type="hidden" name="id" value={p.id} /><input type="hidden" name="photo" value={u} /><button type="submit">★ Couverture</button></form> : <span>★ Couverture</span>}
                       <form method="post" data-confirmer="Retirer cette photo ?"><input type="hidden" name="action" value="photo-retirer" /><input type="hidden" name="id" value={p.id} /><input type="hidden" name="photo" value={u} /><button type="submit" aria-label="Retirer cette photo">✕</button></form>
                     </figcaption>
+                    {p.tailles && motVariante(JSON.parse(p.tailles)) === "couleur" ? <form method="post" class="photos__c"><input type="hidden" name="action" value="photo-couleur" /><input type="hidden" name="id" value={p.id} /><input type="hidden" name="photo" value={u} /><select name="couleur" aria-label="Couleur montrée sur cette photo" data-couleur-photo><option value="">Couleur : aucune</option>{JSON.parse(p.tailles).map((x: string) => <option value={x} selected={couleursPhotos(p)[u] === x}>{x}</option>)}</select><noscript><button type="submit">OK</button></noscript></form> : null}
                   </figure>
                 ))}</div>
               ) : null}
@@ -228,6 +235,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
     const max = Number(i.dataset.photo), reste = Number(i.dataset.reste), fs = [...(i.files ?? [])], gros = fs.filter((x) => x.size > max * 1048576);
     i.setCustomValidity(gros.length ? `Trop lourd (${max} Mo maximum) : ${gros.map((x) => x.name).join(", ")}` : fs.length > reste ? `${reste} photo(s) au plus peuvent encore être ajoutées.` : ""); if (!i.checkValidity()) i.reportValidity();
   }));
+  // Couleur d'une photo : enregistrée dès le choix
+  document.querySelectorAll<HTMLSelectElement>("[data-couleur-photo]").forEach((s) => s.addEventListener("change", () => s.form?.requestSubmit()));
   // Boutons − / + des quantités
   document.querySelectorAll<HTMLButtonElement>("[data-pas]").forEach((b) => b.addEventListener("click", () => {
     const i = b.parentElement!.querySelector("input")!;
@@ -252,6 +261,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .nouveau .formu { background: var(--surface); border: 1px dashed var(--soleil); padding: 1.1rem; }
   .formu__grille { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; }
   .formu label { display: grid; gap: .25rem; font-size: .8rem; font-weight: 700; color: var(--doux); align-content: start; }
+  .formu__grille input, .formu__grille select, .formu__grille textarea { width: 100%; min-width: 0; box-sizing: border-box; }
   .formu input[type="file"] { width: 100%; min-width: 0; font-size: .82rem; }
   .formu label small { font-weight: 400; }
   .formu input, .formu textarea, .formu select, .stk select { font: inherit; font-size: .92rem; padding: .5rem .6rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); }
@@ -291,10 +301,14 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .pas-a-pas input { width: 3.6rem; text-align: center; border: 0; background: transparent; color: var(--texte); font: 700 1rem var(--chrono); -moz-appearance: textfield; }
   .pas-a-pas input::-webkit-inner-spin-button { -webkit-appearance: none; }
   .stk__pied label { display: grid; gap: .25rem; font-size: .8rem; font-weight: 700; color: var(--doux); }
+  .precmd { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: center; margin: .5rem 0; }
+  .precmd label:not(.case) { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--doux); } .precmd input[type="date"] { font: inherit; font-size: .88rem; padding: .3rem .45rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); }
+  .art__pre { margin: 0 0 .5rem; font-size: .88rem; color: var(--lagon); }
   .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .6rem; padding: 0 1rem 1rem; }
   .photos figure { margin: 0; border: 1px solid var(--trait); } .photos figure.une { border-color: var(--soleil); }
   .photos img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
   .photos figcaption { display: flex; justify-content: space-between; align-items: center; padding: .3rem .4rem; font-size: .78rem; } .photos figcaption span { color: var(--soleil); font-weight: 700; }
+  .photos__c { padding: 0 .4rem .4rem; } .photos__c select { width: 100%; font: inherit; font-size: .8rem; padding: .3rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); }
   .photos button { background: none; border: 0; color: var(--texte); cursor: pointer; font: inherit; padding: .2rem .3rem; } .photos button:hover { color: var(--soleil); }
   .suppr { display: flex; gap: .7rem; align-items: center; padding: 0 1rem 1rem; } .suppr small { color: var(--doux); }
   .mini { font: inherit; font-size: .8rem; padding: .35rem .7rem; border: 1px solid var(--trait); background: var(--surface); color: var(--texte); cursor: pointer; }

@@ -8,7 +8,7 @@ export const prerender = false;
 import Console from "../../../../layouts/Console.astro";
 import { db } from "../../../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../../../lib/auth.mjs";
-import { motVariante, STATUTS_COMMANDE, euros, remettre } from "../../../../lib/boutique.mjs";
+import { aPrecommande, remettable, marquerPayee, motVariante, STATUTS_COMMANDE, euros, remettre } from "../../../../lib/boutique.mjs";
 import { notifierCommande } from "../../../../lib/notifs-boutique.mjs";
 import { liaisonsDuCompte } from "../../../../lib/liaisons.mjs";
 
@@ -35,12 +35,18 @@ else if (Astro.request.method === "POST" && origineValide(Astro.request)) {
     } catch (e) { erreur = (e as Error).message; }
   }
   if (String(f.get("action")) === "encaisser" && c.statut === "a_payer") {
-    try { remettre(c.id, qui.id, { encaisser: true }); ok = `Encaissé (${euros(c.total)}) et remis`; await notifierCommande(c.id, "retiree"); c = charger(); } catch (e) { erreur = (e as Error).message; }
+    // Précommande dont le stock n'est pas là : on encaisse seulement, la remise attend l'arrivée
+    if (aPrecommande(c.id) && !remettable(c.id)) {
+      const { evt, autres } = marquerPayee(c.id, "réglé à la permanence");
+      ok = `Encaissé (${euros(c.total)}) : précommande confirmée, ne rien remettre avant l'arrivée du stock`;
+      await notifierCommande(c.id, evt); for (const x of autres) await notifierCommande(x, "prete"); c = charger();
+    } else try { remettre(c.id, qui.id, { encaisser: true }); ok = `Encaissé (${euros(c.total)}) et remis`; await notifierCommande(c.id, "retiree"); c = charger(); } catch (e) { erreur = (e as Error).message; }
   }
 }
 const ls = c ? (liaisonsDuCompte(c.compte_id) as any[]) : [];
 const fiche = ls.find((x) => x.statut === "valide" && x.role === "nageur") ?? ls.find((x) => x.statut === "valide") ?? null;
 const lignes = c ? db.prepare("SELECT * FROM lignes_commande WHERE commande_id = ?").all(c.id) as any[] : [];
+const attente = !!c && c.statut === "a_payer" && aPrecommande(c.id) && !remettable(c.id);
 const quand = (d: string) => new Date(d + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" });
 ---
 <Console titre={`Retrait ${ref}`} actif="boutique">
@@ -54,9 +60,9 @@ const quand = (d: string) => new Date(d + "Z").toLocaleString("fr-FR", { dateSty
         <>
           {!ok && c.statut === "retiree" ? <p class="r r--info">Déjà remise le {quand(c.retire_le ?? c.paye_le)}. Ne rien remettre de plus.</p> : null}
           {c.statut === "annulee" ? <p class="r r--ko">⛔ Commande annulée : ne rien remettre.</p> : null}
-          {c.statut === "payee" ? <p class="r r--ko">⏳ Payée mais en attente de stock : un article manque, la commande n'est pas encore prête.</p> : null}
+          {!ok && c.statut === "payee" ? <p class="r r--ko">⏳ Payée mais en attente de stock : un article manque, la commande n'est pas encore prête.</p> : null}
           <p class="client">{fiche ? <a href={`/nageurs/${fiche.iuf}`}>🏊 {fiche.nom}</a> : c.email} · {euros(c.total)} · <span class="pastille">{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</span></p>
-          <ul class="articles">{lignes.map((l) => <li><b>{l.quantite} ×</b> {l.nom}{l.taille ? <span> · {motVariante(l.taille)} {l.taille}</span> : null}</li>)}</ul>
+          <ul class="articles">{lignes.map((l) => <li><b>{l.quantite} ×</b> {l.nom}{l.taille ? <span> · {motVariante(l.taille)} {l.taille}</span> : null}{l.precommande ? <span> · 🕒 précommande</span> : null}</li>)}</ul>
           {c.statut === "prete" ? (
             <form method="post" class="encaisser">
               <input type="hidden" name="action" value="remettre" />
@@ -68,7 +74,8 @@ const quand = (d: string) => new Date(d + "Z").toLocaleString("fr-FR", { dateSty
             <form method="post" class="encaisser">
               <input type="hidden" name="action" value="encaisser" />
               <p>À régler sur place : <b>{euros(c.total)}</b> (chèque ou espèces).</p>
-              <button class="bouton bouton--soleil" type="submit">Encaissé et remis</button>
+              {attente ? <p class="r r--info">🕒 Précommande : le stock n'est pas encore arrivé. Encaisse sans rien remettre.</p> : null}
+              <button class="bouton bouton--soleil" type="submit">{attente ? "Encaissé, remise à l'arrivée" : "Encaissé et remis"}</button>
             </form>
           ) : null}
         </>

@@ -30,7 +30,7 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS stocks (produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', quantite INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (produit_id, taille));
 CREATE TABLE IF NOT EXISTS mouvements_stock (id INTEGER PRIMARY KEY, produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', delta INTEGER NOT NULL, motif TEXT, commande_id INTEGER, compte_id INTEGER, cree_le TEXT NOT NULL DEFAULT (datetime('now')));
 `);
-for (const sql of ["ALTER TABLE produits ADD COLUMN photos TEXT", "ALTER TABLE produits ADD COLUMN publie_le INTEGER", "ALTER TABLE comptes ADD COLUMN boutique_vu INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER", "ALTER TABLE mouvements_stock ADD COLUMN article TEXT", "ALTER TABLE mouvements_stock ADD COLUMN auteur TEXT"]) { try { db.exec(sql); } catch {} }
+for (const sql of ["ALTER TABLE produits ADD COLUMN precommande INTEGER NOT NULL DEFAULT 0", "ALTER TABLE produits ADD COLUMN arrivee TEXT", "ALTER TABLE lignes_commande ADD COLUMN precommande INTEGER NOT NULL DEFAULT 0", "ALTER TABLE produits ADD COLUMN photos TEXT", "ALTER TABLE produits ADD COLUMN photos_couleurs TEXT", "ALTER TABLE produits ADD COLUMN publie_le INTEGER", "ALTER TABLE comptes ADD COLUMN boutique_vu INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER", "ALTER TABLE mouvements_stock ADD COLUMN article TEXT", "ALTER TABLE mouvements_stock ADD COLUMN auteur TEXT"]) { try { db.exec(sql); } catch {} }
 {
   // Reprise de l'ancien stock (une colonne par article, décrémentée à la commande) : physique = ancien stock + commandes en cours
   db.exec("CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT)");
@@ -72,9 +72,9 @@ export const marquerBoutiqueVue = (compteId, t = Date.now()) => db.prepare("UPDA
 export const physique = (pid, taille) => db.prepare("SELECT quantite FROM stocks WHERE produit_id = ? AND taille = ?").get(pid, ct(taille))?.quantite ?? 0;
 const reserveDe = (pid, taille, statuts = ['a_payer', 'payee', 'prete']) => db.prepare(`SELECT COALESCE(SUM(l.quantite), 0) q FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id
   WHERE l.produit_id = ? AND COALESCE(l.taille, '') = ? AND c.statut IN (${statuts.map(() => "?").join(",")})`).get(pid, ct(taille), ...statuts).q;
-/** Disponible à la commande (Infinity si l'article n'est pas suivi) */
+/** Disponible à la commande (Infinity si l'article n'est pas suivi, ou en précommande : la remise attend alors l'arrivée du stock) */
 export function disponible(p, taille) {
-  if (!p.suivi_stock) return Infinity;
+  if (!p.suivi_stock || p.precommande) return Infinity;
   return Math.max(0, physique(p.id, taille) - reserveDe(p.id, taille));
 }
 /** État du stock d'un article : une ligne par taille { taille, physique, reserve, dispo } */
@@ -92,13 +92,19 @@ export function fixerStock(pid, taille, quantite, compteId, motif = "inventaire"
   return q - avant;
 }
 /** Une commande payée peut-elle être remise ? (stock physique non promis à des commandes déjà prêtes) */
-function remettable(cid) {
+export function remettable(cid) {
   for (const l of db.prepare("SELECT l.*, p.suivi_stock FROM lignes_commande l JOIN produits p ON p.id = l.produit_id WHERE l.commande_id = ?").all(cid)) {
     if (!l.suivi_stock) continue;
     if (physique(l.produit_id, l.taille) - reserveDe(l.produit_id, l.taille, ["prete"]) < l.quantite) return false;
   }
   return true;
 }
+/** La commande contient-elle un article précommandé (pas en stock au moment de la commande) ? */
+export const aPrecommande = (cid) => !!db.prepare("SELECT 1 FROM lignes_commande WHERE commande_id = ? AND precommande = 1").get(cid);
+/** Date d'arrivée prévue (AAAA-MM-JJ) en clair, ou null si absente ou dépassée */
+export const arriveeFr = (d, locale = "fr-FR") => (/^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && d >= new Date().toISOString().slice(0, 10) ? new Date(d + "T12:00:00Z").toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "Europe/Paris" }) : null);
+/** Arrivée prévue la plus tardive des articles précommandés d'une commande */
+export const arriveeCommande = (cid) => arriveeFr(db.prepare("SELECT MAX(p.arrivee) d FROM lignes_commande l JOIN produits p ON p.id = l.produit_id WHERE l.commande_id = ? AND l.precommande = 1").get(cid)?.d);
 /** Passe en « prête » les commandes payées dont le stock est là (ordre de paiement). Renvoie les ids passés en prête. */
 export function allouer() {
   const prets = [];
@@ -135,7 +141,7 @@ export function remettre(id, compteId, { encaisser = false } = {}) {
   if (c.statut === "retiree") throw new Error("Commande déjà remise.");
   if (c.statut === "annulee") throw new Error("Commande annulée.");
   if (c.statut === "a_payer" && !encaisser) throw new Error("Commande pas encore réglée.");
-  if (c.statut === "payee" && !remettable(c.id)) throw new Error("Stock insuffisant pour remettre cette commande.");
+  if ((c.statut === "payee" || aPrecommande(c.id)) && c.statut !== "prete" && !remettable(c.id)) throw new Error("Stock insuffisant pour remettre cette commande.");
   db.exec("BEGIN");
   try {
     for (const l of db.prepare("SELECT l.*, p.suivi_stock FROM lignes_commande l JOIN produits p ON p.id = l.produit_id WHERE l.commande_id = ?").all(id)) {
@@ -187,7 +193,9 @@ export function creerCommande(compteId, panier) {
     const k = `${p.id}|${taille ?? ""}`; demande.set(k, (demande.get(k) ?? 0) + q);
     const dispo = disponible(p, taille);
     if (dispo < demande.get(k)) throw new Error(dispo > 0 ? `Plus que ${dispo} « ${p.nom}${taille ? ` (${taille})` : ""} » disponible${dispo > 1 ? "s" : ""}.` : `« ${p.nom}${taille ? ` (${taille})` : ""} » est épuisé.`);
-    lignes.push({ p, q, taille });
+    // Précommande : l'article n'est pas (ou plus assez) en stock au moment de la commande
+    const pre = p.precommande && Math.max(0, physique(p.id, taille) - reserveDe(p.id, taille)) < demande.get(k) ? 1 : 0;
+    lignes.push({ p, q, taille, pre });
   }
   if (!lignes.length) throw new Error("Ton panier est vide.");
   const total = lignes.reduce((s, l) => s + l.p.prix * l.q, 0);
@@ -195,9 +203,9 @@ export function creerCommande(compteId, panier) {
   db.exec("BEGIN");
   try {
     const c = db.prepare("INSERT INTO commandes (reference, compte_id, statut, total) VALUES (?, ?, 'a_payer', ?)").run(ref, compteId, total);
-    const ins = db.prepare("INSERT INTO lignes_commande (commande_id, produit_id, nom, taille, quantite, prix) VALUES (?, ?, ?, ?, ?, ?)");
+    const ins = db.prepare("INSERT INTO lignes_commande (commande_id, produit_id, nom, taille, quantite, prix, precommande) VALUES (?, ?, ?, ?, ?, ?, ?)");
     for (const l of lignes) {
-      ins.run(c.lastInsertRowid, l.p.id, l.p.nom, l.taille, l.q, l.p.prix);
+      ins.run(c.lastInsertRowid, l.p.id, l.p.nom, l.taille, l.q, l.p.prix, l.pre);
     }
     db.exec("COMMIT");
   } catch (e) { db.exec("ROLLBACK"); throw e; }
@@ -252,6 +260,20 @@ export function retirerPhoto(id, url) {
   if (!l.includes(url)) return false;
   ecrirePhotos(id, l.filter((u) => u !== url));
   rmSync(join(DOSSIER_PRODUITS, url.replace("/boutique/image/", "")), { force: true });
+  return true;
+}
+/** Photo → couleur montrée ({ adresse: couleur }), limité aux photos et couleurs actuelles de l'article */
+export function couleursPhotos(p) {
+  try { const m = JSON.parse(p?.photos_couleurs || "{}"), v = p.tailles ? JSON.parse(p.tailles) : []; return Object.fromEntries(photosDe(p).filter((u) => v.includes(m[u]) && couleurDe(m[u])).map((u) => [u, m[u]])); } catch { return {}; }
+}
+export function associerPhoto(id, url, couleur) {
+  const p = db.prepare("SELECT * FROM produits WHERE id = ?").get(id);
+  if (!p || !photosDe(p).includes(url)) return false;
+  const m = couleursPhotos(p);
+  if (!couleur) delete m[url];
+  else if (couleurDe(couleur) && JSON.parse(p.tailles || "[]").includes(couleur)) m[url] = couleur;
+  else return false;
+  db.prepare("UPDATE produits SET photos_couleurs = ? WHERE id = ?").run(JSON.stringify(m), id);
   return true;
 }
 export function photoCouverture(id, url) { const l = photosArticle(id); if (!l.includes(url)) return false; ecrirePhotos(id, [url, ...l.filter((u) => u !== url)]); return true; }

@@ -1,8 +1,8 @@
 ---
 /** Illustrations vectorielles des articles d'exemple (ou photo envoyée par le club). */
 import { langueDe, traducteur } from "../lib/i18n";
-interface Props { visuel?: string | null; photos?: string[]; nom: string }
-const { visuel, nom, photos = [] } = Astro.props;
+interface Props { visuel?: string | null; photos?: string[]; couleurs?: Record<string, string>; nom: string }
+const { visuel, nom, photos = [], couleurs = {} } = Astro.props;
 const t = traducteur(langueDe(Astro));
 const DESSINS = ["bonnet", "maillot", "sweat", "teeshirt", "sac", "serviette"];
 const J = "#d4ff1e", N = "#06080c", B = "#1a2230", C = "#00e0ff";
@@ -10,12 +10,12 @@ const J = "#d4ff1e", N = "#06080c", B = "#1a2230", C = "#00e0ff";
 <div class="vp">
   {photos.length > 1 ? (
     <div class="gal" data-galerie>
-      <div class="gal__piste" tabindex="0" role="group" aria-label={t(`Photos de ${nom}`, `Photos of ${nom}`)}>{photos.map((u, i) => <img src={u} alt={`${nom} (${i + 1}/${photos.length})`} loading="lazy" />)}</div>
+      <div class="gal__piste" tabindex="0" role="group" aria-label={t(`Photos de ${nom}`, `Photos of ${nom}`)}>{photos.map((u, i) => <img src={u} data-couleur={couleurs[u]} alt={`${nom} (${i + 1}/${photos.length})`} loading="lazy" />)}</div>
       <button type="button" class="gal__f gal__f--g" data-sens="-1" aria-label={t("Photo précédente", "Previous photo")}>‹</button>
       <button type="button" class="gal__f gal__f--d" data-sens="1" aria-label={t("Photo suivante", "Next photo")}>›</button>
       <span class="gal__n" aria-hidden="true">1/{photos.length}</span>
     </div>
-  ) : photos.length ? <img src={photos[0]} alt={nom} loading="lazy" /> : (
+  ) : photos.length ? <img src={photos[0]} data-couleur={couleurs[photos[0]]} alt={nom} loading="lazy" /> : (
     <svg viewBox="0 0 200 200" role="img" aria-label={nom}>
       <rect width="200" height="200" fill={B} />
       {Array.from({ length: 7 }, (_, i) => <rect x={(i + 1) * 25} y="0" width="1" height="200" fill="#fff" opacity=".05" />)}

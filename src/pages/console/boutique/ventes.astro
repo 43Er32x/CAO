@@ -39,7 +39,7 @@ const paiements = db.prepare(`SELECT CASE WHEN paiement LIKE 'CB%' OR paiement L
 const recentes = db.prepare(`SELECT c.reference, c.total, c.statut, COALESCE(c.paye_le, c.cree_le) quand, (SELECT GROUP_CONCAT(quantite || ' × ' || nom, ', ') FROM lignes_commande WHERE commande_id = c.id) resume FROM commandes c WHERE ${VENDU} ORDER BY quand DESC LIMIT 8`).all() as any[];
 // Stock : alertes (articles suivis avec une taille à 2 ou moins de disponible) et valeur du stock en main
 const suivis = (db.prepare("SELECT * FROM produits WHERE actif = 1 AND suivi_stock = 1").all() as any[]).map((p) => ({ p, etat: etatStock(p) }));
-const alertes = suivis.flatMap(({ p, etat }) => etat.filter((e: any) => e.dispo <= 2).map((e: any) => ({ nom: p.nom, taille: e.taille, dispo: e.dispo })));
+const alertes = suivis.filter(({ p }) => !p.precommande).flatMap(({ p, etat }) => etat.filter((e: any) => e.dispo <= 2).map((e: any) => ({ nom: p.nom, taille: e.taille, dispo: e.dispo })));
 const valeurStock = suivis.reduce((s, { p, etat }) => s + etat.reduce((x: number, e: any) => x + e.physique * p.prix, 0), 0);
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const STATUTS: Record<string, string> = { payee: "en attente de stock", prete: "prête", retiree: "retirée" };

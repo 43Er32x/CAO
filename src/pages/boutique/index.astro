@@ -4,7 +4,7 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import VisuelProduit from "../../components/VisuelProduit.astro";
 import { db } from "../../lib/db.mjs";
-import { CATEGORIES, euros, etatStock, STATUTS_COMMANDE, couleurDe, motVariante, photosDe } from "../../lib/boutique.mjs";
+import { CATEGORIES, euros, etatStock, STATUTS_COMMANDE, couleurDe, motVariante, photosDe, couleursPhotos, arriveeFr } from "../../lib/boutique.mjs";
 import { compteCourant } from "../../lib/auth.mjs";
 import { echeanceCommande } from "../../lib/notifs-boutique.mjs";
 import { MODE_DEMO } from "../../lib/inscriptions.mjs";
@@ -19,21 +19,23 @@ const prix = (c: number) => (langue === "en" ? (c / 100).toLocaleString(localeDe
 const club: any = CLUB;
 const permanence: string = langue === "en" ? club.permanenceEn ?? CLUB.permanence : CLUB.permanence.toLowerCase();
 const produits = (db.prepare("SELECT * FROM produits WHERE actif = 1 ORDER BY ordre, id").all() as any[]).map((p) => {
-  const etat = p.suivi_stock ? etatStock(p) : null;
+  const pre = !!p.precommande, etat = p.suivi_stock || pre ? etatStock(p) : null;
   const dispo = etat ? etat.reduce((s: number, e: any) => s + e.dispo, 0) : Infinity;
   return {
     ...p,
     listeTailles: p.tailles ? (JSON.parse(p.tailles) as string[]) : null,
     enCouleurs: !!p.tailles && motVariante(JSON.parse(p.tailles)) === "couleur",
     dispoTaille: Object.fromEntries((etat ?? []).map((e: any) => [e.taille, e.dispo])) as Record<string, number>,
-    epuise: dispo <= 0,
-    peu: dispo > 0 && dispo <= 5,
+    pre,
+    arrivee: pre ? arriveeFr(p.arrivee, localeDe(langue)) : null,
+    epuise: !pre && dispo <= 0,
+    peu: !pre && dispo > 0 && dispo <= 5,
     // Stock affiché aux familles : quantité disponible (déjà déduite des commandes en cours)
-    stockTexte: !etat ? "" : dispo <= 0 ? t("Épuisé pour l'instant", "Out of stock for now") : p.tailles ? (motVariante(JSON.parse(p.tailles)) === "couleur" ? t(`📦 ${dispo} en stock, toutes couleurs`, `📦 ${dispo} in stock, all colours`) : t(`📦 ${dispo} en stock, toutes tailles`, `📦 ${dispo} in stock, all sizes`)) : t(`📦 ${dispo} en stock`, `📦 ${dispo} in stock`),
+    stockTexte: !etat || (pre && dispo <= 0) ? "" : dispo <= 0 ? t("Épuisé pour l'instant", "Out of stock for now") : p.tailles ? (motVariante(JSON.parse(p.tailles)) === "couleur" ? t(`📦 ${dispo} en stock, toutes couleurs`, `📦 ${dispo} in stock, all colours`) : t(`📦 ${dispo} en stock, toutes tailles`, `📦 ${dispo} in stock, all sizes`)) : t(`📦 ${dispo} en stock`, `📦 ${dispo} in stock`),
     options: (p.tailles ? (JSON.parse(p.tailles) as string[]) : []).map((x) => {
       const d = etat ? (etat.find((e: any) => e.taille === x)?.dispo ?? 0) : Infinity;
       const c = couleurDe(x), nom = c && langue === "en" ? c.en : x;
-      return { v: x, nom, c, off: d <= 0, label: !etat ? nom : d <= 0 ? `${nom} · ${t("épuisé", "sold out")}` : `${nom} · ${d} ${t("en stock", "in stock")}` };
+      return { v: x, nom, c, off: !pre && d <= 0, label: !etat ? nom : pre && d <= 0 ? `${nom} · ${t("précommande", "pre-order")}` : d <= 0 ? `${nom} · ${t("épuisé", "sold out")}` : `${nom} · ${d} ${t("en stock", "in stock")}` };
     }),
   };
 });
@@ -44,7 +46,7 @@ const moi = compteCourant(Astro.cookies);
 const enCours = moi ? db.prepare(`SELECT c.reference, c.statut, c.total, c.paiement, (SELECT GROUP_CONCAT(quantite || ' × ' || nom || COALESCE(' (' || taille || ')', ''), ', ') FROM lignes_commande WHERE commande_id = c.id) AS resume
   , c.cree_le FROM commandes c WHERE c.compte_id = ? AND c.statut IN ('a_payer','payee','prete') ORDER BY CASE c.statut WHEN 'prete' THEN 0 WHEN 'a_payer' THEN 1 ELSE 2 END, c.cree_le DESC`).all(moi.id) as any[] : [];
 const etiquette = (c: any) => c.statut === "prete" ? t("📦 Prête : montre ton QR code à la permanence", "📦 Ready: show your QR code at the office")
-  : c.statut === "payee" ? t("⏳ Payée · en attente de réassort", "⏳ Paid · waiting for restock")
+  : c.statut === "payee" ? t("⏳ Payée · en attente d'arrivée au club", "⏳ Paid · waiting for stock")
   : c.paiement === "permanence" ? t("💶 À régler au retrait", "💶 Pay on collection") : t("💳 À régler", "💳 Payment due");
 Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public, max-age=30");
 ---
@@ -80,7 +82,7 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
           const epuise = p.epuise;
           return (
             <article class="produit" id={`p-${p.id}`} data-cat={p.categorie} data-id={p.id} data-nom={p.nom} data-prix={p.prix}>
-              <VisuelProduit visuel={p.visuel} photos={photosDe(p)} nom={p.nom} />
+              <VisuelProduit visuel={p.visuel} photos={photosDe(p)} couleurs={couleursPhotos(p)} nom={p.nom} />
               {p.source === "exemple" ? <span class="produit__ex">{t("Exemple", "Sample")}</span> : p.publie_le && Date.now() - p.publie_le < 14 * 864e5 ? <span class="produit__ex produit__neuf">{t("Nouveau", "New")}</span> : null}
               <div class="produit__corps">
                 <span class="produit__cat">{nomCategorie(p.categorie)}</span>
@@ -90,8 +92,9 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
                 <div class="produit__achat">
                   <b class="chrono">{prix(p.prix)}</b>
                   {tailles ? <select hidden={p.enCouleurs} aria-label={p.enCouleurs ? t(`Couleur pour ${p.nom}`, `Colour for ${p.nom}`) : t(`Taille pour ${p.nom}`, `Size for ${p.nom}`)} data-taille><option value="">{p.enCouleurs ? t("Couleur", "Colour") : t("Taille", "Size")}</option>{p.options.map((o: any) => <option value={o.v} disabled={o.off}>{o.label}</option>)}</select> : null}
-                  <button type="button" class="bouton bouton--soleil" data-ajouter disabled={epuise}>{epuise ? t("Épuisé", "Sold out") : t("Ajouter", "Add")}</button>
+                  <button type="button" class="bouton bouton--soleil" data-ajouter disabled={epuise}>{epuise ? t("Épuisé", "Sold out") : p.pre && !p.stockTexte ? t("Précommander", "Pre-order") : t("Ajouter", "Add")}</button>
                 </div>
+                {p.pre ? <p class="produit__pre">🕒 <b>{t("Précommande", "Pre-order")}</b> · {p.arrivee ? t(`arrivée au club prévue vers le ${p.arrivee}`, `due at the club around ${p.arrivee}`) : t("remise dès l'arrivée du stock au club", "handed over once stock reaches the club")}</p> : null}
                 {p.stockTexte ? <small class={p.peu ? "produit__stock produit__stock--bas" : "produit__stock"}>{p.stockTexte}</small> : null}
               </div>
             </article>
@@ -175,7 +178,9 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
     if (teintes.length && choix) {
       const nom = p.querySelector<HTMLElement>("[data-teinte-nom]")!, invite = nom.textContent;
       const peindre = () => { const b = teintes.find((x) => x.dataset.teinte === choix.value); teintes.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); nom.textContent = b ? b.title : invite; if (b) { nom.classList.remove("manque"); p.style.setProperty("--teinte", b.dataset.fond!); p.style.setProperty("--encre", b.dataset.encre!); } else { p.style.removeProperty("--teinte"); p.style.removeProperty("--encre"); } };
-      teintes.forEach((b) => b.addEventListener("click", () => { choix.value = b.dataset.teinte!; peindre(); }));
+      // Une photo est associée à cette couleur : la galerie va dessus
+      const montrer = (c: string) => { const piste = p.querySelector<HTMLElement>(".gal__piste"), i = piste ? [...piste.children].findIndex((x) => (x as HTMLElement).dataset.couleur === c) : -1; if (piste && i >= 0) piste.scrollTo({ left: i * piste.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
+      teintes.forEach((b) => b.addEventListener("click", () => { choix.value = b.dataset.teinte!; peindre(); montrer(b.dataset.teinte!); }));
       peindre();
     }
     p.querySelector<HTMLButtonElement>("[data-ajouter]")?.addEventListener("click", (e) => {
@@ -186,7 +191,7 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
       const ex = l.find((x) => x.id === id && x.taille === taille);
       if (ex) ex.quantite = Math.min(10, ex.quantite + 1); else l.push({ id, nom: p.dataset.nom!, prix: Number(p.dataset.prix), taille, quantite: 1 });
       ecrire(l);
-      const b = e.currentTarget as HTMLButtonElement; b.textContent = en ? "Added ✓" : "Ajouté ✓"; setTimeout(() => (b.textContent = en ? "Add" : "Ajouter"), 1200);
+      const b = e.currentTarget as HTMLButtonElement; b.dataset.texte ??= b.textContent ?? ""; b.textContent = en ? "Added ✓" : "Ajouté ✓"; setTimeout(() => (b.textContent = b.dataset.texte!), 1200);
     });
   });
   document.querySelectorAll<HTMLButtonElement>(".cats button").forEach((b) => b.addEventListener("click", () => {
@@ -246,6 +251,7 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
   .produit__achat select.manque { border-color: var(--corail); outline: 2px solid var(--corail); }
   .produit__achat .bouton { padding: .7rem 1.2rem; font-size: 1rem; }
   .produit__achat .bouton[disabled] { opacity: .4; cursor: not-allowed; }
+  .produit .produit__pre { font-size: .82rem; color: var(--lagon); }
   .produit__stock { color: var(--doux); font-family: var(--chrono); font-size: .72rem; }
   .panier { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 60; width: min(380px, calc(100vw - 2.4rem)); background: #0b0f15; border: 1px solid var(--trait); border-top: 4px solid var(--soleil); box-shadow: 0 30px 80px -20px #000; padding: 1.1rem 1.2rem; }
   .panier__tete { display: flex; justify-content: space-between; align-items: baseline; }

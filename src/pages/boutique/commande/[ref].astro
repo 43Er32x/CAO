@@ -5,7 +5,7 @@ import { CLUB } from "../../../data/club";
 import { db } from "../../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../../lib/auth.mjs";
 import { MODE_DEMO } from "../../../lib/inscriptions.mjs";
-import { motVariante, STATUTS_COMMANDE, euros, annulerCommande, jetonRetrait, codeRetrait } from "../../../lib/boutique.mjs";
+import { aPrecommande, arriveeCommande, motVariante, STATUTS_COMMANDE, euros, annulerCommande, jetonRetrait, codeRetrait } from "../../../lib/boutique.mjs";
 import { SITE } from "../../../lib/auth.mjs";
 import { notifierCommande, echeanceFr } from "../../../lib/notifs-boutique.mjs";
 
@@ -21,13 +21,14 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const action = String(f.get("action"));
   if (action === "payer" && c.statut === "a_payer") {
     const mode = String(f.get("mode")) === "permanence" ? "permanence" : "cb";
-    if (mode === "permanence") { db.prepare("UPDATE commandes SET paiement = 'permanence' WHERE id = ?").run(c.id); message = "Noté : tu régleras au retrait, à la permanence."; await notifierCommande(c.id, "permanence"); }
+    if (mode === "permanence") { db.prepare("UPDATE commandes SET paiement = 'permanence' WHERE id = ?").run(c.id); message = aPrecommande(c.id) ? "Noté : tu régleras à la permanence, puis ta précommande sera confirmée." : "Noté : tu régleras au retrait, à la permanence."; await notifierCommande(c.id, "permanence"); }
     else return Astro.redirect(`/boutique/commande/${ref}/paiement`, 303);
   }
   if (action === "annuler" && c.statut === "a_payer") { annulerCommande(c.id); message = "Commande annulée."; await notifierCommande(c.id, "annulee"); }
   c = charger();
 }
 const lignes = db.prepare("SELECT * FROM lignes_commande WHERE commande_id = ?").all(c.id) as any[];
+const pre = aPrecommande(c.id), arrivee = pre ? arriveeCommande(c.id) : null;
 // QR code de retrait : commande prête, ou à régler sur place ; scanné par un responsable, il valide la remise et retire le stock
 const avecQr = c.statut === "prete" || (c.statut === "a_payer" && c.paiement === "permanence");
 const code = avecQr ? codeRetrait(c) : null;
@@ -40,18 +41,19 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       <p class="surtitre">Boutique · {c.reference}</p>
       <h1>{c.statut === "a_payer" ? <>Commande <em>à régler.</em></> : c.statut === "annulee" ? <>Commande <em>annulée.</em></> : <>Merci, <em>c'est noté !</em></>}</h1>
       {message ? <p class="cmd__msg" role="status">{message}</p> : null}
-      <p class="cmd__statut"><span class={`pastille pastille--${c.statut}`}>{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</span>{c.paiement ? <small> · {c.paiement === "permanence" ? "règlement au retrait" : c.paiement}</small> : null}</p>
+      <p class="cmd__statut"><span class={`pastille pastille--${c.statut}`}>{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</span>{c.paiement ? <small> · {c.paiement === "permanence" ? (pre ? "règlement à la permanence" : "règlement au retrait") : c.paiement}</small> : null}</p>
       <table class="cmd__lignes">
         <tbody>
-          {lignes.map((l) => <tr><td><b>{l.nom}</b>{l.taille ? <small> · {motVariante(l.taille)} {l.taille}</small> : null}</td><td class="chrono">× {l.quantite}</td><td class="chrono">{euros(l.prix * l.quantite)}</td></tr>)}
+          {lignes.map((l) => <tr><td><b>{l.nom}</b>{l.taille ? <small> · {motVariante(l.taille)} {l.taille}</small> : null}{l.precommande ? <small> · 🕒 précommande</small> : null}</td><td class="chrono">× {l.quantite}</td><td class="chrono">{euros(l.prix * l.quantite)}</td></tr>)}
         </tbody>
         <tfoot><tr><td>Total</td><td></td><td class="chrono">{euros(c.total)}</td></tr></tfoot>
       </table>
-      {c.statut === "a_payer" ? <p class="cmd__echeance">⏳ Articles réservés jusqu'au <b>{echeanceFr(c)}</b>. Sans paiement d'ici là, la commande est annulée automatiquement et les articles remis en vente.</p> : null}
+      {pre && ["a_payer", "payee"].includes(c.statut) ? <p class="cmd__echeance">🕒 <b>Précommande</b> : la commande complète te sera remise quand le stock sera arrivé au club{arrivee ? <>, vers le <b>{arrivee}</b></> : null}. Tu recevras une notification.</p> : null}
+      {pre && c.statut === "a_payer" ? <p class="cmd__echeance">⏳ À régler avant le <b>{echeanceFr(c)}</b> pour la confirmer, sinon elle est annulée automatiquement.</p> : c.statut === "a_payer" ? <p class="cmd__echeance">⏳ Articles réservés jusqu'au <b>{echeanceFr(c)}</b>. Sans paiement d'ici là, la commande est annulée automatiquement et les articles remis en vente.</p> : null}
       {c.statut === "a_payer" ? (
         <div class="cmd__payer">
           <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="cb" /><button class="bouton bouton--soleil" type="submit">💳 Payer {euros(c.total)} par carte</button></form>
-          {c.paiement !== "permanence" ? <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="permanence" /><button class="bouton bouton--contour" type="submit">Régler au retrait (chèque, espèces)</button></form> : null}
+          {c.paiement !== "permanence" ? <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="permanence" /><button class="bouton bouton--contour" type="submit">{pre ? "Régler à la permanence (chèque, espèces)" : "Régler au retrait (chèque, espèces)"}</button></form> : null}
           <form method="post"><input type="hidden" name="action" value="annuler" /><button class="lien-annuler" type="submit">Annuler la commande</button></form>
         </div>
       ) : null}
@@ -59,13 +61,13 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <div class="cmd__qr">
           <div class="cmd__qr-img" set:html={qr} />
           <div>
-            <h2>{c.statut === "prete" ? "Ta commande est prête" : "Ton QR code de retrait"}</h2>
-            <p>Montre ce QR code à la permanence : le responsable le scanne, ce qui valide la remise{c.statut === "a_payer" ? ` après ton règlement de ${euros(c.total)} sur place` : ""}.</p>
+            <h2>{c.statut === "prete" ? "Ta commande est prête" : pre ? "Ton QR code de règlement" : "Ton QR code de retrait"}</h2>
+            {pre && c.statut === "a_payer" ? <p>Montre ce QR code à la permanence et règle {euros(c.total)} sur place : ta précommande est alors confirmée.</p> : <p>Montre ce QR code à la permanence : le responsable le scanne, ce qui valide la remise{c.statut === "a_payer" ? ` après ton règlement de ${euros(c.total)} sur place` : ""}.</p>}
             <p class="cmd__code">Ou donne le code de retrait : <b class="chrono">{code?.slice(0, 3)} {code?.slice(3)}</b></p>
             <p class="chrono">{c.reference}</p>
           </div>
         </div>
-      ) : c.statut === "payee" ? <p class="cmd__attente">⏳ Un article est en cours de réassort : tu recevras une notification avec ton QR code de retrait dès que ta commande sera prête.</p> : c.statut === "retiree" && c.retire_le ? <p class="cmd__attente">✅ Remise le {new Date(c.retire_le + "Z").toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" })}.</p> : null}
+      ) : c.statut === "payee" ? <p class="cmd__attente">⏳ {pre ? "Ta précommande attend l'arrivée du stock" : "Un article est en cours de réassort"} : tu recevras une notification avec ton QR code de retrait dès que ta commande sera prête.</p> : c.statut === "retiree" && c.retire_le ? <p class="cmd__attente">✅ Remise le {new Date(c.retire_le + "Z").toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" })}.</p> : null}
       <div class="cmd__retrait">
         <h2>Retrait</h2>
         <p><b>{CLUB.permanenceLieu}</b><br />{CLUB.permanence}</p>

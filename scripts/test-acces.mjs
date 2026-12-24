@@ -233,6 +233,28 @@ try {
   await envoyerArticle("famA", { action: "photo-retirer", photo: ph1 }); t("article : une famille ne retire pas de photo", photos().length === 2);
   await envoyerArticle("admin", { action: "photo-retirer", photo: ph1 }); t("article : photo retirée et effacée", photos().join() === ph2 && (await code(null, ph1)) === 404);
 
+  // ——— Précommande : vente illimitée, remise à l'arrivée du stock ———
+  const majStock = (champs) => envoyerArticle("admin", { action: "stock", motif: "réassort", ...champs });
+  await majStock({ precommande: "1", arrivee: "2099-03-15", q_Noir: "0", q_Rose: "1" }); t("précommande activée, stock suivi", val("SELECT precommande FROM produits WHERE id = ?", bon) === 1 && val("SELECT suivi_stock FROM produits WHERE id = ?", bon) === 1);
+  t("boutique : précommande affichée", /arrivée au club prévue vers le 15 mars/.test(await (await appel(null, "/boutique")).text()));
+  const cmdPre = async (qui, quantite) => { const r = await appel(qui, "/boutique/commander", { corps: { panier: JSON.stringify([{ id: bon, taille: "Noir", quantite }]) } }); await r.arrayBuffer(); return /CMD-[\w-]+/.exec(r.headers.get("location") ?? "")?.[0]; };
+  const statut = (r) => val("SELECT statut FROM commandes WHERE reference = ?", r), payer = (qui, r) => code(qui, "/boutique/commande/" + r + "/paiement", { corps: { carte: "4242424242424242", exp: "12/90", cvc: "123" } });
+  const rA = await cmdPre("coachA", 10), rB = await cmdPre("coachB", 2); t("précommande au-delà du stock acceptée", !!rA && !!rB && val("SELECT l.precommande FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id WHERE c.reference = ?", rA) === 1);
+  t("page de la précommande", (await (await appel("coachA", "/boutique/commande/" + rA)).text()).includes("Précommande"));
+  await payer("coachA", rA); t("précommande payée : attend le stock", statut(rA) === "payee", statut(rA));
+  await code("coachB", "/boutique/commande/" + rB, { corps: { action: "payer", mode: "permanence" } }); await code("coachB", "/boutique/commande/" + rB);
+  const qrB = "/console/boutique/retrait/" + rB + "?t=" + val("SELECT jeton FROM commandes WHERE reference = ?", rB); const enc = await (await appel("admin", qrB, { corps: { action: "encaisser" } })).text();
+  t("précommande encaissée au comptoir sans remise", statut(rB) === "payee" && enc.includes("précommande confirmée"), statut(rB));
+  await majStock({ precommande: "1", q_Noir: "10" }); t("stock arrivé : première précommande prête, la suivante attend", statut(rA) === "prete" && statut(rB) === "payee", statut(rA) + " " + statut(rB));
+  t("précommande prête : client prévenu", val("SELECT COUNT(*) FROM notifications WHERE compte_id = ? AND titre LIKE '%' || ? || '%prête%'", id.coachA, rA) === 1);
+  await majStock({ precommande: "1", q_Noir: "12" }); t("complément arrivé : seconde précommande prête", statut(rB) === "prete", statut(rB));
+  await majStock({ suivi: "1", q_Noir: "12" }); t("précommande coupée", val("SELECT precommande FROM produits WHERE id = ?", bon) === 0); t("précommande coupée : stock promis, vente refusée", !(await cmdPre("coachA", 1)));
+
+  // ——— Une photo par couleur ———
+  await envoyerArticle("admin", { action: "photo-couleur", photo: ph2, couleur: "Rose" }); t("photo associée à une couleur", (await (await appel(null, "/boutique")).text()).includes('data-couleur="Rose"'));
+  await envoyerArticle("admin", { action: "photo-couleur", photo: ph2, couleur: "Turquoise" }); t("couleur inconnue refusée", JSON.parse(val("SELECT photos_couleurs FROM produits WHERE id = ?", bon))[ph2] === "Rose");
+  await envoyerArticle("famA", { action: "photo-couleur", photo: ph2, couleur: "" }); t("une famille ne change pas l'association", JSON.parse(val("SELECT photos_couleurs FROM produits WHERE id = ?", bon))[ph2] === "Rose");
+
   // ——— Nouveau compte : bienvenue d'abord, rien d'antérieur à son arrivée ———
   ins("notifications", { cle: "avant-arrivee", theme: "club", titre: "ANCIENNE ACTU", envoyee_le: new Date(Date.now() - 3600_000).toISOString().slice(0, 19).replace("T", " ") });
   await code(null, "/compte?mode=creer", { corps: { mode: "creer", email: "nouvelle@example.com", mdp: "motdepasse-tres-long", accord: "1" }, entetes: { "cf-connecting-ip": "10.8.0.1" } });
