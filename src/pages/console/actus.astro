@@ -4,6 +4,7 @@ export const prerender = false;
 import Console from "../../layouts/Console.astro";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import { toutesActusClub, actuClub, enregistrerActu, ajouterImages, retirerImage, couverture, supprimerActu } from "../../lib/actus-club.mjs";
+import { effacerNotifications } from "../../lib/notifs.mjs";
 import { annoncerActu, actuAnnoncee } from "../../lib/notifs-actus.mjs";
 import { ACTIVITES } from "../../data/club";
 // Suggestions du champ « Lien » : pages du site
@@ -41,7 +42,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
       } else if (!actuAnnoncee(id)) message += " Les abonnés n'ont pas été prévenus : coche 🔔 et enregistre pour l'annoncer.";
     } else if (action === "retirer-image") { retirerImage(Number(s("id")), s("image")); id = Number(s("id")); message = "Image retirée."; }
     else if (action === "couverture") { couverture(Number(s("id")), s("image")); id = Number(s("id")); message = "Image mise en couverture."; }
-    else if (action === "supprimer") { supprimerActu(Number(s("id"))); id = null; message = "Actualité supprimée."; }
+    else if (action === "supprimer") { const n = effacerNotifications(`/actualites/club/${Number(s("id"))}`); supprimerActu(Number(s("id"))); id = null; message = `Actualité supprimée${n ? ", avec sa notification" : ""}.`; }
     else if (action === "publier") { const a = actuClub(s("id")) as any; enregistrerActu({ ...a.brut, publie: a.publie ? 0 : 1 }); message = a.publie ? "Actu passée en brouillon." : `Actu publiée.${actuAnnoncee(a.id) ? "" : " Pour prévenir les abonnés : ouvre-la, coche 🔔 et enregistre."}`; }
   } catch (e: any) { erreur = e.message; }
 }
@@ -98,7 +99,7 @@ const img = (n: string) => `/actualites/image/${n}`;
                   </figcaption>
                 </figure>
               ))}</div>
-              <form method="post" class="suppr"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={courante.id} /><button class="bouton bouton--contour" data-confirmer="Supprimer définitivement cette actualité et ses images ?">🗑 Supprimer l'actu</button></form>
+              <form method="post" class="suppr"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={courante.id} /><button class="bouton bouton--contour" data-confirmer="Supprimer définitivement cette actualité, ses images et sa notification ?">🗑 Supprimer l'actu</button></form>
             </aside>
           ) : null}
         </div>
@@ -111,7 +112,7 @@ const img = (n: string) => `/actualites/image/${n}`;
               <div class="acts">
                 <a href={`/console/actus?id=${x.id}`} title="Modifier">✏️</a>
                 <form method="post"><input type="hidden" name="action" value="publier" /><input type="hidden" name="id" value={x.id} /><button title={x.publie ? "Passer en brouillon" : "Publier"}>{x.publie ? "🙈" : "👁"}</button></form>
-                <form method="post"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={x.id} /><button title="Supprimer" data-confirmer="Supprimer définitivement cette actualité ?">🗑</button></form>
+                <form method="post"><input type="hidden" name="action" value="supprimer" /><input type="hidden" name="id" value={x.id} /><button title="Supprimer" data-confirmer="Supprimer définitivement cette actualité, ses images et sa notification ?">🗑</button></form>
               </div>
             </li>
           ))}

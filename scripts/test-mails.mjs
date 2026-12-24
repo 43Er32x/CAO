@@ -29,6 +29,11 @@ db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien, envoyee_l
 neuve("Inscriptions", "2026-12-24 12:15:20"); const un = await annoncerActu(5), deux = await annoncerActu(5); await M.viderFile(); const v = lus();
 t("actu du club : annoncée même si une ancienne actu avait le même numéro, une seule fois", un?.mails === 2 && deux === null && !!actuAnnoncee(5));
 t("actu du club : image de couverture dans l'e-mail", v.length === 2 && v[0].corps.includes("/actualites/image/5-0123456789ab.jpg")); }
+{ const max = () => db.prepare("SELECT MAX(id) n FROM notifications").get().n;
+await N.envoyer({ theme: "club", titre: "Bientôt supprimée", lien: "/actualites/club/77" }); const avant = max(), autres = db.prepare("SELECT COUNT(*) n FROM notifications").get().n;
+const n = N.effacerNotifications("/actualites/club/77"), partis = await M.viderFile(); lus();
+t("actu supprimée : sa notification et ses e-mails en attente aussi, pas les autres", n === 1 && partis === 0 && db.prepare("SELECT COUNT(*) n FROM notifications").get().n === autres - 1);
+await N.envoyer({ theme: "club", titre: "Suivante", lien: "/actualites/club/78" }); t("numéro d'une notification supprimée jamais redonné", max() === avant + 1 && (await M.viderFile()) === 2); lus(); }
 t("désabonnement en un clic dans l'en-tête", /List-Unsubscribe: <https:\/\/[^>]+t=club/.test(l[0].tete) && l[0].tete.includes("One-Click"));
 await N.envoyer({ theme: "suivis", titre: "Record de Zoé", iuf: "1", abonnes: [] }); await M.viderFile();
 t("nageur suivi : seulement ses suiveurs", lus().map((x) => x.a).join() === "a@ex.fr");

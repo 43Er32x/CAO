@@ -83,6 +83,19 @@ export const themesDe = (endpoint) => db.prepare("SELECT themes FROM abonnements
 export const nbAbonnes = () => db.prepare(`SELECT COUNT(*) n, SUM(themes LIKE '%resultats%') resultats, SUM(themes LIKE '%club%') club, SUM(themes LIKE '%records%') records, SUM(themes LIKE '%suivis%' AND compte_id IS NOT NULL) suivis, SUM(themes LIKE '%admin%' AND compte_id IS NOT NULL) admin, SUM(themes LIKE '%commandes%' AND compte_id IS NOT NULL) commandes, SUM(themes LIKE '%boutique%') boutique FROM abonnements`).get();
 
 /** Envoie une notification à tous les abonnés du thème ; une même clé n'est jamais envoyée deux fois */
+/** Numéro de la prochaine notification : celui d'une notification supprimée n'est jamais redonné (elle passerait pour déjà lue) */
+const NUMERO = "(SELECT MAX(COALESCE((SELECT MAX(id) FROM notifications), 0), COALESCE((SELECT CAST(valeur AS INTEGER) FROM reglages WHERE cle = 'notifications_max'), 0)) + 1)";
+/** Supprime du site les notifications qui mènent à une page supprimée, et leurs e-mails pas encore partis */
+export function effacerNotifications(lien) {
+  const ids = db.prepare("SELECT id FROM notifications WHERE lien = ? ORDER BY id").all(lien).map((n) => n.id);
+  if (!ids.length) return 0;
+  db.prepare("INSERT INTO reglages (cle, valeur) SELECT 'notifications_max', CAST(MAX(id) AS TEXT) FROM notifications WHERE true ON CONFLICT(cle) DO UPDATE SET valeur = CAST(MAX(CAST(valeur AS INTEGER), CAST(excluded.valeur AS INTEGER)) AS TEXT)").run();
+  for (const id of ids) {
+    db.prepare("DELETE FROM mails WHERE statut = 'attente' AND cle LIKE ?").run(`n${id}-%`);
+    db.prepare("DELETE FROM notifications WHERE id = ?").run(id);
+  }
+  return ids.length;
+}
 export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/actualites", abonnes = null, iuf = null, compte_id = null }) {
   if (!(theme in THEMES) && !(theme in THEMES_SYSTEME)) throw new Error("thème inconnu");
   if (cle && db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle)) return null;
@@ -100,7 +113,7 @@ export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/a
       if (e?.statusCode === 404 || e?.statusCode === 410) db.prepare("DELETE FROM abonnements WHERE id = ?").run(s.id);
     }
   }));
-  const id = Number(db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien, destinataires, reussis, iuf, compte_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(cle, theme, titre, texte, lien, subs.length, reussis, iuf, compte_id).lastInsertRowid);
+  const id = Number(db.prepare(`INSERT INTO notifications (id, cle, theme, titre, texte, lien, destinataires, reussis, iuf, compte_id) VALUES (${NUMERO}, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(cle, theme, titre, texte, lien, subs.length, reussis, iuf, compte_id).lastInsertRowid);
   const mails = planifierMails({ cle, id, theme, titre, texte, lien, iuf, compte_id });
   return { destinataires: subs.length, reussis, mails };
 }
@@ -216,7 +229,7 @@ export async function notifierResultats() {
     const cle = `resultats-${a.idcpt}`;
     if (db.prepare("SELECT 1 FROM notifications WHERE cle = ?").get(cle)) continue;
     if (premiere || (a.date ?? "") < limite) {
-      db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien) VALUES (?, 'resultats', ?, ?, ?)").run(cle, a.titre, a.texte ?? "", a.lien);
+      db.prepare(`INSERT INTO notifications (id, cle, theme, titre, texte, lien) VALUES (${NUMERO}, ?, 'resultats', ?, ?, ?)`).run(cle, a.titre, a.texte ?? "", a.lien);
       continue;
     }
     const r = await envoyer({ cle, theme: "resultats", ...contenuResultats(a), lien: a.lien });
@@ -259,7 +272,7 @@ export function centreNotifications(compteId = null, limite = 40) {
 /** Première notification d'un compte, déposée à sa création (aucun appareil n'est encore abonné : pas d'envoi push). Ne lève jamais. */
 export function souhaiterBienvenue(compteId) {
   try {
-    db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien, compte_id) VALUES (?, 'bienvenue', ?, ?, '/compte/nageurs', ?)")
+    db.prepare(`INSERT INTO notifications (id, cle, theme, titre, texte, lien, compte_id) VALUES (${NUMERO}, ?, 'bienvenue', ?, ?, '/compte/nageurs', ?)`)
       .run(`bienvenue-${compteId}-${Date.now()}`, "Bienvenue, merci de nous faire confiance !", "Ton compte CAO Natation est créé. Les nouveautés du club et tes messages arriveront ici.", compteId);
     mailBienvenue(compteId); // si l'adresse est déjà vérifiée (Google) ; sinon, à la vérification
   } catch (e) { console.error("bienvenue", e); }
