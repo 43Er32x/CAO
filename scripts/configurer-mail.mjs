@@ -28,7 +28,7 @@ const demander = async (q, defaut = "", cache = false) => {
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/;
 const coder = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 
-const boite = await demander("Adresse de la boîte", "cao@getyourunicorn.com");
+const boite = await demander("Adresse de la boîte", "noreply@getyourunicorn.com");
 const mdp = await demander("Mot de passe de la boîte (rien ne s'affiche, c'est normal)", "", true);
 const serveur = await demander("Serveur SMTP", "ssl0.ovh.net:465");
 const dest = await demander("Où envoyer l'e-mail d'essai ? (ton adresse)");
