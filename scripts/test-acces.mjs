@@ -320,8 +320,10 @@ try {
   const gr3 = ins("groupes", { activite: "natation-loisir", nom: "Groupe trois", creneau: "Jeudi", places: 10, tarif: 21000 }); ins("creneaux", { groupe_id: gr3, jour: 4, debut: "05:43", fin: "06:54", entraineur_id: ent.coachB });
   const profil = async (q, prenom, nom, licence, sexe, naissance) => { await code(q, "/inscription", { corps: { action: "membre", prenom, nom, licence, sexe, naissance } }); return val("SELECT id FROM membres WHERE compte_id = ? AND licence = ?", id[q], licence); };
   const adherer = (q, membre, groupe) => code(q, "/inscription", { corps: { action: "inscrire", membre, groupe, sante: "non", urgence: "Quelqu'un 0600000000", parental: 1, reglement: 1 } });
-  t("licence d'un autre nageur refusée", !(await profil("papa", "Paul", "AUTRE", "990011", "F", 2010)));
-  const mZ = await profil("papa", "Zoé", "Nouvel", "990011", "F", 2010), mL = await profil("papa", "Luc", "Sanscompte", "990012", "M", 2011); t("profils avec licence créés", !!mZ && !!mL);
+  await code("papa", "/inscription", { corps: { action: "membre", seule: 1, licence: "990099" } }); t("licence seule inconnue : refusée", val("SELECT COUNT(*) FROM membres WHERE compte_id = ?", id.papa) === 0);
+  await code("papa", "/inscription", { corps: { action: "membre", seule: 1, licence: "990011" } }); const mZ = val("SELECT id FROM membres WHERE compte_id = ?", id.papa);
+  t("licence seule : identité reprise de la FFN", val("SELECT prenom || nom || naissance || sexe FROM membres WHERE id = ?", mZ) === "ZoéNOUVEL2010F");
+  const mL = await profil("papa", "Sanscompte", "LUK", "990012", "F", 2001); t("licence connue : saisie corrigée par la FFN", val("SELECT prenom || nom || naissance || sexe FROM membres WHERE id = ?", mL) === "LucSANSCOMPTE2011M"); t("profils avec licence créés", !!mZ && !!mL);
   t("entraîneur non visible : nom absent du récapitulatif", !(await (await appel("papa", `/inscription?membre=${mZ}&groupe=${gr3}`)).text()).includes("coachB"));
   t("inscription par le payeur", (await adherer("papa", mZ, gr3)) === 303); await adherer("papa", mL, gr3);
   const cles = () => d.prepare("SELECT m.iuf FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id WHERE g.groupe_insc = ? ORDER BY m.iuf").all(gr3).map((r) => r.iuf).join();

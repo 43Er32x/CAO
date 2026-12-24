@@ -8,7 +8,7 @@ import { notifierDossier, placerInscrits } from "../lib/notifs-dossier.mjs";
 import { MODE_DEMO, placesPrises, nouvelleReference, euros, ageAu } from "../lib/inscriptions.mjs";
 import { saisonCourante } from "../lib/nageur";
 import FicheFFN from "../components/FicheFFN.astro";
-import { licenceRefusee, relierFiche, cleDuMembre, accesConfirme } from "../lib/identite.mjs";
+import { licenceRefusee, identiteFFN, relierFiche, cleDuMembre, accesConfirme } from "../lib/identite.mjs";
 import { creneauxDuGroupe } from "../lib/creneaux.mjs";
 
 const saison = saisonCourante() + (new Date().getMonth() >= 5 && new Date().getMonth() < 8 ? 1 : 0);
@@ -27,13 +27,19 @@ if (compte && Astro.request.method === "POST") {
     const f = await Astro.request.formData();
     const action = String(f.get("action"));
     if (action === "membre") {
-      const prenom = String(f.get("prenom") ?? "").trim().slice(0, 40), nom = String(f.get("nom") ?? "").trim().slice(0, 60);
-      const naissance = String(f.get("naissance") ?? "").trim(), sexe = String(f.get("sexe") ?? "");
       const licence = String(f.get("licence") ?? "").replace(/\D/g, "");
-      if (!prenom || !nom) erreur = "Prénom et nom sont nécessaires.";
+      const seule = !!f.get("seule"), bloque = !!licence && tropDEssais(`licence:${compte.id}`, 15);
+      // Licence connue : l'identité vient de la FFN, pas de la saisie
+      const ffn = bloque ? null : identiteFFN(licence);
+      const prenom = ffn?.prenom ?? String(f.get("prenom") ?? "").trim().slice(0, 40), nom = ffn?.nom ?? String(f.get("nom") ?? "").trim().slice(0, 60);
+      const naissance = ffn?.naissance ?? String(f.get("naissance") ?? "").trim(), sexe = ffn?.sexe ?? String(f.get("sexe") ?? "");
+      if (bloque) erreur = "Trop d'essais : réessaie dans un quart d'heure.";
+      else if (seule && licenceRefusee(licence)) erreur = licenceRefusee(licence);
+      else if (seule && !ffn) erreur = `Licence ${licence} inconnue au CAO : vérifie le numéro. Si le nageur vient d'un autre club, remplis « Sans licence, ou venant d'un autre club ».`;
+      else if (!prenom || !nom) erreur = "Prénom et nom sont nécessaires.";
       else if (!/^\d{4}$/.test(naissance) || +naissance < 1920 || +naissance > new Date().getFullYear()) erreur = "Année de naissance invalide.";
       else if (!["F", "M"].includes(sexe)) erreur = "Indique le sexe (licence FFN).";
-      else if (String(f.get("licence") ?? "").trim() && licenceRefusee(licence, { prenom, nom, naissance, sexe })) erreur = licenceRefusee(licence, { prenom, nom, naissance, sexe });
+      else if (String(f.get("licence") ?? "").trim() && licenceRefusee(licence)) erreur = licenceRefusee(licence);
       else if (licence && db.prepare("SELECT 1 FROM membres WHERE compte_id = ? AND licence = ?").get(compte.id, licence)) erreur = "Ce nageur est déjà dans ta liste : choisis-le ci-dessous.";
       else if ((db.prepare("SELECT COUNT(*) n FROM membres WHERE compte_id = ?").get(compte.id) as any).n >= 8) erreur = "8 membres au plus par compte.";
       else {
@@ -164,14 +170,20 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             </form>
           ) : null}
           <form method="post" class="membre membre--ajout">
+            <input type="hidden" name="action" value="membre" /><input type="hidden" name="seule" value="1" />
+            <strong>＋ Avec sa licence FFN</strong>
+            <label>Numéro de licence (IUF)<input name="licence" inputmode="numeric" maxlength="12" required placeholder="ex. 1416433" autocomplete="off" /><small class="aide-licence">Le numéro suffit : nom, prénom et année viennent de la FFN. Le nageur retrouve son groupe dans son propre compte, même si c'est toi qui paies.</small></label>
+            <button class="bouton bouton--soleil" type="submit">Ajouter</button>
+          </form>
+          <form method="post" class="membre membre--ajout">
             <input type="hidden" name="action" value="membre" />
-            <strong>＋ Ajouter un membre</strong>
+            <strong>＋ Sans licence, ou venant d'un autre club</strong>
             <div class="duo"><label>Nom<input name="nom" required maxlength="60" autocomplete="off" /></label><label>Prénom<input name="prenom" required maxlength="40" autocomplete="off" /></label></div>
             <div class="duo">
               <fieldset class="sexe"><legend>Sexe</legend><label><input type="radio" name="sexe" value="F" required /> Féminin</label><label><input type="radio" name="sexe" value="M" /> Masculin</label></fieldset>
               <label>Année de naissance<select name="naissance" required><option value="">Choisir…</option>{Array.from({ length: new Date().getFullYear() - 1929 - 2 }, (_, k) => new Date().getFullYear() - 2 - k).map((a) => <option value={a}>{a}</option>)}</select></label>
             </div>
-            <label>Licence FFN <small>(facultatif)</small><input name="licence" inputmode="numeric" maxlength="12" placeholder="ex. 1416433" autocomplete="off" /><small class="aide-licence">Si le nageur a déjà été licencié (au CAO ou ailleurs) : c'est ce numéro (IUF) qui relie l'inscription à sa fiche et à son propre compte, même si c'est toi qui paies. Sinon, laisse vide, le club s'en occupe.</small></label>
+            <label>Licence FFN <small>(facultatif)</small><input name="licence" inputmode="numeric" maxlength="12" placeholder="ex. 1416433" autocomplete="off" /><small class="aide-licence">Laisse vide si le nageur n'a jamais été licencié : le club s'en occupe.</small></label>
             <button class="bouton bouton--abysse" type="submit">Ajouter</button>
           </form>
         </div>

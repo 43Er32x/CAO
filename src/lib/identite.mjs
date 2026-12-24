@@ -1,6 +1,6 @@
 /**
  * Identité du nageur : son ID FFN (IUF), quel que soit le compte qui l'inscrit et paie.
- * - membre = le profil saisi par le payeur ; il désigne une fiche FFN si la licence et l'état civil concordent ;
+ * - membre = le profil saisi par le payeur ; seule sa licence le relie à une fiche FFN (jamais le nom) ;
  * - payeur = compte qui inscrit un nageur sans être lié à sa fiche. Le nageur est placé tout de suite dans son groupe, mais le payeur
  *   ne reçoit ses messages et convocations qu'une fois confirmé (par le nageur, ou par le club s'il n'a pas de compte) :
  *   licences, noms et années de naissance sont publics à la FFN, les connaître ne prouve rien.
@@ -20,14 +20,19 @@ CREATE INDEX IF NOT EXISTS payeurs_iuf ON payeurs (iuf, statut);`);
 try { db.exec("ALTER TABLE membres ADD COLUMN sans_fiche INTEGER NOT NULL DEFAULT 0"); } catch {}
 
 const sansAccents = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/[^A-Z]+/g, " ").trim();
-const mots = (s) => sansAccents(s).split(" ").filter((x) => x.length > 1);
 
-/** La fiche FFN est-elle bien celle de cette personne ? (un mot du nom, un mot du prénom, année et sexe) */
-export function ficheConcorde(m, nageur) {
-  if (!nageur) return false;
-  const t = new Set(mots(nageur.nom));
-  return mots(m.nom).some((x) => t.has(x)) && mots(m.prenom).some((x) => t.has(x))
-    && (!nageur.annee || nageur.annee === Number(String(m.naissance).slice(0, 4))) && (!nageur.sexe || nageur.sexe === m.sexe);
+/** Identité officielle d'une licence connue (null si inconnue, incomplète ou masquée) */
+export function identiteFFN(licence) {
+  const f = licence && db.prepare("SELECT iuf, nom, annee, sexe FROM nageurs WHERE iuf = ? AND masque = 0 AND etoile IS NULL AND annee IS NOT NULL AND sexe IS NOT NULL").get(licence);
+  if (!f) return null;
+  const w = String(f.nom).split(" "), nom = w.filter((x) => x === x.toUpperCase()).join(" "), prenom = w.filter((x) => x !== x.toUpperCase()).join(" ");
+  return nom && prenom ? { licence: f.iuf, nom, prenom, naissance: String(f.annee), sexe: f.sexe } : null;
+}
+/** Enregistre la licence d'un profil ; si elle est connue, le nom, le sexe et l'année viennent de la FFN */
+function poserLicence(membreId, licence) {
+  db.prepare("UPDATE membres SET licence = ?, sans_fiche = 0 WHERE id = ?").run(licence, membreId);
+  const f = identiteFFN(licence);
+  if (f) db.prepare("UPDATE membres SET nom = ?, prenom = ?, naissance = ?, sexe = ? WHERE id = ?").run(f.nom, f.prenom, f.naissance, f.sexe, membreId);
 }
 /** Fiche FFN trouvée d'après l'état civil : même nom complet, même année (et même sexe si connu), un seul résultat */
 export function iufParNom(m) {
@@ -48,13 +53,10 @@ export const iufsConfirmes = (compteId) => db.prepare(`SELECT iuf FROM liaisons 
 export const comptesConfirmes = (iuf) => db.prepare(`SELECT compte_id FROM liaisons WHERE iuf = ?1 AND statut = 'valide'
   UNION SELECT compte_id FROM payeurs WHERE iuf = ?1 AND statut = 'valide'`).all(iuf).map((r) => r.compte_id);
 
-/** Clé du nageur dans les groupes : son ID FFN dès qu'il est sûr, sinon m<id> (nouveau nageur, licence qui ne concorde pas, payeur refusé) */
+/** Clé du nageur dans les groupes : sa licence FFN (IUF), et elle seule ; sinon m<id> (pas de licence, licence inconnue du club, payeur refusé) */
 export function cleDuMembre(m) {
-  let iuf = null;
-  if (m.licence && ficheConcorde(m, db.prepare("SELECT nom, annee, sexe FROM nageurs WHERE iuf = ?").get(m.licence))) iuf = m.licence;
-  // Sans licence reconnue, une simple ressemblance ne compte que si le compte est déjà rattaché à cette fiche
-  else if (!m.sans_fiche) { const x = iufParNom(m); if (x && accesConfirme(m.compte_id, x)) iuf = x; }
-  return iuf && payeurDe(m.compte_id, iuf)?.statut !== "refuse" ? iuf : `m${m.id}`;
+  const connue = m.licence && db.prepare("SELECT 1 FROM nageurs WHERE iuf = ?").get(m.licence);
+  return connue && payeurDe(m.compte_id, m.licence)?.statut !== "refuse" ? m.licence : `m${m.id}`;
 }
 /** Profil sans fiche reconnue (pas de licence, ou numéro erroné) : fiche FFN du même nom, à faire confirmer (jamais une fiche masquée) */
 export function propositionFiche(m) {
@@ -68,23 +70,17 @@ export function repondreProposition(m, oui) {
   const f = propositionFiche(m);
   if (!f) return;
   if (!oui) { db.prepare("UPDATE membres SET sans_fiche = 1 WHERE id = ?").run(m.id); return; }
-  const w = String(f.nom).split(" "), nom = w.filter((x) => x === x.toUpperCase()).join(" "), prenom = w.filter((x) => x !== x.toUpperCase()).join(" ");
-  db.prepare("UPDATE membres SET licence = ?, nom = ?, prenom = ? WHERE id = ?").run(f.iuf, nom && prenom ? nom : m.nom, nom && prenom ? prenom : m.prenom, m.id);
+  poserLicence(m.id, f.iuf);
 }
-/** Problème éventuel d'une licence saisie pour ce nageur (sans dire à qui elle appartient) */
-export function licenceRefusee(licence, m) {
-  if (licence.length < 5 || licence.length > 10) return "Le numéro de licence FFN (IUF) est un nombre de 5 à 10 chiffres. Laisse vide si tu ne l'as pas.";
-  const fiche = db.prepare("SELECT nom, annee, sexe FROM nageurs WHERE iuf = ?").get(licence);
-  return fiche && !ficheConcorde(m, fiche) ? "Cette licence ne correspond pas à ce nageur : vérifie le numéro, le nom, le prénom, le sexe et l'année de naissance." : "";
-}
+export const licenceRefusee = (licence) => (/^\d{5,10}$/.test(licence) ? "" : "Le numéro de licence FFN (IUF) est un nombre de 5 à 10 chiffres.");
 /** Réponse au formulaire FicheFFN.astro ; renvoie le message d'erreur, ou "" */
 export function relierFiche(compteId, membreId, f) {
   const m = db.prepare("SELECT * FROM membres WHERE id = ? AND compte_id = ?").get(membreId, compteId);
   if (!m || !cleDuMembre(m).startsWith("m")) return "Profil introuvable, ou déjà relié à sa fiche.";
   if (f.get("action") === "fiche") { repondreProposition(m, !f.get("non")); return ""; }
   if (tropDEssais(`licence:${compteId}`, 10)) return "Trop d'essais : réessaie dans un quart d'heure.";
-  const licence = String(f.get("licence") ?? "").replace(/\D/g, ""), ko = licenceRefusee(licence, m);
-  if (!ko) db.prepare("UPDATE membres SET licence = ?, sans_fiche = 0 WHERE id = ?").run(licence, m.id);
+  const licence = String(f.get("licence") ?? "").replace(/\D/g, ""), ko = licenceRefusee(licence);
+  if (!ko) poserLicence(m.id, licence);
   return ko;
 }
 /** Le payeur n'est pas lié à la fiche : rattachement à confirmer */
