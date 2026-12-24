@@ -209,6 +209,19 @@ try {
   let bloque = false; for (let k = 0; k < 20 && !bloque; k++) bloque = (await mcp(K.coachB, lot(20))).statut === 429; t("MCP les lots comptent dans la limite", bloque);
   d.prepare("DELETE FROM entraineurs WHERE id=?").run(ent.coachA); t("MCP rôle retiré : effet immédiat", !(await outils(K.coachA)).includes("mes_groupes"));
   t("journal MCP rempli", val("SELECT COUNT(*) FROM mcp_journal") > 5);
+  // ——— Nouveau compte : bienvenue d'abord, rien d'antérieur à son arrivée ———
+  ins("notifications", { cle: "avant-arrivee", theme: "club", titre: "ANCIENNE ACTU", envoyee_le: new Date(Date.now() - 3600_000).toISOString().slice(0, 19).replace("T", " ") });
+  await code(null, "/compte?mode=creer", { corps: { mode: "creer", email: "nouvelle@example.com", mdp: "motdepasse-tres-long", accord: "1" }, entetes: { "cf-connecting-ip": "10.8.0.1" } });
+  id.nouvelle = val("SELECT id FROM comptes WHERE email = 'nouvelle@example.com'"); t("nouveau compte créé", !!id.nouvelle);
+  d.prepare("INSERT INTO sessions (jeton, compte_id, expire_le) VALUES (?, ?, datetime('now', '+1 day'))").run(h("s-nouvelle"), id.nouvelle);
+  const centre = async (qui) => (await (await appel(qui, "/api/centre")).json());
+  let cn = await centre("nouvelle"); t("nouveau compte : seulement la bienvenue", cn.items.length === 1 && cn.items[0].titre.startsWith("Bienvenue, merci de nous faire confiance"), JSON.stringify(cn.items));
+  t("nouveau compte : bienvenue non lue", cn.dernier > cn.vu);
+  ins("notifications", { cle: "apres-arrivee", theme: "club", titre: "NOUVELLE ACTU" });
+  cn = await centre("nouvelle"); t("nouveau compte : les nouvelles actus arrivent", cn.items.length === 2 && cn.items[0].titre === "NOUVELLE ACTU", JSON.stringify(cn.items));
+  t("bienvenue invisible des autres comptes", !(await centre("famB")).items.some((x) => x.theme === "bienvenue"));
+  t("visiteur : actus publiques inchangées", (await centre(null)).items.some((x) => x.titre === "ANCIENNE ACTU"));
+  t("page notifications du nouveau compte", (await (await appel("nouvelle", "/notifications")).text()).includes("Bienvenue, merci de nous faire confiance"));
   t("aucune erreur 500 dans le journal du serveur", !/\[ERROR\]/.test(journal), journal.split("\n").filter((l) => /ERROR/.test(l))[0]);
   d.close();
 } catch (e) { echecs.push("exécution"); console.log("ARRÊT", e, journal.slice(-1500)); }

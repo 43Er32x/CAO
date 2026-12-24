@@ -8,6 +8,7 @@ import { db } from "../../../../lib/db.mjs";
 import { FOURNISSEURS, terminer } from "../../../../lib/sso.mjs";
 import { compteCourant, ouvrirSession, fermerEtape, retourSur, facteurs, apresMotDePasse, marquerEmailVerifie, reinitialiserAcces, ipDe } from "../../../../lib/auth.mjs";
 import { alerteSecurite } from "../../../../lib/notifs-securite.mjs";
+import { souhaiterBienvenue } from "../../../../lib/notifs.mjs";
 export const prerender = false;
 
 /** Ouvre la session, ou passe par le second facteur si le compte en a un (passkey, appli) */
@@ -54,6 +55,7 @@ const traiter: APIRoute = async ({ params, request, url, cookies, redirect, clie
   const r = db.prepare("INSERT INTO comptes (email, prenom, hash, email_verifie) VALUES (?, '', '', ?)").run(p.email, p.emailVerifie ? 1 : 0);
   const id = Number(r.lastInsertRowid);
   db.prepare("INSERT INTO identites (fournisseur, sujet, compte_id, email) VALUES (?, ?, ?, ?)").run(cle, p.sujet, id, p.email);
+  souhaiterBienvenue(id);
   fermerEtape(cookies); ouvrirSession(cookies, id, ip);
   const retour = retourSur(p.retour);
   return redirect(retour === "/compte/nageurs" ? "/compte/nageurs?bienvenue=1" : retour, 303);

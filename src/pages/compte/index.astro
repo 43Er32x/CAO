@@ -6,6 +6,7 @@ import BoutonsSSO from "../../components/BoutonsSSO.astro";
 import { compteCourant, hashMotDePasse, verifierMotDePasse, apresMotDePasse, origineValide, tropDEssais, ipDe, utiliserCodeSecours, ouvrirSession, deverrouiller, facteurs, etapeMail } from "../../lib/auth.mjs";
 import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
+import { souhaiterBienvenue } from "../../lib/notifs.mjs";
 import { fournisseursActifs } from "../../lib/sso.mjs";
 import { noter } from "../../lib/journal-auth.mjs";
 
@@ -60,6 +61,7 @@ if (Astro.request.method === "POST") {
     else {
       // Compte à mot de passe : un second facteur (passkey ou appli) est configuré avant d'entrer
       const r = db.prepare("INSERT INTO comptes (email, prenom, hash) VALUES (?, '', ?)").run(email, hashMotDePasse(mdp));
+      souhaiterBienvenue(Number(r.lastInsertRowid));
       return Astro.redirect(apresMotDePasse(Astro.cookies, Number(r.lastInsertRowid), retour === "/compte/nageurs" ? "/compte/nageurs?bienvenue=1" : retour), 303);
     }
   } else {
