@@ -49,7 +49,7 @@ const CHIFFRES = stats.nageurs > 0 ? [
 const insta = await postsInstagram(8);
 const instaWidget = insta.length ? null : widgetInstagram();
 // En attendant le fil Instagram : les derniers visuels de résultats, déjà au format Instagram
-const visuels = insta.length || instaWidget ? [] : actusAuto(6, langue).map((a: any) => ({ url: a.lien, image: `/actualites/resultats/${a.idcpt}/visuel.png?v=carre`, legende: a.titre }));
+const visuels = insta.length || instaWidget ? [] : actusAuto(6, langue).map((a: any) => ({ url: a.lien, image: `/actualites/resultats/${a.idcpt}/visuel.png?v=2`, legende: a.titre }));
 const COMPTE_IG = CLUB.reseaux.find((r) => r.nom === "Instagram")!;
 const pseudoIG = "@" + COMPTE_IG.url.replace(/\/$/, "").split("/").pop();
 const ICONES: Record<string, string> = {

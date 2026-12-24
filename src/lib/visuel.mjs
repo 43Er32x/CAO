@@ -1,4 +1,4 @@
-/** Visuels de résultats à partager (PNG) : carrés, 1080×1080, pour Instagram comme pour l'aperçu des liens. */
+/** Visuels de résultats à partager (PNG), aux dimensions d'Instagram. */
 import sharp from "sharp";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -27,136 +27,119 @@ const dateFr = (d) => (d ? new Date(d).toLocaleDateString("fr-FR", { day: "numer
 const couloirs = (w, h) => Array.from({ length: 7 }, (_, i) => `<rect x="${((i + 1) * w) / 8}" y="0" width="2" height="${h}" fill="#ffffff" opacity=".045"/>`).join("");
 const losange = (xx, y, w, h, fill) => `<polygon points="${xx + 14},${y} ${xx + w},${y} ${xx + w - 14},${y + h} ${xx},${y + h}" fill="${fill}"/>`;
 
-function lignesResultats(r, n) {
-  const liste = r.podiums.length ? r.podiums.map((p) => ({ ...p, badge: String(p.place) })) : r.records.map((p) => ({ ...p, badge: "RP" }));
-  return liste.slice(0, n);
-}
+/**
+ * Formats Instagram (largeur 1080) : publication 4:5 (1080×1350), story 9:16 (1080×1920), carré 1:1 (1080×1080, aussi pour l'aperçu des liens et l'accueil).
+ * Story : 250 px libres en haut et en bas, là où l'appli pose son interface. La grille du profil rogne le 4:5 de 34 px par côté : la marge est de 70.
+ */
+export const FORMATS = { publication: { H: 1350, marge: 0 }, story: { H: 1920, marge: 250 }, carre: { H: 1080, marge: 0 } };
+export const formatDe = (f) => (Object.hasOwn(FORMATS, f ?? "") ? f : "carre");
+const W = 1080, M = 70;
 
-export function svgPortrait(r) {
-  // Format Instagram carré 1:1 (1080×1080) : titre sur 2 lignes au plus, compétition sur 1 ligne, bilan, puis les meilleurs résultats
-  const W = 1080, H = 1080;
+/** Fond, bandeau du club et contenu : le contenu est dessiné dans un cadre de hauteur h, décalé sous la zone réservée de la story */
+function cadre(format, { accent, surtitre, contenu, droite }) {
+  const { H, marge } = FORMATS[format], h = H - 2 * marge;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect width="${W}" height="${H}" fill="${NOIR}"/>${couloirs(W, H)}
+  <polygon points="${W * 0.62},0 ${W * 0.64},0 ${W * 0.38},${H} ${W * 0.36},${H}" fill="${accent}" opacity=".08"/>
+  <rect width="${W}" height="16" fill="${JAUNE}"/>
+  <g transform="translate(0 ${marge})">
+  <text x="${M}" y="104" font-family="${F}" font-weight="700" font-size="31" letter-spacing="6" fill="${CYAN}">▶ ${x(surtitre)}</text>
+  ${contenu}
+  <rect x="0" y="${h - 124}" width="${W}" height="${124 + marge}" fill="#000"/>
+  ${logo ? `<image x="${M}" y="${h - 104}" width="84" height="84" href="${logo}" xlink:href="${logo}"/>` : ""}
+  <text x="${M + 106}" y="${h - 56}" font-family="${F}" font-weight="900" font-style="italic" font-size="50" fill="#fff">CAO NATATION</text>
+  <text x="${M + 106}" y="${h - 23}" font-family="${F}" font-weight="600" font-size="25" fill="${GRIS}">CA Orsay · Structure FFN 514</text>
+  <text x="${W - M}" y="${h - 50}" text-anchor="end" font-family="${F}" font-weight="700" font-size="27" fill="${JAUNE}">${droite}</text>
+  </g>
+</svg>`;
+}
+/** Bas du contenu (au-dessus du bandeau) */
+const basDe = (format) => FORMATS[format].H - 2 * FORMATS[format].marge - 144;
+/** Lignes : hauteur ajustée à la place (min à max), nombre de lignes montrées, et décalage pour centrer s'il reste du vide */
+function repartir(place, n, min, max) {
+  let rh = Math.min(max, Math.floor(place / Math.max(1, n))), nb = n;
+  if (rh < min) { rh = min; nb = Math.max(2, Math.floor((place - 40) / rh)); rh = Math.floor((place - 40) / nb); }
+  return { rh, nb, decal: Math.min(150, Math.max(0, Math.round((place - rh * nb) / 2))) };
+}
+/** Pastilles : médailles, puis records persos */
+function pastilles(m, records, y, h) {
+  const l = Math.round(h * 1.42), g = 18, t = Math.round(h * 0.65), p = Math.round(h * 0.18);
+  const cases = [[m.o, "OR", ...MED[1], l], [m.a, "ARGENT", ...MED[2], l], [m.b, "BRONZE", ...MED[3], l], [records, records > 1 ? "RECORDS PERSOS" : "RECORD PERSO", CYAN, NOIR, Math.round(h * 2.05)]].filter((c) => c[0] > 0);
+  let xx = M;
+  return cases.map(([n, lib, fond, encre, w]) => { const s = losange(xx, y, w, h, fond) + `<text x="${xx + w / 2}" y="${y + h * 0.64}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${t}" fill="${encre}">${n}</text><text x="${xx + w / 2}" y="${y + h * 0.9}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="${p}" letter-spacing="3" fill="${encre}">${lib}</text>`; xx += w + g; return s; }).join("");
+}
+/** Une ligne de résultat : pastille, titre, précision, temps */
+function ligneResultat(yy, rh, { badge, petit, fond, encre, titre, precision, clair, temps }) {
+  const k = rh / 96, v = (n) => Math.round(n * Math.max(0.74, k)), bw = v(80), bh = Math.round(64 * k), h0 = yy + Math.round(12 * k);
+  return `<rect x="${M}" y="${yy + rh - 4}" width="${W - 2 * M}" height="2" fill="#fff" opacity=".08"/>` + losange(M, h0, bw, bh, fond) +
+    `<text x="${M + bw / 2}" y="${h0 + bh * 0.71}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${v(petit ? 34 : 42)}" fill="${encre}">${badge}</text>` +
+    `<text x="${M + bw + 24}" y="${yy + Math.round(48 * k)}" font-family="${F}" font-weight="900" font-style="italic" font-size="${v(45)}" fill="#fff">${x(titre)}</text>` +
+    `<text x="${M + bw + 24}" y="${yy + Math.round(79 * k)}" font-family="${F}" font-weight="600" font-size="${v(27)}" fill="${clair ? CYAN : GRIS}">${x(precision)}</text>` +
+    `<text x="${W - M}" y="${yy + Math.round(64 * k)}" text-anchor="end" font-family="${F}" font-weight="700" font-size="${v(58)}" fill="${JAUNE}">${x(temps)}</text>`;
+}
+const suite = (y, texte) => `<text x="${M}" y="${y + 32}" font-family="${F}" font-weight="600" font-size="27" fill="${GRIS}">${x(texte)}</text>`;
+
+/** Résultats du club sur une compétition */
+export function svgResultats(r, format = "carre") {
+  const grand = format !== "carre";
   // Titre entier : 2 lignes en grand, sinon 3 lignes plus petites
-  let tc = 18, tp = 104, tl = 96, titre = lignes(r.titre.toUpperCase(), tc, 9);
-  if (titre.length > 2) { tc = 22; tp = 86; tl = 80; titre = lignes(r.titre.toUpperCase(), tc, 3); }
-  let y = 200;
-  const tTitre = titre.map((l, i) => `<text x="70" y="${y + i * tl}" font-family="${F}" font-weight="900" font-style="italic" font-size="${l.length > tc ? Math.floor((tp * tc) / l.length) : tp}" fill="${i === titre.length - 1 ? JAUNE : "#fff"}">${x(l)}</text>`).join("");
-  y += (titre.length - 1) * tl + 54;
-  const sous = lignes(r.competition, 52, 1);
-  const tSous = sous.map((l, i) => `<text x="70" y="${y + i * 42}" font-family="${F}" font-weight="600" font-size="34" fill="${GRIS}">${x(l)}</text>`).join("");
-  y += sous.length * 42 + 26;
-  // Médailles et records persos
-  let med = "";
-  const m = r.medailles, cases = [[1, m.o, "OR"], [2, m.a, "ARGENT"], [3, m.b, "BRONZE"]].filter((c) => c[1] > 0);
-  cases.forEach(([p, n, lib], i) => { const xx = 70 + i * 188; med += losange(xx, y, 170, 118, MED[p][0]) + `<text x="${xx + 85}" y="${y + 76}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="78" fill="${MED[p][1]}">${n}</text><text x="${xx + 85}" y="${y + 106}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="22" letter-spacing="3" fill="${MED[p][1]}">${lib}</text>`; });
-  if (r.records.length) { const xx = 70 + cases.length * 188; med += losange(xx, y, 240, 118, CYAN) + `<text x="${xx + 120}" y="${y + 76}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="78" fill="${NOIR}">${r.records.length}</text><text x="${xx + 120}" y="${y + 106}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="22" letter-spacing="3" fill="${NOIR}">RECORDS PERSOS</text>`; }
-  if (cases.length || r.records.length) y += 150;
-  // Lignes de résultats : autant que la place le permet (3 au moins)
-  const RH = 82;
-  // Podiums d'abord, puis les records persos les plus nets pour remplir le carré
+  let tc = 18, tp = grand ? 118 : 104, tl = grand ? 110 : 96, titre = lignes(r.titre.toUpperCase(), tc, 9);
+  if (titre.length > 2) { tc = 22; tp = grand ? 100 : 86; tl = grand ? 94 : 80; titre = lignes(r.titre.toUpperCase(), tc, 3); }
+  let y = grand ? 224 : 200;
+  let s = titre.map((l, i) => `<text x="${M}" y="${y + i * tl}" font-family="${F}" font-weight="900" font-style="italic" font-size="${l.length > tc ? Math.floor((tp * tc) / l.length) : tp}" fill="${i === titre.length - 1 ? JAUNE : "#fff"}">${x(l)}</text>`).join("");
+  y += (titre.length - 1) * tl + 56;
+  const sous = lignes(r.competition, 52, grand ? 2 : 1);
+  s += sous.map((l, i) => `<text x="${M}" y="${y + i * 42}" font-family="${F}" font-weight="600" font-size="35" fill="${GRIS}">${x(l)}</text>`).join("");
+  y += sous.length * 42 + (grand ? 36 : 22);
+  if (r.medailles.o + r.medailles.a + r.medailles.b + r.records.length) { const h = grand ? 136 : 118; s += pastilles(r.medailles, r.records.length, y, h); y += h + (grand ? 40 : 26); }
+  // Podiums d'abord, puis les records persos les plus nets pour remplir l'image
   const vus = new Set(r.podiums.map((p) => p.iuf + p.epreuve));
   const tous = [...r.podiums.map((p) => ({ ...p, badge: String(p.place) })),
     ...r.records.filter((p) => !vus.has(p.iuf + p.epreuve)).sort((a, b) => (b.gain ?? 0) - (a.gain ?? 0)).map((p) => ({ ...p, badge: "RP" }))];
-  let reste = Math.max(3, Math.floor((H - 135 - y) / RH));
-  if (tous.length > reste) reste = Math.max(3, Math.floor((H - 135 - y - 30) / RH));
-  const rows = tous.slice(0, reste).map((p, i) => {
-    const yy = y + i * RH, med2 = MED[p.place] && p.badge !== "RP" ? MED[p.place] : [CYAN, NOIR];
-    return `<rect x="70" y="${yy + 76}" width="${W - 140}" height="2" fill="#fff" opacity=".08"/>` + losange(70, yy + 10, 70, 58, med2[0]) +
-      `<text x="105" y="${yy + 54}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${p.badge === "RP" ? 30 : 40}" fill="${med2[1]}">${p.badge}</text>` +
-      `<text x="164" y="${yy + 42}" font-family="${F}" font-weight="900" font-style="italic" font-size="42" fill="#fff">${x(r.court(p.nom).toUpperCase())}</text>` +
-      `<text x="164" y="${yy + 70}" font-family="${F}" font-weight="600" font-size="26" fill="${GRIS}">${x(epreuveCourte(p.epreuve))}${p.badge === "RP" ? x(` · ancien record ${tempsCourt(p.ancien)}`) : ""}</text>` +
-      `<text x="${W - 70}" y="${yy + 55}" text-anchor="end" font-family="${F}" font-weight="700" font-size="54" fill="${JAUNE}">${x(tempsCourt(p.temps))}</text>`;
-  }).join("") + (tous.length > reste ? `<text x="70" y="${y + reste * RH + 30}" font-family="${F}" font-weight="600" font-size="26" fill="${GRIS}">+ ${tous.length - reste} autre(s) sur le site</text>` : "");
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <rect width="${W}" height="${H}" fill="${NOIR}"/>${couloirs(W, H)}
-  <polygon points="${W * 0.62},0 ${W * 0.64},0 ${W * 0.38},${H} ${W * 0.36},${H}" fill="${CYAN}" opacity=".08"/>
-  <rect width="${W}" height="16" fill="${JAUNE}"/>
-  <text x="70" y="100" font-family="${F}" font-weight="700" font-size="30" letter-spacing="6" fill="${CYAN}">▶ RÉSULTATS FFN · ${x(dateFr(r.date).toUpperCase())}</text>
-  ${tTitre}${tSous}${med}${rows}
-  <rect x="0" y="${H - 120}" width="${W}" height="120" fill="#000"/>
-  ${logo ? `<image x="70" y="${H - 100}" width="80" height="80" href="${logo}" xlink:href="${logo}"/>` : ""}
-  <text x="172" y="${H - 54}" font-family="${F}" font-weight="900" font-style="italic" font-size="48" fill="#fff">CAO NATATION</text>
-  <text x="172" y="${H - 22}" font-family="${F}" font-weight="600" font-size="24" fill="${GRIS}">CA Orsay · Structure FFN 514</text>
-  <text x="${W - 70}" y="${H - 48}" text-anchor="end" font-family="${F}" font-weight="700" font-size="26" fill="${JAUNE}">${r.nageurs.length} NAGEURS · ${r.courses.length} COURSES</text>
-</svg>`;
+  const { rh, nb, decal } = repartir(basDe(format) - y, tous.length, 82, grand ? 124 : 104);
+  s += tous.slice(0, nb).map((p, i) => { const rp = p.badge === "RP", [fond, encre] = !rp && MED[p.place] ? MED[p.place] : [CYAN, NOIR];
+    return ligneResultat(y + i * rh, rh, { badge: p.badge, petit: rp, fond, encre, titre: r.court(p.nom).toUpperCase(), precision: `${epreuveCourte(p.epreuve)}${rp ? ` · ancien record ${tempsCourt(p.ancien)}` : ""}`, temps: tempsCourt(p.temps) }); }).join("");
+  if (tous.length > nb) s += suite(y + nb * rh, `+ ${tous.length - nb} autre${tous.length - nb > 1 ? "s" : ""} sur le site`);
+  return cadre(format, { accent: CYAN, surtitre: `RÉSULTATS FFN · ${dateFr(r.date).toUpperCase()}`, contenu: `<g transform="translate(0 ${decal})">${s}</g>`, droite: `${r.nageurs.length} NAGEUR${r.nageurs.length > 1 ? "S" : ""} · ${r.courses.length} COURSE${r.courses.length > 1 ? "S" : ""}` });
 }
 
 /** Visuel « ma dernière compétition » d'un nageur (prénom + initiale du nom seulement). */
-export function svgNageur(d, format = "portrait") {
-  const portrait = format !== "apercu";
-  // Format Instagram carré 1:1 (1080×1080), et format aperçu de lien 1200×630
-  const W = portrait ? 1080 : 1200, H = portrait ? 1080 : 630, M = portrait ? 70 : 60;
-  const nom = d.qui.toUpperCase();
-  // Avatar (photo de profil vérifiée) : rond à gauche du nom, le nom se réduit pour tenir
-  const R = portrait ? 92 : 68, decal = d.avatar ? 2 * R + 34 : 0;
-  const car = portrait ? 11 * (1 - decal / (W - 2 * M)) : 14 * (1 - decal / (W - 2 * M));
-  const taille = portrait ? Math.min(150, Math.floor((150 * car) / Math.max(car, nom.length))) : Math.min(110, Math.floor((110 * car) / Math.max(car, nom.length)));
-  let y = portrait ? 250 : 185, s = "";
+export function svgNageur(d, format = "carre") {
+  const grand = format !== "carre", serre = !grand && d.lignes.length >= 4; // carré avec beaucoup de courses : en-tête plus compact
+  const nom = d.qui.toUpperCase(), R = grand ? 110 : 92, place = d.avatar ? 2 * R + 34 : 0; // photo de profil ronde à gauche du nom, qui se réduit pour tenir
+  const car = 11 * (1 - place / (W - 2 * M)), taille = Math.min(grand ? 170 : 150, Math.floor((150 * car) / Math.max(car, nom.length)) + (grand ? 10 : 0));
+  let y = grand ? 292 : 266, s = "";
   if (d.avatar) {
-    // Avatar sous le surtitre, nom centré verticalement sur l'avatar
-    const cx = M + R, cy = (portrait ? 160 : 112) + R;
-    s += `<defs><clipPath id="av"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath></defs><image x="${cx - R}" y="${cy - R}" width="${2 * R}" height="${2 * R}" preserveAspectRatio="xMidYMid slice" clip-path="url(#av)" href="${d.avatar}" xlink:href="${d.avatar}"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${JAUNE}" stroke-width="${portrait ? 6 : 5}"/>`;
+    const cx = M + R, cy = 156 + R;
+    s += `<defs><clipPath id="av"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath></defs><image x="${cx - R}" y="${cy - R}" width="${2 * R}" height="${2 * R}" preserveAspectRatio="xMidYMid slice" clip-path="url(#av)" href="${d.avatar}" xlink:href="${d.avatar}"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${JAUNE}" stroke-width="6"/>`;
     y = Math.round(cy + taille * 0.36);
-    s += `<text x="${M + decal}" y="${y}" font-family="${F}" font-weight="900" font-style="italic" font-size="${taille}" fill="#fff">${x(nom)}</text>`;
-    y = Math.max(y + (portrait ? 64 : 52), cy + R + (portrait ? 58 : 46));
+    s += `<text x="${M + place}" y="${y}" font-family="${F}" font-weight="900" font-style="italic" font-size="${taille}" fill="#fff">${x(nom)}</text>`;
+    y = Math.max(y + 64, cy + R + 58);
   } else {
     s += `<text x="${M}" y="${y}" font-family="${F}" font-weight="900" font-style="italic" font-size="${taille}" fill="#fff">${x(nom)}</text>`;
-    y += portrait ? 64 : 52;
+    y += grand ? 72 : 64;
   }
-  const serre = portrait && d.lignes.length >= 4; // beaucoup de courses : en-tête plus compact
   // Compétition (1 à 2 lignes), puis le lieu et le bassin sur leur propre ligne, toujours visibles
-  const sous = lignes(d.competition, portrait ? 52 : 64, portrait && !serre ? 2 : 1);
-  s += sous.map((l, i) => `<text x="${M}" y="${y + i * 44}" font-family="${F}" font-weight="600" font-size="${portrait ? 36 : 32}" fill="${GRIS}">${x(l)}</text>`).join("");
+  const sous = lignes(d.competition, 52, serre ? 1 : 2);
+  s += sous.map((l, i) => `<text x="${M}" y="${y + i * 44}" font-family="${F}" font-weight="600" font-size="36" fill="${GRIS}">${x(l)}</text>`).join("");
   y += sous.length * 44;
   const ou = [d.lieu, d.bassin ? `bassin ${d.bassin} m` : ""].filter(Boolean).join(" · ");
   if (ou) {
-    const e = portrait ? 1.45 : 1.3; // repère de lieu dessiné (pas d'emoji : la police du rendu n'en a pas)
-    s += `<path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="${CYAN}" transform="translate(${M - 4} ${y - 31}) scale(${e})"/>` +
-      `<text x="${M + 34}" y="${y}" font-family="${F}" font-weight="700" font-size="${portrait ? 36 : 32}" fill="#fff">${x(ou)}</text>`;
+    // Repère de lieu dessiné (pas d'emoji : la police du rendu n'en a pas)
+    s += `<path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="${CYAN}" transform="translate(${M - 4} ${y - 31}) scale(1.45)"/>` +
+      `<text x="${M + 34}" y="${y}" font-family="${F}" font-weight="700" font-size="36" fill="#fff">${x(ou)}</text>`;
     y += 44;
   }
-  y += portrait ? (serre ? 14 : 30) : 20;
-  // Pastilles : médailles et records perso
-  const m = d.medailles, cases = [[1, m.o, "OR"], [2, m.a, "ARGENT"], [3, m.b, "BRONZE"]].filter((c) => c[1] > 0);
-  const lh = portrait ? (serre ? 96 : 130) : 84, lw = portrait ? (serre ? 140 : 170) : 120;
-  cases.forEach(([p, n, lib], i) => { const xx = M + i * (lw + 18); s += losange(xx, y, lw, lh, MED[p][0]) + `<text x="${xx + lw / 2}" y="${y + lh * 0.62}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${portrait ? Math.round(lh * 0.65) : 56}" fill="${MED[p][1]}">${n}</text>` + (portrait ? `<text x="${xx + lw / 2}" y="${y + lh - 14}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="${serre ? 20 : 24}" letter-spacing="3" fill="${MED[p][1]}">${lib}</text>` : ""); });
-  if (d.records) { const xx = M + cases.length * (lw + 18), w = portrait ? (serre ? 220 : 250) : 190; s += losange(xx, y, w, lh, CYAN) + `<text x="${xx + w / 2}" y="${y + lh * 0.62}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${portrait ? Math.round(lh * 0.65) : 52}" fill="${NOIR}">${portrait ? d.records : d.records + " RP"}</text>` + (portrait ? `<text x="${xx + w / 2}" y="${y + lh - 14}" text-anchor="middle" font-family="${F}" font-weight="700" font-size="${serre ? 20 : 24}" letter-spacing="3" fill="${NOIR}">${d.records > 1 ? "RECORDS PERSOS" : "RECORD PERSO"}</text>` : ""); }
-  if (cases.length || d.records) y += lh + (portrait ? (serre ? 34 : 60) : 0);
-  if (portrait) {
-    const bas = H - 150, n = d.lignes.length;
-    // Hauteur de ligne : 96 px si ça tient, sinon réduite (au moins 5 courses visibles, 6 si possible)
-    let rh = 96;
-    if (n * rh > bas - y) rh = Math.max(62, Math.floor((bas - y - (n > 6 ? 40 : 0)) / Math.min(n, 6)));
-    const k = rh / 96;
-    let reste = Math.floor((bas - y) / rh);
-    if (n > reste) reste = Math.floor((bas - y - 40) / rh);
-    const liste = d.lignes.slice(0, Math.max(2, reste));
-    const fs = (v) => Math.round(v * Math.max(k, 0.72));
-    s += liste.map((p, i) => {
-      const yy = y + i * rh, med2 = p.place <= 3 && !p.relais ? MED[p.place] : ["#1b2330", "#fff"];
-      const bh = Math.round(64 * k), bw = Math.round(80 * Math.max(k, 0.8));
-      return `<rect x="${M}" y="${yy + rh - 10}" width="${W - 2 * M}" height="2" fill="#fff" opacity=".08"/>` + losange(M, yy + Math.round(12 * k), bw, bh, med2[0]) +
-        `<text x="${M + bw / 2}" y="${yy + Math.round(12 * k) + bh * 0.72}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="${fs(40)}" fill="${med2[1]}">${p.place}${p.place === 1 ? "re" : "e"}</text>` +
-        `<text x="${M + bw + 24}" y="${yy + Math.round(48 * k)}" font-family="${F}" font-weight="900" font-style="italic" font-size="${fs(44)}" fill="#fff">${x(epreuveCourte(p.epreuve).toUpperCase())}</text>` +
-        `<text x="${M + bw + 24}" y="${yy + Math.round(78 * k)}" font-family="${F}" font-weight="600" font-size="${fs(27)}" fill="${p.rp ? CYAN : GRIS}">${x(p.rp ? `RECORD PERSO · −${ecart(p.rp.gain)} (avant ${tempsCourt(p.rp.ancien)})` : `${p.phase ?? ""}${p.points ? ` · ${p.points} pts` : ""}`)}</text>` +
-        `<text x="${W - M}" y="${yy + Math.round(62 * k)}" text-anchor="end" font-family="${F}" font-weight="700" font-size="${fs(58)}" fill="${JAUNE}">${x(tempsCourt(p.temps))}</text>`;
-    }).join("");
-    if (n > liste.length) s += `<text x="${M}" y="${y + liste.length * rh + 30}" font-family="${F}" font-weight="600" font-size="28" fill="${GRIS}">+ ${n - liste.length} autre(s) course(s)</text>`;
-  } else {
-    const best = d.lignes.find((l) => l.rp) ?? d.lignes[0];
-    if (best) s += `<text x="${W - M}" y="${H - 175}" text-anchor="end" font-family="${F}" font-weight="700" font-size="30" fill="${GRIS}">${x(epreuveCourte(best.epreuve).toUpperCase())}</text><text x="${W - M}" y="${H - 110}" text-anchor="end" font-family="${F}" font-weight="700" font-size="76" fill="${JAUNE}">${x(tempsCourt(best.temps))}</text>`;
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <rect width="${W}" height="${H}" fill="${NOIR}"/>${couloirs(W, H)}
-  <polygon points="${W * 0.62},0 ${W * 0.64},0 ${W * 0.38},${H} ${W * 0.36},${H}" fill="${d.sexe === "F" ? "#ff2a3d" : CYAN}" opacity=".08"/>
-  <rect width="${W}" height="${portrait ? 16 : 12}" fill="${JAUNE}"/>
-  <text x="${M}" y="${portrait ? 112 : 84}" font-family="${F}" font-weight="700" font-size="${portrait ? 32 : 28}" letter-spacing="6" fill="${CYAN}">▶ DERNIÈRE COMPÉTITION · ${x(dateFr(d.date).toUpperCase())}</text>
-  ${s}
-  ${portrait ? `<rect x="0" y="${H - 130}" width="${W}" height="130" fill="#000"/>` : ""}
-  ${logo ? `<image x="${M}" y="${H - (portrait ? 108 : 120)}" width="${portrait ? 86 : 80}" height="${portrait ? 86 : 80}" href="${logo}" xlink:href="${logo}"/>` : ""}
-  <text x="${M + 110}" y="${H - (portrait ? 58 : 70)}" font-family="${F}" font-weight="900" font-style="italic" font-size="${portrait ? 52 : 44}" fill="#fff">CAO NATATION</text>
-  <text x="${M + 110}" y="${H - (portrait ? 24 : 38)}" font-family="${F}" font-weight="600" font-size="26" fill="${GRIS}">CA Orsay · Structure FFN 514</text>
-${portrait ? `  <text x="${W - M}" y="${H - 52}" text-anchor="end" font-family="${F}" font-weight="700" font-size="28" fill="${JAUNE}">${d.lignes.length} COURSE${d.lignes.length > 1 ? "S" : ""}</text>` : ""}
-</svg>`;
+  y += serre ? 10 : 26;
+  const m = d.medailles;
+  if (m.o + m.a + m.b + d.records) { const h = serre ? 96 : grand ? 140 : 124; s += pastilles(m, d.records, y, h); y += h + (serre ? 28 : 44); }
+  const { rh, nb, decal } = repartir(basDe(format) - y, d.lignes.length, serre ? 64 : 84, grand ? 128 : 108);
+  s += d.lignes.slice(0, nb).map((p, i) => { const [fond, encre] = p.place <= 3 && !p.relais ? MED[p.place] : ["#1b2330", "#fff"];
+    return ligneResultat(y + i * rh, rh, { badge: `${p.place}${p.place === 1 ? "re" : "e"}`, fond, encre, titre: epreuveCourte(p.epreuve).toUpperCase(), clair: !!p.rp,
+      precision: p.rp ? `RECORD PERSO · −${ecart(p.rp.gain)} (avant ${tempsCourt(p.rp.ancien)})` : `${p.phase ?? ""}${p.points ? ` · ${p.points} pts` : ""}`, temps: tempsCourt(p.temps) }); }).join("");
+  const n = d.lignes.length;
+  if (n > nb) s += suite(y + nb * rh, `+ ${n - nb} autre${n - nb > 1 ? "s courses" : " course"}`);
+  return cadre(format, { accent: d.sexe === "F" ? "#ff2a3d" : CYAN, surtitre: `DERNIÈRE COMPÉTITION · ${dateFr(d.date).toUpperCase()}`, contenu: `<g transform="translate(0 ${decal})">${s}</g>`, droite: `${n} COURSE${n > 1 ? "S" : ""}` });
 }
 
 /** Photo de profil utilisable sur le visuel : mêmes règles que sur le site (fiche liée et vérifiée, majeur, non masquée) */
@@ -171,7 +154,7 @@ async function avatarDe(iuf) {
   } catch { return null; }
 }
 
-export async function visuelNageurPng(iuf, format = "portrait") {
+export async function visuelNageurPng(iuf, format = "carre") {
   const d = derniereCompetitionNageur(iuf);
   if (!d) return null;
   const av = await avatarDe(iuf);
@@ -185,12 +168,12 @@ export async function visuelNageurPng(iuf, format = "portrait") {
 }
 
 const cache = new Map();
-export async function visuelPng(idcpt) {
+export async function visuelPng(idcpt, format = "carre") {
   const r = resultatCompetition(idcpt);
   if (!r) return null;
-  const cle = `${idcpt}|${r.courses.length}|${r.records.length}|${r.podiums.length}`;
+  const cle = `${idcpt}|${format}|${r.courses.length}|${r.records.length}|${r.podiums.length}`;
   if (cache.has(cle)) return cache.get(cle);
-  const png = await sharp(Buffer.from(svgPortrait(r))).png({ compressionLevel: 9 }).toBuffer();
+  const png = await sharp(Buffer.from(svgResultats(r, format))).png({ compressionLevel: 9 }).toBuffer();
   if (cache.size > 200) cache.clear();
   cache.set(cle, png);
   return png;

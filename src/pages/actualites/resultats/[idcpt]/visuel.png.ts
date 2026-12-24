@@ -1,9 +1,10 @@
 import type { APIRoute } from "astro";
-import { visuelPng } from "../../../../lib/visuel.mjs";
+import { visuelPng, formatDe } from "../../../../lib/visuel.mjs";
 export const prerender = false;
 export const GET: APIRoute = async ({ params, url }) => {
-  const png = await visuelPng(String(params.idcpt).replace(/\D/g, ""));
+  const format = formatDe(url.searchParams.get("format"));
+  const png = await visuelPng(String(params.idcpt).replace(/\D/g, ""), format);
   if (!png) return new Response(null, { status: 404 });
-  const nom = url.searchParams.get("telecharger") ? { "content-disposition": `attachment; filename="cao-resultats-${params.idcpt}.png"` } : {};
+  const nom = url.searchParams.get("telecharger") ? { "content-disposition": `attachment; filename="cao-resultats-${params.idcpt}-${format}.png"` } : {};
   return new Response(png, { headers: { "content-type": "image/png", "cache-control": "public, max-age=3600", ...nom } });
 };

@@ -1,23 +1,37 @@
 ---
 /** Partage d'un résultat : réseaux, lien, et visuel (téléchargeable ou partagé directement depuis un téléphone). */
-interface Props { url: string; titre: string; visuel: string; compact?: boolean; carre?: boolean }
-const { url, titre, visuel, compact = false, carre = false } = Astro.props;
+interface Props { url: string; titre: string; visuel: string; compact?: boolean }
+const { url, titre, visuel, compact = false } = Astro.props;
 const lien = new URL(url, Astro.site).href;
 import { langueDe, traducteur } from "../lib/i18n";
 const t = traducteur(langueDe(Astro));
 ---
-<div class={`partage${compact ? " partage--compact" : ""}`} data-partage data-url={lien} data-titre={titre} data-visuel={visuel}>
-  {!compact ? <img class="partage__visuel" src={visuel} alt={t(`Visuel à partager : ${titre}`, `Image to share: ${titre}`)} width="1080" height={carre ? 1080 : 1350} loading="lazy" /> : null}
+{/* Dimensions Instagram : voir FORMATS dans lib/visuel.mjs */}
+<div class={`partage${compact ? " partage--compact" : ""}`} data-partage data-url={lien} data-titre={titre} data-visuel={visuel + "&format=publication"}>
+  {!compact ? <img class="partage__visuel" src={visuel + "&format=publication"} alt={t(`Visuel à partager : ${titre}`, `Image to share: ${titre}`)} width="1080" height="1350" loading="lazy" /> : null}
+  <div class="partage__droite">
+  <div class="partage__formats" role="group" aria-label={t("Format Instagram", "Instagram format")}>
+    {[["publication", t("Publication", "Post"), "4:5", 1350], ["story", "Story", "9:16", 1920], ["carre", t("Carré", "Square"), "1:1", 1080]].map(([f, nom, ratio, h], i) => <button type="button" data-format={f} data-src={`${visuel}&format=${f}`} data-h={h} aria-pressed={String(!i)}><i style={`aspect-ratio:1080/${h}`} aria-hidden="true"></i><b>{nom}</b><small>{ratio} · 1080×{h}</small></button>)}
+  </div>
   <div class="partage__actions">
-    <a class="bouton bouton--soleil" data-natif href={visuel + (visuel.includes("?") ? "&" : "?") + "telecharger=1"} download>{t("Télécharger le visuel", "Download the image")}</a>
+    <a class="bouton bouton--soleil" data-natif href={visuel + "&format=publication&telecharger=1"} download>{t("Télécharger le visuel", "Download the image")}</a>
     <button type="button" class="partage__insta" data-insta aria-label={t("Partager sur Instagram", "Share on Instagram")} title={t("Partager sur Instagram", "Share on Instagram")}><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.2" fill="currentColor" stroke="none"/></svg></button>
   </div>
-  <p class="partage__aide" data-aide>{t("Instagram : sur téléphone, le bouton ouvre le partage de l'image, choisis Instagram (publication ou story). Sur ordinateur, le visuel est téléchargé : publie-le depuis l'appli.", "Instagram: on a phone, the button opens the share sheet for the image; pick Instagram (post or story). On a computer, the image is downloaded: post it from the app.")}</p>
+  <p class="partage__aide" data-aide>{t("Choisis le format, puis touche le logo Instagram : sur téléphone, l'image part vers l'appli. Sur ordinateur, le visuel est téléchargé : publie-le depuis l'appli.", "Pick the format, then tap the Instagram logo: on a phone, the image goes to the app. On a computer, the image is downloaded: post it from the app.")}</p>
+  </div>
 </div>
 <script>
   const en = document.documentElement.lang === "en";
   document.querySelectorAll<HTMLElement>("[data-partage]").forEach((bloc) => {
-    const { url, titre, visuel } = bloc.dataset as Record<string, string>;
+    const { url, titre } = bloc.dataset as Record<string, string>;
+    let visuel = bloc.dataset.visuel!, format = "publication";
+    const img = bloc.querySelector<HTMLImageElement>(".partage__visuel"), formats = [...bloc.querySelectorAll<HTMLButtonElement>("[data-format]")];
+    formats.forEach((b) => b.addEventListener("click", () => {
+      formats.forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      visuel = b.dataset.src!; format = b.dataset.format!;
+      if (img) { img.height = Number(b.dataset.h); img.src = visuel; }
+      natif.href = visuel + "&telecharger=1";
+    }));
     // Un seul bouton : « Partager l'image » sur téléphone (feuille de partage), « Télécharger le visuel » ailleurs
     const natif = bloc.querySelector<HTMLAnchorElement>("[data-natif]")!;
     // Instagram n'accepte pas de publication pré-remplie depuis un site : on passe par la feuille de partage du téléphone (image jointe)
@@ -27,9 +41,9 @@ const t = traducteur(langueDe(Astro));
       const aide = bloc.querySelector<HTMLElement>("[data-aide]")!;
       try {
         const blob = await (await fetch(visuel)).blob();
-        const fichier = new File([blob], "cao-natation.png", { type: "image/png" });
+        const fichier = new File([blob], `cao-natation-${format}.png`, { type: "image/png" });
         if (navigator.canShare?.({ files: [fichier] })) { aide.textContent = en ? `Pick ${appli} from the list of apps.` : `Choisis ${appli} dans la liste des applis.`; await navigator.share({ files: [fichier] }); return; }
-        const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "cao-natation.png" }); a.click();
+        const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `cao-natation-${format}.png` }); a.click();
         aide.textContent = en ? `✓ Image downloaded: send it to your phone, then ${conseil}` : `✓ Visuel téléchargé : envoie-le sur ton téléphone puis ${conseil}`;
       } catch {}
     });
@@ -40,7 +54,7 @@ const t = traducteur(langueDe(Astro));
         ev.preventDefault();
         try {
           const blob = await (await fetch(visuel)).blob();
-          const fichier = new File([blob], "cao-resultats.png", { type: "image/png" });
+          const fichier = new File([blob], `cao-natation-${format}.png`, { type: "image/png" });
           if (navigator.canShare?.({ files: [fichier] })) await navigator.share({ files: [fichier], title: titre, text: `${titre} ${url}` });
           else await navigator.share({ title: titre, url });
         } catch {}
@@ -51,11 +65,18 @@ const t = traducteur(langueDe(Astro));
 <style>
   .partage { display: grid; grid-template-columns: minmax(0, 340px) 1fr; gap: 2rem; align-items: center; }
   .partage--compact { display: block; }
-  .partage__visuel { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; box-shadow: 0 30px 80px -30px #000; border: 1px solid var(--trait); }
+  .partage__visuel { width: 100%; height: auto; box-shadow: 0 30px 80px -30px #000; border: 1px solid var(--trait); }
+  .partage__visuel[height="1920"] { width: 76%; justify-self: center; }
+  .partage__droite { display: grid; gap: 1.1rem; min-width: 0; }
+  .partage__formats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; max-width: 30rem; }
+  .partage__formats button { display: grid; justify-items: center; align-content: end; gap: .15rem; padding: .7rem .3rem .6rem; font: inherit; color: var(--texte); background: rgba(255,255,255,.04); border: 1px solid var(--trait); border-radius: .5rem; cursor: pointer; }
+  .partage__formats i { height: 2.2rem; border: 2px solid currentColor; border-radius: 3px; margin-bottom: .3rem; opacity: .8; }
+  .partage__formats b { font-size: .92rem; } .partage__formats small { font-size: .7rem; color: var(--doux); white-space: nowrap; }
+  .partage__formats button[aria-pressed="true"] { border-color: var(--soleil); background: rgba(212,255,30,.08); color: var(--soleil); }
   .partage__actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
   .partage__insta { display: inline-grid; place-items: center; width: 3.1rem; height: 3.1rem; padding: 0; border: 0; border-radius: 14px; cursor: pointer; color: #fff;
     background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%); box-shadow: 0 6px 18px -6px rgba(214, 36, 159, .6); transition: transform .2s, filter .2s; }
   .partage__insta:hover { transform: translateY(-2px) scale(1.04); filter: brightness(1.08); }
-  .partage__aide { grid-column: 2; color: var(--doux); font-size: .85rem; margin: 0; }
-  @media (max-width: 760px) { .partage { grid-template-columns: minmax(0, 1fr); } .partage__aide { grid-column: 1; } }
+  .partage__aide { color: var(--doux); font-size: .85rem; margin: 0; }
+  @media (max-width: 760px) { .partage { grid-template-columns: minmax(0, 1fr); } }
 </style>

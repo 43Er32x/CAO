@@ -408,6 +408,10 @@ try {
   t("visite guidée : étapes selon le rôle", vN.includes("cao-guide-console-v1-" + id.nova) && !vN.includes("Donner un accès") && vA.includes("Donner un accès"));
   }
 
+  // ——— Visuels à partager : dimensions Instagram exactes ———
+  { process.env.CAO_DB = base; const v = await import("../src/lib/visuel.mjs"), faux = { titre: "2 podiums à Massy", competition: "Meeting", date: "2026-12-20", medailles: { o: 1, a: 1, b: 0 }, records: [], podiums: [], nageurs: [1], courses: [1], court: (x) => x };
+    t("formats Instagram", ["publication", "story", "carre"].map((f) => /width="(\d+)" height="(\d+)"/.exec(v.svgResultats(faux, f)).slice(1).join("x")).join() === "1080x1350,1080x1920,1080x1080" && v.formatDe("apercu") === "carre" && v.formatDe("toString") === "carre"); }
+
   t("aucune erreur 500 dans le journal du serveur", !/\[ERROR\]/.test(journal), journal.split("\n").filter((l) => /ERROR/.test(l))[0]);
   d.close();
 } catch (e) { echecs.push("exécution"); console.log("ARRÊT", e, journal.slice(-1500)); }
