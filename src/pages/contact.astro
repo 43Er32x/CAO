@@ -178,7 +178,9 @@ if (Astro.request.method === "POST") {
         const p = document.createElement("p"); p.textContent = f.r;
         const non = document.createElement("button"); non.type = "button"; non.className = "suggest__non"; non.textContent = en ? "This doesn't answer my question" : "Ça ne répond pas à ma question";
         non.addEventListener("click", () => { ecarte.add(f.q); dernier = null; chercher(); if (boite.hidden) zone.focus(); });
-        d.append(s, p, non); return d;
+        // Images d'exemple : reprises de la même question dans la FAQ, plus bas sur la page
+        const img = [...document.querySelectorAll<HTMLElement>("[data-faq-q]")].find((x) => x.querySelector("summary")?.textContent === f.q)?.querySelector(".faq-img")?.cloneNode(true);
+        d.append(s, p, ...(img ? [img] : []), non); return d;
       }));
     };
     const planifier = () => { clearTimeout(minuterie); minuterie = window.setTimeout(chercher, 250); };
@@ -229,10 +231,10 @@ if (Astro.request.method === "POST") {
   .suggest { display: grid; gap: .5rem; padding: 1rem 1.1rem; border: 1px solid var(--ocean); border-left-width: 4px; border-radius: 4px; background: var(--surface); animation: sg .25s ease; }
   @keyframes sg { from { opacity: 0; transform: translateY(-4px); } }
   .suggest__titre { margin: 0; font-weight: 800; color: var(--fort); }
-  .suggest__q { border-top: 1px solid var(--trait-hex); padding: .6rem 0 .2rem; }
-  .suggest__q summary { cursor: pointer; font-weight: 700; color: var(--ocean); }
-  .suggest__q p { margin: .5rem 0; color: var(--doux); line-height: 1.55; }
-  .suggest__non { background: none !important; color: var(--doux) !important; border: 0; padding: 0; font: inherit; font-size: .8rem; color: var(--doux); text-decoration: underline; cursor: pointer; }
+  .suggest :global(.suggest__q) { border-top: 1px solid var(--trait-hex); padding: .6rem 0 .2rem; }
+  .suggest :global(.suggest__q summary) { cursor: pointer; font-weight: 700; color: var(--ocean); }
+  .suggest :global(.suggest__q p) { margin: .5rem 0; color: var(--doux); line-height: 1.55; }
+  .suggest :global(.suggest__non) { background: none !important; color: var(--doux) !important; border: 0; padding: 0; font: inherit; font-size: .8rem; color: var(--doux); text-decoration: underline; cursor: pointer; }
   .faq-titre em { color: var(--ocean); }
   .faq-outils { display: grid; gap: 1rem; margin: 1.5rem 0 2rem; }
   .faq-outils input { font: inherit; padding: .9rem 1.1rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); max-width: 36rem; }
