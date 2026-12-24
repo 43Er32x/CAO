@@ -13,6 +13,7 @@ export function compteursConsole() {
   const un = (sql, ...p) => { try { return db.prepare(sql).get(...p)?.n ?? 0; } catch { return 0; } };
   return {
     liaisons: un("SELECT COUNT(*) n FROM liaisons WHERE statut = 'attente'"),
+    payeurs: un("SELECT COUNT(*) n FROM payeurs WHERE statut = 'attente'"),
     retraits: un("SELECT COUNT(*) n FROM demandes_retrait WHERE traite_le IS NULL"),
     messages: (() => { try { return messagesNonTraites(); } catch { return 0; } })(),
     inscriptions: un("SELECT COUNT(*) n FROM inscriptions WHERE saison >= ? AND statut IN ('attente', 'a_payer', 'test')", saison),

@@ -4,6 +4,7 @@
  */
 import { db } from "./db.mjs";
 import { estAdmin } from "./auth.mjs";
+import { comptesConfirmes, iufsConfirmes } from "./identite.mjs";
 // Saison = année de fin (2027 pour 2026-2027) ; défini ici pour rester utilisable hors d'Astro (script de synchro)
 const saisonCourante = () => { const n = new Date(); return n.getMonth() >= 8 ? n.getFullYear() + 1 : n.getFullYear(); };
 
@@ -61,13 +62,11 @@ export function nomNageur(iuf) {
   return prenom ? `${prenom} ${fam.charAt(0)}${fam.slice(1).toLowerCase()}` : n.nom;
 }
 
-/** Comptes qui reçoivent les messages d'un nageur : fiche liée (nageur ou parent) et compte qui l'a inscrit */
+/** Comptes qui reçoivent les messages d'un nageur : fiche liée (nageur ou parent) et payeur confirmé */
 export function comptesDuNageur(iuf) {
   const m = /^m(\d+)$/.exec(iuf);
-  const rows = m ? db.prepare("SELECT compte_id FROM membres WHERE id = ?").all(Number(m[1]))
-    // Fiche FFN : uniquement les comptes dont la liaison a été validée par le club (une licence saisie ou une inscription ne suffit pas)
-    : db.prepare(`SELECT compte_id FROM liaisons WHERE iuf = ? AND statut = 'valide'`).all(iuf);
-  return [...new Set(rows.map((r) => r.compte_id).filter(Boolean))];
+  // Fiche FFN : une licence saisie ou une inscription ne suffit pas, il faut une liaison validée ou un payeur confirmé (identite.mjs)
+  return m ? db.prepare("SELECT compte_id FROM membres WHERE id = ?").all(Number(m[1])).map((r) => r.compte_id) : comptesConfirmes(iuf);
 }
 
 /** Nageurs joignables par le compte (membres de ses groupes de la saison), avec leurs groupes et s'ils ont un compte */
@@ -150,7 +149,7 @@ export const marquerLuCoach = (filId) => db.prepare("UPDATE coach_msgs SET lu_le
 
 // ——— Côté famille (Mon espace) ———
 const iufsDuCompte = (compteId) => [...new Set([
-  ...db.prepare("SELECT iuf FROM liaisons WHERE compte_id = ? AND statut = 'valide'").all(compteId).map((r) => r.iuf),
+  ...iufsConfirmes(compteId),
   ...db.prepare("SELECT 'm' || id iuf FROM membres WHERE compte_id = ?").all(compteId).map((r) => r.iuf),
 ])];
 export function filsDeFamille(compteId) {

@@ -7,6 +7,8 @@ import { compteCourant, origineValide, tropDEssais } from "../lib/auth.mjs";
 import { notifierDossier } from "../lib/notifs-dossier.mjs";
 import { MODE_DEMO, placesPrises, nouvelleReference, euros, ageAu } from "../lib/inscriptions.mjs";
 import { saisonCourante } from "../lib/nageur";
+import { ficheConcorde, iufParNom, cleDuMembre, accesConfirme } from "../lib/identite.mjs";
+import { creneauxDuGroupe } from "../lib/creneaux.mjs";
 
 const saison = saisonCourante() + (new Date().getMonth() >= 5 && new Date().getMonth() < 8 ? 1 : 0);
 const compte = compteCourant(Astro.cookies);
@@ -14,6 +16,16 @@ const q = Astro.url.searchParams;
 const activiteVoulue = q.get("activite") ?? "";
 const ACT = Object.fromEntries(ACTIVITES.map((a) => [a.slug, a]));
 let erreur = "";
+/** Problème éventuel d'une licence saisie pour ce nageur (sans dire à qui elle appartient) */
+const licenceRefusee = (licence: string, m: any) => {
+  if (licence.length < 5 || licence.length > 10) return "Le numéro de licence FFN (IUF) est un nombre de 5 à 10 chiffres. Laisse vide si tu ne l'as pas.";
+  const fiche = db.prepare("SELECT nom, annee, sexe FROM nageurs WHERE iuf = ?").get(licence) as any;
+  return fiche && !ficheConcorde(m, fiche) ? "Cette licence ne correspond pas à ce nageur : vérifie le numéro, le nom, le prénom, le sexe et l'année de naissance." : "";
+};
+
+// Fiche FFN du titulaire du compte, pas encore dans ses profils : inscription en un clic
+const maFiche = !compte ? null : (db.prepare(`SELECT n.iuf, n.nom, n.annee, n.sexe FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf WHERE l.compte_id = ? AND l.statut = 'valide' AND n.annee IS NOT NULL AND n.sexe IS NOT NULL`).get(compte.id) as any);
+const dejaProfil = !!maFiche && (db.prepare("SELECT * FROM membres WHERE compte_id = ?").all(compte!.id) as any[]).some((m) => m.licence === maFiche.iuf || cleDuMembre(m) === maFiche.iuf);
 
 if (compte && Astro.request.method === "POST") {
   if (!origineValide(Astro.request)) erreur = "Requête refusée : recharge la page.";
@@ -24,12 +36,11 @@ if (compte && Astro.request.method === "POST") {
       const prenom = String(f.get("prenom") ?? "").trim().slice(0, 40), nom = String(f.get("nom") ?? "").trim().slice(0, 60);
       const naissance = String(f.get("naissance") ?? "").trim(), sexe = String(f.get("sexe") ?? "");
       const licence = String(f.get("licence") ?? "").replace(/\D/g, "");
-      const fiche = licence ? (db.prepare("SELECT nom, annee, sexe FROM nageurs WHERE iuf = ?").get(licence) as any) : null;
       if (!prenom || !nom) erreur = "Prénom et nom sont nécessaires.";
       else if (!/^\d{4}$/.test(naissance) || +naissance < 1920 || +naissance > new Date().getFullYear()) erreur = "Année de naissance invalide.";
       else if (!["F", "M"].includes(sexe)) erreur = "Indique le sexe (licence FFN).";
-      else if (String(f.get("licence") ?? "").trim() && (licence.length < 5 || licence.length > 10)) erreur = "Le numéro de licence FFN (IUF) est un nombre de 5 à 10 chiffres. Laisse vide si tu ne l'as pas.";
-      else if (fiche && fiche.annee && fiche.annee !== +naissance) erreur = `Cette licence correspond à un nageur né en ${fiche.annee} : vérifie le numéro ou l'année de naissance.`;
+      else if (String(f.get("licence") ?? "").trim() && licenceRefusee(licence, { prenom, nom, naissance, sexe })) erreur = licenceRefusee(licence, { prenom, nom, naissance, sexe });
+      else if (licence && db.prepare("SELECT 1 FROM membres WHERE compte_id = ? AND licence = ?").get(compte.id, licence)) erreur = "Ce nageur est déjà dans ta liste : choisis-le ci-dessous.";
       else if ((db.prepare("SELECT COUNT(*) n FROM membres WHERE compte_id = ?").get(compte.id) as any).n >= 8) erreur = "8 membres au plus par compte.";
       else {
         const r = db.prepare("INSERT INTO membres (compte_id, prenom, nom, naissance, sexe, licence) VALUES (?, ?, ?, ?, ?, ?)").run(compte.id, prenom, nom.toUpperCase(), naissance, sexe, licence || null);
@@ -37,6 +48,23 @@ if (compte && Astro.request.method === "POST") {
         // la console la lit au moment de traiter l'inscription.
         return Astro.redirect(`/inscription?membre=${r.lastInsertRowid}${activiteVoulue ? `&activite=${activiteVoulue}` : ""}`, 303);
       }
+    }
+    // « C'est moi » : profil créé à partir de la fiche FFN déjà liée au compte
+    if (action === "moi" && maFiche && !dejaProfil && (db.prepare("SELECT COUNT(*) n FROM membres WHERE compte_id = ?").get(compte.id) as any).n < 8) {
+      const m = String(maFiche.nom).split(" "), nom = m.filter((x) => x === x.toUpperCase()).join(" "), prenom = m.filter((x) => x !== x.toUpperCase()).join(" ");
+      const r = db.prepare("INSERT INTO membres (compte_id, prenom, nom, naissance, sexe, licence) VALUES (?, ?, ?, ?, ?, ?)").run(compte.id, prenom || nom, nom, String(maFiche.annee), maFiche.sexe, maFiche.iuf);
+      return Astro.redirect(`/inscription?membre=${r.lastInsertRowid}${activiteVoulue ? `&activite=${activiteVoulue}` : ""}`, 303);
+    }
+    // Fiche FFN d'un profil déjà créé : proposition acceptée ou écartée, ou numéro saisi
+    if (action === "licence") {
+      const m = db.prepare("SELECT * FROM membres WHERE id = ? AND compte_id = ? AND licence IS NULL").get(Number(f.get("membre")), compte.id) as any;
+      const saisie = String(f.get("licence") ?? "").replace(/\D/g, "");
+      if (!m) erreur = "Profil introuvable.";
+      else if (f.get("non")) db.prepare("UPDATE membres SET sans_fiche = 1 WHERE id = ?").run(m.id);
+      else if (tropDEssais(`licence:${compte.id}`, 10)) erreur = "Trop d'essais : réessaie dans un quart d'heure.";
+      else if (licenceRefusee(saisie, m)) erreur = licenceRefusee(saisie, m);
+      else db.prepare("UPDATE membres SET licence = ?, sans_fiche = 0 WHERE id = ?").run(saisie, m.id);
+      if (!erreur) return Astro.redirect(`/inscription?membre=${m.id}${activiteVoulue ? `&activite=${activiteVoulue}` : ""}`, 303);
     }
     if (action === "inscrire") {
       const membre = db.prepare("SELECT * FROM membres WHERE id = ? AND compte_id = ?").get(Number(f.get("membre")), compte.id) as any;
@@ -51,6 +79,9 @@ if (compte && Astro.request.method === "POST") {
       else if (mineur && !f.get("parental")) erreur = "L'autorisation parentale est nécessaire pour un mineur.";
       else if (!f.get("reglement")) erreur = "Merci d'accepter le règlement intérieur.";
       else if (db.prepare("SELECT 1 FROM inscriptions WHERE membre_id = ? AND groupe_id = ? AND saison = ? AND statut != 'annulee'").get(membre.id, groupe.id, saison)) erreur = "Déjà inscrit dans ce groupe.";
+      // Même nageur (ID FFN) déjà inscrit dans ce groupe par un autre compte : pas de double paiement
+      else if (membre.licence && db.prepare(`SELECT 1 FROM inscriptions i JOIN membres m ON m.id = i.membre_id WHERE m.licence = ? AND m.id <> ? AND i.groupe_id = ? AND i.saison = ? AND i.statut <> 'annulee'
+        AND NOT EXISTS (SELECT 1 FROM payeurs p WHERE p.compte_id = m.compte_id AND p.iuf = m.licence AND p.statut = 'refuse')`).get(membre.licence, membre.id, groupe.id, saison)) erreur = "Ce nageur a déjà une inscription dans ce groupe, faite depuis un autre compte. Écris au club si ce n'est pas normal.";
       // Plafonds : 2 inscriptions en cours par membre, 8 par compte et par saison, 20 tentatives par quart d'heure
       else if ((db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE membre_id = ? AND saison = ? AND statut != 'annulee'").get(membre.id, saison) as any).n >= 2) erreur = "2 inscriptions au plus par membre et par saison : annule-en une pour changer de groupe.";
       else if ((db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE compte_id = ? AND saison = ? AND statut != 'annulee'").get(compte.id, saison) as any).n >= 8) erreur = "8 inscriptions au plus par compte et par saison. Contacte le club si besoin.";
@@ -81,6 +112,12 @@ const annee = membre ? Number(String(membre.naissance).slice(0, 4)) : null;
 const groupes = membre ? (db.prepare("SELECT * FROM groupes WHERE actif = 1 AND (annee_min IS NULL OR annee_min <= ?) AND (annee_max IS NULL OR annee_max >= ?) ORDER BY activite, nom").all(annee, annee) as any[]).map((g) => ({ ...g, libres: Math.max(0, g.places - placesPrises(g.id, saison)) })) : [];
 const groupe = groupes.find((g) => g.id === Number(q.get("groupe")));
 const mineur = membre ? ageAu(membre.naissance) < 18 : false;
+// Fiche FFN qui ressemble au nageur (jamais une fiche masquée) : à confirmer par la personne
+const trouvee = membre && !membre.licence && !membre.sans_fiche ? iufParNom(membre) : null;
+const proposition = trouvee ? (db.prepare("SELECT iuf, nom, annee FROM nageurs WHERE iuf = ? AND masque = 0 AND etoile IS NULL").get(trouvee) as any) : null;
+const coachs = groupe ? [...new Set((creneauxDuGroupe(groupe.id) as any[]).filter((c) => c.entraineur_visible).map((c) => c.entraineur).filter(Boolean))] : [];
+const cleM = membre ? cleDuMembre(membre) : "";
+const aConfirmer = !!compte && !!cleM && !cleM.startsWith("m") && !accesConfirme(compte.id, cleM);
 const etape = !compte ? 0 : !membre ? 1 : !groupe ? 2 : 3;
 const nbInscr = compte ? (db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE compte_id = ? AND saison = ? AND statut != 'annulee'").get(compte.id, saison) as any).n : 0;
 const lien = (p: Record<string, string | number>) => "/inscription?" + new URLSearchParams({ ...(activiteVoulue ? { activite: activiteVoulue } : {}), ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])) });
@@ -132,6 +169,15 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               <span class="membre__go">Choisir →</span>
             </a>
           ))}
+          {maFiche && !dejaProfil && membres.length < 8 ? (
+            <form method="post" class="membre">
+              <input type="hidden" name="action" value="moi" />
+              <span class="membre__av">🏊</span>
+              <strong>{maFiche.nom}</strong>
+              <em>Ta fiche FFN · né{maFiche.sexe === "F" ? "e" : ""} en {maFiche.annee} · licence {maFiche.iuf}</em>
+              <button class="bouton bouton--soleil" type="submit">M'inscrire</button>
+            </form>
+          ) : null}
           <form method="post" class="membre membre--ajout">
             <input type="hidden" name="action" value="membre" />
             <strong>＋ Ajouter un membre</strong>
@@ -140,7 +186,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               <fieldset class="sexe"><legend>Sexe</legend><label><input type="radio" name="sexe" value="F" required /> Féminin</label><label><input type="radio" name="sexe" value="M" /> Masculin</label></fieldset>
               <label>Année de naissance<select name="naissance" required><option value="">Choisir…</option>{Array.from({ length: new Date().getFullYear() - 1929 - 2 }, (_, k) => new Date().getFullYear() - 2 - k).map((a) => <option value={a}>{a}</option>)}</select></label>
             </div>
-            <label>Licence FFN <small>(facultatif)</small><input name="licence" inputmode="numeric" maxlength="12" placeholder="ex. 1416433" autocomplete="off" /><small class="aide-licence">Si le nageur a déjà été licencié (au CAO ou ailleurs) : le numéro IUF figure sur la licence et sur sa fiche FFN. Sinon, laisse vide, le club s'en occupe.</small></label>
+            <label>Licence FFN <small>(facultatif)</small><input name="licence" inputmode="numeric" maxlength="12" placeholder="ex. 1416433" autocomplete="off" /><small class="aide-licence">Si le nageur a déjà été licencié (au CAO ou ailleurs) : c'est ce numéro (IUF) qui relie l'inscription à sa fiche et à son propre compte, même si c'est toi qui paies. Sinon, laisse vide, le club s'en occupe.</small></label>
             <button class="bouton bouton--abysse" type="submit">Ajouter</button>
           </form>
         </div>
@@ -149,6 +195,19 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       {etape === 2 && membre && (
         <>
           <p class="pour">Pour <strong>{membre.prenom}</strong>, {ageAu(membre.naissance)} ans · <a href={lien({})}>changer</a></p>
+          {membre.licence ? null : proposition ? (
+            <form method="post" class="carte ffn">
+              <input type="hidden" name="action" value="licence" /><input type="hidden" name="membre" value={membre.id} /><input type="hidden" name="licence" value={proposition.iuf} />
+              <p>🏊 On a trouvé une fiche FFN : <b>{proposition.nom}</b>, {proposition.annee}, licence {proposition.iuf}. C'est bien {membre.prenom} ?</p>
+              <div><button class="bouton bouton--soleil" type="submit">Oui, c'est sa fiche</button> <button class="bouton bouton--contour" type="submit" name="non" value="1">Non</button></div>
+            </form>
+          ) : (
+            <details class="carte ffn"><summary>{membre.prenom} a déjà une licence FFN ?</summary>
+              <form method="post"><input type="hidden" name="action" value="licence" /><input type="hidden" name="membre" value={membre.id} />
+                <label>Numéro de licence (IUF)<input name="licence" inputmode="numeric" maxlength="12" required placeholder="ex. 1416433" autocomplete="off" /></label>
+                <button class="bouton bouton--contour" type="submit">Relier sa fiche</button></form>
+            </details>
+          )}
           {groupes.length === 0 ? <p class="carte">Aucun groupe ne correspond à cette année de naissance pour l'instant. Écris au club : il te proposera une solution.</p> : null}
           <div class="groupes">
             {groupes.map((g) => {
@@ -206,6 +265,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               {nbInscr >= 1 ? <div class="remise"><dt>Réduction famille -10 %</dt><dd>-{euros(groupe.tarif - Math.round(groupe.tarif * 0.9))}</dd></div> : null}
               <div class="total"><dt>Total</dt><dd>{euros(Math.round(groupe.tarif * (nbInscr >= 1 ? 0.9 : 1)))}</dd></div>
             </dl>
+            <p class="recap__coach">{groupe.libres === 0 ? "" : <>👥 {membre.prenom} rejoint le groupe dès la validation{coachs.length ? <>, avec <b>{coachs.join(", ")}</b></> : ""}.</>}{membre.licence ? <> Licence FFN {membre.licence}.</> : null}{aConfirmer ? <> Tu paies pour un nageur dont la fiche n'est pas liée à ton compte : lui-même, ou le club, confirmera que tu peux recevoir ses convocations et messages.</> : null}</p>
             <p class="recap__statut">{groupe.libres === 0 ? "⏳ Groupe complet : tu passes en liste d'attente, sans rien payer." : groupe.test_requis ? "🏊 Un test de niveau valide la place ; le paiement vient après." : "✅ Place réservée 7 jours pour le paiement."}</p>
             <button class="bouton bouton--soleil" type="submit">{groupe.libres === 0 ? "Rejoindre la liste d'attente" : "Valider l'inscription"}</button>
             <a class="recap__retour" href={lien({ membre: membre.id })}>← Changer de groupe</a>
@@ -290,6 +350,9 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   .recap__retour { color: #cfe0ff; font-size: .9rem; text-align: center; }
   .mes-insc { margin-top: 2.5rem; } .mes-insc a { color: var(--ocean); font-weight: 700; }
   @media (max-width: 900px) { .bienvenue, .dossier { grid-template-columns: 1fr; } .recap { position: static; } }
+  .ffn { margin: 0 0 1.2rem; display: grid; gap: .8rem; } .ffn p { margin: 0; } .ffn summary { cursor: pointer; font-weight: 700; } .ffn div { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .ffn form { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; margin-top: .8rem; } .ffn label { display: grid; gap: .3rem; font-weight: 700; } .ffn input:not([type=hidden]) { font: inherit; padding: .7rem .9rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); color: var(--texte); }
+  .recap__coach { margin: .2rem 0; font-size: .9rem; color: var(--doux); } .recap__coach b { color: var(--fort); }
   .aide-licence { display: block; font-weight: 400; color: var(--doux); font-size: .8rem; margin-top: .2rem; }
   .membre--ajout .duo { grid-template-columns: 1fr; }
   .membre--ajout input:not([type=radio]), .membre--ajout select { width: 100%; box-sizing: border-box; min-width: 0; }

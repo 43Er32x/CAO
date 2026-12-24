@@ -313,6 +313,34 @@ try {
   t("bienvenue invisible des autres comptes", !(await centre("famB")).items.some((x) => x.theme === "bienvenue"));
   t("visiteur : actus publiques inchangées", (await centre(null)).items.some((x) => x.titre === "ANCIENNE ACTU"));
   t("page notifications du nouveau compte", (await (await appel("nouvelle", "/notifications")).text()).includes("Bienvenue, merci de nous faire confiance"));
+  // ——— Payeur et nageur sur deux comptes : placement immédiat par l'ID FFN, accès du payeur seulement une fois confirmé ———
+  for (const q of ["zoe", "papa", "luc2"]) { id[q] = ins("comptes", { email: q + "@example.com", prenom: q, hash: "x", email_verifie: 1 }); d.prepare("INSERT INTO sessions (jeton, compte_id, expire_le) VALUES (?, ?, datetime('now', '+1 day'))").run(h("s-" + q), id[q]); }
+  for (const [iuf, nom, sexe, annee] of [["990011", "NOUVEL Zoé", "F", 2010], ["990012", "SANSCOMPTE Luc", "M", 2011]]) ins("nageurs", { iuf, nom, annee, sexe, club: "CA ORSAY", cao_debut: "2024-01-01", cao_fin: "2026-12-01", histo_le: "2099-01-01 00:00:00" });
+  ins("liaisons", { compte_id: id.zoe, iuf: "990011", role: "nageur", statut: "valide" });
+  const gr3 = ins("groupes", { activite: "natation-loisir", nom: "Groupe trois", creneau: "Jeudi", places: 10, tarif: 21000 }); ins("creneaux", { groupe_id: gr3, jour: 4, debut: "05:43", fin: "06:54", entraineur_id: ent.coachB });
+  const profil = async (q, prenom, nom, licence, sexe, naissance) => { await code(q, "/inscription", { corps: { action: "membre", prenom, nom, licence, sexe, naissance } }); return val("SELECT id FROM membres WHERE compte_id = ? AND licence = ?", id[q], licence); };
+  const adherer = (q, membre, groupe) => code(q, "/inscription", { corps: { action: "inscrire", membre, groupe, sante: "non", urgence: "Quelqu'un 0600000000", parental: 1, reglement: 1 } });
+  t("licence d'un autre nageur refusée", !(await profil("papa", "Paul", "AUTRE", "990011", "F", 2010)));
+  const mZ = await profil("papa", "Zoé", "Nouvel", "990011", "F", 2010), mL = await profil("papa", "Luc", "Sanscompte", "990012", "M", 2011); t("profils avec licence créés", !!mZ && !!mL);
+  t("entraîneur non visible : nom absent du récapitulatif", !(await (await appel("papa", `/inscription?membre=${mZ}&groupe=${gr3}`)).text()).includes("coachB"));
+  t("inscription par le payeur", (await adherer("papa", mZ, gr3)) === 303); await adherer("papa", mL, gr3);
+  const cles = () => d.prepare("SELECT m.iuf FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id WHERE g.groupe_insc = ? ORDER BY m.iuf").all(gr3).map((r) => r.iuf).join();
+  t("nageurs placés tout de suite sous leur ID FFN", cles() === "990011,990012", cles()); t("groupe relié à l'entraîneur du créneau", val("SELECT entraineur_id FROM groupes_saison WHERE groupe_insc = ?", gr3) === ent.coachB);
+  const espace = async (q) => (await (await appel(q, "/compte/nageurs")).text()), etatP = (iuf) => val("SELECT statut FROM payeurs WHERE compte_id = ? AND iuf = ?", id.papa, iuf), pid = (iuf) => val("SELECT id FROM payeurs WHERE compte_id = ? AND iuf = ?", id.papa, iuf);
+  t("horaires chez le nageur", (await espace("zoe")).includes("5h43")); t("horaires chez le payeur", (await espace("papa")).includes("5h43"));
+  t("nageur prévenu", val("SELECT COUNT(*) FROM notifications WHERE compte_id = ? AND cle LIKE 'payeur-%'", id.zoe) === 1);
+  const filZ = ins("coach_fils", { coach_id: id.coachB, iuf: "990011" }); ins("coach_msgs", { fil_id: filZ, auteur: "coach", texte: "PRIVE-ZOE" });
+  const lit = async () => (await (await appel("papa", "/compte/nageurs?coach=" + filZ)).text()).includes("PRIVE-ZOE");
+  t("payeur non confirmé : messages du nageur invisibles", !(await lit()));
+  for (const q of ["papa", "famB"]) await code(q, "/compte/nageurs", { corps: { action: "payeur-oui", id: pid("990011") } });
+  for (const q of ["coachA", "coachB"]) await code(q, "/console/liaisons", { corps: { action: "payeur-oui", id: pid("990011") } }); t("ni le payeur, ni un tiers, ni un entraîneur ne confirment à la place du nageur", etatP("990011") === "attente");
+  await code("zoe", "/compte/nageurs", { corps: { action: "payeur-oui", id: pid("990011") } }); t("le nageur confirme son payeur", etatP("990011") === "valide" && (await lit()));
+  await code("zoe", "/compte/nageurs", { corps: { action: "payeur-non", id: pid("990011") } }); t("le nageur retire l'accès", etatP("990011") === "refuse" && !(await lit())); t("payeur refusé : le profil n'est plus sous l'ID FFN", cles() === "990012,m" + mZ, cles());
+  await code("coachA", "/console/liaisons", { corps: { action: "payeur-oui", id: pid("990012") } }); t("entraîneur d'un autre groupe : refus", etatP("990012") === "attente");
+  await code("coachB", "/console/liaisons", { corps: { action: "payeur-oui", id: pid("990012") } }); t("nageur sans compte : son entraîneur confirme", etatP("990012") === "valide");
+  const mL2 = await profil("luc2", "Luc", "Sanscompte", "990012", "M", 2011); await adherer("luc2", mL2, gr3); t("même nageur, même groupe, autre compte : pas de double inscription", val("SELECT COUNT(*) FROM inscriptions WHERE compte_id = ?", id.luc2) === 0);
+  await code("papa", "/inscription/" + val("SELECT reference FROM inscriptions WHERE membre_id = ?", mL), { corps: { action: "annuler" } }); t("inscription annulée : sorti du groupe tout de suite", cles() === "m" + mZ, cles());
+
   t("aucune erreur 500 dans le journal du serveur", !/\[ERROR\]/.test(journal), journal.split("\n").filter((l) => /ERROR/.test(l))[0]);
   d.close();
 } catch (e) { echecs.push("exécution"); console.log("ARRÊT", e, journal.slice(-1500)); }

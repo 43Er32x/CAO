@@ -5,6 +5,7 @@ import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import { traiter, ageDe, estEntraineur, lireCsvPreapprobation, importerPreapprobations, preapprobationsEnAttente, supprimerPreapprobation } from "../../lib/liaisons.mjs";
+import { payeursAConfirmer, traiterPayeur } from "../../lib/payeurs.mjs";
 import { prenomDe, nomDeFamille, dateFr } from "../../lib/nageur";
 
 const compte = compteCourant(Astro.cookies);
@@ -28,6 +29,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   }
   if (admin && f.get("action") === "preappro-suppr") { supprimerPreapprobation(f.get("id")); message = "Pré-approbation supprimée."; }
   const a = String(f.get("action")), id = Number(f.get("id"));
+  if ((a === "payeur-oui" || a === "payeur-non") && id) { try { await traiterPayeur(compte, id, a === "payeur-oui"); message = a === "payeur-oui" ? "Payeur confirmé : il reçoit les convocations et messages du nageur." : "Payeur écarté : le nageur garde ses propres accès."; } catch (e: any) { erreur = e.message; } }
   if (a === "valider" && id) { try { traiter(id, "valide", compte.email, compte.id); message = "Liaison validée."; } catch (e: any) { erreur = e.message; } }
   if (a === "refuser" && id) { try { traiter(id, "refuse", compte.email, compte.id); message = "Demande refusée."; } catch (e: any) { erreur = e.message; } }
   if (!admin) {} // les entraîneurs valident ou refusent ; révoquer et traiter les retraits restent aux responsables
@@ -41,6 +43,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
 const attente = db.prepare(`SELECT l.*, n.nom, n.annee, c.prenom cprenom, c.email, c.cree_le compte_le,
     (SELECT COUNT(*) FROM liaisons x WHERE x.iuf = l.iuf AND x.statut = 'valide') deja
   FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf JOIN comptes c ON c.id = l.compte_id WHERE l.statut = 'attente' ORDER BY l.cree_le`).all() as any[];
+const payeurs = payeursAConfirmer(compte) as any[];
 const valides = db.prepare(`SELECT l.*, n.nom, c.prenom cprenom, c.email FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf JOIN comptes c ON c.id = l.compte_id WHERE l.statut = 'valide' ORDER BY l.traite_le DESC LIMIT 100`).all() as any[];
 const preappros = !admin ? [] : preapprobationsEnAttente() as any[];
 const retraits = !admin ? [] : db.prepare(`SELECT d.*, n.nom, n.masque FROM demandes_retrait d JOIN nageurs n ON n.iuf = d.iuf WHERE d.traite_le IS NULL ORDER BY d.cree_le`).all() as any[];
@@ -77,6 +80,18 @@ const role = (l: any) => (l.role === "nageur" ? "le nageur lui-même" : `parent 
           ))}
         </div>
       ) : <p class="aide">Aucune demande en attente.</p>}
+
+      <h2 id="payeurs">Payeurs à confirmer <span class="nb">{payeurs.length}</span></h2>
+      <p class="aide">Ces comptes ont inscrit un nageur dont la fiche FFN n'est pas liée à leur compte (parent, conjoint…). Le nageur est déjà dans son groupe ; confirme seulement si tu connais la famille : le payeur recevra ses convocations et ses messages. Si le nageur a son propre compte, c'est lui qui confirme (ou un responsable).</p>
+      {payeurs.length ? <div class="demandes">{payeurs.map((p) => (
+        <article class="demande">
+          <header><a href={`/nageurs/${p.iuf}`}><b>{p.nom}</b></a> <span>IUF {p.iuf}</span></header>
+          <dl><dt>Inscrit par</dt><dd>{p.prenom} · {p.email}</dd>{p.nageur_compte ? <><dt>Compte du nageur</dt><dd>oui : il a été prévenu et peut répondre lui-même</dd></> : null}</dl>
+          <div class="actions">
+            <form method="post"><input type="hidden" name="action" value="payeur-oui" /><input type="hidden" name="id" value={p.id} /><button class="bouton bouton--soleil" data-confirmer="Tu connais cette famille ? Le payeur recevra les convocations et messages du nageur.">Confirmer</button></form>
+            <form method="post"><input type="hidden" name="action" value="payeur-non" /><input type="hidden" name="id" value={p.id} /><button class="bouton bouton--contour">Refuser</button></form>
+          </div>
+        </article>))}</div> : <p class="aide">Aucun payeur en attente.</p>}
 
       {admin ? <>
       <h2 id="import">Import CSV : liaisons pré-approuvées</h2>

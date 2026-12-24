@@ -5,6 +5,8 @@
 import { db } from "./db.mjs";
 import "./inscriptions.mjs"; // crée les tables avant les requêtes ci-dessous (base neuve)
 import { envoyer } from "./notifs.mjs";
+import { synchroniserInscriptions } from "./groupes-saison.mjs";
+import { prevenirNageurs } from "./identite.mjs";
 
 // Place réservée 7 jours quand l'inscription passe « à payer » ; sans paiement, annulation automatique
 export const DELAI_PAIEMENT_JOURS = 7;
@@ -43,8 +45,15 @@ function contenu(evt, i, x = {}) {
   }
 }
 
+/** À chaque étape, le nageur entre dans son groupe d'entraînement (ou en sort) tout de suite */
+export async function placerInscrits(saison) {
+  try { synchroniserInscriptions(saison); await prevenirNageurs(); } catch (e) { console.error("placement des inscrits", e); }
+}
+
 /** Envoie la notification d'une étape (ne lève jamais : une notification ratée ne doit pas bloquer l'inscription) */
 export async function notifierDossier(id, evt, x = {}, { push = true } = {}) {
+  const saison = db.prepare("SELECT saison FROM inscriptions WHERE id = ?").get(Number(id))?.saison;
+  if (saison) await placerInscrits(saison);
   try {
     // Passage « à payer » : la place est réservée 7 jours à partir de maintenant
     if (["a_payer", "valide", "place", "oriente"].includes(evt)) poserEcheance(Number(id));
@@ -81,6 +90,8 @@ export async function relancerPaiements() {
     const suivant = db.prepare("SELECT id FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente' ORDER BY id LIMIT 1").get(e.groupe_id, e.saison);
     if (suivant) { db.prepare("UPDATE inscriptions SET statut = 'a_payer', paiement = NULL WHERE id = ?").run(suivant.id); await notifierDossier(suivant.id, "place"); promus++; }
   }
+  // Rattrapage : entraîneur affecté ou fiche FFN apparue depuis l'inscription
+  for (const { saison } of db.prepare("SELECT DISTINCT saison FROM inscriptions WHERE saison >= CAST(strftime('%Y', 'now') AS INTEGER)").all()) await placerInscrits(saison);
   return `dossiers : ${relances.length} relance(s), ${expirees.length} annulation(s) faute de paiement, ${promus} place(s) proposée(s) à la liste d'attente`;
 }
 

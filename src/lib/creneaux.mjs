@@ -33,7 +33,7 @@ export function majTexte(groupeId) {
   if (bassins.length) db.prepare("UPDATE groupes SET lieu = ? WHERE id = ?").run(bassins.join(" / "), groupeId);
 }
 
-export const creneauxDuGroupe = (groupeId) => db.prepare(`SELECT c.*, e.nom entraineur FROM creneaux c LEFT JOIN entraineurs e ON e.id = c.entraineur_id
+export const creneauxDuGroupe = (groupeId) => db.prepare(`SELECT c.*, e.nom entraineur, e.visible entraineur_visible FROM creneaux c LEFT JOIN entraineurs e ON e.id = c.entraineur_id
   WHERE c.groupe_id = ? ORDER BY (c.jour + 6) % 7, c.debut`).all(groupeId);
 export const tousLesCreneaux = () => db.prepare(`SELECT c.*, e.nom entraineur, g.nom groupe, g.code, g.activite FROM creneaux c JOIN groupes g ON g.id = c.groupe_id
   LEFT JOIN entraineurs e ON e.id = c.entraineur_id WHERE g.actif = 1 ORDER BY (c.jour + 6) % 7, c.debut, g.ordre`).all();

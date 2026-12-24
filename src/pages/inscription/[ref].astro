@@ -6,6 +6,7 @@ import { db } from "../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../lib/auth.mjs";
 import { MODE_DEMO, STATUTS, euros, ageAu, naissanceFr, recalculerRemises } from "../../lib/inscriptions.mjs";
 import { creneauxDuGroupe, JOURS, heure } from "../../lib/creneaux.mjs";
+import { cleDuMembre, accesConfirme, payeurDe } from "../../lib/identite.mjs";
 import { notifierDossier, echeanceFr } from "../../lib/notifs-dossier.mjs";
 
 const compte = compteCourant(Astro.cookies);
@@ -32,6 +33,12 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
 // Test de niveau : créneaux du groupe et entraîneurs qui valident
 const crTest = i.statut === "test" ? (creneauxDuGroupe(i.groupe_id) as any[]) : [];
 const entTest = [...new Set(crTest.map((c) => c.entraineur).filter(Boolean))];
+// Groupe d'entraînement où le nageur est placé, et accès du payeur à ses messages et convocations
+const place = db.prepare(`SELECT e.nom entraineur, e.visible FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id LEFT JOIN entraineurs e ON e.id = g.entraineur_id
+  WHERE m.membre_id = ? AND g.groupe_insc = ? AND g.saison = ?`).get(i.membre_id, i.groupe_id, i.saison) as any;
+const membreI = db.prepare("SELECT * FROM membres WHERE id = ?").get(i.membre_id) as any;
+const cleI = cleDuMembre(membreI), iufI = cleI.startsWith("m") ? null : cleI;
+const acces = membreI.licence && payeurDe(compte.id, membreI.licence)?.statut === "refuse" ? "refuse" : iufI && !accesConfirme(compte.id, iufI) ? "attente" : null;
 const act = ACTIVITES.find((a) => a.slug === i.activite);
 const ETAPES = [["Dossier", true], ["Test de niveau", i.statut !== "test"], ["Paiement", i.statut === "payee"], ["Bienvenue au CAO", i.statut === "payee"]] as const;
 Astro.response.headers.set("Cache-Control", "private, no-store");
@@ -103,7 +110,9 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <h3>{i.groupe}</h3>
         <p>🕒 {i.creneau}{i.lieu ? <><br />📍 {i.lieu}</> : null}</p>
         <ul>
-          <li>{i.prenom} {i.nom}, {ageAu(i.naissance)} ans</li>
+          <li>{i.prenom} {i.nom}, {ageAu(i.naissance)} ans{iufI ? ` · licence FFN ${iufI}` : ""}</li>
+          {place ? <li>👥 Placé{i.sexe === "F" ? "e" : ""} dans son groupe{place.entraineur && place.visible ? <> avec <b>{place.entraineur}</b></> : ""}{i.statut === "test" ? " (test à passer)" : ""}</li> : null}
+          {acces === "attente" ? <li>⏳ Convocations et messages : accès à confirmer par le nageur (Mon espace → Ma fiche) ou par le club</li> : acces === "refuse" ? <li>🚫 Le nageur ou le club n'a pas confirmé ce lien : écris au club si c'est une erreur</li> : null}
           <li>{i.certificat_requis ? "📄 Certificat médical à fournir" : "✅ Questionnaire de santé : RAS"}</li>
           <li>{i.droit_image ? "📸 Droit à l'image accordé" : "🚫 Pas de photo"}</li>
           <li>💶 {euros(i.montant)}{i.paiement ? ` · ${i.paiement}` : ""}</li>

@@ -21,7 +21,7 @@ const GROUPES: [string, Lien[]][] = [
     { id: "theme", href: "/console/theme", ico: "🎨", nom: "Thème du site" },
   ]],
   ["Nageurs", [
-    { id: "liaisons", href: "/console/liaisons", ico: "✓", nom: "Fiches liées", badge: n.liaisons + (role === "admin" ? n.retraits : 0), tous: true },
+    { id: "liaisons", href: "/console/liaisons", ico: "✓", nom: "Fiches liées", badge: n.liaisons + (role === "admin" ? n.retraits + n.payeurs : 0), tous: true },
     { id: "competitions", href: "/console/competitions", ico: "🏁", nom: "Compétitions", tous: true },
     { id: "messagerie", href: "/console/messagerie", ico: "💬", nom: "Messagerie", badge: compte ? nonLusCoach(compte.id) : 0, tous: true },
     { id: "tests", href: "/console/tests", ico: "🏅", nom: "Tests de niveau", badge: n.tests, tous: true },

@@ -111,7 +111,7 @@ const groupesEnt = (id: number) => groupes.filter((g) => g.entraineur_id === id)
         <p class="gr__nb">{g.membres.length} nageur{g.membres.length > 1 ? "s" : ""}{!g.entraineur_id ? <span class="ko"> · sans entraîneur</span> : null}</p>
         <ul class="pastilles">
           {g.membres.map((m: any) => (
-            <li class={`p--${m.sexe ?? "x"}`} title={m.source === "inscription" ? "Inscrit en ligne" : "Ajouté à la main"}>{m.fiche ? <a href={`/nageurs/${m.iuf}`} target="_blank">{nomN(m)}</a> : <span>{nomN(m)}</span>}<small>{m.annee}</small>{m.source === "inscription" ? <i class="insc" title="Inscrit en ligne">📝</i> : null}{!m.fiche ? <i class="sansfiche" title="Pas encore de fiche FFN (nouveau nageur)">nouveau</i> : null}
+            <li class={`p--${m.sexe ?? "x"}`} title={m.source === "inscription" ? "Inscrit en ligne" : "Ajouté à la main"}>{m.fiche ? <a href={`/nageurs/${m.iuf}`} target="_blank">{nomN(m)}</a> : <span>{nomN(m)}</span>}<small>{m.annee}</small>{m.source === "inscription" ? <i class="insc" title="Inscrit en ligne">📝</i> : null}{m.insc === "test" ? <i class="sansfiche" title="Test de niveau à passer">test</i> : m.insc === "a_payer" ? <i class="sansfiche" title="Inscription pas encore réglée">à payer</i> : null}{!m.fiche ? <i class="sansfiche" title="Pas encore de fiche FFN (nouveau nageur)">nouveau</i> : null}
               <form method="post"><input type="hidden" name="action" value="retirer" /><input type="hidden" name="id" value={g.id} /><input type="hidden" name="iuf" value={m.iuf} /><button type="submit" title="Retirer du groupe">✕</button></form>
             </li>
           ))}

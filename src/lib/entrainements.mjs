@@ -4,8 +4,8 @@
  */
 import { db } from "./db.mjs";
 import "./creneaux.mjs";
-import "./liaisons.mjs";
-import { iufDuMembre } from "./groupes-saison.mjs";
+import "./groupes-saison.mjs";
+import { cleDuMembre, iufsConfirmes } from "./identite.mjs";
 import { nomNageur } from "./messagerie.mjs";
 
 /** Saison sportive en cours (1er septembre → 31 août), désignée par son année de fin */
@@ -18,30 +18,28 @@ const creneaux = (groupeId) => db.prepare(`SELECT c.jour, c.debut, c.fin, c.bass
   FROM creneaux c LEFT JOIN entraineurs e ON e.id = c.entraineur_id WHERE c.groupe_id = ? ORDER BY (c.jour + 6) % 7, c.debut`).all(groupeId);
 
 export function entrainementsDuCompte(compteId, saison = saisonDuJour()) {
-  const lies = db.prepare("SELECT iuf FROM liaisons WHERE compte_id = ? AND statut = 'valide'").all(compteId).map((r) => r.iuf);
-  const membres = db.prepare("SELECT * FROM membres WHERE compte_id = ?").all(compteId);
-  // Une personne = sa fiche FFN si elle est liée au compte, sinon son inscription (clé m<id>)
-  const cleDe = new Map(membres.map((m) => { const iuf = iufDuMembre(m); return [m.id, iuf && lies.includes(iuf) ? iuf : `m${m.id}`]; }));
   const res = new Map();
   const ajouter = (cle, nom, groupeInsc, groupe, texte) => {
     const k = cle + "|" + (groupeInsc ?? groupe);
     if (!res.has(k)) res.set(k, { cle, nom, groupe, creneaux: groupeInsc ? creneaux(groupeInsc) : [], texte: texte || "" });
   };
-  // Placements faits à la main par le club
-  const places = new Set();
-  const manuel = db.prepare(`SELECT g.nom, g.creneau, COALESCE(g.groupe_insc, (SELECT id FROM groupes WHERE nom = g.nom AND actif = 1 LIMIT 1)) insc
-    FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id WHERE g.saison = ? AND m.source = 'manuel' AND m.iuf = ? ORDER BY g.nom`);
-  for (const iuf of new Set([...lies, ...membres.map((m) => `m${m.id}`)])) {
-    const cle = iuf.startsWith("m") ? cleDe.get(Number(iuf.slice(1))) ?? iuf : iuf;
-    for (const g of manuel.all(saison, iuf)) { places.add(cle); ajouter(cle, nomNageur(cle), g.insc, g.nom, g.creneau); }
-  }
-  // Inscriptions de la saison ; un nageur déplacé à la main garde son nouveau groupe s'il n'a qu'une inscription
-  for (const m of membres) {
-    const cle = cleDe.get(m.id);
-    const insc = db.prepare(`SELECT g.id, g.nom, g.creneau FROM inscriptions i JOIN groupes g ON g.id = i.groupe_id
-      WHERE i.membre_id = ? AND i.compte_id = ? AND i.saison = ? AND i.statut IN ('payee', 'a_payer') ORDER BY i.id`).all(m.id, compteId, saison);
-    if (insc.length === 1 && places.has(cle)) continue;
-    for (const g of insc) ajouter(cle, m.prenom, g.id, g.nom, g.creneau);
-  }
+  const confirmes = new Set(iufsConfirmes(compteId));
+  const membres = db.prepare("SELECT * FROM membres WHERE compte_id = ?").all(compteId), vus = new Set();
+  // Groupes de la saison : par l'ID FFN (compte du nageur, parent ou payeur confirmé) ou par les profils inscrits depuis ce compte
+  const lignes = db.prepare(`SELECT m.iuf, m.membre_id, m.source, g.nom, g.creneau, COALESCE(g.groupe_insc, (SELECT id FROM groupes WHERE nom = g.nom AND actif = 1 LIMIT 1)) insc,
+    (SELECT i.statut FROM inscriptions i WHERE i.membre_id = m.membre_id AND i.groupe_id = g.groupe_insc AND i.saison = g.saison) statut
+    FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id WHERE g.saison = ? AND (m.iuf = ? OR m.membre_id = ?) ORDER BY g.nom`);
+  const lire = (iuf, membre) => {
+    for (const r of lignes.all(saison, iuf, membre?.id ?? null)) {
+      if (membre) vus.add(membre.id);
+      if (r.source === "inscription" && !["payee", "a_payer"].includes(r.statut)) continue; // test de niveau à passer
+      ajouter(r.iuf, nomNageur(r.iuf), r.insc, r.nom, r.creneau);
+    }
+  };
+  for (const iuf of confirmes) lire(iuf, null);
+  for (const m of membres) { const cle = cleDuMembre(m); lire(cle.startsWith("m") || confirmes.has(cle) ? cle : `m${m.id}`, m); }
+  // Pas (encore) dans un groupe de la saison : créneaux du groupe d'inscription
+  for (const m of membres) if (!vus.has(m.id)) for (const g of db.prepare(`SELECT g.id, g.nom, g.creneau FROM inscriptions i JOIN groupes g ON g.id = i.groupe_id
+    WHERE i.membre_id = ? AND i.saison = ? AND i.statut IN ('payee', 'a_payer') ORDER BY i.id`).all(m.id, saison)) ajouter(`m${m.id}`, `${m.prenom} ${m.nom}`, g.id, g.nom, g.creneau);
   return [...res.values()];
 }

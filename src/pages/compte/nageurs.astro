@@ -8,6 +8,7 @@ import { fetesDesactivees, reglerFetesCompte } from "../../lib/fetes.mjs";
 import MonAgenda from "../../components/MonAgenda.astro";
 import { repondre as repondreConvoc, creerJetonAgenda, aRepondre } from "../../lib/convocations.mjs";
 import { repondreMembre } from "../../lib/contact.mjs";
+import { payeursDuNageur, traiterPayeur, emailMasque } from "../../lib/payeurs.mjs";
 import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs, confirmationRequise, authentificationRequise, codeVerifEmail, confirmerEmail, verifierTotp, utiliserCodeSecours } from "../../lib/auth.mjs";
 import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
@@ -87,6 +88,8 @@ if (Astro.request.method === "POST") {
     if (!l) erreur = "Aucune fiche liée à ton compte.";
     else if (action === "fiche-delier") { db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND iuf = ?").run(compte.id, l.iuf); message = "Ton compte n'est plus lié à cette fiche."; }
     else { const m = action === "fiche-masquer" ? 1 : 0; db.prepare("UPDATE nageurs SET masque = ? WHERE iuf = ?").run(m, l.iuf); message = m ? "Fiche masquée : elle n'apparaît plus sur le site (sauf pour toi et le club)." : "Ta fiche est de nouveau visible."; }
+  } else if (action === "payeur-oui" || action === "payeur-non") {
+    try { await traiterPayeur(compte, f.get("id"), action === "payeur-oui"); message = action === "payeur-oui" ? "C'est noté : ce compte reçoit aussi tes convocations et tes messages." : "Ce compte n'a pas accès à tes convocations ni à tes messages."; } catch (e: any) { erreur = e.message; }
   } else if (action === "annuler-fiche") {
     db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND statut = 'attente'").run(compte.id);
     message = "Demande annulée.";
@@ -153,6 +156,8 @@ const jetonsMcp = jetonsDuCompte(compte.id);
 const confJson = JSON.stringify({ mcpServers: { "cao-natation": { type: "http", url: URL_MCP, headers: { Authorization: `Bearer ${nouvelleCle || "TA_CLE"}` } } } }, null, 2);
 // Ma fiche : liaison en cours ou validée (une fiche par compte), recherche sinon
 const maFiche = (liaisonsDuCompte(compte.id) as any[]).find((l) => l.statut !== "refuse") ?? null;
+const payeurs = maFiche?.statut === "valide" ? (payeursDuNageur(maFiche.iuf) as any[]).filter((p) => p.compte_id !== compte.id) : [];
+const payeursAttente = payeurs.filter((p) => p.statut === "attente").length;
 const qrFiche = maFiche?.statut === "attente" && maFiche.jeton ? await qrDemande(maFiche.jeton, "https://cao.getyourunicorn.com") : null;
 const profil = maFiche?.statut === "valide" ? (profilDe(maFiche.iuf) as any) : null;
 const ficheMasquee = maFiche?.statut === "valide" ? !!(db.prepare("SELECT masque FROM nageurs WHERE iuf = ?").get(maFiche.iuf) as any)?.masque : false;
@@ -203,7 +208,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
       {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
       <div class="esp-cadre">
       <nav class="esp-onglets" id="esp-onglets" aria-label="Mon espace">
-        <a href="#ma-fiche" data-onglet="ma-fiche"><i>🏊</i> <span class="l-long">Ma fiche</span><span class="l-court">Fiche</span>{maFiche?.statut === "attente" ? <span class="pastille">1</span> : null}</a>
+        <a href="#ma-fiche" data-onglet="ma-fiche"><i>🏊</i> <span class="l-long">Ma fiche</span><span class="l-court">Fiche</span>{maFiche?.statut === "attente" || payeursAttente ? <span class="pastille">{payeursAttente || 1}</span> : null}</a>
         <a href="#suivis" data-onglet="suivis"><i>⭐</i> Suivis{suivis.length ? <span class="nb-o">{suivis.length}</span> : null}</a>
         <a href="#inscriptions" data-onglet="inscriptions"><i>📝</i> <span class="l-long">Inscriptions</span><span class="l-court">Inscrip.</span>{aRegler ? <span class="pastille">{aRegler}</span> : mesInscriptions.length ? <span class="nb-o">{mesInscriptions.length}</span> : null}</a>
         <a href="#commandes" data-onglet="commandes"><i>🛍️</i> <span class="l-long">Commandes</span><span class="l-court">Achats</span>{mesCommandes.length ? <span class="nb-o">{mesCommandes.length}</span> : null}</a>
@@ -217,6 +222,16 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
       <div class="esp-contenu">
       <div class="ma-fiche panneau" data-panneau="ma-fiche">
         <h2>Ma fiche nageur.</h2>
+        {payeurs.map((p) => (
+          <div class:list={["mf-payeur", { "mf-payeur--ok": p.statut === "valide" }]}>
+            {p.statut === "attente" ? <p><b>👋 Un autre compte t'a inscrit au CAO</b> : {p.prenom ? p.prenom + " · " : ""}{emailMasque(p.email)}. Est-ce bien un proche (parent, conjoint…) ? Si oui, il recevra aussi tes convocations et les messages de tes entraîneurs.</p>
+              : <p>👥 {p.prenom ? p.prenom + " · " : ""}{emailMasque(p.email)} gère ton inscription et reçoit aussi tes convocations et messages.</p>}
+            <div>
+              {p.statut === "attente" ? <form method="post"><input type="hidden" name="action" value="payeur-oui" /><input type="hidden" name="id" value={p.id} /><button class="bouton bouton--soleil" type="submit">Oui, c'est un proche</button></form> : null}
+              <form method="post" data-confirmer="Ce compte ne verra pas tes convocations ni tes messages. Continuer ?"><input type="hidden" name="action" value="payeur-non" /><input type="hidden" name="id" value={p.id} /><button class={p.statut === "attente" ? "bouton bouton--contour" : "lien-discret"} type="submit">{p.statut === "attente" ? "Non" : "Retirer l'accès"}</button></form>
+            </div>
+          </div>
+        ))}
         {!maFiche ? (
           <>
             <p class="vide">Tu nages (ou as nagé) au CAO ? Retrouve ta fiche FFN et lie-la à ton compte : ton entraîneur valide en scannant un QR code.</p>
@@ -454,6 +469,8 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
   </section>
 </Base>
 <style>
+  .mf-payeur { display: grid; gap: .7rem; margin: 0 0 1.2rem; padding: 1rem 1.1rem; border: 1px solid var(--trait); border-left: 5px solid var(--soleil); background: var(--surface-2, var(--surface)); }
+  .mf-payeur--ok { border-left-color: #3ddc84; } .mf-payeur p { margin: 0; line-height: 1.5; } .mf-payeur div { display: flex; flex-wrap: wrap; gap: .6rem; }
   .esp-onglets { display: flex; gap: .4rem; margin: 0 0 2rem; border-bottom: 1px solid var(--trait); overflow-x: auto; scrollbar-width: none; scroll-margin-top: 8rem; }
   .esp-onglets a { flex: none; display: inline-flex; align-items: center; gap: .45rem; padding: .85rem 1.1rem; color: var(--doux); text-decoration: none; font-weight: 700; border-bottom: 3px solid transparent; margin-bottom: -1px; }
   .esp-onglets a:hover { color: var(--fort); }

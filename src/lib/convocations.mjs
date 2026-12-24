@@ -6,6 +6,7 @@ import { db } from "./db.mjs";
 import { randomBytes } from "node:crypto";
 import { comptesDuNageur, nomNageur, nageursJoignables } from "./messagerie.mjs";
 import { estAdmin } from "./auth.mjs";
+import { iufsConfirmes } from "./identite.mjs";
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS compets_club (
@@ -99,7 +100,7 @@ export async function envoyerConvocations(compte, competId, { relance = false } 
 
 // ——— Côté famille ———
 const iufsGeres = (compteId) => [...new Set([
-  ...db.prepare("SELECT iuf FROM liaisons WHERE compte_id = ? AND statut = 'valide'").all(compteId).map((r) => r.iuf),
+  ...iufsConfirmes(compteId),
   ...db.prepare("SELECT 'm' || id iuf FROM membres WHERE compte_id = ?").all(compteId).map((r) => r.iuf),
 ])];
 /** Convocations envoyées aux nageurs du compte (à venir), avec la compétition */
