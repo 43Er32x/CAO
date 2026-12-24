@@ -7,7 +7,7 @@ import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import { STATUTS_COMMANDE, CATEGORIES, euros, annulerCommande, importerBoutiqueComiti, etatStock, fixerStock, allouer, marquerPayee, commandeParCode, jetonRetrait } from "../../lib/boutique.mjs";
 import { tropDEssais } from "../../lib/auth.mjs";
 import { liaisonsDuCompte } from "../../lib/liaisons.mjs";
-import { notifierCommande, annoncerArticle, echeanceCommande } from "../../lib/notifs-boutique.mjs";
+import { notifierCommande, annoncerArticle, annoncerArrivees, echeanceCommande } from "../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte?retour=/console/boutique");
@@ -42,7 +42,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
     }
   }
   if (a === "annuler") {
-    if (annulerCommande(id)) { await notifierCommande(id, "annulee"); message = "Commande annulée, réservation libérée. Le client a été notifié."; for (const x of allouer()) await notifierCommande(x, "prete"); }
+    if (annulerCommande(id)) { await notifierCommande(id, "annulee"); message = "Commande annulée, réservation libérée. Le client a été notifié."; for (const x of allouer()) await notifierCommande(x, "prete"); await annoncerArrivees(); }
   }
 }
 const filtre = Astro.url.searchParams.get("statut") ?? "";

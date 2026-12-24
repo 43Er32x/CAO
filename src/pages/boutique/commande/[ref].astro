@@ -5,7 +5,7 @@ import { CLUB } from "../../../data/club";
 import { db } from "../../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../../lib/auth.mjs";
 import { MODE_DEMO } from "../../../lib/inscriptions.mjs";
-import { aPrecommande, motVariante, STATUTS_COMMANDE, euros, annulerCommande, jetonRetrait, codeRetrait } from "../../../lib/boutique.mjs";
+import { aPrecommande, remettable, motVariante, STATUTS_COMMANDE, euros, annulerCommande, jetonRetrait, codeRetrait } from "../../../lib/boutique.mjs";
 import { SITE } from "../../../lib/auth.mjs";
 import { notifierCommande, echeanceFr } from "../../../lib/notifs-boutique.mjs";
 
@@ -29,6 +29,8 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
 }
 const lignes = db.prepare("SELECT * FROM lignes_commande WHERE commande_id = ?").all(c.id) as any[];
 const pre = aPrecommande(c.id);
+// Précommande à régler dont le stock est arrivé : règlement et remise se font en une fois
+const arrivee = pre && c.statut === "a_payer" && !!c.dispo_le && remettable(c.id);
 // QR code de retrait : commande prête, ou à régler sur place ; scanné par un responsable, il valide la remise et retire le stock
 const avecQr = c.statut === "prete" || (c.statut === "a_payer" && c.paiement === "permanence");
 const code = avecQr ? codeRetrait(c) : null;
@@ -48,8 +50,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         </tbody>
         <tfoot><tr><td>Total</td><td></td><td class="chrono">{euros(c.total)}</td></tr></tfoot>
       </table>
-      {pre && ["a_payer", "payee"].includes(c.statut) ? <p class="cmd__echeance">🕒 <b>Précommande</b> : tu recevras une notification dès que la commande complète sera disponible au retrait.</p> : null}
-      {pre && c.statut === "a_payer" ? <p class="cmd__echeance">⏳ À régler avant le <b>{echeanceFr(c)}</b> pour la confirmer, sinon elle est annulée automatiquement.</p> : c.statut === "a_payer" ? <p class="cmd__echeance">⏳ Articles réservés jusqu'au <b>{echeanceFr(c)}</b>. Sans paiement d'ici là, la commande est annulée automatiquement et les articles remis en vente.</p> : null}
+      {arrivee ? <p class="cmd__echeance">📦 <b>Ta précommande est arrivée</b> : règle-la par carte ou sur place à la permanence pour la retirer.</p> : pre && ["a_payer", "payee"].includes(c.statut) ? <p class="cmd__echeance">🕒 <b>Précommande</b> : tu recevras une notification dès que la commande complète sera disponible au retrait.</p> : null}
+      {pre && c.statut === "a_payer" ? <p class="cmd__echeance">⏳ À régler avant le <b>{echeanceFr(c)}</b>{arrivee ? "" : " pour la confirmer"}, sinon elle est annulée automatiquement.</p> : c.statut === "a_payer" ? <p class="cmd__echeance">⏳ Articles réservés jusqu'au <b>{echeanceFr(c)}</b>. Sans paiement d'ici là, la commande est annulée automatiquement et les articles remis en vente.</p> : null}
       {c.statut === "a_payer" ? (
         <div class="cmd__payer">
           <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="cb" /><button class="bouton bouton--soleil" type="submit">💳 Payer {euros(c.total)} par carte</button></form>
@@ -61,8 +63,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         <div class="cmd__qr">
           <div class="cmd__qr-img" set:html={qr} />
           <div>
-            <h2>{c.statut === "prete" ? "Ta commande est prête" : pre ? "Ton QR code de règlement" : "Ton QR code de retrait"}</h2>
-            {pre && c.statut === "a_payer" ? <p>Montre ce QR code à la permanence et règle {euros(c.total)} sur place : ta précommande est alors confirmée.</p> : <p>Montre ce QR code à la permanence : le responsable le scanne, ce qui valide la remise{c.statut === "a_payer" ? ` après ton règlement de ${euros(c.total)} sur place` : ""}.</p>}
+            <h2>{c.statut === "prete" ? "Ta commande est prête" : pre && !arrivee ? "Ton QR code de règlement" : "Ton QR code de retrait"}</h2>
+            {pre && !arrivee && c.statut === "a_payer" ? <p>Montre ce QR code à la permanence et règle {euros(c.total)} sur place : ta précommande est alors confirmée.</p> : <p>Montre ce QR code à la permanence : le responsable le scanne, ce qui valide la remise{c.statut === "a_payer" ? ` après ton règlement de ${euros(c.total)} sur place` : ""}.</p>}
             <p class="cmd__code">Ou donne le code de retrait : <b class="chrono">{code?.slice(0, 3)} {code?.slice(3)}</b></p>
             <p class="chrono">{c.reference}</p>
           </div>

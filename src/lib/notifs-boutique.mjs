@@ -4,7 +4,7 @@
  * - « Boutique du club » (au choix) : nouvel article, article de retour en stock.
  */
 import { db } from "./db.mjs";
-import { aPrecommande } from "./boutique.mjs"; // crée aussi les tables (base neuve)
+import { aPrecommande, arriveesNonReglees } from "./boutique.mjs"; // crée aussi les tables (base neuve)
 import { envoyer } from "./notifs.mjs";
 // Chargé aussi par le script de nuit (node seul, sans .ts) : infos de permanence recopiées de src/data/club.ts
 const CLUB = { permanence: "lundi et vendredi, 18 h – 20 h (hors vacances scolaires)", permanenceLieu: "local du CAO, 1er étage de la piscine d'Orsay" };
@@ -23,6 +23,7 @@ function contenu(evt, c) {
   if (c.pre && evt === "permanence") return [`🕒 Précommande ${r} : règlement à la permanence`, `Tu régleras ${t} à la permanence (${CLUB.permanence}) avant le ${echeanceFr(c)}. Ta précommande sera alors confirmée.`];
   if (c.pre && evt === "payee") return [`✅ Paiement reçu · précommande ${r} confirmée`, `${t} réglés. Tu recevras une notification dès que ta commande${quoi} sera disponible au retrait.`];
   switch (evt) {
+    case "arrivee": return [`📦 Ta précommande ${r} est arrivée !`, `${c.resume} : disponible au retrait. Il reste ${t} à régler avant le ${echeanceFr(c)}, par carte ou sur place à la permanence (${CLUB.permanence}).`];
     case "a_payer": return [`🛍 Commande ${r} enregistrée`, `${t}${quoi} : articles réservés jusqu'au ${echeanceFr(c)}. À régler par carte, ou au retrait à la permanence avant cette date.`];
     case "permanence": return [`🛍 Commande ${r} : règlement au retrait`, `Noté : tu régleras ${t} à la permanence (${CLUB.permanence}), avant le ${echeanceFr(c)} : sinon la réservation est annulée.`];
     case "payee": return [`✅ Paiement reçu · commande ${r}`, `${t} réglés. Un article${quoi} est en cours de réassort : tu seras prévenu dès que ta commande sera prête.`];
@@ -60,6 +61,13 @@ export async function annoncerArticle(produitId, evt = "nouveau") {
   } catch (e) { console.error("annonce boutique", e); return null; }
 }
 
+/** Stock arrivé pour des précommandes pas encore réglées : leurs clients sont prévenus (une fois). Renvoie le nombre de commandes. */
+export async function annoncerArrivees() {
+  const ids = arriveesNonReglees();
+  for (const id of ids) await notifierCommande(id, "arrivee");
+  return ids.length;
+}
+
 /** Commandes non réglées : rappel à J-2, annulation automatique au bout de 7 jours (articles remis en vente) */
 export async function relancerCommandes() {
   const { annulerCommande, allouer } = await import("./boutique.mjs");
@@ -70,6 +78,7 @@ export async function relancerCommandes() {
     await notifierCommande(id, "expiree");
   }
   if (expirees.length) for (const x of allouer()) await notifierCommande(x, "prete");
+  await annoncerArrivees();
   const rappels = db.prepare(`SELECT id FROM commandes WHERE statut = 'a_payer' AND cree_le < datetime('now', ?)
     AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.cle LIKE 'cmd-' || commandes.id || '-rappel-%')`).all(`-${RESERVATION_JOURS - 2} days`);
   for (const { id } of rappels) await notifierCommande(id, "rappel");
@@ -80,4 +89,6 @@ export async function relancerCommandes() {
 if (!globalThis.__caoCommandesTimer) {
   globalThis.__caoCommandesTimer = setInterval(() => { relancerCommandes().catch((e) => console.error("relance commandes", e)); }, 10 * 60 * 1000);
   globalThis.__caoCommandesTimer.unref?.();
+  // Et peu après un redémarrage
+  setTimeout(() => { relancerCommandes().catch((e) => console.error("relance commandes", e)); }, 30 * 1000).unref?.();
 }

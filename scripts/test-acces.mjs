@@ -119,13 +119,14 @@ try {
   const secret = /name="secret"[^>]*value="([A-Z2-7]{32})"|value="([A-Z2-7]{32})"[^>]*name="secret"/.exec((await nav("/compte/securite")).t)?.slice(1).find(Boolean) ?? "";
   t("secret d'appli proposé", secret.length === 32);
   if (secret) {
-    r = await nav("/compte/securite", { action: "totp-activer", secret, code: totp(secret, -1) }); t("appli activée → session ouverte", !!bocal.cao_session);
+    const dejaServi = totp(secret, -1); // gardé tel quel : recalculé plus tard, il pourrait tomber dans la tranche de 30 s suivante
+    r = await nav("/compte/securite", { action: "totp-activer", secret, code: dejaServi }); t("appli activée → session ouverte", !!bocal.cao_session);
     t("mot de passe et codes hors du journal", !JSON.stringify(d.prepare("SELECT * FROM journal_auth").all()).includes(MDP));
     for (const k of Object.keys(bocal)) delete bocal[k];
     await nav("/compte", { mode: "connexion", email: MAIL, mdp: "faux-mot-de-passe" }); t("mauvais mot de passe refusé et noté", !bocal.cao_etape && val("SELECT COUNT(*) FROM journal_auth WHERE evt='mdp' AND compte_id=? AND ip='10.9.0.1'", neuf) === 1);
     r = await nav("/compte", { mode: "connexion", email: MAIL, mdp: MDP }); t("bon mot de passe → second facteur demandé", r.l === "/compte/verification" && !bocal.cao_session, r.l);
     await nav("/compte/verification", { type: "totp", code: "000000" }); t("mauvais code refusé et noté", !bocal.cao_session && val("SELECT COUNT(*) FROM journal_auth WHERE evt='mfa' AND compte_id=?", neuf) === 1);
-    await nav("/compte/verification", { type: "totp", code: totp(secret, -1) }); t("code déjà utilisé refusé", !bocal.cao_session);
+    await nav("/compte/verification", { type: "totp", code: dejaServi }); t("code déjà utilisé refusé", !bocal.cao_session);
     await nav("/compte/verification", { type: "totp", code: totp(secret, 0) }); t("bon code → session et journal", !!bocal.cao_session && val("SELECT COUNT(*) FROM journal_auth WHERE evt='connexion' AND compte_id=?", neuf) === 2);
   }
   t("adresse IP notée à chaque connexion", val("SELECT COUNT(*) FROM journal_auth WHERE evt='connexion' AND ip='10.9.0.1'") === 2 && val("SELECT COUNT(*) FROM journal_auth WHERE ip IS NULL") === 0);
@@ -253,6 +254,14 @@ try {
   await majStock({ precommande: "1", q_Noir: "10" }); t("stock arrivé : première précommande prête, la suivante attend", statut(rA) === "prete" && statut(rB) === "payee", statut(rA) + " " + statut(rB));
   t("précommande prête : client prévenu", val("SELECT COUNT(*) FROM notifications WHERE compte_id = ? AND titre LIKE '%' || ? || '%prête%'", id.coachA, rA) === 1);
   await majStock({ precommande: "1", q_Noir: "12" }); t("complément arrivé : seconde précommande prête", statut(rB) === "prete", statut(rB));
+  // Précommandes non réglées : prévenues à l'arrivée du stock, dans l'ordre, une seule fois
+  const rC = await cmdPre("coachB", 2), rD = await cmdPre("coachA", 2), prevenu = (r) => val("SELECT COUNT(*) FROM notifications WHERE titre LIKE '%' || ? || ' est arrivée%'", r);
+  t("précommande non réglée : rien avant l'arrivée", !!rC && !!rD && prevenu(rC) === 0);
+  await majStock({ precommande: "1", q_Noir: "14" }); t("stock arrivé : précommande non réglée prévenue, la suivante attend", prevenu(rC) === 1 && prevenu(rD) === 0 && statut(rC) === "a_payer", prevenu(rC) + " " + prevenu(rD));
+  t("page : précommande arrivée, à régler", (await (await appel("coachB", "/boutique/commande/" + rC)).text()).includes("Ta précommande est arrivée"));
+  await majStock({ precommande: "1", q_Noir: "16" }); t("complément : la suivante est prévenue, pas de doublon", prevenu(rC) === 1 && prevenu(rD) === 1, prevenu(rC) + " " + prevenu(rD));
+  await payer("coachB", rC); t("précommande arrivée puis payée : prête", statut(rC) === "prete", statut(rC));
+  d.prepare("UPDATE commandes SET statut = 'annulee' WHERE reference IN (?, ?)").run(rC, rD);
   await majStock({ suivi: "1", q_Noir: "12" }); t("précommande coupée", val("SELECT precommande FROM produits WHERE id = ?", bon) === 0); t("précommande coupée : stock promis, vente refusée", !(await cmdPre("coachA", 1)));
 
   // ——— Une photo par couleur ———

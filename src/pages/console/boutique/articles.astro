@@ -7,7 +7,7 @@ import OngletsBoutique from "../../../components/OngletsBoutique.astro";
 import { db } from "../../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../../lib/auth.mjs";
 import { CATEGORIES, euros, importerBoutiqueComiti, etatStock, fixerStock, supprimerStock, allouer, motVariante, enregistrerImagesProduit, ajouterPhotos, retirerPhoto, photoCouverture, effacerPhotos, photosDe, couleursPhotos, associerPhoto, IMAGE_MAX_MO, PHOTOS_MAX } from "../../../lib/boutique.mjs";
-import { notifierCommande, annoncerArticle } from "../../../lib/notifs-boutique.mjs";
+import { notifierCommande, annoncerArticle, annoncerArrivees } from "../../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect("/compte?retour=/console/boutique/articles");
@@ -35,6 +35,8 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
       for (const x of prets) await notifierCommande(x, "prete");
       message = suivi ? `Stock de « ${p.nom} » enregistré (${n} quantité${n > 1 ? "s" : ""} modifiée${n > 1 ? "s" : ""})${pre ? ", article en précommande" : ""}.` : `« ${p.nom} » : stock non suivi (illimité).`;
       if (prets.length) message += ` ${prets.length} commande(s) passée(s) en prête, clients notifiés.`;
+      const arrivees = await annoncerArrivees();
+      if (arrivees) message += ` ${arrivees} précommande(s) à régler : clients prévenus de l'arrivée.`;
       const dispoApres = etatStock({ ...p, suivi_stock: suivi }).reduce((s, e) => s + e.dispo, 0);
       if (suivi && p.actif && p.suivi_stock && dispoAvant === 0 && dispoApres > 0) { await annoncerArticle(id, "stock"); message += " Retour en stock annoncé."; }
     }
