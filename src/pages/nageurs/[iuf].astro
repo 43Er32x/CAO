@@ -14,7 +14,7 @@ import { prenomDe, nomDeFamille, sansZero, dateFr as dateFrFr, categorie, saison
 import { langueDe, traducteur, localeDe, traduireEpreuve, traduirePhase, traduireNage } from "../../lib/i18n";
 import { entraineursDuNageur } from "../../lib/groupes-saison.mjs";
 import Objectifs from "../../components/Objectifs.astro";
-import { ajouterObjectif, retirerObjectif, peutGerer, verifierObjectifs } from "../../lib/objectifs.mjs";
+import { ajouterObjectif, retirerObjectif, publierObjectif, peutGerer, verifierObjectifs } from "../../lib/objectifs.mjs";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const en = langue === "en";
@@ -38,11 +38,12 @@ let objInfo = Astro.url.searchParams.get("obj") === "ok" ? t("Objectif fixé. À
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
-  if ((action === "obj-ajouter" || action === "obj-retirer") && compte) {
+  if (["obj-ajouter", "obj-retirer", "obj-publier"].includes(action) && compte) {
     try {
       if (tropDEssais(`obj:${compte.id}`, 30)) throw new Error(t("Trop de changements d'affilée, réessaie plus tard.", "Too many changes, try again later."));
       if (action === "obj-ajouter") { ajouterObjectif(compte.id, iuf, String(f.get("epreuve")), f.get("bassin"), f.get("temps")); return Astro.redirect(`/nageurs/${iuf}?obj=ok#objectifs`, 303); }
-      retirerObjectif(compte.id, f.get("id")); return Astro.redirect(`/nageurs/${iuf}#objectifs`, 303);
+      if (action === "obj-publier") publierObjectif(compte.id, f.get("id")); else retirerObjectif(compte.id, f.get("id"));
+      return Astro.redirect(`/nageurs/${iuf}#objectifs`, 303);
     } catch (e) { objErreur = (e as Error).message; }
   }
   if (action === "suivre" && compte) { db.prepare("INSERT OR IGNORE INTO suivis (compte_id, iuf) VALUES (?, ?)").run(compte.id, iuf); message = t("Ajouté à ton espace : tu verras ses progrès dans « Mes nageurs ».", "Added to your account: you'll see their progress in “My swimmers”."); }
@@ -304,7 +305,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 
   <section class="section section--ecume onglet">
     <div class="conteneur">
-      {onglet === "apercu" && gereObjectifs ? <Objectifs iuf={iuf} moi={moi} prenom={prenom} info={objInfo} erreur={objErreur} /> : null}
+      {onglet === "apercu" ? <Objectifs iuf={iuf} gere={gereObjectifs} moi={moi} prenom={prenom} info={objInfo} erreur={objErreur} /> : null}
       {onglet === "apercu" ? (
         <div class="fiche">
           <div>

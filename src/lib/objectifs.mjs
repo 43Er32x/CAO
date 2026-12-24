@@ -10,6 +10,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS objectifs (
   cible INTEGER NOT NULL, depart INTEGER, cree_le TEXT NOT NULL DEFAULT (datetime('now')),
   atteint_le TEXT, atteint_temps TEXT, atteint_lieu TEXT
 )`);
+// Objectifs publics sur la fiche. Ceux fixés avant ce changement l'ont été avec la promesse « visible seulement par le nageur et ses parents » : ils restent privés (0) tant que la famille ne les publie pas.
+if (!db.prepare("PRAGMA table_info(objectifs)").all().some((c) => c.name === "public")) db.exec("ALTER TABLE objectifs ADD COLUMN public INTEGER NOT NULL DEFAULT 0");
 db.exec("CREATE INDEX IF NOT EXISTS objectifs_iuf ON objectifs (iuf)");
 
 export const MAX_OBJECTIFS = 1;
@@ -59,12 +61,19 @@ export function ajouterObjectif(compteId, iuf, epreuve, bassin, tempsTxt) {
   if (db.prepare("SELECT 1 FROM objectifs WHERE iuf = ? AND epreuve = ? AND bassin = ? AND atteint_le IS NULL").get(iuf, epreuve, bs)) throw new Error("Il y a déjà un objectif en cours sur cette épreuve : retire-le d'abord.");
   const b = meilleur(iuf, epreuve, bs);
   if (b && b.centiemes <= cible) throw new Error(`Déjà fait : le record perso est ${b.temps}. Vise plus vite !`);
-  return db.prepare("INSERT INTO objectifs (iuf, compte_id, epreuve, bassin, cible, depart) VALUES (?, ?, ?, ?, ?, ?)").run(iuf, compteId, epreuve, bs, cible, b?.centiemes ?? null).lastInsertRowid;
+  return db.prepare("INSERT INTO objectifs (iuf, compte_id, epreuve, bassin, cible, depart, public) VALUES (?, ?, ?, ?, ?, ?, 1)").run(iuf, compteId, epreuve, bs, cible, b?.centiemes ?? null).lastInsertRowid;
 }
 export function retirerObjectif(compteId, id) {
   const o = db.prepare("SELECT iuf FROM objectifs WHERE id = ?").get(Number(id));
   if (!o || !peutGerer(compteId, o.iuf)) throw new Error("Objectif introuvable.");
   db.prepare("DELETE FROM objectifs WHERE id = ?").run(Number(id));
+}
+
+/** Rendre visible par tous un objectif fixé quand ils étaient privés */
+export function publierObjectif(compteId, id) {
+  const o = db.prepare("SELECT iuf FROM objectifs WHERE id = ?").get(Number(id));
+  if (!o || !peutGerer(compteId, o.iuf)) throw new Error("Objectif introuvable.");
+  db.prepare("UPDATE objectifs SET public = 1 WHERE id = ?").run(Number(id));
 }
 
 /** Après la synchro FFN : objectifs atteints → marqués et notifiés (nageur + parents) */

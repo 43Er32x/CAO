@@ -85,6 +85,19 @@ try {
   for (const [q, attendu] of [[null, 404], ["famB", 404], ["famA", 200], ["admin", 200], ["adminSans", 404]]) { const s = await code(q, "/nageurs/990001"); t("fiche masquée, " + (q ?? "visiteur") + " : " + attendu, s === attendu, s); }
   await code("famB", "/nageurs/990001", { corps: { action: "reafficher" } }); t("famille B ne réaffiche pas la fiche de A", val("SELECT masque FROM nageurs WHERE iuf='990001'") === 1);
 
+  // ——— Objectifs : publics sur la fiche, sauf ceux fixés quand ils étaient privés ; gestion et convocations réservées à la famille ———
+  d.exec("UPDATE nageurs SET masque = 0 WHERE iuf = '990001'");
+  const objA = ins("objectifs", { iuf: "990001", compte_id: id.famA, epreuve: "50 NL", bassin: 25, cible: 3111, depart: 3500 }), fiche = async (q) => (await (await appel(q, "/nageurs/990001")).text());
+  for (const q of [null, "famB"]) t("objectif resté privé caché à " + (q ?? "visiteur"), !(await fiche(q)).includes("31.11"));
+  t("objectif privé vu par la famille", (await fiche("famA")).includes("obj-publier"));
+  await code("famB", "/nageurs/990001", { corps: { action: "obj-publier", id: objA } }); t("famille B ne publie pas l'objectif de A", val("SELECT public FROM objectifs WHERE id = ?", objA) === 0);
+  await code("famA", "/nageurs/990001", { corps: { action: "obj-publier", id: objA } });
+  for (const q of [null, "famB"]) { const x = await fiche(q); t("objectif public vu par " + (q ?? "visiteur"), x.includes("31.11")); t("ni gestion ni convocation pour " + (q ?? "visiteur"), !/obj-(ajouter|retirer|publier)/.test(x) && !x.includes("Meeting test")); }
+  await code("famB", "/nageurs/990001", { corps: { action: "obj-retirer", id: objA } }); t("famille B ne retire pas l'objectif de A", val("SELECT COUNT(*) FROM objectifs WHERE id = ?", objA) === 1);
+  await code("famA", "/nageurs/990001", { corps: { action: "obj-retirer", id: objA } }); await code("famA", "/nageurs/990001", { corps: { action: "obj-ajouter", epreuve: "50 NL", bassin: 25, temps: "30.22" } });
+  t("nouvel objectif public d'office", (await fiche(null)).includes("30.22"));
+  d.exec("UPDATE nageurs SET masque = 1 WHERE iuf = '990001'"); t("fiche masquée : objectif caché aussi", (await code(null, "/nageurs/990001")) === 404);
+
   // ——— Prix et origine ———
   await code("famB", "/boutique/commander", { corps: { panier: JSON.stringify([{ id: prod, quantite: 1, prix: 1 }]), total: 1 } }); t("prix du panier ignoré", val("SELECT total FROM commandes WHERE compte_id=?", id.famB) === 1200, val("SELECT total FROM commandes WHERE compte_id=?", id.famB));
   const mB = ins("membres", { compte_id: id.famB, prenom: "Bilal", nom: "AUTREB", naissance: "2014", sexe: "M" });

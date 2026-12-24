@@ -1,27 +1,28 @@
 ---
-/** Fiche nageur (comptes liés seulement) : objectifs personnels avec jauge, et prochaines compétitions où il est convoqué. */
+/** Fiche nageur : objectifs avec jauge, visibles par tous. Réservés aux comptes liés (gere) : fixer, retirer, convocations, objectifs restés privés. */
 import { objectifsDe, EPREUVES, ecrireTemps, ecart, MAX_OBJECTIFS } from "../lib/objectifs.mjs";
 import { db } from "../lib/db.mjs";
 import { langueDe, traducteur, traduireEpreuve } from "../lib/i18n";
-interface Props { iuf: string; moi: boolean; prenom: string; info?: string; erreur?: string }
-const { iuf, moi, prenom, info = "", erreur = "" } = Astro.props;
+interface Props { iuf: string; gere: boolean; moi: boolean; prenom: string; info?: string; erreur?: string }
+const { iuf, gere, moi, prenom, info = "", erreur = "" } = Astro.props;
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const tE = (e: string) => traduireEpreuve(langue, e);
-const objs = objectifsDe(iuf) as any[];
+const objs = (objectifsDe(iuf) as any[]).filter((o) => gere || o.public);
 const enCours = objs.filter((o) => !o.atteint_le), atteints = objs.filter((o) => o.atteint_le);
 const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
-const prochaines = db.prepare(`SELECT v.statut, v.epreuves, c.id, c.titre, c.lieu, c.debut, c.annulee FROM convocations v JOIN compets_club c ON c.id = v.compet_id
+const prochaines = !gere ? [] : db.prepare(`SELECT v.statut, v.epreuves, c.id, c.titre, c.lieu, c.debut, c.annulee FROM convocations v JOIN compets_club c ON c.id = v.compet_id
   WHERE v.iuf = ? AND v.envoyee_le IS NOT NULL AND c.fin >= ? ORDER BY c.debut LIMIT 3`).all(iuf, aujourdhui) as any[];
 const jour = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(langue === "en" ? "en-GB" : "fr-FR", { weekday: "short", day: "numeric", month: "short" });
 const LIB: Record<string, string> = { oui: t("✅ présent", "✅ attending"), non: t("❌ absent", "❌ not attending"), attente: t("⏳ à confirmer", "⏳ to confirm") };
+const visible = gere || objs.length > 0;
 const qui = moi ? t("Mon", "My") : t("Son", "Their");
 const plein = enCours.length >= MAX_OBJECTIFS;
 ---
-<section class="obj" id="objectifs">
+{visible ? <section class="obj" id="objectifs">
   <div class="obj__tete">
     <h2>🎯 {qui} {t("objectif", "goal")}</h2>
-    <p>{moi ? t("Fixe-toi un temps à battre (un seul à la fois, pour rester concentré) : la jauge avance à chaque compétition, et tu es prévenu dès que c'est fait.", "Set yourself a time to beat: the gauge moves with every competition, and you get notified when you've done it.") : t(`Fixe un temps à battre pour ${prenom} (un seul à la fois) : la jauge avance à chaque compétition, notification dès que c'est fait.`, `Set a target time for ${prenom}: the gauge moves with every competition, with a notification when it's done.`)} <small>{t("(visible seulement par le nageur et ses parents)", "(only visible to the swimmer and their parents)")}</small></p>
+    {gere ? <p>{moi ? t("Fixe-toi un temps à battre (un seul à la fois, pour rester concentré) : la jauge avance à chaque compétition, et tu es prévenu dès que c'est fait.", "Set yourself a time to beat: the gauge moves with every competition, and you get notified when you've done it.") : t(`Fixe un temps à battre pour ${prenom} (un seul à la fois) : la jauge avance à chaque compétition, notification dès que c'est fait.`, `Set a target time for ${prenom}: the gauge moves with every competition, with a notification when it's done.`)} <small>{t("(visible par tous sur la fiche)", "(visible to everyone on the profile)")}</small></p> : <p>{t(`Le temps que ${prenom} veut battre : la jauge avance à chaque compétition.`, `The time ${prenom} wants to beat: the gauge moves with every competition.`)}</p>}
   </div>
   {info ? <p class="obj__ok" role="status">{info}</p> : null}
   {erreur ? <p class="obj__ko" role="alert">{erreur}</p> : null}
@@ -37,10 +38,11 @@ const plein = enCours.length >= MAX_OBJECTIFS;
         <p class="obj__cible">{t("Objectif", "Goal")} <b class="chrono">{ecrireTemps(o.cible)}</b></p>
         <div class="jauge" role="progressbar" aria-valuenow={o.pct} aria-valuemin="0" aria-valuemax="100" style={"--p:" + o.pct + "%"}><span></span></div>
         <p class="obj__etat">{o.actuel == null ? t("Pas encore nagée en compétition", "Not raced yet") : <>{t("Record perso", "PB")} <b class="chrono">{ecrireTemps(o.actuel)}</b> · {t("encore", "still")} <b class="manque">−{ecart(o.reste)}</b></>}</p>
-        <form method="post" data-confirmer={t("Retirer cet objectif ?", "Remove this goal?")}><input type="hidden" name="action" value="obj-retirer" /><input type="hidden" name="id" value={o.id} /><button class="obj__x" type="submit" aria-label={t("Retirer", "Remove")}>✕</button></form>
+        {gere && !o.public ? <form method="post" class="obj__prive"><input type="hidden" name="action" value="obj-publier" /><input type="hidden" name="id" value={o.id} /><small>🔒 {t("Visible seulement par le nageur et ses parents.", "Only visible to the swimmer and their parents.")}</small><button class="bouton bouton--contour" type="submit">{t("Rendre visible par tous", "Make visible to everyone")}</button></form> : null}
+        {gere ? <form method="post" data-confirmer={t("Retirer cet objectif ?", "Remove this goal?")}><input type="hidden" name="action" value="obj-retirer" /><input type="hidden" name="id" value={o.id} /><button class="obj__x" type="submit" aria-label={t("Retirer", "Remove")}>✕</button></form> : null}
       </article>
     ))}
-    {plein ? null : <form method="post" class="obj__carte obj__nouveau">
+    {plein || !gere ? null : <form method="post" class="obj__carte obj__nouveau">
       <input type="hidden" name="action" value="obj-ajouter" />
       <header><b>＋ {t("Fixer mon objectif", "Set a goal")}</b></header>
       <div class="obj__ch">
@@ -51,13 +53,13 @@ const plein = enCours.length >= MAX_OBJECTIFS;
       <button class="bouton bouton--soleil" type="submit">{t("Fixer l'objectif", "Set goal")}</button>
     </form>}
   </div>
-  {plein ? <p class="obj__un">{t("Un seul objectif à la fois : bats-le (ou retire-le avec ✕) pour en fixer un nouveau.", "One goal at a time: beat it (or remove it with ✕) to set a new one.")}</p> : null}
+  {plein && gere ? <p class="obj__un">{t("Un seul objectif à la fois : bats-le (ou retire-le avec ✕) pour en fixer un nouveau.", "One goal at a time: beat it (or remove it with ✕) to set a new one.")}</p> : null}
   {atteints.length ? (
     <details class="obj__faits"><summary>🏆 {t("Objectifs atteints", "Goals achieved")} ({atteints.length})</summary>
       <ul>{atteints.map((o) => <li><b>{tE(o.epreuve)}</b> ({o.bassin} m) · {t("visé", "target")} {ecrireTemps(o.cible)} → <b class="chrono">{o.atteint_temps}</b>{o.atteint_lieu ? " · " + o.atteint_lieu : ""}{o.atteint_le ? " · " + new Date(o.atteint_le.slice(0, 10) + "T12:00:00").toLocaleDateString("fr-FR") : ""}</li>)}</ul>
     </details>
   ) : null}
-</section>
+</section> : null}
 <style>
   .obj__un { margin: .6rem 0 0; font-size: .85rem; color: var(--doux, #9fb0c8); }
   .obj { margin: 0 0 2.2rem; padding: 1.3rem 1.4rem 1.4rem; background: var(--surface); border: 1px solid var(--trait); border-top: 4px solid var(--soleil); }
@@ -77,6 +79,7 @@ const plein = enCours.length >= MAX_OBJECTIFS;
   .jauge span { display: block; height: 100%; width: var(--p); min-width: .55rem; background: linear-gradient(90deg, var(--ocean, #00e0ff), var(--soleil)); border-radius: 99px; transition: width .8s; }
   .obj__etat { margin: 0; font-size: .82rem; color: var(--doux); } .obj__etat b { color: var(--texte); } .manque { color: var(--soleil) !important; }
   .obj__x { position: absolute; top: .45rem; right: .5rem; background: none; border: 0; color: var(--doux); cursor: pointer; font-size: .85rem; }
+  .obj__prive { display: grid; gap: .4rem; justify-items: start; } .obj__prive small { color: var(--doux); }
   .obj__nouveau { border-style: dashed; }
   .obj__ch { display: flex; gap: .4rem; } .obj__ch select:first-child { flex: 1; }
   .obj__nouveau select, .obj__nouveau input { font: inherit; font-size: .9rem; padding: .5rem .6rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); min-width: 0; }
