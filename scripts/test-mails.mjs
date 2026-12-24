@@ -17,6 +17,12 @@ t("thème inconnu ignoré", !M.preferencesMail(a).themes.includes("inconnu"));
 await N.envoyer({ cle: "x1", theme: "club", titre: "Gala <b>d'hiver</b>", texte: "Viens <script>", lien: "/actualites/club/1" }); await M.viderFile(); let l = lus();
 t("envoi direct aux seuls inscrits vérifiés", l.map((x) => x.a).sort().join() === "a@ex.fr,b@ex.fr");
 t("contenu échappé dans le HTML", l[0].corps.includes("Viens &lt;script&gt;") && !/<h1[^>]*>[^<]*<b>/.test(l[0].corps));
+await import("../src/lib/boutique.mjs"); const { annoncerArticle } = await import("../src/lib/notifs-boutique.mjs"), ph = "0123456789abcdef01234567";
+const art = (nom, photos) => Number(db.prepare("INSERT INTO produits (nom, categorie, prix, actif, photos) VALUES (?, 'Club', 1000, 1, ?)").run(nom, photos).lastInsertRowid), avec = art("Bonnet", JSON.stringify([`/boutique/image/${ph}.webp`])), sans = art("Sac", null);
+M.reglerMails(b, ["boutique"], "direct"); await annoncerArticle(avec); await annoncerArticle(sans); await M.viderFile(); { const v = lus();
+t("nouvel article : photo de couverture en JPEG, rien si pas de photo", v.length === 2 && v[0].corps.includes(`https://cao.getyourunicorn.com/boutique/image/${ph}.jpg`) && !v[1].corps.includes("/boutique/image/")); }
+{ const n = M.newsletter({ id: b, mail_themes: "boutique" }, "2020-01-01"); t("newsletter : vignette de l'article", n.html.split(`${ph}.jpg`).length === 2); }
+M.reglerMails(b, ["resultats", "suivis", "club", "messages"], "direct");
 t("désabonnement en un clic dans l'en-tête", /List-Unsubscribe: <https:\/\/[^>]+t=club/.test(l[0].tete) && l[0].tete.includes("One-Click"));
 await N.envoyer({ theme: "suivis", titre: "Record de Zoé", iuf: "1", abonnes: [] }); await M.viderFile();
 t("nageur suivi : seulement ses suiveurs", lus().map((x) => x.a).join() === "a@ex.fr");

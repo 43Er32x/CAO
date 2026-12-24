@@ -67,6 +67,13 @@ const SUIVEURS = "SELECT compte_id, iuf FROM suivis UNION SELECT compte_id, iuf 
 /** Nageurs suivis par un compte qui a demandé leurs nouvelles par e-mail (même sans aucun appareil abonné) */
 export const nageursSuivisParMail = () => db.prepare(`SELECT DISTINCT x.iuf FROM (${SUIVEURS}) x JOIN comptes c ON c.id = x.compte_id WHERE c.email_verifie = 1 AND (',' || COALESCE(c.mail_themes, '') || ',') LIKE '%,suivis,%'`).all().map((r) => r.iuf);
 
+/** Photo de couverture de l'article annoncé (lien /boutique#p-12), en JPEG ; null s'il n'en a pas */
+function photoArticle(lien) {
+  const id = /^\/boutique#p-(\d+)$/.exec(lien ?? "")?.[1];
+  if (!id) return null;
+  try { const u = JSON.parse(db.prepare("SELECT photos FROM produits WHERE id = ?").get(Number(id))?.photos || "[]").find((v) => /^\/boutique\/image\/[0-9a-f]{24}\.webp$/.test(v)); return u ? u.replace(/\.webp$/, ".jpg") : null; } catch { return null; }
+}
+
 /** Appelé pour chaque notification du site : prépare les e-mails de ceux qui les ont demandés. Ne lève jamais. */
 export function planifierMails({ cle, id, theme, titre, texte, lien, iuf, compte_id }) {
   try {
@@ -82,10 +89,11 @@ export function planifierMails({ cle, id, theme, titre, texte, lien, iuf, compte
       if (theme !== "securite" && !themesDe(c).includes(theme)) continue;
       if (newsletter && c.mail_rythme !== "direct") continue; // viendra dans le résumé du lundi
       const desabo = theme === "securite" ? null : lienDesabo(c.id, theme), res = theme === "resultats" && /^\/actualites\/resultats\/(\d+)$/.exec(lien ?? "");
+      const photo = theme === "boutique" ? photoArticle(lien) : null;
       const m = gabarit({ surtitre: SURTITRES[theme], titre,
         // Contenu d'un message privé : jamais recopié dans l'e-mail, il se lit sur le site
         paragraphes: theme === "messages" ? ["Un nouveau message t'attend dans ton espace. Son contenu n'est pas affiché ici, pour rester privé."] : texte ? [texte] : [],
-        image: res ? { src: `/actualites/resultats/${res[1]}/visuel.png?v=5&mail=1`, alt: titre, lien } : null,
+        image: res ? { src: `/actualites/resultats/${res[1]}/visuel.png?v=5&mail=1`, alt: titre, lien } : photo ? { src: photo, alt: titre, lien } : null,
         bouton: { texte: lien?.startsWith("/console") ? "Ouvrir la console" : lien === "/calendrier" ? "Voir le calendrier" : BOUTONS[theme], lien: lien || "/notifications" }, desabo, reglages: true,
         pourquoi: theme === "securite" ? "E-mail de sécurité : il est toujours envoyé, pour protéger ton compte." : `Tu reçois cet e-mail car « ${SURTITRES[theme]} » est activé dans tes réglages.` });
       n += deposer(`n${id}-${c.id}`, c.id, theme, theme === "messages" ? titre.slice(0, 120) : titre, m);
@@ -118,7 +126,7 @@ export function newsletter(compte, depuis) {
       ${t === "suivis" ? `AND iuf IN (SELECT iuf FROM (${SUIVEURS}) WHERE compte_id = ?)` : ""} ORDER BY id DESC LIMIT 12`).all(t, depuis, ...(t === "suivis" ? [compte.id] : []));
     // Une même actu annoncée deux fois n'est reprise qu'une fois (la plus récente)
     if (["resultats", "club"].includes(t)) { const vus = new Set(); for (let i = 0; i < l.length; i++) if (vus.has(l[i].lien)) l.splice(i--, 1); else vus.add(l[i].lien); }
-    if (l.length) { total += l.length; sections.push({ titre: MAIL_NEWSLETTER[t], articles: l.map((n) => ({ titre: n.titre, texte: court(n.texte), lien: n.lien || "/actualites", quand: jourFr(n.envoyee_le) })) }); }
+    if (l.length) { total += l.length; sections.push({ titre: MAIL_NEWSLETTER[t], articles: l.map((n) => ({ titre: n.titre, texte: court(n.texte), image: t === "boutique" ? photoArticle(n.lien) : null, lien: n.lien || "/actualites", quand: jourFr(n.envoyee_le) })) }); }
   }
   if (!total) return null;
   return { sujet: `🏊 La semaine du CAO : ${total} nouveauté${total > 1 ? "s" : ""}`, ...gabarit({ surtitre: "Newsletter", titre: "La semaine du CAO", sections,

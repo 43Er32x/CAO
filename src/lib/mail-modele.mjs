@@ -12,13 +12,13 @@ const sansEmoji = (s) => String(s ?? "").replace(/^[^\p{L}\p{N}«"(]+/u, "") || 
 const br = (s) => x(s).replace(/ (?=[:;?!»](?:\s|$))/g, "&nbsp;").replace(/\n/g, "<br>");
 
 /**
- * surtitre, titre, paragraphes: [texte], code, image: { src, alt, lien }, sections: [{ titre, articles: [{ titre, texte, lien, quand }] }],
+ * surtitre, titre, paragraphes: [texte], code, image: { src, alt, lien }, sections: [{ titre, articles: [{ titre, texte, lien, quand, image }] }],
  * bouton: { texte, lien }, note, pourquoi (raison de l'envoi), desabo (adresse signée), reglages (lien vers les réglages)
  */
 export function gabarit({ surtitre = "CAO Natation", titre, paragraphes = [], code, image, sections = [], bouton, note, pourquoi = "Tu reçois cet e-mail car tu as un compte CAO Natation.", desabo, reglages = false }) {
   const ligne = (html, haut = 0, bas = 18) => `<tr><td class="m" style="padding:${haut}px 32px ${bas}px">${html}</td></tr>`;
   const p = (t, c = TEXTE, taille = 16) => `<p style="margin:0;font-family:${CORPS};font-size:${taille}px;line-height:1.6;color:${c}">${t}</p>`;
-  const article = (a) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px"><tr><td style="background:${SURFACE2};border-left:4px solid ${CYAN};padding:14px 16px">
+  const article = (a) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px"><tr>${a.image ? `<td width="110" valign="top" style="background:${SURFACE2};border-left:4px solid ${CYAN};padding:14px 0 14px 14px"><a href="${x(absolu(a.lien))}"><img src="${x(absolu(a.image))}" width="96" alt="" style="display:block;width:96px;height:auto;border:0"></a></td>` : ""}<td valign="top" style="background:${SURFACE2};${a.image ? "" : `border-left:4px solid ${CYAN};`}padding:14px 16px">
 <a href="${x(absolu(a.lien))}" style="font-family:${CORPS};font-size:16px;font-weight:700;line-height:1.35;color:#ffffff;text-decoration:none">${x(a.titre)}</a>
 ${a.texte ? `<div style="font-family:${CORPS};font-size:14px;line-height:1.5;color:${DOUX};padding-top:5px">${br(a.texte)}</div>` : ""}
 <div style="font-family:${CHRONO};font-size:12px;color:${DOUX};padding-top:8px">${a.quand ? x(a.quand) + " &middot; " : ""}<a href="${x(absolu(a.lien))}" style="color:${CYAN};text-decoration:none">Voir &rarr;</a></div>
