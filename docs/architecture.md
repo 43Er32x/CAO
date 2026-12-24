@@ -27,6 +27,8 @@ Sorties du site : SMTP OVH (e-mails) · services de notification des navigateurs
                   Google (connexion) · FFN, liveffn, ffnatation · Comiti (à la demande)
 ```
 
+Le détail du réseau est dans [Réseau, DNS et Cloudflare](reseau.md), celui de l'envoi dans [E-mails](emails-technique.md).
+
 Tout tourne sur un seul serveur Ubuntu 24.04. L'application n'écoute que sur l'adresse locale : elle n'est joignable que par nginx et le tunnel.
 
 ## Briques

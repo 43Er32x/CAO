@@ -57,4 +57,4 @@ La boîte d'envoi est chez OVH, avec SPF, DKIM et DMARC. L'expéditeur doit rest
 cd /home/ubuntu/cao && sudo /opt/node-24/bin/node scripts/configurer-mail.mjs
 ```
 
-Le script envoie un essai et n'enregistre les réglages que s'il réussit.
+Le script envoie un essai et n'enregistre les réglages que s'il réussit. Relais, SPF, DKIM, DMARC et dépannage : [E-mails, partie technique](emails-technique.md).

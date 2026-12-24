@@ -25,6 +25,8 @@ Adresse du site : https://cao.getyourunicorn.com. C'est une proposition de refon
 | Gérer articles, stock et retraits | [Boutique](boutique.md) |
 | Savoir qui reçoit quoi | [Notifications et e-mails](notifications.md) |
 | Vérifier les protections en place | [Sécurité](securite.md) |
+| Comprendre le DNS, le tunnel et Cloudflare | [Réseau, DNS et Cloudflare](reseau.md) |
+| Comprendre l'envoi des e-mails (SMTP, SPF, DKIM, DMARC) | [E-mails : SMTP, SPF, DKIM, DMARC](emails-technique.md) |
 | Répondre à une question RGPD | [Vie privée](vie-privee.md) |
 | Déployer, sauvegarder, dépanner | [Exploitation](exploitation.md) |
 | Brancher une IA | [Assistant IA](assistant-ia.md) |

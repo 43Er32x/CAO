@@ -115,7 +115,7 @@ const pkg = JSON.parse(lire("package.json"));
 const code = (s) => "`" + s + "`";
 
 const sortie = [
-  "---\nordre: 16\ntitre: \"Référence technique\"\nresume: \"Liste générée depuis le code : fichiers, pages, tables, variables, outils MCP.\"\n---\n\n# Référence technique",
+  "---\nordre: 18\ntitre: \"Référence technique\"\nresume: \"Liste générée depuis le code : fichiers, pages, tables, variables, outils MCP.\"\n---\n\n# Référence technique",
   "Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. Pour changer une description, modifier le commentaire en tête du fichier concerné, ou les listes du script.",
   "## Pages et routes", table(["Adresse", "Fichier", "Rôle"], fichiers("src/pages").map((f) => [code(adresse(f)), code(f), cellule(description(f))])),
   "Les pages publiques existent aussi en anglais sous `/en`.",

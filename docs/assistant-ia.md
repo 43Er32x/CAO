@@ -1,5 +1,5 @@
 ---
-ordre: 14
+ordre: 16
 titre: "Assistant IA"
 resume: "Connecter une IA à la documentation et aux données du club, en lecture seule."
 ---
