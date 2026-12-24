@@ -18,9 +18,10 @@ const sortie = new Writable({ write(m, _e, fin) { if (!muet) process.stdout.writ
 const rl = createInterface({ input: process.stdin, output: sortie, terminal: !!process.stdin.isTTY });
 const lignes = process.stdin.isTTY ? null : rl[Symbol.asyncIterator]();
 const demander = async (q, defaut = "", cache = false) => {
-  process.stdout.write(q + (defaut ? ` [${defaut}]` : "") + " : ");
+  const texte = q + (defaut ? ` [${defaut}]` : "") + " : ";
+  if (cache || lignes) process.stdout.write(texte);
   muet = cache;
-  const r = lignes ? (await lignes.next()).value ?? "" : await rl.question("");
+  const r = lignes ? (await lignes.next()).value ?? "" : await rl.question(cache ? "" : texte);
   muet = false; if (cache) process.stdout.write("\n");
   return (cache ? r : r.trim()) || defaut;
 };
