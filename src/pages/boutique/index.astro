@@ -86,10 +86,10 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
                 <span class="produit__cat">{nomCategorie(p.categorie)}</span>
                 <h2>{p.nom}</h2>
                 {p.description ? <p>{p.description}</p> : null}
-                {p.enCouleurs ? <div class="teintes" role="group" aria-label={t(`Couleurs de ${p.nom}`, `Colours for ${p.nom}`)}>{p.options.map((o: any) => <button type="button" data-teinte={o.v} data-fond={o.c.fond} data-encre={o.c.encre} style={`--t:${o.c.fond}`} disabled={o.off} aria-pressed="false" aria-label={o.label} title={o.label}></button>)}</div> : null}
+                {p.enCouleurs ? <div class="teintes" role="group" aria-label={t(`Couleurs de ${p.nom}`, `Colours for ${p.nom}`)}>{p.options.map((o: any) => <button type="button" data-teinte={o.v} data-fond={o.c.fond} data-encre={o.c.encre} style={`--t:${o.c.fond}`} disabled={o.off} aria-pressed="false" aria-label={o.label} title={o.label}></button>)}<span class="teintes__nom" data-teinte-nom aria-live="polite">{t("Choisis une couleur", "Pick a colour")}</span></div> : null}
                 <div class="produit__achat">
                   <b class="chrono">{prix(p.prix)}</b>
-                  {tailles ? <select aria-label={p.enCouleurs ? t(`Couleur pour ${p.nom}`, `Colour for ${p.nom}`) : t(`Taille pour ${p.nom}`, `Size for ${p.nom}`)} data-taille><option value="">{p.enCouleurs ? t("Couleur", "Colour") : t("Taille", "Size")}</option>{p.options.map((o: any) => <option value={o.v} disabled={o.off}>{o.label}</option>)}</select> : null}
+                  {tailles ? <select hidden={p.enCouleurs} aria-label={p.enCouleurs ? t(`Couleur pour ${p.nom}`, `Colour for ${p.nom}`) : t(`Taille pour ${p.nom}`, `Size for ${p.nom}`)} data-taille><option value="">{p.enCouleurs ? t("Couleur", "Colour") : t("Taille", "Size")}</option>{p.options.map((o: any) => <option value={o.v} disabled={o.off}>{o.label}</option>)}</select> : null}
                   <button type="button" class="bouton bouton--soleil" data-ajouter disabled={epuise}>{epuise ? t("Épuisé", "Sold out") : t("Ajouter", "Add")}</button>
                 </div>
                 {p.stockTexte ? <small class={p.peu ? "produit__stock produit__stock--bas" : "produit__stock"}>{p.stockTexte}</small> : null}
@@ -170,16 +170,17 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
     });
   }
   document.querySelectorAll<HTMLElement>(".produit").forEach((p) => {
-    // Couleurs : les pastilles et la liste restent d'accord, et le dessin prend la couleur choisie
+    // Couleurs : les pastilles remplissent la liste (masquée), et le dessin prend la couleur choisie
     const teintes = [...p.querySelectorAll<HTMLButtonElement>("[data-teinte]")], choix = p.querySelector<HTMLSelectElement>("[data-taille]");
     if (teintes.length && choix) {
-      const peindre = () => { const b = teintes.find((x) => x.dataset.teinte === choix.value); teintes.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); if (b) { choix.classList.remove("manque"); p.style.setProperty("--teinte", b.dataset.fond!); p.style.setProperty("--encre", b.dataset.encre!); } else { p.style.removeProperty("--teinte"); p.style.removeProperty("--encre"); } };
+      const nom = p.querySelector<HTMLElement>("[data-teinte-nom]")!, invite = nom.textContent;
+      const peindre = () => { const b = teintes.find((x) => x.dataset.teinte === choix.value); teintes.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); nom.textContent = b ? b.title : invite; if (b) { nom.classList.remove("manque"); p.style.setProperty("--teinte", b.dataset.fond!); p.style.setProperty("--encre", b.dataset.encre!); } else { p.style.removeProperty("--teinte"); p.style.removeProperty("--encre"); } };
       teintes.forEach((b) => b.addEventListener("click", () => { choix.value = b.dataset.teinte!; peindre(); }));
-      choix.addEventListener("change", peindre); peindre();
+      peindre();
     }
     p.querySelector<HTMLButtonElement>("[data-ajouter]")?.addEventListener("click", (e) => {
       const sel = p.querySelector<HTMLSelectElement>("[data-taille]");
-      if (sel && !sel.value) { sel.focus(); sel.classList.add("manque"); return; }
+      if (sel && !sel.value) { const nom = p.querySelector("[data-teinte-nom]"); if (nom) nom.classList.add("manque"); else { sel.focus(); sel.classList.add("manque"); } return; }
       sel?.classList.remove("manque");
       const l = lire(), id = Number(p.dataset.id), taille = sel?.value ?? "";
       const ex = l.find((x) => x.id === id && x.taille === taille);
@@ -231,6 +232,9 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
   .produit__cat { font-family: var(--chrono); font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; color: var(--lagon); }
   .produit h2 { font-size: 1.6rem; margin: 0; }
   .produit p { color: var(--doux); font-size: .9rem; margin: 0; }
+  .produit__achat select[hidden] { display: none; }
+  .teintes__nom { flex-basis: 100%; font-size: .88rem; font-weight: 600; color: var(--texte); }
+  .teintes__nom.manque { color: var(--corail); }
   .teintes { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
   .teintes button { width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--t); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--doux); padding: 0; cursor: pointer; }
   .teintes button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--soleil); }
