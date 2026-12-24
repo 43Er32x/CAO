@@ -42,19 +42,20 @@ function cadre(format, { accent, surtitre, contenu, droite }) {
   <rect width="${W}" height="${H}" fill="${NOIR}"/>${couloirs(W, H)}
   <polygon points="${W * 0.62},0 ${W * 0.64},0 ${W * 0.38},${H} ${W * 0.36},${H}" fill="${accent}" opacity=".08"/>
   <rect width="${W}" height="16" fill="${JAUNE}"/>
+  <defs><filter id="noir" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="1.12" intercept="-.12"/><feFuncG type="linear" slope="1.12" intercept="-.12"/><feFuncB type="linear" slope="1.12" intercept="-.12"/></feComponentTransfer></filter></defs>
   <g transform="translate(0 ${marge})">
   <text x="${M}" y="104" font-family="${F}" font-weight="700" font-size="31" letter-spacing="6" fill="${CYAN}">▶ ${x(surtitre)}</text>
   ${contenu}
-  <rect x="0" y="${h - 124}" width="${W}" height="${124 + marge}" fill="#000"/>
-  ${logo ? `<image x="${M}" y="${h - 104}" width="84" height="84" href="${logo}" xlink:href="${logo}"/>` : ""}
-  <text x="${M + 106}" y="${h - 56}" font-family="${F}" font-weight="900" font-style="italic" font-size="50" fill="#fff">CAO NATATION</text>
-  <text x="${M + 106}" y="${h - 23}" font-family="${F}" font-weight="600" font-size="25" fill="${GRIS}">CA Orsay · Structure FFN 514</text>
-  <text x="${W - M}" y="${h - 50}" text-anchor="end" font-family="${F}" font-weight="700" font-size="27" fill="${JAUNE}">${droite}</text>
+  <rect x="0" y="${h - 152}" width="${W}" height="${152 + marge}" fill="#000"/>
+  ${logo ? `<image x="${M - 8}" y="${h - 142}" width="132" height="132" filter="url(#noir)" href="${logo}" xlink:href="${logo}"/>` : ""}
+  <text x="${M + 142}" y="${h - 74}" font-family="${F}" font-weight="900" font-style="italic" font-size="50" fill="#fff">CAO NATATION</text>
+  <text x="${M + 142}" y="${h - 34}" font-family="${F}" font-weight="700" font-size="32" letter-spacing="1" fill="${CYAN}">cao-natation.com</text>
+  <text x="${W - M}" y="${h - 66}" text-anchor="end" font-family="${F}" font-weight="700" font-size="27" fill="${JAUNE}">${droite}</text>
   </g>
 </svg>`;
 }
 /** Bas du contenu (au-dessus du bandeau) */
-const basDe = (format) => FORMATS[format].H - 2 * FORMATS[format].marge - 144;
+const basDe = (format) => FORMATS[format].H - 2 * FORMATS[format].marge - 172;
 /** Lignes : hauteur ajustée à la place (min à max), nombre de lignes montrées, et décalage pour centrer s'il reste du vide */
 function repartir(place, n, min, max) {
   let rh = Math.min(max, Math.floor(place / Math.max(1, n))), nb = n;
@@ -96,7 +97,7 @@ export function svgResultats(r, format = "carre") {
   const vus = new Set(r.podiums.map((p) => p.iuf + p.epreuve));
   const tous = [...r.podiums.map((p) => ({ ...p, badge: String(p.place) })),
     ...r.records.filter((p) => !vus.has(p.iuf + p.epreuve)).sort((a, b) => (b.gain ?? 0) - (a.gain ?? 0)).map((p) => ({ ...p, badge: "RP" }))];
-  const { rh, nb, decal } = repartir(basDe(format) - y, tous.length, 82, grand ? 124 : 104);
+  const { rh, nb, decal } = repartir(basDe(format) - y, tous.length, grand ? 82 : 74, grand ? 124 : 104);
   s += tous.slice(0, nb).map((p, i) => { const rp = p.badge === "RP", [fond, encre] = !rp && MED[p.place] ? MED[p.place] : [CYAN, NOIR];
     return ligneResultat(y + i * rh, rh, { badge: p.badge, petit: rp, fond, encre, titre: r.court(p.nom).toUpperCase(), precision: `${epreuveCourte(p.epreuve)}${rp ? ` · ancien record ${tempsCourt(p.ancien)}` : ""}`, temps: tempsCourt(p.temps) }); }).join("");
   if (tous.length > nb) s += suite(y + nb * rh, `+ ${tous.length - nb} autre${tous.length - nb > 1 ? "s" : ""} sur le site`);
