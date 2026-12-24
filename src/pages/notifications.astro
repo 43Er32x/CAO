@@ -3,6 +3,7 @@
 export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
+import Abonnement from "../components/Abonnement.astro";
 import { compteCourant } from "../lib/auth.mjs";
 import { centreNotifications, THEMES as THEMES_ABO, THEMES_SYSTEME, notifVu, marquerVu } from "../lib/notifs.mjs";
 const THEMES = { ...THEMES_ABO, ...THEMES_SYSTEME };
@@ -29,6 +30,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   <Tete surtitre={t("Centre de notifications", "Notification centre")} titre={t("Quoi de <em>neuf ?</em>", "What's <em>new?</em>")} />
   <section class="section section--ecume centre">
     <div class="conteneur">
+      <Abonnement invite />
       <div class="centre__barre">
         <p class="centre__themes">{themes.map((k: string) => <span>{EMOJI[k] ?? "🔔"} {t((THEMES as any)[k] ?? k, THEMES_EN[k] ?? k)}</span>)}</p>
         <div class="centre__liens">

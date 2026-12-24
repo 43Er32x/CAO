@@ -3,8 +3,9 @@
 import { clesVapid, THEMES, nbAbonnes } from "../lib/notifs.mjs";
 import { compteCourant } from "../lib/auth.mjs";
 const connecte = (() => { try { return !!compteCourant(Astro.cookies); } catch { return false; } })();
-interface Props { compact?: boolean }
-const { compact = false } = Astro.props;
+// invite : proposition affichée seulement si cet appareil n'est pas encore abonné (masquée au départ, montrée par le script)
+interface Props { compact?: boolean; invite?: boolean }
+const { compact = false, invite = false } = Astro.props;
 const { pub } = clesVapid();
 import { langueDe, traducteur } from "../lib/i18n";
 const t = traducteur(langueDe(Astro));
@@ -12,21 +13,22 @@ const THEMES_EN: Record<string, string> = { resultats: "CAO results", records: "
 const EMOJI: Record<string, string> = { resultats: "🏊", records: "🏆", suivis: "⭐", admin: "📝", commandes: "📦", boutique: "🛍", club: "📣" };
 const themeLibelle = (k: string, l: string) => t(l, THEMES_EN[k] ?? l);
 ---
-<section class:list={["abo", { "abo--compact": compact }]} id="abonnement" data-cle={pub} data-connecte={connecte ? "1" : undefined}>
+<section class:list={["abo", { "abo--compact": compact }]} id="abonnement" hidden={invite} data-invite={invite ? "1" : undefined} data-cle={pub} data-connecte={connecte ? "1" : undefined}>
   <div class="abo__icone" aria-hidden="true">🔔</div>
   <div class="abo__corps">
-    <h2 class="abo__titre">{t("Ne ratez plus une actu du club", "Never miss club news again")}</h2>
-    <p class="abo__texte">{connecte ? t("Tes choix de thèmes sont liés à ton compte : ils s'appliquent à tous tes appareils abonnés (téléphone, ordinateur…). Active les notifications sur chaque appareil où tu veux les recevoir.", "Your topic choices are tied to your account and apply to all your subscribed devices. Turn on notifications on each device where you want them.") : t("Recevez une notification sur votre téléphone ou votre ordinateur à chaque nouvelle actu. Sur cet appareil, sans e-mail, désabonnement en un clic.", "Get a notification on your phone or computer every time there's news. On this device, no e-mail needed, unsubscribe in one click.")}</p>
+    <h2 class="abo__titre">{invite ? t("Active tes notifications", "Turn on your notifications") : t("Ne ratez plus une actu du club", "Never miss club news again")}</h2>
+    <p class="abo__texte">{invite ? t("Tu ne reçois pas encore d'alerte sur cet appareil. Choisis ce qui t'intéresse et sois prévenu dès qu'il y a du nouveau, même quand le site est fermé.", "You don't get alerts on this device yet. Pick what matters to you and hear about news right away, even when the site is closed.") : connecte ? t("Tes choix de thèmes sont liés à ton compte : ils s'appliquent à tous tes appareils abonnés (téléphone, ordinateur…). Active les notifications sur chaque appareil où tu veux les recevoir.", "Your topic choices are tied to your account and apply to all your subscribed devices. Turn on notifications on each device where you want them.") : t("Recevez une notification sur votre téléphone ou votre ordinateur à chaque nouvelle actu. Sur cet appareil, sans e-mail, désabonnement en un clic.", "Get a notification on your phone or computer every time there's news. On this device, no e-mail needed, unsubscribe in one click.")}</p>
     <fieldset class="abo__themes">
       <legend class="sr">{t("Thèmes", "Topics")}</legend>
       {Object.entries(THEMES).map(([k, l]) => <label class="case"><input type="checkbox" name="theme" value={k} checked /> {EMOJI[k] ?? "🔔"} {themeLibelle(k, l)}</label>)}
     </fieldset>
-    <p class="abo__aide">{t("⭐ Mes nageurs suivis : records perso et nouveaux badges des nageurs que vous suivez et de votre fiche (compte connecté). 📝 Mes inscriptions : chaque étape de vos dossiers (validation du niveau, paiement, liste d'attente…).", "⭐ My followed swimmers: personal bests and new badges of the swimmers you follow and your own profile (signed in). 📝 My registrations: every step of your files (level check, payment, waiting list…).")}</p>
+    <p class="abo__aide" hidden={invite}>{t("⭐ Mes nageurs suivis : records perso et nouveaux badges des nageurs que vous suivez et de votre fiche (compte connecté). 📝 Mes inscriptions : chaque étape de vos dossiers (validation du niveau, paiement, liste d'attente…).", "⭐ My followed swimmers: personal bests and new badges of the swimmers you follow and your own profile (signed in). 📝 My registrations: every step of your files (level check, payment, waiting list…).")}</p>
     <div class="abo__actions">
       <button type="button" class="bouton bouton--soleil" data-abo="activer">🔔 {t("Activer les notifications", "Turn on notifications")}</button>
       <button type="button" class="bouton bouton--verre" data-abo="maj" hidden>{t("Enregistrer mes choix", "Save my choices")}</button>
       <button type="button" class="bouton bouton--contour" data-abo="couper" hidden>{t("Se désabonner", "Unsubscribe")}</button>
-      <a class="abo__rss" href="/actualites/flux.xml" title={t("Flux RSS des actualités", "News RSS feed")}>◉ {t("Flux RSS", "RSS feed")}</a>
+      {invite ? <button type="button" class="abo__tard" data-abo-tard>{t("Plus tard", "Later")}</button> : null}
+      <a class="abo__rss" hidden={invite} href="/actualites/flux.xml" title={t("Flux RSS des actualités", "News RSS feed")}>◉ {t("Flux RSS", "RSS feed")}</a>
     </div>
     <p class="abo__etat" role="status" aria-live="polite"></p>
   </div>
@@ -44,11 +46,16 @@ const themeLibelle = (k: string, l: string) => t(l, THEMES_EN[k] ?? l);
     const vers = (s: string) => { const p = "=".repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
     const envoyer = (m: string, corps: unknown) => fetch("/api/abonnement", { method: m, headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) }).then((r) => r.json());
     const afficher = (abonne: boolean) => { b("activer").hidden = abonne; b("maj").hidden = !abonne; b("couper").hidden = !abonne; boite.classList.toggle("abo--actif", abonne); };
+    // Invitation : montrée si l'appareil n'est pas abonné, sauf refus du navigateur ou « Plus tard » (7 jours)
+    const TARD = "cao-notif-tard";
+    const inviter = () => { if (boite.dataset.invite && Date.now() - Number(localStorage.getItem(TARD) || 0) > 7 * 864e5) boite.hidden = false; };
+    boite.querySelector("[data-abo-tard]")?.addEventListener("click", () => { localStorage.setItem(TARD, String(Date.now())); boite.hidden = true; });
     let enr: ServiceWorkerRegistration | null = null;
     if (!compatible) {
       b("activer").disabled = true;
+      if (ios && !installee) inviter();
       dire(ios && !installee
-        ? (en ? "On iPhone: tap Share then “Add to Home Screen”, open the site from the icon, then turn on notifications here." : "Sur iPhone : touchez Partager puis « Sur l'écran d'accueil », ouvrez le site depuis l'icône, puis activez les notifications ici.")
+        ? (en ? "On iPhone: tap Share then “Add to Home Screen”, open the site from the icon, then turn on notifications here." : "Sur iPhone : touche Partager puis « Sur l'écran d'accueil », ouvre le site depuis l'icône, puis active les notifications ici.")
         : (en ? "This browser doesn't support notifications. Use the RSS feed." : "Ce navigateur ne gère pas les notifications. Utilisez le flux RSS."));
     } else {
       navigator.serviceWorker.register("/sw.js").then(async (r) => {
@@ -58,23 +65,25 @@ const themeLibelle = (k: string, l: string) => t(l, THEMES_EN[k] ?? l);
         if (sub && Notification.permission === "granted") {
           const { themes: t } = await envoyer("PUT", { endpoint: sub.endpoint }).catch(() => ({ themes: null }));
           if (t) { boite.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((i) => (i.checked = t.includes(i.value))); afficher(true); dire(en ? "✓ Notifications are on for this device." : "✓ Notifications activées sur cet appareil.", true); }
-          else { const { compte } = await envoyer("PUT", {}).catch(() => ({ compte: null })); if (compte) cocher(compte); }
+          else { const { compte } = await envoyer("PUT", {}).catch(() => ({ compte: null })); if (compte) cocher(compte); inviter(); }
         } else {
           // Pas encore abonné sur cet appareil : on pré-coche les choix du compte
           const { compte } = await envoyer("PUT", {}).catch(() => ({ compte: null }));
           if (compte) cocher(compte);
+          if (Notification.permission !== "denied") inviter();
         }
         if (Notification.permission === "denied") dire(en ? "Notifications are blocked for this site in your browser settings." : "Les notifications sont bloquées pour ce site dans les réglages du navigateur.");
       });
       const abonner = async () => {
-        if (!themes().length) return dire(en ? "Choose at least one topic." : "Choisissez au moins un thème.");
+        if (!themes().length) return dire(en ? "Choose at least one topic." : "Choisis au moins un thème.");
         try {
-          if ((await Notification.requestPermission()) !== "granted") return dire(en ? "Notifications refused: you can allow them again in your browser settings." : "Notifications refusées : vous pouvez les réautoriser dans les réglages du navigateur.");
+          if ((await Notification.requestPermission()) !== "granted") return dire(en ? "Notifications refused: you can allow them again in your browser settings." : "Notifications refusées : tu peux les réautoriser dans les réglages du navigateur.");
           const r = enr ?? (await navigator.serviceWorker.ready);
           const sub = (await r.pushManager.getSubscription()) ?? (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vers(boite.dataset.cle!) }));
           const res = await envoyer("POST", { abonnement: sub.toJSON(), themes: themes() });
           if (!res.ok) throw new Error(res.erreur);
-          afficher(true); dire(boite.dataset.connecte ? (en ? "✓ Saved for all your devices." : "✓ Enregistré : ces choix s'appliquent à tous tes appareils.") : (en ? "✓ Done! You'll get the next news on this device." : "✓ C'est fait ! Vous recevrez les prochaines actus sur cet appareil."), true);
+          boite.querySelector("[data-abo-tard]")?.setAttribute("hidden", "");
+          afficher(true); dire(boite.dataset.connecte ? (en ? "✓ Saved for all your devices." : "✓ Enregistré : ces choix s'appliquent à tous tes appareils.") : (en ? "✓ Done! You'll get the next news on this device." : "✓ C'est fait ! Tu recevras les prochaines actus sur cet appareil."), true);
         } catch (e: any) {
           const msg = String(e?.message ?? "");
           // « Registration failed - push service error » : le navigateur n'arrive pas à joindre son service push (Brave par défaut, navigation privée, bloqueur, VPN…)
@@ -112,7 +121,8 @@ const themeLibelle = (k: string, l: string) => t(l, THEMES_EN[k] ?? l);
   .abo__etat { margin: .8rem 0 0; font-size: .88rem; color: var(--doux); min-height: 1.2em; }
   .abo__etat:empty { display: none; }
   .abo__etat.ok { color: var(--soleil); font-weight: 600; }
-  .abo [hidden] { display: none !important; }
+  .abo__tard { background: none; border: 0; padding: .5rem; font: inherit; font-weight: 600; color: var(--doux); cursor: pointer; text-decoration: underline; }
+  .abo[hidden], .abo [hidden] { display: none !important; }
   button[disabled] { opacity: .45; cursor: not-allowed; }
   @media (max-width: 640px) { .abo { grid-template-columns: 1fr; padding: 1.2rem 1.1rem; gap: .6rem; } .abo__icone { font-size: 1.8rem; } .abo__actions .bouton { width: 100%; justify-content: center; } }
 </style>
