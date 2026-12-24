@@ -35,7 +35,7 @@ const produits = (db.prepare("SELECT * FROM produits WHERE actif = 1 ORDER BY or
     options: (p.tailles ? (JSON.parse(p.tailles) as string[]) : []).map((x) => {
       const d = etat ? (etat.find((e: any) => e.taille === x)?.dispo ?? 0) : Infinity;
       const c = couleurDe(x), nom = c && langue === "en" ? c.en : x;
-      return { v: x, nom, c, off: !pre && d <= 0, label: !etat ? nom : pre && d <= 0 ? `${nom} · ${t("précommande", "pre-order")}` : d <= 0 ? `${nom} · ${t("épuisé", "sold out")}` : `${nom} · ${d} ${t("en stock", "in stock")}` };
+      return { v: x, nom, c, dispo: etat ? d : undefined, off: !pre && d <= 0, label: !etat ? nom : pre && d <= 0 ? `${nom} · ${t("précommande", "pre-order")}` : d <= 0 ? `${nom} · ${t("épuisé", "sold out")}` : `${nom} · ${d} ${t("en stock", "in stock")}` };
     }),
   };
 });
@@ -88,14 +88,14 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
                 <span class="produit__cat">{nomCategorie(p.categorie)}</span>
                 <h2>{p.nom}</h2>
                 {p.description ? <p>{p.description}</p> : null}
-                {p.enCouleurs ? <div class="teintes" role="group" aria-label={t(`Couleurs de ${p.nom}`, `Colours for ${p.nom}`)}>{p.options.map((o: any) => <button type="button" data-teinte={o.v} data-fond={o.c.fond} data-encre={o.c.encre} style={`--t:${o.c.fond}`} disabled={o.off} aria-pressed="false" aria-label={o.label} title={o.label}></button>)}<span class="teintes__nom" data-teinte-nom aria-live="polite">{t("Choisis une couleur", "Pick a colour")}</span></div> : null}
+                {p.enCouleurs ? <div class="teintes" role="group" aria-label={t(`Couleurs de ${p.nom}`, `Colours for ${p.nom}`)}>{p.options.map((o: any) => <button type="button" data-teinte={o.v} data-nom={o.nom} data-fond={o.c.fond} data-encre={o.c.encre} style={`--t:${o.c.fond}`} disabled={o.off} aria-pressed="false" aria-label={o.label} title={o.label}></button>)}<span class="teintes__nom" data-teinte-nom aria-live="polite">{t("Choisis une couleur", "Pick a colour")}</span></div> : null}
                 <div class="produit__achat">
                   <b class="chrono">{prix(p.prix)}</b>
-                  {tailles ? <select hidden={p.enCouleurs} aria-label={p.enCouleurs ? t(`Couleur pour ${p.nom}`, `Colour for ${p.nom}`) : t(`Taille pour ${p.nom}`, `Size for ${p.nom}`)} data-taille><option value="">{p.enCouleurs ? t("Couleur", "Colour") : t("Taille", "Size")}</option>{p.options.map((o: any) => <option value={o.v} disabled={o.off}>{o.label}</option>)}</select> : null}
+                  {tailles ? <select hidden={p.enCouleurs} aria-label={p.enCouleurs ? t(`Couleur pour ${p.nom}`, `Colour for ${p.nom}`) : t(`Taille pour ${p.nom}`, `Size for ${p.nom}`)} data-taille><option value="">{p.enCouleurs ? t("Couleur", "Colour") : t("Taille", "Size")}</option>{p.options.map((o: any) => <option value={o.v} disabled={o.off} data-nom={o.nom} data-dispo={o.dispo}>{o.label}</option>)}</select> : null}
                   <button type="button" class="bouton bouton--soleil" data-ajouter disabled={epuise}>{epuise ? t("Épuisé", "Sold out") : p.pre && !p.stockTexte ? t("Précommander", "Pre-order") : t("Ajouter", "Add")}</button>
                 </div>
                 {p.pre ? <p class="produit__pre">🕒 <b>{t("Précommande", "Pre-order")}</b> · {p.arrivee ? t(`arrivée au club prévue vers le ${p.arrivee}`, `due at the club around ${p.arrivee}`) : t("remise dès l'arrivée du stock au club", "handed over once stock reaches the club")}</p> : null}
-                {p.stockTexte ? <small class={p.peu ? "produit__stock produit__stock--bas" : "produit__stock"}>{p.stockTexte}</small> : null}
+                {p.stockTexte || (p.pre && tailles) ? <small class={p.peu ? "produit__stock produit__stock--bas" : "produit__stock"} data-stock aria-live="polite">{p.stockTexte}</small> : null}
               </div>
             </article>
           );
@@ -173,14 +173,26 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
     });
   }
   document.querySelectorAll<HTMLElement>(".produit").forEach((p) => {
+    // Phrase du stock : celle de la couleur ou de la taille choisie, sinon le total de l'article
+    const stock = p.querySelector<HTMLElement>("[data-stock]"), liste = p.querySelector<HTMLSelectElement>("[data-taille]");
+    if (stock && liste) {
+      const total = stock.textContent ?? "", totalBas = stock.classList.contains("produit__stock--bas");
+      liste.addEventListener("change", () => {
+        const o = liste.selectedOptions[0], brut = o?.dataset.dispo;
+        if (!liste.value || brut === undefined) { stock.textContent = total; stock.classList.toggle("produit__stock--bas", totalBas); return; }
+        const n = Number(brut), quoi = p.querySelector("[data-teinte]") ? o.dataset.nom! : `${en ? "size" : "taille"} ${o.dataset.nom}`;
+        stock.textContent = n > 0 ? `📦 ${n} ${en ? "in stock" : "en stock"} · ${quoi}` : `🕒 ${en ? "On pre-order" : "En précommande"} · ${quoi}`;
+        stock.classList.toggle("produit__stock--bas", n > 0 && n <= 2);
+      });
+    }
     // Couleurs : les pastilles remplissent la liste (masquée), et le dessin prend la couleur choisie
     const teintes = [...p.querySelectorAll<HTMLButtonElement>("[data-teinte]")], choix = p.querySelector<HTMLSelectElement>("[data-taille]");
     if (teintes.length && choix) {
       const nom = p.querySelector<HTMLElement>("[data-teinte-nom]")!, invite = nom.textContent;
-      const peindre = () => { const b = teintes.find((x) => x.dataset.teinte === choix.value); teintes.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); nom.textContent = b ? b.title : invite; if (b) { nom.classList.remove("manque"); p.style.setProperty("--teinte", b.dataset.fond!); p.style.setProperty("--encre", b.dataset.encre!); } else { p.style.removeProperty("--teinte"); p.style.removeProperty("--encre"); } };
+      const peindre = () => { const b = teintes.find((x) => x.dataset.teinte === choix.value); teintes.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); nom.textContent = b ? b.dataset.nom! : invite; if (b) { nom.classList.remove("manque"); p.style.setProperty("--teinte", b.dataset.fond!); p.style.setProperty("--encre", b.dataset.encre!); } else { p.style.removeProperty("--teinte"); p.style.removeProperty("--encre"); } };
       // Une photo est associée à cette couleur : la galerie va dessus
       const montrer = (c: string) => { const piste = p.querySelector<HTMLElement>(".gal__piste"), i = piste ? [...piste.children].findIndex((x) => (x as HTMLElement).dataset.couleur === c) : -1; if (piste && i >= 0) piste.scrollTo({ left: i * piste.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
-      teintes.forEach((b) => b.addEventListener("click", () => { choix.value = b.dataset.teinte!; peindre(); montrer(b.dataset.teinte!); }));
+      teintes.forEach((b) => b.addEventListener("click", () => { choix.value = b.dataset.teinte!; peindre(); choix.dispatchEvent(new Event("change")); montrer(b.dataset.teinte!); }));
       peindre();
     }
     p.querySelector<HTMLButtonElement>("[data-ajouter]")?.addEventListener("click", (e) => {
