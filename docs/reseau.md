@@ -127,7 +127,7 @@ Si le fichier d'identifiants fuite : supprimer le tunnel dans Cloudflare, en cr�
 | Où | Réglage conseillé |
 |---|---|
 | SSL/TLS → Overview | Full (strict) ; sans effet sur le tunnel lui-même, utile aux autres noms de la zone |
-| SSL/TLS → Edge Certificates | Garder « Always Use HTTPS » activé ; minimum TLS 1.2, TLS 1.3 activé |
+| SSL/TLS → Edge Certificates | Garder « Always Use HTTPS » et **Universal SSL** activés (le bouton du bas affiche l'action : « Disable Universal SSL » veut dire qu'il est actif, ne pas cliquer). Sans Universal SSL, plus de certificat : tout le domaine tombe avec `ERR_SSL_VERSION_OR_CIPHER_MISMATCH`. Remède : le réactiver une seule fois et attendre que le certificat passe de « Pending Validation » à « Active » ; minimum TLS 1.2, TLS 1.3 activé |
 | Caching → Configuration | Respecter les en-têtes du site ; aucune règle « Cache Everything » sur ce nom, sinon des pages privées pourraient être partagées |
 | Speed | Rocket Loader désactivé : la politique CSP bloquerait ses scripts |
 | Scrape Shield | Email Obfuscation désactivé, pour la même raison |
