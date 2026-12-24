@@ -1,0 +1,38 @@
+---
+ordre: 1
+titre: "Présentation"
+resume: "Ce que fait le site, pour qui, et le vocabulaire utilisé."
+---
+
+# Présentation
+
+## Ce que fait le site
+
+- **Vitrine du club** : activités, club, calendrier, partenaires, contact et questions fréquentes, en français et en anglais (`/en/…`).
+- **Résultats sportifs** : fiches des nageurs, records du club, classements, relais et actualités tirés chaque nuit des données publiques de la FFN.
+- **Inscription en ligne** : choix du groupe, dossier, test de niveau, liste d'attente et suivi.
+- **Mon espace** : fiche liée, nageurs suivis, inscriptions, commandes, agenda, messages, notifications, sécurité.
+- **Boutique** : articles, tailles ou couleurs, stock, précommandes, retrait par QR code ou code à 6 chiffres.
+- **Console** : l'outil de gestion des responsables et des entraîneurs.
+- **Serveur MCP** : accès en lecture pour un assistant IA, avec une clé.
+
+## Qui fait quoi
+
+| Rôle | Comment on l'obtient | Ce qu'il peut faire |
+|---|---|---|
+| Visiteur | Sans compte | Lire le site, 30 fiches nageurs par heure |
+| Compte | Création sur `/compte` | Mon espace, inscriptions, commandes, nageurs suivis |
+| Nageur | Compte lié à sa fiche, après vérification par le club | Compléter sa fiche, fixer un objectif, répondre aux convocations, écrire à son entraîneur |
+| Payeur | A inscrit un nageur, puis a été confirmé | Planning, convocations et messages de groupe de ce nageur ; ses propres échanges avec l'entraîneur |
+| Entraîneur | Accès donné dans la console | Tableau de bord, fiches liées, compétitions, messagerie, tests de niveau de ses groupes, assistant IA |
+| Responsable | Accès donné dans la console, ou fixé sur le serveur | Toute la console |
+
+## Vocabulaire
+
+- **IUF** : numéro de licence FFN. C'est la seule identité d'un nageur sur le site ; le nom ne suffit jamais à relier deux fiches.
+- **Saison** : du 1er septembre au 31 août, désignée par son année de fin. 2027 veut dire 2026-2027.
+- **Groupe d'inscription** : ce que la famille choisit et paie (table `groupes`).
+- **Groupe de la saison** : le groupe d'entraînement réel, avec son entraîneur et ses nageurs (table `groupes_saison`).
+- **Fiche masquée** : fiche retirée du site à la demande de la personne.
+- **Passkey** : connexion par empreinte, visage ou code de l'appareil, sans mot de passe.
+- **Second facteur** : preuve demandée en plus du mot de passe (passkey ou code d'application).

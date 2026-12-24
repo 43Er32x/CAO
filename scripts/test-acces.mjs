@@ -234,6 +234,9 @@ try {
   t("MCP clé absente de la table des essais", !d.prepare("SELECT cle FROM essais").all().some((r) => r.cle.includes("cao_")));
   let bloque = false; for (let k = 0; k < 20 && !bloque; k++) bloque = (await mcp(K.coachB, lot(20))).statut === 429; t("MCP les lots comptent dans la limite", bloque);
   d.prepare("DELETE FROM acces_console WHERE compte_id=?").run(id.coachA); t("MCP rôle retiré : effet immédiat", !(await outils(K.coachA)).includes("mes_groupes"));
+  t("MCP documentation : responsable seulement", lA.includes("documentation_site") && !lC.includes("documentation_site") && (await outil(K.coachA, "documentation_site")).startsWith("REFUS"));
+  { const l = await outil(K.admin, "documentation_site"), s = await outil(K.admin, "documentation_site", { page: "securite" }), q = await outil(K.admin, "documentation_site", { recherche: "liste d'attente" });
+    t("MCP documentation : liste, lecture, recherche", l.includes("- architecture :") && s.startsWith("# Sécurité") && q.includes("inscriptions ›")); }
   t("journal MCP rempli", val("SELECT COUNT(*) FROM mcp_journal") > 5);
   // ——— Boutique : article décliné en couleurs ———
   const bon = ins("produits", { nom: "Bonnet couleurs", categorie: "equipement", prix: 1200, tailles: '["Noir","Rose"]', suivi_stock: 1 });
@@ -406,6 +409,15 @@ try {
   await code("admin", "/console/entraineurs", { corps: { action: "relier-entraineur", id: robin, compte: id.famB } }); t("jamais reliée à un compte sans accès", fichE("famB") === undefined);
   const vis = async (q) => (await (await appel(q, "/console")).text()); const vN = await vis("nova"), vA = await vis("admin");
   t("visite guidée : étapes selon le rôle", vN.includes("cao-guide-console-v1-" + id.nova) && !vN.includes("Donner un accès") && vA.includes("Donner un accès"));
+  }
+
+  // ——— Documentation de la console ———
+  { const lireDoc = async (q, u) => { const r = await appel(q, u); return { s: r.status, x: await r.text() }; }, pages = readdirSync(join(racine, "docs")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
+    const etats = await Promise.all(pages.map(async (p) => { const r = await lireDoc("admin", "/console/documentation/" + p); return r.s === 200 && !/href="[\w-]+\.md/.test(r.x); }));
+    t("documentation : toutes les pages s'affichent, liens internes compris", pages.length >= 17 && etats.every(Boolean));
+    t("documentation : page inconnue", (await lireDoc("admin", "/console/documentation/inconnue")).s === 404);
+    const tout = await lireDoc("admin", "/console/documentation.md"); t("documentation : fichier complet", pages.every((p) => tout.x.includes("<!-- docs/" + p + ".md -->")));
+    for (const u of ["/console/documentation", "/console/documentation.md"]) t("documentation réservée aux responsables : " + u, (await lireDoc("coachB", u)).s === 403 && (await lireDoc("famA", u)).s !== 200 && (await lireDoc(null, u)).s !== 200);
   }
 
   // ——— E-mails : newsletter, notifications, désabonnement ———

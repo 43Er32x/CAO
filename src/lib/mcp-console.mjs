@@ -16,6 +16,7 @@ import { groupesDeLaSaison, libelleSaison } from "./groupes-saison.mjs";
 import { STATUTS as STATUTS_INSCR, placesPrises, euros } from "./inscriptions.mjs";
 import { STATUTS_COMMANDE, etatStock } from "./boutique.mjs";
 import { message as messageContact, fil as filContact } from "./contact.mjs";
+import { PAGES, pageDoc, chercherDoc } from "./documentation";
 
 db.exec(`CREATE TABLE IF NOT EXISTS mcp_journal (id INTEGER PRIMARY KEY, jeton_id INTEGER, compte_id INTEGER NOT NULL, outil TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 1, cree_le TEXT NOT NULL DEFAULT (datetime('now')))`);
 db.exec("DELETE FROM mcp_journal WHERE cree_le < datetime('now', '-180 days')");
@@ -169,6 +170,12 @@ export const OUTILS_CONSOLE = [
   { name: "acces_console", role: "admin", description: "Qui a accès à la console (responsables, entraîneurs) et si chacun a activé son second facteur.", inputSchema: { type: "object", properties: {} },
     run() {
       return listeAcces().map((x) => `- ${x.nom ? `${x.nom} · ` : ""}${x.email} · ${x.role === "admin" ? "responsable" : "entraîneur"}${x.source === "serveur" ? " (fixé sur le serveur)" : ""} · ${x.compte_id ? (x.mfa ? "second facteur ✓" : "⚠️ sans second facteur") : "pas encore de compte"}`).join("\n");
+    } },
+  { name: "documentation_site", role: "admin", description: "Documentation du site : fonctionnement, administration, architecture, données, sécurité, exploitation, limites. Sans argument : liste des pages ; page : texte complet ; recherche : passages qui contiennent ces mots.", inputSchema: { type: "object", properties: { page: { type: "string", enum: PAGES.map((p) => p.id), description: "Page à lire en entier" }, recherche: { type: "string", description: "Mots à chercher dans toutes les pages" } } },
+    run(compte, a) {
+      if (a.page) { const p = pageDoc(String(a.page)); if (!p) throw new Error("Page introuvable : appelle l'outil sans argument pour la liste."); return p.texte; }
+      if (a.recherche) { const r = chercherDoc(String(a.recherche)); return r.length ? r.map((x) => `- [${x.page} › ${x.section}] ${x.ligne}`).join("\n") : "Aucun passage trouvé. Essaie moins de mots, ou lis la liste des pages."; }
+      return "Pages de la documentation :\n" + PAGES.map((p) => `- ${p.id} : ${p.titre}. ${p.resume}`).join("\n");
     } },
 ];
 /** Textes écrits par le public ou les familles : signalés à l'assistant comme données, pas comme consignes (injection de prompt) */

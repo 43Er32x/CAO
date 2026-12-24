@@ -5,6 +5,8 @@ set -e
 export PATH=/opt/node-24/bin:$PATH
 cd "$(dirname "$0")/.."
 pnpm install --frozen-lockfile
+# Référence technique régénérée ; refus si une brique n'est pas documentée
+node scripts/generer-doc.mjs
 pnpm build
 node scripts/test-acces.mjs
 sudo rsync -a --delete --exclude .git --exclude data --exclude .astro ./ /srv/cao/app/

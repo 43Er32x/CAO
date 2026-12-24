@@ -1,0 +1,93 @@
+---
+/** Console : documentation du site (docs/*.md), lisible en ligne et téléchargeable pour un assistant IA. */
+export const prerender = false;
+import Console from "../../../layouts/Console.astro";
+import { compteCourant, estAdmin } from "../../../lib/auth.mjs";
+import { PAGES, pageDoc, adresseDoc } from "../../../lib/documentation";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect("/compte?retour=" + encodeURIComponent(Astro.url.pathname));
+if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const page = pageDoc(Astro.params.page ?? "README");
+if (!page) return new Response("Page de documentation introuvable.", { status: 404 });
+const rendus = import.meta.glob("/docs/*.md", { eager: true }) as Record<string, any>;
+const rendu = rendus["/docs/" + page.id + ".md"];
+// Les liens entre fichiers .md deviennent des liens de la console
+const html = String(await rendu.compiledContent()).replace(/href="([\w-]+)\.md(#[^"]*)?"/g, (_, id, a) => `href="${adresseDoc(id)}${a ?? ""}"`);
+const parties = rendu.getHeadings().filter((h: any) => h.depth === 2);
+const i = PAGES.indexOf(page), avant = PAGES[i - 1], apres = PAGES[i + 1];
+---
+<Console titre="Documentation" actif="documentation">
+  <div class="doc">
+    <nav class="doc-pages" aria-label="Pages de la documentation">
+      <details open>
+        <summary>Pages</summary>
+        <ol>{PAGES.map((p) => <li><a href={adresseDoc(p.id)} aria-current={p === page ? "page" : undefined} title={p.resume}>{p.titre}</a></li>)}</ol>
+      </details>
+    </nav>
+    <div class="doc-corps">
+      <div class="doc-outils">
+        <a class="bouton bouton--soleil" href="/console/documentation.md" download>⬇ Tout télécharger (.md)</a>
+        <a class="bouton bouton--contour" href={"/console/documentation.md?page=" + page.id} download>Cette page (.md)</a>
+        <a href="/console/documentation/assistant-ia">🤖 Connecter une IA</a>
+      </div>
+      {parties.length > 2 ? <details class="doc-plan"><summary>Sur cette page</summary><ul>{parties.map((h: any) => <li><a href={"#" + h.slug}>{h.text}</a></li>)}</ul></details> : null}
+      <article class="doc-texte" set:html={html} />
+      <nav class="doc-suite" aria-label="Page précédente et suivante">
+        {avant ? <a href={adresseDoc(avant.id)}>← {avant.titre}</a> : <span />}
+        {apres ? <a href={adresseDoc(apres.id)}>{apres.titre} →</a> : null}
+      </nav>
+    </div>
+  </div>
+</Console>
+<script>
+  // Téléphone : la liste des pages est repliée pour laisser voir le texte
+  if (matchMedia("(max-width: 1100px)").matches) document.querySelector(".doc-pages details")?.removeAttribute("open");
+</script>
+<style is:global>
+  .doc { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 2.4rem; align-items: start; max-width: 1200px; }
+  .doc-pages { position: sticky; top: 1.5rem; max-height: calc(100vh - 3rem); overflow-y: auto; }
+  .doc-pages summary { display: none; }
+  .doc-pages ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
+  .doc-pages a { display: block; padding: .45rem .7rem; border-left: 3px solid var(--trait); color: var(--texte); text-decoration: none; font-size: .9rem; }
+  .doc-pages a:hover { color: var(--fort); background: rgba(255,255,255,.04); }
+  .doc-pages a[aria-current] { border-left-color: var(--soleil); color: var(--fort); font-weight: 700; }
+  .doc-corps { min-width: 0; }
+  .doc-outils { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1rem; margin-bottom: 1.6rem; }
+  .doc-outils .bouton { font-size: .85rem; }
+  .doc-outils > a:not(.bouton) { color: var(--lagon); }
+  .doc-plan { margin-bottom: 1.6rem; padding: .7rem 1rem; border: 1px solid var(--trait); border-radius: 4px; }
+  .doc-plan summary { cursor: pointer; font-weight: 700; color: var(--fort); }
+  .doc-plan ul { margin: .6rem 0 .2rem; padding-left: 1.1rem; columns: 2; }
+  .doc-texte { max-width: 860px; line-height: 1.65; }
+  .doc-texte h1 { margin-bottom: 1.2rem !important; }
+  .doc-texte h2 { margin: 2.4rem 0 .8rem; padding-top: 1.2rem; border-top: 1px solid var(--trait); }
+  .doc-texte h2, .doc-texte h3 { scroll-margin-top: 4.5rem; }
+  .doc-texte h3 { margin: 1.6rem 0 .5rem; font-size: 1.1rem; color: var(--fort); }
+  .doc-texte p, .doc-texte ul, .doc-texte ol, .doc-texte table, .doc-texte pre { margin: 0 0 1rem; }
+  .doc-texte li { margin: .25rem 0; }
+  .doc-texte a { color: var(--lagon); }
+  .doc-texte strong { color: var(--fort); }
+  .doc-texte code { font-family: var(--chrono); font-size: .86em; overflow-wrap: anywhere; }
+  .doc-texte :not(pre) > code { padding: .1em .35em; border-radius: 3px; background: rgba(255,255,255,.07); }
+  .doc-texte pre { padding: 1rem 1.1rem; border: 1px solid var(--trait); border-radius: 4px; overflow-x: auto; font-size: .85rem; line-height: 1.5; }
+  .doc-texte pre code { overflow-wrap: normal; }
+  .doc-texte table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  .doc-texte th { text-align: left; color: var(--fort); border-bottom: 2px solid var(--trait); padding: .5rem .7rem .5rem 0; }
+  .doc-texte td { vertical-align: top; border-bottom: 1px solid var(--trait); padding: .55rem .7rem .55rem 0; }
+  .doc-suite { display: flex; justify-content: space-between; gap: 1rem; max-width: 860px; margin-top: 2.4rem; padding-top: 1.2rem; border-top: 1px solid var(--trait); }
+  .doc-suite a { color: var(--lagon); }
+  @media (max-width: 1100px) {
+    .doc { grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
+    .doc-pages { position: static; max-height: none; border: 1px solid var(--trait); border-radius: 4px; padding: .7rem 1rem; }
+    .doc-pages summary { display: list-item; cursor: pointer; font-weight: 700; color: var(--fort); }
+    .doc-pages ol { margin-top: .6rem; }
+    .doc-plan ul { columns: 1; }
+  }
+  /* Tableaux en cartes sur téléphone : libellé au-dessus, pour garder ensemble le texte et le code d'une cellule */
+  @media (max-width: 700px) {
+    .cz-main .doc-texte table.cz-table td { display: block; }
+    .cz-main .doc-texte table.cz-table td::before { display: block; margin-bottom: .1rem; }
+  }
+</style>
