@@ -5,6 +5,14 @@ import { entrainementsDuCompte } from "../lib/entrainements.mjs";
 import { estSoi } from "../lib/messagerie.mjs";
 import { JOURS, heure } from "../lib/creneaux.mjs";
 import { vacancesEnCours } from "../data/vacances";
+import { langueDe, traducteur, localeDe, traduireEpreuve } from "../lib/i18n";
+import { traduireCreneau } from "../lib/i18n-messages";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const locale = localeDe(langue);
+// Noms de bassins connus (BASSINS dans lib/creneaux) ; les autres restent tels quels
+const BASSINS_EN: Record<string, string> = { "Bassin d'apprentissage": "Learner pool", "Bassin 25 m": "25 m pool", "Bassin 50 m": "50 m pool" };
+const nomBassin = (b: string | null) => (langue === "en" && b ? BASSINS_EN[b] ?? b : b);
 interface Props { compteId: number; focus?: number; info?: string; erreur?: string }
 const { compteId, focus = 0, info = "", erreur = "" } = Astro.props;
 const vs = agendaDuCompte(compteId) as any[];
@@ -25,37 +33,37 @@ const webcal = ics.replace(/^https?:/, "webcal:");
 const gcal = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(webcal);
 const plusieurs = new Set([...vs, ...qualifs].map((v) => v.iuf)).size > 1 || [...vs, ...qualifs, ...passees].some((v) => autre(v.iuf));
 const prenom = (v: any) => String(v.nom).split(" ")[0];
-const jourL = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-const periode = (v: any) => (v.debut === v.fin ? jourL(v.debut) : "du " + jourL(v.debut) + " au " + jourL(v.fin));
-const jj = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric" });
-const mm = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { month: "short" }).replace(".", "");
-const limiteTxt = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+const jourL = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
+const periode = (v: any) => (v.debut === v.fin ? jourL(v.debut) : t("du ", "") + jourL(v.debut) + t(" au ", " to ") + jourL(v.fin));
+const jj = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(locale, { day: "numeric" });
+const mm = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(locale, { month: "short" }).replace(".", "");
+const limiteTxt = (d: string) => new Date(d + "T12:00:00").toLocaleDateString(locale, { day: "numeric", month: "long" });
 const carte = (v: any) => "convoc-" + v.compet_id + "-" + v.iuf;
 const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(v.adresse || v.lieu || "");
 ---
 <div class:list={["ag", { "ag--horaires": groupes.length && !aRepondre }]}>
   {info ? <p class="ag__ok" role="status">{info}</p> : null}
   {erreur ? <p class="ag__ko" role="alert">{erreur}</p> : null}
-  {vs.length === 0 && qualifs.length === 0 ? <p class="vide">Aucune compétition à venir pour l'instant. Quand un entraîneur te convoque, la convocation arrive ici (avec une notification) et tu confirmes ta présence en un clic.</p> : null}
+  {vs.length === 0 && qualifs.length === 0 ? <p class="vide">{t("Aucune compétition à venir pour l'instant. Quand un entraîneur te convoque, la convocation arrive ici (avec une notification) et tu confirmes ta présence en un clic.", "No upcoming competitions for now. When a coach calls you up, the call-up arrives here (with a notification) and you confirm your attendance in one click.")}</p> : null}
   <ol class="ag__liste">
     {vs.map((v) => (
       <li class:list={["ag__c", "ag__c--" + (v.annulee ? "annulee" : v.statut), { focus: focus === v.compet_id }]} id={carte(v)}>
         <span class="ag__date"><b>{jj(v.debut)}</b>{mm(v.debut)}</span>
         <div class="ag__corps">
-          <p class="ag__sur">📋 Convocation{v.annulee ? " · ANNULÉE" : ""}</p>
+          <p class="ag__sur">📋 {t("Convocation", "Call-up")}{v.annulee ? t(" · ANNULÉE", " · CANCELLED") : ""}</p>
           <h3>{v.titre}</h3>
-          {plusieurs ? <p class="ag__qui">🏊 Pour <b>{v.nom}</b></p> : null}
-          <p class="ag__meta">{periode(v)}{v.lieu ? <> · <a href={plan(v)} target="_blank" rel="noopener">📍 {v.lieu}</a></> : null}{v.bassin ? " · bassin " + v.bassin + " m" : ""}</p>
-          {v.epreuves ? <p class="ag__ep"><b>Épreuves :</b> {v.epreuves}</p> : null}
-          {v.rdv ? <p class="ag__ep"><b>Rendez-vous :</b> {v.rdv}</p> : null}
+          {plusieurs ? <p class="ag__qui">🏊 {t("Pour", "For")} <b>{v.nom}</b></p> : null}
+          <p class="ag__meta">{periode(v)}{v.lieu ? <> · <a href={plan(v)} target="_blank" rel="noopener">📍 {v.lieu}</a></> : null}{v.bassin ? t(" · bassin " + v.bassin + " m", " · " + v.bassin + " m pool") : ""}</p>
+          {v.epreuves ? <p class="ag__ep"><b>{t("Épreuves :", "Events:")}</b> {traduireEpreuve(langue, v.epreuves)}</p> : null}
+          {v.rdv ? <p class="ag__ep"><b>{t("Rendez-vous :", "Meeting point:")}</b> {v.rdv}</p> : null}
           {v.infos ? <p class="ag__infos">{v.infos}</p> : null}
           {v.annulee ? null : (
             <form method="post" class="ag__rep">
               <input type="hidden" name="action" value="convoc-repondre" /><input type="hidden" name="compet" value={v.compet_id} /><input type="hidden" name="iuf" value={v.iuf} />
-              <p class="ag__statut">{v.statut === "oui" ? (autre(v.iuf) ? "✅ Présence de " + prenom(v) + " confirmée" : "✅ Présence confirmée") : v.statut === "non" ? (autre(v.iuf) ? "❌ Absence de " + prenom(v) + " signalée" : "❌ Absence signalée") : "⏳ Réponds" + (autre(v.iuf) ? " pour " + prenom(v) : "") + (v.limite ? " avant le " + limiteTxt(v.limite) : "") + " :"}{v.commentaire ? <small> · « {v.commentaire} »</small> : null}</p>
-              <input name="commentaire" maxlength="300" placeholder="Un mot pour l'entraîneur (facultatif)" value={v.commentaire ?? ""} />
+              <p class="ag__statut">{v.statut === "oui" ? (autre(v.iuf) ? t("✅ Présence de " + prenom(v) + " confirmée", "✅ Attendance confirmed for " + prenom(v)) : t("✅ Présence confirmée", "✅ Attendance confirmed")) : v.statut === "non" ? (autre(v.iuf) ? t("❌ Absence de " + prenom(v) + " signalée", "❌ Absence reported for " + prenom(v)) : t("❌ Absence signalée", "❌ Absence reported")) : t("⏳ Réponds", "⏳ Reply") + (autre(v.iuf) ? t(" pour ", " for ") + prenom(v) : "") + (v.limite ? t(" avant le ", " before ") + limiteTxt(v.limite) : "") + t(" :", ":")}{v.commentaire ? <small> · {t("« ", "“")}{v.commentaire}{t(" »", "”")}</small> : null}</p>
+              <input name="commentaire" maxlength="300" placeholder={t("Un mot pour l'entraîneur (facultatif)", "A note for the coach (optional)")} value={v.commentaire ?? ""} />
               <div class="ag__btns">
-                <button class:list={["bouton", v.statut === "oui" ? "bouton--soleil" : "bouton--contour"]} name="statut" value="oui" type="submit">✅ Présent</button>
+                <button class:list={["bouton", v.statut === "oui" ? "bouton--soleil" : "bouton--contour"]} name="statut" value="oui" type="submit">{t("✅ Présent", "✅ Attending")}</button>
                 <button class:list={["bouton", "bouton--contour", { actif: v.statut === "non" }]} name="statut" value="non" type="submit">❌ Absent</button>
               </div>
             </form>
@@ -67,62 +75,63 @@ const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + en
       <li class="ag__c ag__c--qualif">
         <span class="ag__date"><b>{jj(q.debut)}</b>{mm(q.debut)}</span>
         <div class="ag__corps">
-          <p class="ag__sur">🏅 Qualifié(e) · liste FFN{plusieurs ? " · " + q.nom : ""}</p>
+          <p class="ag__sur">🏅 {t("Qualifié(e) · liste FFN", "Qualified · FFN list")}{plusieurs ? " · " + q.nom : ""}</p>
           <h3>{q.titre}</h3>
           <p class="ag__meta">{periode(q)}{q.lieu ? " · " + q.lieu : ""}</p>
-          {q.epreuves ? <p class="ag__ep"><b>Épreuves :</b> {q.epreuves}</p> : null}
+          {q.epreuves ? <p class="ag__ep"><b>{t("Épreuves :", "Events:")}</b> {traduireEpreuve(langue, q.epreuves)}</p> : null}
         </div>
       </li>
     ))}
   </ol>
   {groupes.length ? (
     <section class="ag__ent" id="entrainements">
-      <h3>🏊 {plusieursN ? "Entraînements" : "Mes entraînements"}</h3>
+      <h3>🏊 {plusieursN ? t("Entraînements", "Training sessions") : t("Mes entraînements", "My training sessions")}</h3>
       {groupes.map((g) => (
         <div class="ag__grp">
           <p class="ag__sur">{plusieursN ? g.nom + " · " : ""}{[...new Map(g.groupe.split(" · ").map((x: string) => [x.toLowerCase(), x])).values()].join(" · ")}</p>
           {g.creneaux.length ? (
             <ul>{g.creneaux.map((c: any) => (
               <li class:list={[{ auj: !vac && c.jour === auj }]}>
-                <b>{JOURS[c.jour]}{!vac && c.jour === auj ? <em>aujourd'hui</em> : null}</b>
-                <span class="ag__h">{heure(c.debut)} – {heure(c.fin)}</span>
-                <small>{[c.bassin, c.entraineur, c.note].filter(Boolean).join(" · ")}</small>
+                <b>{traduireCreneau(langue, JOURS[c.jour])}{!vac && c.jour === auj ? <em>{t("aujourd'hui", "today")}</em> : null}</b>
+                <span class="ag__h">{traduireCreneau(langue, heure(c.debut))} – {traduireCreneau(langue, heure(c.fin))}</span>
+                <small>{[nomBassin(c.bassin), c.entraineur, traduireCreneau(langue, c.note)].filter(Boolean).join(" · ")}</small>
               </li>
             ))}</ul>
-          ) : <p class="ag__meta">{g.texte ? "🕒 " + g.texte : "Horaires pas encore renseignés : demande à ton entraîneur."}</p>}
+          ) : <p class="ag__meta">{g.texte ? "🕒 " + traduireCreneau(langue, g.texte) : t("Horaires pas encore renseignés : demande à ton entraîneur.", "Times not available yet: ask your coach.")}</p>}
         </div>
       ))}
-      <p class="ag__note">{vac ? "🏖 " + vac.nom[0] + " jusqu'au " + jourL(new Date(Date.parse(vac.reprise + "T12:00:00Z") - 86400000).toISOString().slice(0, 10)) + " : les horaires peuvent changer, vérifie auprès de ton entraîneur." : "Horaires habituels de la saison. Pendant les vacances scolaires, ils peuvent changer."}</p>
+      <p class="ag__note">{vac ? "🏖 " + t(vac.nom[0], vac.nom[1]) + t(" jusqu'au ", " until ") + jourL(new Date(Date.parse(vac.reprise + "T12:00:00Z") - 86400000).toISOString().slice(0, 10)) + t(" : les horaires peuvent changer, vérifie auprès de ton entraîneur.", ": times may change, check with your coach.") : t("Horaires habituels de la saison. Pendant les vacances scolaires, ils peuvent changer.", "Usual times for the season. They may change during school holidays.")}</p>
     </section>
   ) : null}
   <div class="ag__abo">
-    <h3 id="lien-agenda">📆 Dans mon agenda</h3>
-    <p>Abonne ton agenda : les convocations (sauf celles où tu es absent) s'y ajoutent et se mettent à jour toutes seules.</p>
+    <h3 id="lien-agenda">📆 {t("Dans mon agenda", "In my calendar")}</h3>
+    <p>{t("Abonne ton agenda : les convocations (sauf celles où tu es absent) s'y ajoutent et se mettent à jour toutes seules.", "Subscribe your calendar: call-ups (except those you're absent for) are added and updated automatically.")}</p>
     {jeton ? <>
     <div class="ag__abo-b">
       <a class="bouton bouton--soleil" href={webcal}>🍎 iPhone / Mac / Outlook</a>
-      <a class="bouton bouton--contour" href={gcal} target="_blank" rel="noopener">Google Agenda</a>
-      <button class="bouton bouton--contour" type="button" data-copier={ics}>Copier le lien</button>
+      <a class="bouton bouton--contour" href={gcal} target="_blank" rel="noopener">{t("Google Agenda", "Google Calendar")}</a>
+      <button class="bouton bouton--contour" type="button" data-copier={ics}>{t("Copier le lien", "Copy the link")}</button>
     </div>
-    <form method="post" data-confirmer="Créer un nouveau lien ? L'ancien ne marchera plus (il faudra réabonner tes agendas)."><input type="hidden" name="action" value="agenda-jeton" /><button class="ag__lien" type="submit">Lien partagé par erreur ? En créer un nouveau</button></form>
-    <a class="ag__lien" href="/compte/securite#jetons">Supprimer le lien</a>
+    <form method="post" data-confirmer={t("Créer un nouveau lien ? L'ancien ne marchera plus (il faudra réabonner tes agendas).", "Create a new link? The old one will stop working (you'll need to subscribe your calendars again).")}><input type="hidden" name="action" value="agenda-jeton" /><button class="ag__lien" type="submit">{t("Lien partagé par erreur ? En créer un nouveau", "Shared the link by mistake? Create a new one")}</button></form>
+    <a class="ag__lien" href="/compte/securite#jetons">{t("Supprimer le lien", "Delete the link")}</a>
     </> : <>
-    <p>Pour cela, il faut un lien secret : toute personne qui l'a peut voir tes compétitions. Il n'est créé que si tu le demandes.</p>
-    <form method="post"><input type="hidden" name="action" value="agenda-jeton" /><button class="bouton bouton--soleil" type="submit">Créer mon lien d'agenda</button></form>
+    <p>{t("Pour cela, il faut un lien secret : toute personne qui l'a peut voir tes compétitions. Il n'est créé que si tu le demandes.", "This needs a secret link: anyone who has it can see your competitions. It is only created if you ask for it.")}</p>
+    <form method="post"><input type="hidden" name="action" value="agenda-jeton" /><button class="bouton bouton--soleil" type="submit">{t("Créer mon lien d'agenda", "Create my calendar link")}</button></form>
     </>}
   </div>
   {passees.length ? (
-    <details class="ag__passees"><summary>Compétitions passées ({passees.length})</summary>
-      <ul>{passees.map((v) => <li>{new Date(v.debut + "T12:00:00").toLocaleDateString("fr-FR")} · <b>{v.titre}</b>{plusieurs ? " · " + v.nom : ""} · {v.statut === "oui" ? "présent" : v.statut === "non" ? "absent" : "sans réponse"}</li>)}</ul>
+    <details class="ag__passees"><summary>{t("Compétitions passées", "Past competitions")} ({passees.length})</summary>
+      <ul>{passees.map((v) => <li>{new Date(v.debut + "T12:00:00").toLocaleDateString(locale)} · <b>{v.titre}</b>{plusieurs ? " · " + v.nom : ""} · {v.statut === "oui" ? t("présent", "attending") : v.statut === "non" ? t("absent", "absent") : t("sans réponse", "no reply")}</li>)}</ul>
     </details>
   ) : null}
 </div>
 <script>
+  const en = document.documentElement.lang === "en";
   document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((b) => b.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(b.dataset.copier!); b.textContent = "Lien copié ✓"; } catch {
+    try { await navigator.clipboard.writeText(b.dataset.copier!); b.textContent = en ? "Link copied ✓" : "Lien copié ✓"; } catch {
       // Copie refusée par l'appareil : le lien s'affiche, déjà sélectionné
       const l = b.parentElement!.querySelector<HTMLInputElement>(".ag__lien") ?? Object.assign(document.createElement("input"), { className: "ag__lien", readOnly: true, value: b.dataset.copier! });
-      l.setAttribute("aria-label", "Lien à copier"); l.style.cssText = "flex:1 1 100%;width:100%;min-width:0;padding:.7rem;font:inherit"; b.after(l); l.focus(); l.select(); b.textContent = "Copie le lien ci-dessous";
+      l.setAttribute("aria-label", en ? "Link to copy" : "Lien à copier"); l.style.cssText = "flex:1 1 100%;width:100%;min-width:0;padding:.7rem;font:inherit"; b.after(l); l.focus(); l.select(); b.textContent = en ? "Copy the link below" : "Copie le lien ci-dessous";
     }
   }));
   document.querySelector(".ag__c.focus")?.scrollIntoView({ block: "center" });

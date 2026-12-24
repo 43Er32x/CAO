@@ -1,6 +1,9 @@
 ---
 /** Relier un profil inscrit à sa fiche FFN : proposition du même nom, ou numéro de licence à saisir / corriger */
 import { propositionFiche, cleDuMembre } from "../lib/identite.mjs";
+import { langueDe, traducteur } from "../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
 const { membre } = Astro.props;
 const p = propositionFiche(membre) as any;
 const inconnu = cleDuMembre(membre).startsWith("m");
@@ -8,16 +11,16 @@ const inconnu = cleDuMembre(membre).startsWith("m");
 {!inconnu ? null : p ? (
   <form method="post" class="carte ffn">
     <input type="hidden" name="action" value="fiche" /><input type="hidden" name="membre" value={membre.id} />
-    <p>{membre.licence ? <>⚠️ La licence <b>{membre.licence}</b> n'est pas la sienne. On a trouvé cette fiche FFN : </> : <>🏊 On a trouvé une fiche FFN : </>}<b>{p.nom}</b>, {p.annee}, licence <b>{p.iuf}</b>. C'est bien {membre.prenom} ?</p>
-    <div><button class="bouton bouton--soleil" type="submit">Oui, c'est sa fiche</button> <button class="bouton bouton--contour" type="submit" name="non" value="1">Non</button></div>
+    <p>{membre.licence ? <>⚠️ {t("La licence", "Licence")} <b>{membre.licence}</b> {t("n'est pas la sienne. On a trouvé cette fiche FFN : ", "is not theirs. We found this FFN profile: ")}</> : <>🏊 {t("On a trouvé une fiche FFN : ", "We found an FFN profile: ")}</>}<b>{p.nom}</b>, {p.annee}, licence <b>{p.iuf}</b>. {t("C'est bien", "Is this")} {membre.prenom}{t(" ?", "?")}</p>
+    <div><button class="bouton bouton--soleil" type="submit">{t("Oui, c'est sa fiche", "Yes, that's their profile")}</button> <button class="bouton bouton--contour" type="submit" name="non" value="1">{t("Non", "No")}</button></div>
   </form>
 ) : (
   <details class="carte ffn" open={!!membre.licence}>
-    <summary>{membre.licence ? `⚠️ Licence ${membre.licence} inconnue au CAO` : `${membre.prenom} a déjà une licence FFN ?`}</summary>
-    {membre.licence ? <p>C'est normal si {membre.prenom} vient d'un autre club. Sinon, corrige le numéro : c'est lui qui relie l'inscription à sa fiche et à son compte.</p> : null}
+    <summary>{membre.licence ? t(`⚠️ Licence ${membre.licence} inconnue au CAO`, `⚠️ Licence ${membre.licence} is not known at CAO`) : t(`${membre.prenom} a déjà une licence FFN ?`, `Does ${membre.prenom} already have an FFN licence?`)}</summary>
+    {membre.licence ? <p>{t("C'est normal si", "That's normal if")} {membre.prenom} {t("vient d'un autre club. Sinon, corrige le numéro : c'est lui qui relie l'inscription à sa fiche et à son compte.", "comes from another club. Otherwise, correct the number: it links the registration to their profile and account.")}</p> : null}
     <form method="post"><input type="hidden" name="action" value="licence" /><input type="hidden" name="membre" value={membre.id} />
-      <label>Numéro de licence (IUF)<input name="licence" inputmode="numeric" maxlength="12" required placeholder="ex. 1416433" autocomplete="off" /></label>
-      <button class="bouton bouton--contour" type="submit">Relier sa fiche</button></form>
+      <label>{t("Numéro de licence (IUF)", "Licence number (IUF)")}<input name="licence" inputmode="numeric" maxlength="12" required placeholder={t("ex. 1416433", "e.g. 1416433")} autocomplete="off" /></label>
+      <button class="bouton bouton--contour" type="submit">{t("Relier sa fiche", "Link their profile")}</button></form>
   </details>
 )}
 <style>

@@ -15,6 +15,13 @@ import { jetonAgenda, supprimerJetonAgenda } from "../../lib/convocations.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { passkeysDuCompte } from "../../lib/passkeys.mjs";
 import { FOURNISSEURS, fournisseursActifs } from "../../lib/sso.mjs";
+import { langueDe, traducteur, localeDe } from "../../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+/** Nom d'appareil enregistré en français (« Chrome sur Android ») */
+const nomAppareilAffiche = (n: string) => (langue === "en" ? n.replace(/^Navigateur\b/, "Browser").replace(" sur ", " on ") : n);
+/** Noms donnés par défaut aux clés ; un nom choisi par la personne reste tel quel */
+const nomCle = (n: string) => (n === "Mon assistant IA" ? t(n, "My AI assistant") : n === "Assistant console" ? t(n, "Console assistant") : n);
 
 const compte = compteCourant(Astro.cookies) as any;
 const etape = compte ? null : (etapeCourante(Astro.cookies) as any);
@@ -26,83 +33,83 @@ const qui = compte ?? { id: etape.compte_id, email: etape.email, prenom: etape.p
 const suite = config ? retourSur(etape.retour) : "/compte/securite";
 let message = "", erreur = "", codes: string[] | null = null, actionFaite = "";
 const p = Astro.url.searchParams;
-if (p.get("console") === "1" && compte && !facteurs(compte.id).mfa) erreur = "La console du club demande une passkey ou une appli d'authentification : ajoute-en une ci-dessous, puis retourne sur la console.";
-if (p.get("verrou") === "1") erreur = "Confirme d'abord ton identité pour relier un autre compte.";
-if (p.get("jetons") === "1" && compte && authentificationRequise(Astro.cookies, compte.id)) erreur = "Confirme d'abord ton identité pour supprimer un accès.";
-if (p.get("sso") === "lie") message = `Compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} relié : tu peux maintenant l'utiliser pour te connecter.`;
-if (p.get("sso") === "deja") erreur = `Ce compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} est déjà relié à un autre compte du site.`;
+if (p.get("console") === "1" && compte && !facteurs(compte.id).mfa) erreur = t("La console du club demande une passkey ou une appli d'authentification : ajoute-en une ci-dessous, puis retourne sur la console.", "The club console requires a passkey or an authenticator app: add one below, then go back to the console.");
+if (p.get("verrou") === "1") erreur = t("Confirme d'abord ton identité pour relier un autre compte.", "Confirm your identity first to link another account.");
+if (p.get("jetons") === "1" && compte && authentificationRequise(Astro.cookies, compte.id)) erreur = t("Confirme d'abord ton identité pour supprimer un accès.", "Confirm your identity first to remove an access.");
+if (p.get("sso") === "lie") message = t(`Compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} relié : tu peux maintenant l'utiliser pour te connecter.`, `${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} account linked: you can now use it to sign in.`);
+if (p.get("sso") === "deja") erreur = t(`Ce compte ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} est déjà relié à un autre compte du site.`, `This ${(FOURNISSEURS as any)[p.get("f") ?? ""]?.nom ?? ""} account is already linked to another account on this site.`);
 
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
   actionFaite = action;
   const avant = facteurs(qui.id);
-  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
+  if (!origineValide(Astro.request)) erreur = t("Requête refusée. Recharge la page et réessaie.", "Request refused. Reload the page and try again.");
   else if (compte && action === "deverrouiller") {
     // Confirmation d'identité par code d'appli ou code de secours
     const type = String(f.get("type")), code = String(f.get("code") ?? "").replace(/\s/g, "");
-    if (tropDEssais(`deverrou:${qui.id}`, 6)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+    if (tropDEssais(`deverrou:${qui.id}`, 6)) erreur = t("Trop d'essais. Réessaie dans un quart d'heure.", "Too many attempts. Try again in 15 minutes.");
     else if (type === "totp" ? verifierTotp(qui.id, code) : utiliserCodeSecours(qui.id, code)) {
       deverrouiller(Astro.cookies);
-      message = `Identité confirmée : tu peux modifier la sécurité pendant ${DUREE_DEVERROUILLAGE_MIN} minutes.`;
+      message = t(`Identité confirmée : tu peux modifier la sécurité pendant ${DUREE_DEVERROUILLAGE_MIN} minutes.`, `Identity confirmed: you can change your security settings for ${DUREE_DEVERROUILLAGE_MIN} minutes.`);
       if (type === "secours") await alerteSecurite(qui.id, "code_utilise", { restants: facteurs(qui.id).codes });
     } else {
-      erreur = type === "totp" ? "Code incorrect ou déjà utilisé : attends le suivant." : "Code de secours incorrect ou déjà utilisé.";
+      erreur = type === "totp" ? t("Code incorrect ou déjà utilisé : attends le suivant.", "Incorrect or already used code: wait for the next one.") : t("Code de secours incorrect ou déjà utilisé.", "Incorrect or already used backup code.");
       (await import("../../lib/journal-auth.mjs")).noter(type === "totp" ? "mfa" : "secours", { compteId: qui.id, ip: ipDe(Astro.request, Astro.clientAddress) });
     }
-  } else if (compte && action === "verrouiller") { reverrouiller(Astro.cookies); message = "Modifications verrouillées."; }
-  else if (compte && confirmationRequise(Astro.cookies, qui.id)) erreur = "Confirme d'abord ton identité (passkey ou code), en haut de la page.";
+  } else if (compte && action === "verrouiller") { reverrouiller(Astro.cookies); message = t("Modifications verrouillées.", "Changes locked."); }
+  else if (compte && confirmationRequise(Astro.cookies, qui.id)) erreur = t("Confirme d'abord ton identité (passkey ou code), en haut de la page.", "Confirm your identity first (passkey or code), at the top of the page.");
   else if (compte && action === "reauth") { fermerSession(Astro.cookies); return Astro.redirect("/compte?retour=/compte/securite", 303); }
   else if (compte && action.startsWith("jeton-")) {
-    if (authentificationRequise(Astro.cookies, compte.id)) erreur = "Reconnecte-toi d'abord pour confirmer que c'est bien toi.";
-    else if (action === "jeton-session") { if (supprimerSession(Astro.cookies, compte.id, f.get("id"))) message = "Appareil déconnecté."; else erreur = "Cet appareil n'est déjà plus connecté."; }
-    else if (action === "jeton-mcp") { if (supprimerJeton(compte.id, f.get("id")).changes) message = "Clé supprimée : l'assistant qui l'utilisait n'a plus accès."; else erreur = "Cette clé n'existe plus."; }
-    else if (action === "jeton-agenda") { supprimerJetonAgenda(compte.id); message = "Lien d'agenda supprimé : les calendriers abonnés ne se mettront plus à jour."; }
+    if (authentificationRequise(Astro.cookies, compte.id)) erreur = t("Reconnecte-toi d'abord pour confirmer que c'est bien toi.", "Sign in again first to confirm it's really you.");
+    else if (action === "jeton-session") { if (supprimerSession(Astro.cookies, compte.id, f.get("id"))) message = t("Appareil déconnecté.", "Device signed out."); else erreur = t("Cet appareil n'est déjà plus connecté.", "This device is already signed out."); }
+    else if (action === "jeton-mcp") { if (supprimerJeton(compte.id, f.get("id")).changes) message = t("Clé supprimée : l'assistant qui l'utilisait n'a plus accès.", "Key deleted: the assistant that used it no longer has access."); else erreur = t("Cette clé n'existe plus.", "This key no longer exists."); }
+    else if (action === "jeton-agenda") { supprimerJetonAgenda(compte.id); message = t("Lien d'agenda supprimé : les calendriers abonnés ne se mettront plus à jour.", "Calendar link deleted: subscribed calendars will no longer update."); }
     else if (action === "jeton-tout") {
       fermerAutresSessions(Astro.cookies, compte.id);
       for (const j of [...jetonsDuCompte(compte.id), ...jetonsDuCompte(compte.id, "console")] as any[]) supprimerJeton(compte.id, j.id);
       supprimerJetonAgenda(compte.id);
-      message = "Tous les autres appareils sont déconnectés, tes clés et ton lien d'agenda supprimés.";
+      message = t("Tous les autres appareils sont déconnectés, tes clés et ton lien d'agenda supprimés.", "All other devices have been signed out, and your keys and calendar link deleted.");
     }
   }
   else if (action === "totp-activer") {
-    if (tropDEssais(`totp-config:${qui.id}`, 10)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
-    else if (!compte && avant.mfa) erreur = "Ce compte a déjà un second facteur : connecte-toi avec.";
-    else if (!/^[A-Z2-7]{32}$/.test(String(f.get("secret")))) erreur = "Recharge la page et recommence.";
-    else if (!activerTotp(qui.id, String(f.get("secret")), String(f.get("code")))) erreur = "Ce code ne correspond pas. Vérifie l'heure de ton téléphone et tape le code affiché maintenant.";
+    if (tropDEssais(`totp-config:${qui.id}`, 10)) erreur = t("Trop d'essais. Réessaie dans un quart d'heure.", "Too many attempts. Try again in 15 minutes.");
+    else if (!compte && avant.mfa) erreur = t("Ce compte a déjà un second facteur : connecte-toi avec.", "This account already has a second factor: sign in with it.");
+    else if (!/^[A-Z2-7]{32}$/.test(String(f.get("secret")))) erreur = t("Recharge la page et recommence.", "Reload the page and start again.");
+    else if (!activerTotp(qui.id, String(f.get("secret")), String(f.get("code")))) erreur = t("Ce code ne correspond pas. Vérifie l'heure de ton téléphone et tape le code affiché maintenant.", "This code doesn't match. Check the time on your phone and enter the code shown now.");
     else {
-      message = "Appli d'authentification activée.";
+      message = t("Appli d'authentification activée.", "Authenticator app turned on.");
       await alerteSecurite(qui.id, "totp_on");
       if (!avant.mfa) codes = nouveauxCodesSecours(qui.id);
       if (config) terminerEtape(Astro.cookies, qui.id, ipDe(Astro.request, Astro.clientAddress));
     }
-  } else if (config) erreur = "Configure d'abord un second facteur.";
+  } else if (config) erreur = t("Configure d'abord un second facteur.", "Set up a second factor first.");
   else if (action === "totp-desactiver") {
-    if (avant.motDePasse && !avant.passkeys) erreur = "Ajoute d'abord une passkey : un compte à mot de passe garde toujours un second facteur.";
-    else { desactiverTotp(qui.id); fermerAutresSessions(Astro.cookies, qui.id); message = "Appli d'authentification retirée. Les autres appareils ont été déconnectés."; await alerteSecurite(qui.id, "totp_off"); }
+    if (avant.motDePasse && !avant.passkeys) erreur = t("Ajoute d'abord une passkey : un compte à mot de passe garde toujours un second facteur.", "Add a passkey first: an account with a password must always keep a second factor.");
+    else { desactiverTotp(qui.id); fermerAutresSessions(Astro.cookies, qui.id); message = t("Appli d'authentification retirée. Les autres appareils ont été déconnectés.", "Authenticator app removed. Your other devices have been signed out."); await alerteSecurite(qui.id, "totp_off"); }
   } else if (action === "passkey-suppr") {
-    if (avant.motDePasse && !avant.totp && avant.passkeys <= 1) erreur = "C'est ta seule passkey : active l'appli d'authentification ou ajoute une autre passkey avant de la retirer.";
-    else { const pk = db.prepare("SELECT nom FROM passkeys WHERE id = ? AND compte_id = ?").get(String(f.get("id")), qui.id) as any; db.prepare("DELETE FROM passkeys WHERE id = ? AND compte_id = ?").run(String(f.get("id")), qui.id); if (pk) { fermerAutresSessions(Astro.cookies, qui.id); await alerteSecurite(qui.id, "passkey_off", { nom: pk.nom }); } message = "Passkey retirée, autres appareils déconnectés. Pense à la supprimer aussi de ton gestionnaire (iCloud, Google, 1Password…)."; }
+    if (avant.motDePasse && !avant.totp && avant.passkeys <= 1) erreur = t("C'est ta seule passkey : active l'appli d'authentification ou ajoute une autre passkey avant de la retirer.", "This is your only passkey: turn on the authenticator app or add another passkey before removing it.");
+    else { const pk = db.prepare("SELECT nom FROM passkeys WHERE id = ? AND compte_id = ?").get(String(f.get("id")), qui.id) as any; db.prepare("DELETE FROM passkeys WHERE id = ? AND compte_id = ?").run(String(f.get("id")), qui.id); if (pk) { fermerAutresSessions(Astro.cookies, qui.id); await alerteSecurite(qui.id, "passkey_off", { nom: pk.nom }); } message = t("Passkey retirée, autres appareils déconnectés. Pense à la supprimer aussi de ton gestionnaire (iCloud, Google, 1Password…).", "Passkey removed, other devices signed out. Remember to delete it from your password manager too (iCloud, Google, 1Password…)."); }
   } else if (action === "passkey-nom") {
-    db.prepare("UPDATE passkeys SET nom = ? WHERE id = ? AND compte_id = ?").run(String(f.get("nom") ?? "").trim().slice(0, 60) || null, String(f.get("id")), qui.id); message = "Nom enregistré.";
+    db.prepare("UPDATE passkeys SET nom = ? WHERE id = ? AND compte_id = ?").run(String(f.get("nom") ?? "").trim().slice(0, 60) || null, String(f.get("id")), qui.id); message = t("Nom enregistré.", "Name saved.");
   } else if (action === "codes") {
-    if (!avant.mfa) erreur = "Ajoute d'abord une passkey ou une appli d'authentification.";
-    else { codes = nouveauxCodesSecours(qui.id); message = "Nouveaux codes de secours : les anciens ne marchent plus."; await alerteSecurite(qui.id, "codes"); }
+    if (!avant.mfa) erreur = t("Ajoute d'abord une passkey ou une appli d'authentification.", "Add a passkey or an authenticator app first.");
+    else { codes = nouveauxCodesSecours(qui.id); message = t("Nouveaux codes de secours : les anciens ne marchent plus.", "New backup codes: the old ones no longer work."); await alerteSecurite(qui.id, "codes"); }
   } else if (action === "sso-delier") {
     const cle = String(f.get("fournisseur"));
-    if (!avant.motDePasse && avant.identites <= 1 && !avant.passkeys) erreur = "C'est ton seul moyen de connexion : ajoute une passkey ou relie un autre compte avant de le retirer.";
-    else { db.prepare("DELETE FROM identites WHERE compte_id = ? AND fournisseur = ?").run(qui.id, cle); fermerAutresSessions(Astro.cookies, qui.id); message = `Compte ${(FOURNISSEURS as any)[cle]?.nom ?? ""} retiré.`; await alerteSecurite(qui.id, "sso_delie", { fournisseur: cle }); }
+    if (!avant.motDePasse && avant.identites <= 1 && !avant.passkeys) erreur = t("C'est ton seul moyen de connexion : ajoute une passkey ou relie un autre compte avant de le retirer.", "This is your only way to sign in: add a passkey or link another account before removing it.");
+    else { db.prepare("DELETE FROM identites WHERE compte_id = ? AND fournisseur = ?").run(qui.id, cle); fermerAutresSessions(Astro.cookies, qui.id); message = t(`Compte ${(FOURNISSEURS as any)[cle]?.nom ?? ""} retiré.`, `${(FOURNISSEURS as any)[cle]?.nom ?? ""} account removed.`); await alerteSecurite(qui.id, "sso_delie", { fournisseur: cle }); }
   } else if (action === "mdp") {
     const actuel = String(f.get("actuel") ?? ""), nouveau = String(f.get("nouveau") ?? ""), confirme = String(f.get("confirme") ?? "");
     const hash = (db.prepare("SELECT hash FROM comptes WHERE id = ?").get(qui.id) as any)?.hash;
-    if (tropDEssais(`mdp:${qui.id}`, 6)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
-    else if (avant.motDePasse && !verifierMotDePasse(actuel, hash)) erreur = "Mot de passe actuel incorrect.";
-    else if (nouveau.length < 10) erreur = "Choisis un nouveau mot de passe d'au moins 10 caractères.";
-    else if (nouveau !== confirme) erreur = "Les deux nouveaux mots de passe ne sont pas identiques.";
-    else if (avant.motDePasse && actuel === nouveau) erreur = "Le nouveau mot de passe doit être différent de l'actuel.";
+    if (tropDEssais(`mdp:${qui.id}`, 6)) erreur = t("Trop d'essais. Réessaie dans un quart d'heure.", "Too many attempts. Try again in 15 minutes.");
+    else if (avant.motDePasse && !verifierMotDePasse(actuel, hash)) erreur = t("Mot de passe actuel incorrect.", "Incorrect current password.");
+    else if (nouveau.length < 10) erreur = t("Choisis un nouveau mot de passe d'au moins 10 caractères.", "Choose a new password of at least 10 characters.");
+    else if (nouveau !== confirme) erreur = t("Les deux nouveaux mots de passe ne sont pas identiques.", "The two new passwords do not match.");
+    else if (avant.motDePasse && actuel === nouveau) erreur = t("Le nouveau mot de passe doit être différent de l'actuel.", "The new password must be different from the current one.");
     else {
       changerMotDePasse(Astro.cookies, qui.id, nouveau);
-      message = avant.motDePasse ? "Mot de passe modifié. Tes autres appareils ont été déconnectés." : "Mot de passe défini : tu peux aussi te connecter avec ton e-mail.";
+      message = avant.motDePasse ? t("Mot de passe modifié. Tes autres appareils ont été déconnectés.", "Password changed. Your other devices have been signed out.") : t("Mot de passe défini : tu peux aussi te connecter avec ton e-mail.", "Password set: you can now also sign in with your email.");
       await alerteSecurite(qui.id, avant.motDePasse ? "mdp" : "mdp_ajout");
     }
   }
@@ -121,39 +128,40 @@ const verrou = !!compte && confirmationRequise(Astro.cookies, qui.id);
 const finDeverrou = compte && !verrou && facteurs(qui.id).mfa ? finDeverrouillage(Astro.cookies) : null;
 const faV = facteurs(qui.id);
 const qr = secret ? await (await import("qrcode")).default.toString(uriTotp(secret, qui.email), { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#06080c", light: "#ffffff" } }) : null;
-const dateFr = (d: string | null) => (d ? new Date(d.replace(" ", "T") + "Z").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "jamais");
-const resumeAcces = `${appareils.length} appareil${appareils.length > 1 ? "s" : ""}${cles.length ? ` · ${cles.length} clé${cles.length > 1 ? "s" : ""} d'assistant` : ""}${lienAgenda ? " · agenda" : ""}`;
+const dateFr = (d: string | null) => (d ? new Date(d.replace(" ", "T") + "Z").toLocaleDateString(localeDe(langue), { day: "numeric", month: "short", year: "numeric" }) : t("jamais", "never"));
+const resumeAcces = t(`${appareils.length} appareil${appareils.length > 1 ? "s" : ""}${cles.length ? ` · ${cles.length} clé${cles.length > 1 ? "s" : ""} d'assistant` : ""}${lienAgenda ? " · agenda" : ""}`,
+  `${appareils.length} device${appareils.length === 1 ? "" : "s"}${cles.length ? ` · ${cles.length} assistant key${cles.length === 1 ? "" : "s"}` : ""}${lienAgenda ? " · calendar" : ""}`);
 /** Section dépliée à l'affichage : celle de l'action en cours, sinon l'essentiel */
 const enCours = Astro.request.method === "POST" ? actionFaite : "";
 const SECTION: Record<string, string> = { "passkey-suppr": "passkeys", "passkey-nom": "passkeys", "totp-activer": "appli", "totp-desactiver": "appli", mdp: "mot-de-passe", "sso-delier": "comptes", codes: "codes" };
 const ouvert = (id: string) => (config ? id === "passkeys" || id === "appli" : SECTION[enCours] === id || id === "jetons" || (id === "passkeys" && !fa.mfa));
 const conseils = [
-  !fa.mfa ? "Ajoute une passkey ou une appli d'authentification : sans elle, un mot de passe ou un compte Google volé suffit pour entrer." : null,
-  fa.mfa && fa.codes < 3 ? "Il te reste peu de codes de secours : génères-en de nouveaux." : null,
-  fa.mfa && fa.passkeys + (fa.totp ? 1 : 0) < 2 ? "Ajoute un deuxième moyen (autre passkey ou appli) : tu ne seras pas bloqué si tu perds ton appareil." : null,
+  !fa.mfa ? t("Ajoute une passkey ou une appli d'authentification : sans elle, un mot de passe ou un compte Google volé suffit pour entrer.", "Add a passkey or an authenticator app: without one, a stolen password or Google account is enough to get in.") : null,
+  fa.mfa && fa.codes < 3 ? t("Il te reste peu de codes de secours : génères-en de nouveaux.", "You're running low on backup codes: generate new ones.") : null,
+  fa.mfa && fa.passkeys + (fa.totp ? 1 : 0) < 2 ? t("Ajoute un deuxième moyen (autre passkey ou appli) : tu ne seras pas bloqué si tu perds ton appareil.", "Add another method (a second passkey or an app) so you won't be locked out if you lose your device.") : null,
 ].filter(Boolean) as string[];
 const fini = config && !!codes; // étape franchie : il ne reste qu'à noter les codes
 const obligatoire = !config && fa.motDePasse && !fa.mfa;
 Astro.response.headers.set("Cache-Control", "no-store");
 ---
-<Base titre="Sécurité du compte">
-  <Tete surtitre={config ? "Dernière étape" : "Mon espace"} titre={config ? "Protège ton <em>compte.</em>" : "Sécurité du <em>compte.</em>"}
-    intro={config ? "Un mot de passe seul, ça se devine ou ça fuite. Ajoute une passkey (le plus simple) ou une appli d'authentification : il te faudra l'un des deux à chaque connexion avec ton mot de passe." : "Tes moyens de connexion et tes seconds facteurs."} />
+<Base titre={t("Sécurité du compte", "Account security")}>
+  <Tete surtitre={config ? t("Dernière étape", "Last step") : t("Mon espace", "My account")} titre={config ? t("Protège ton <em>compte.</em>", "Protect your <em>account.</em>") : t("Sécurité du <em>compte.</em>", "Account <em>security.</em>")}
+    intro={config ? t("Un mot de passe seul, ça se devine ou ça fuite. Ajoute une passkey (le plus simple) ou une appli d'authentification : il te faudra l'un des deux à chaque connexion avec ton mot de passe.", "A password on its own can be guessed or leaked. Add a passkey (the easiest option) or an authenticator app: you'll need one of them each time you sign in with your password.") : t("Tes moyens de connexion et tes seconds facteurs.", "Your sign-in methods and second factors.")} />
   <section class="section section--ecume">
     <div class="conteneur secu">
       {message ? <p class="info" role="status">{message}</p> : null}
       {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
-      {p.get("secours") ? <p class="info">Tu t'es connecté avec un code de secours ({fa.codes} restant{fa.codes > 1 ? "s" : ""}). Si tu as perdu ton appareil, retire-le ci-dessous et ajoute-en un nouveau.</p> : null}
-      {obligatoire ? <p class="erreur" role="alert">Ton compte a un mot de passe mais aucun second facteur : ajoute une passkey ou une appli d'authentification pour continuer à utiliser ton espace.</p> : null}
+      {p.get("secours") ? <p class="info">{t(`Tu t'es connecté avec un code de secours (${fa.codes} restant${fa.codes > 1 ? "s" : ""}). Si tu as perdu ton appareil, retire-le ci-dessous et ajoute-en un nouveau.`, `You signed in with a backup code (${fa.codes} left). If you have lost your device, remove it below and add a new one.`)}</p> : null}
+      {obligatoire ? <p class="erreur" role="alert">{t("Ton compte a un mot de passe mais aucun second facteur : ajoute une passkey ou une appli d'authentification pour continuer à utiliser ton espace.", "Your account has a password but no second factor: add a passkey or an authenticator app to keep using your account.")}</p> : null}
 
       {codes ? (
         <div class="carte codes-bloc">
-          <h3>Tes codes de secours.</h3>
-          <p>Garde-les en lieu sûr (gestionnaire de mots de passe, papier). Chacun permet une seule connexion si tu perds ton téléphone ou ta passkey. Ils ne seront plus jamais affichés.</p>
+          <h3>{t("Tes codes de secours.", "Your backup codes.")}</h3>
+          <p>{t("Garde-les en lieu sûr (gestionnaire de mots de passe, papier). Chacun permet une seule connexion si tu perds ton téléphone ou ta passkey. Ils ne seront plus jamais affichés.", "Keep them somewhere safe (password manager, paper). Each one lets you sign in once if you lose your phone or passkey. They will never be shown again.")}</p>
           <ul class="codes">{codes.map((c) => <li>{c}</li>)}</ul>
           <div class="codes__actions">
-            <button type="button" class="bouton bouton--contour" data-copier={codes.join("\n")}>Copier les codes</button>
-            <a class="bouton bouton--soleil" href={suite}>C'est noté, continuer <span class="fleche">→</span></a>
+            <button type="button" class="bouton bouton--contour" data-copier={codes.join("\n")}>{t("Copier les codes", "Copy the codes")}</button>
+            <a class="bouton bouton--soleil" href={suite}>{t("C'est noté, continuer", "I've saved them, continue")} <span class="fleche">→</span></a>
           </div>
         </div>
       ) : null}
@@ -164,74 +172,74 @@ Astro.response.headers.set("Cache-Control", "no-store");
         {!config ? (
           <div class:list={["bilan", { "bilan--ko": !fa.mfa }]}>
             <span class="bilan__ico" aria-hidden="true">{fa.mfa ? "✓" : "!"}</span>
-            <div><b>{!fa.mfa ? "Ton compte est mal protégé" : conseils.length ? "Ton compte est protégé" : "Ton compte est bien protégé"}</b>
-              {conseils.length ? <ul>{conseils.map((c) => <li>{c}</li>)}</ul> : <span>Second facteur actif, moyen de remplacement et codes de secours prêts.</span>}</div>
+            <div><b>{!fa.mfa ? t("Ton compte est mal protégé", "Your account is poorly protected") : conseils.length ? t("Ton compte est protégé", "Your account is protected") : t("Ton compte est bien protégé", "Your account is well protected")}</b>
+              {conseils.length ? <ul>{conseils.map((c) => <li>{c}</li>)}</ul> : <span>{t("Second facteur actif, moyen de remplacement et codes de secours prêts.", "Second factor on, fallback method and backup codes ready.")}</span>}</div>
           </div>
         ) : null}
         {verrou ? (
           <div class="carte verrou" id="verrou">
-            <h2>🔒 Confirme ton identité</h2>
-            <p>Tu peux tout consulter ci-dessous. Pour modifier ou supprimer, présente de nouveau ton second facteur. Les modifications restent ouvertes {DUREE_DEVERROUILLAGE_MIN} minutes.</p>
+            <h2>{t("🔒 Confirme ton identité", "🔒 Confirm your identity")}</h2>
+            <p>{t(`Tu peux tout consulter ci-dessous. Pour modifier ou supprimer, présente de nouveau ton second facteur. Les modifications restent ouvertes ${DUREE_DEVERROUILLAGE_MIN} minutes.`, `You can view everything below. To change or delete anything, use your second factor again. Changes stay unlocked for ${DUREE_DEVERROUILLAGE_MIN} minutes.`)}</p>
             <div class="verrou__choix">
-              {faV.passkeys ? <button type="button" class="bouton bouton--soleil" id="verrou-passkey">🔑 Avec ma passkey</button> : null}
+              {faV.passkeys ? <button type="button" class="bouton bouton--soleil" id="verrou-passkey">{t("🔑 Avec ma passkey", "🔑 Use my passkey")}</button> : null}
               {faV.totp ? (
                 <form method="post" class="verrou__code"><input type="hidden" name="action" value="deverrouiller" /><input type="hidden" name="type" value="totp" />
-                  <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="Code de l'appli" required /><button class="bouton bouton--contour" type="submit">Valider</button></form>
+                  <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder={t("Code de l'appli", "App code")} required /><button class="bouton bouton--contour" type="submit">{t("Valider", "Confirm")}</button></form>
               ) : null}
             </div>
-            <details class="verrou__secours"><summary>Utiliser un code de secours</summary>
+            <details class="verrou__secours"><summary>{t("Utiliser un code de secours", "Use a backup code")}</summary>
               <form method="post" class="verrou__code"><input type="hidden" name="action" value="deverrouiller" /><input type="hidden" name="type" value="secours" />
-                <input name="code" autocomplete="off" placeholder="Code de secours" required /><button class="bouton bouton--contour" type="submit">Valider</button></form>
+                <input name="code" autocomplete="off" placeholder={t("Code de secours", "Backup code")} required /><button class="bouton bouton--contour" type="submit">{t("Valider", "Confirm")}</button></form>
             </details>
             <p class="erreur" id="verrou-erreur" role="alert" hidden></p>
           </div>
         ) : finDeverrou ? (
-          <form method="post" class="deverrou"><input type="hidden" name="action" value="verrouiller" /><span>🔓 Modifications ouvertes jusqu'à <b>{new Date(finDeverrou).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}</b></span><button class="mini" type="submit">Verrouiller</button></form>
+          <form method="post" class="deverrou"><input type="hidden" name="action" value="verrouiller" /><span>{t("🔓 Modifications ouvertes jusqu'à", "🔓 Changes unlocked until")} <b>{new Date(finDeverrou).toLocaleTimeString(localeDe(langue), { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}</b></span><button class="mini" type="submit">{t("Verrouiller", "Lock")}</button></form>
         ) : null}
         <div class:list={["secu__grille", { "secu__grille--verrou": verrou }]} id="secu-grille" data-config={config ? "1" : "0"}>
-          {!config ? <h2 class="grp">Me connecter</h2> : null}
+          {!config ? <h2 class="grp">{t("Me connecter", "Signing in")}</h2> : null}
           <details class="carte sec" id="passkeys" open={ouvert("passkeys")}>
-              <summary><span class="sec__ico" aria-hidden="true">🔑</span><span class="sec__t"><b>Passkeys{config ? <em class="reco">Recommandé</em> : null}</b><small>{passkeys.length ? `${passkeys.length} enregistrée${passkeys.length > 1 ? "s" : ""}` : "Face ID, empreinte ou code du téléphone"}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
+              <summary><span class="sec__ico" aria-hidden="true">🔑</span><span class="sec__t"><b>Passkeys{config ? <em class="reco">{t("Recommandé", "Recommended")}</em> : null}</b><small>{passkeys.length ? t(`${passkeys.length} enregistrée${passkeys.length > 1 ? "s" : ""}`, `${passkeys.length} registered`) : t("Face ID, empreinte ou code du téléphone", "Face ID, fingerprint or phone passcode")}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
               <div class="bloc">
-            <p>Face ID, Touch ID, Windows Hello, empreinte ou code de ton téléphone : rien à taper, impossible à hameçonner. Elle sert aussi à te connecter sans mot de passe.</p>
+            <p>{t("Face ID, Touch ID, Windows Hello, empreinte ou code de ton téléphone : rien à taper, impossible à hameçonner. Elle sert aussi à te connecter sans mot de passe.", "Face ID, Touch ID, Windows Hello, fingerprint or your phone's passcode: nothing to type, impossible to phish. You can also use it to sign in without a password.")}</p>
             {passkeys.length ? (
               <ul class="liste">
                 {passkeys.map((k) => (
                   <li>
-                    <form method="post" class="liste__nom"><input type="hidden" name="action" value="passkey-nom" /><input type="hidden" name="id" value={k.id} /><input name="nom" value={k.nom ?? ""} placeholder="Passkey sans nom" aria-label="Nom de la passkey" maxlength="60" /><button type="submit" class="mini">Renommer</button></form>
-                    <small>Ajoutée le {dateFr(k.cree_le)} · utilisée {k.utilise_le ? `le ${dateFr(k.utilise_le)}` : "jamais"}{k.synchro ? " · synchronisée" : ""}</small>
-                    <form method="post" data-confirmer="Retirer cette passkey ? Tes autres appareils seront déconnectés."><input type="hidden" name="action" value="passkey-suppr" /><input type="hidden" name="id" value={k.id} /><button type="submit" class="mini mini--danger">Retirer</button></form>
+                    <form method="post" class="liste__nom"><input type="hidden" name="action" value="passkey-nom" /><input type="hidden" name="id" value={k.id} /><input name="nom" value={k.nom ?? ""} placeholder={t("Passkey sans nom", "Unnamed passkey")} aria-label={t("Nom de la passkey", "Passkey name")} maxlength="60" /><button type="submit" class="mini">{t("Renommer", "Rename")}</button></form>
+                    <small>{t("Ajoutée le", "Added on")} {dateFr(k.cree_le)} · {k.utilise_le ? t(`utilisée le ${dateFr(k.utilise_le)}`, `last used on ${dateFr(k.utilise_le)}`) : t("utilisée jamais", "never used")}{k.synchro ? t(" · synchronisée", " · synced") : ""}</small>
+                    <form method="post" data-confirmer={t("Retirer cette passkey ? Tes autres appareils seront déconnectés.", "Remove this passkey? Your other devices will be signed out.")}><input type="hidden" name="action" value="passkey-suppr" /><input type="hidden" name="id" value={k.id} /><button type="submit" class="mini mini--danger">{t("Retirer", "Remove")}</button></form>
                   </li>
                 ))}
               </ul>
             ) : null}
             <div class="ajout modif">
-              <input id="passkey-nom" placeholder="Nom (ex. iPhone de Léa)" maxlength="60" aria-label="Nom de la nouvelle passkey" />
-              <button type="button" class="bouton bouton--soleil" id="passkey-ajout">{passkeys.length ? "Ajouter une autre passkey" : "Créer une passkey"} <span class="fleche">→</span></button>
+              <input id="passkey-nom" placeholder={t("Nom (ex. iPhone de Léa)", "Name (e.g. Léa's iPhone)")} maxlength="60" aria-label={t("Nom de la nouvelle passkey", "Name of the new passkey")} />
+              <button type="button" class="bouton bouton--soleil" id="passkey-ajout">{passkeys.length ? t("Ajouter une autre passkey", "Add another passkey") : t("Créer une passkey", "Create a passkey")} <span class="fleche">→</span></button>
             </div>
             <p class="erreur" role="alert" id="passkey-erreur" hidden></p>
-            <p class="aide" id="passkey-absente" hidden>Ce navigateur ne gère pas les passkeys : utilise l'appli d'authentification.</p>
+            <p class="aide" id="passkey-absente" hidden>{t("Ce navigateur ne gère pas les passkeys : utilise l'appli d'authentification.", "This browser does not support passkeys: use the authenticator app.")}</p>
           </div></details>
 
           <details class="carte sec" id="appli" open={ouvert("appli")}>
-              <summary><span class="sec__ico" aria-hidden="true">📱</span><span class="sec__t"><b>Appli d'authentification</b><small>{fa.totp ? "Activée" : "Non activée"}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
+              <summary><span class="sec__ico" aria-hidden="true">📱</span><span class="sec__t"><b>{t("Appli d'authentification", "Authenticator app")}</b><small>{fa.totp ? t("Activée", "On") : t("Non activée", "Off")}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
               <div class="bloc">
             {fa.totp ? (
               <>
-                <p>Activée. Un code à 6 chiffres de ton appli te sera demandé après ton mot de passe (si tu n'utilises pas ta passkey).</p>
-                <form method="post" data-confirmer="Désactiver l'appli d'authentification ? Tes autres appareils seront déconnectés."><input type="hidden" name="action" value="totp-desactiver" /><button type="submit" class="bouton bouton--contour">Désactiver</button></form>
+                <p>{t("Activée. Un code à 6 chiffres de ton appli te sera demandé après ton mot de passe (si tu n'utilises pas ta passkey).", "On. You'll be asked for a 6-digit code from your app after your password (if you don't use your passkey).")}</p>
+                <form method="post" data-confirmer={t("Désactiver l'appli d'authentification ? Tes autres appareils seront déconnectés.", "Turn off the authenticator app? Your other devices will be signed out.")}><input type="hidden" name="action" value="totp-desactiver" /><button type="submit" class="bouton bouton--contour">{t("Désactiver", "Turn off")}</button></form>
               </>
             ) : (
               <>
-                <p>Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden… {verrou ? "Une autre façon de confirmer que c'est toi." : "Scanne ce QR code, puis tape le code affiché."}</p>
+                <p>Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden… {verrou ? t("Une autre façon de confirmer que c'est toi.", "Another way to confirm it's you.") : t("Scanne ce QR code, puis tape le code affiché.", "Scan this QR code, then enter the code shown.")}</p>
                 <div class="totp modif">
                   <div class="totp__qr" set:html={qr} />
                   <form method="post" class="totp__form">
                     <input type="hidden" name="action" value="totp-activer" />
                     <input type="hidden" name="secret" value={secret} />
-                    <details><summary>Impossible de scanner ?</summary><p class="aide">Saisis cette clé dans ton appli (compte « CAO Natation », basé sur le temps) :</p><code class="cle">{secret?.replace(/(.{4})/g, "$1 ").trim()}</code></details>
-                    <label>Code à 6 chiffres<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required /></label>
-                    <button type="submit" class="bouton bouton--abysse">Activer <span class="fleche">→</span></button>
+                    <details><summary>{t("Impossible de scanner ?", "Can't scan it?")}</summary><p class="aide">{t("Saisis cette clé dans ton appli (compte « CAO Natation », basé sur le temps) :", "Enter this key in your app (account “CAO Natation”, time-based):")}</p><code class="cle">{secret?.replace(/(.{4})/g, "$1 ").trim()}</code></details>
+                    <label>{t("Code à 6 chiffres", "6-digit code")}<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required /></label>
+                    <button type="submit" class="bouton bouton--abysse">{t("Activer", "Turn on")} <span class="fleche">→</span></button>
                   </form>
                 </div>
               </>
@@ -240,84 +248,85 @@ Astro.response.headers.set("Cache-Control", "no-store");
 
           {!config ? (
             <details class="carte sec" id="mot-de-passe" open={ouvert("mot-de-passe")}>
-              <summary><span class="sec__ico" aria-hidden="true">🔒</span><span class="sec__t"><b>Mot de passe</b><small>{fa.motDePasse ? "Défini" : "Aucun"}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
+              <summary><span class="sec__ico" aria-hidden="true">🔒</span><span class="sec__t"><b>{t("Mot de passe", "Password")}</b><small>{fa.motDePasse ? t("Défini", "Set") : t("Aucun", "None")}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
               <div class="bloc">
-              <p>{fa.motDePasse ? "Change ton mot de passe : tes autres appareils seront déconnectés." : "Ton compte n'a pas de mot de passe. Tu peux en définir un pour te connecter aussi avec ton e-mail (un second facteur sera alors demandé)."}</p>
+              <p>{fa.motDePasse ? t("Change ton mot de passe : tes autres appareils seront déconnectés.", "Change your password: your other devices will be signed out.") : t("Ton compte n'a pas de mot de passe. Tu peux en définir un pour te connecter aussi avec ton e-mail (un second facteur sera alors demandé).", "Your account has no password. You can set one to sign in with your email as well (a second factor will then be required).")}</p>
               <form method="post" class="mdp-form">
                 <input type="hidden" name="action" value="mdp" />
                 <input type="email" name="email" value={qui.email} autocomplete="username" hidden readonly />
-                {fa.motDePasse ? <label>Mot de passe actuel<input type="password" name="actuel" autocomplete="current-password" required /></label> : null}
-                <label>Nouveau mot de passe<input type="password" name="nouveau" autocomplete="new-password" minlength="10" required /></label>
-                <label>Confirmer<input type="password" name="confirme" autocomplete="new-password" minlength="10" required /></label>
-                <button type="submit" class="bouton bouton--contour">{fa.motDePasse ? "Changer le mot de passe" : "Définir un mot de passe"}</button>
+                {fa.motDePasse ? <label>{t("Mot de passe actuel", "Current password")}<input type="password" name="actuel" autocomplete="current-password" required /></label> : null}
+                <label>{t("Nouveau mot de passe", "New password")}<input type="password" name="nouveau" autocomplete="new-password" minlength="10" required /></label>
+                <label>{t("Confirmer", "Confirm new password")}<input type="password" name="confirme" autocomplete="new-password" minlength="10" required /></label>
+                <button type="submit" class="bouton bouton--contour">{fa.motDePasse ? t("Changer le mot de passe", "Change password") : t("Définir un mot de passe", "Set a password")}</button>
               </form>
-              {fa.motDePasse ? <p class="aide">Mot de passe actuel oublié ? Connecte-toi avec une passkey ou un compte relié, puis reviens ici : sinon, écris au club depuis la page Contact.</p> : null}
+              {fa.motDePasse ? <p class="aide">{t("Mot de passe actuel oublié ? Connecte-toi avec une passkey ou un compte relié, puis reviens ici : sinon, écris au club depuis la page Contact.", "Forgotten your current password? Sign in with a passkey or a linked account, then come back here. Otherwise, write to the club from the contact page.")}</p> : null}
             </div></details>
           ) : null}
 
           {!config ? (
             <details class="carte sec" id="codes" open={ouvert("codes")}>
-              <summary><span class="sec__ico" aria-hidden="true">🆘</span><span class="sec__t"><b>Codes de secours</b><small>{fa.mfa ? `${fa.codes} restant${fa.codes > 1 ? "s" : ""}` : "Aucun"}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
+              <summary><span class="sec__ico" aria-hidden="true">🆘</span><span class="sec__t"><b>{t("Codes de secours", "Backup codes")}</b><small>{fa.mfa ? t(`${fa.codes} restant${fa.codes > 1 ? "s" : ""}`, `${fa.codes} left`) : t("Aucun", "None")}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
               <div class="bloc">
-              <p>{fa.mfa ? `${fa.codes} code${fa.codes > 1 ? "s" : ""} encore utilisable${fa.codes > 1 ? "s" : ""}, chacun pour une seule connexion si tu perds ton appareil.` : "Ils seront créés avec ta première passkey ou ton appli d'authentification."}</p>
-              {fa.mfa ? <form method="post" data-confirmer="Générer de nouveaux codes ? Les anciens ne marcheront plus."><input type="hidden" name="action" value="codes" /><button type="submit" class="bouton bouton--contour">Générer de nouveaux codes</button></form> : null}
+              <p>{fa.mfa ? t(`${fa.codes} code${fa.codes > 1 ? "s" : ""} encore utilisable${fa.codes > 1 ? "s" : ""}, chacun pour une seule connexion si tu perds ton appareil.`, `${fa.codes} code${fa.codes === 1 ? "" : "s"} still usable, each for a single sign-in if you lose your device.`) : t("Ils seront créés avec ta première passkey ou ton appli d'authentification.", "They will be created with your first passkey or authenticator app.")}</p>
+              {fa.mfa ? <form method="post" data-confirmer={t("Générer de nouveaux codes ? Les anciens ne marcheront plus.", "Generate new codes? The old ones will stop working.")}><input type="hidden" name="action" value="codes" /><button type="submit" class="bouton bouton--contour">{t("Générer de nouveaux codes", "Generate new codes")}</button></form> : null}
             </div></details>
           ) : null}
 
           {!config ? (
             <details class="carte sec" id="comptes" open={ouvert("comptes")}>
-              <summary><span class="sec__ico" aria-hidden="true">🔗</span><span class="sec__t"><b>Comptes reliés</b><small>{identites.length ? identites.map((i) => (FOURNISSEURS as any)[i.fournisseur]?.nom ?? i.fournisseur).join(", ") : "Aucun"}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
+              <summary><span class="sec__ico" aria-hidden="true">🔗</span><span class="sec__t"><b>{t("Comptes reliés", "Linked accounts")}</b><small>{identites.length ? identites.map((i) => (FOURNISSEURS as any)[i.fournisseur]?.nom ?? i.fournisseur).join(", ") : t("Aucun", "None")}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
               <div class="bloc">
               {identites.length ? (
                 <ul class="liste">
                   {identites.map((i) => (
-                    <li><b>{(FOURNISSEURS as any)[i.fournisseur]?.nom ?? i.fournisseur}</b><small>{i.email ?? ""} · relié le {dateFr(i.cree_le)}</small>
-                      <form method="post" data-confirmer="Retirer ce compte relié ? Tes autres appareils seront déconnectés."><input type="hidden" name="action" value="sso-delier" /><input type="hidden" name="fournisseur" value={i.fournisseur} /><button type="submit" class="mini mini--danger">Retirer</button></form></li>
+                    <li><b>{(FOURNISSEURS as any)[i.fournisseur]?.nom ?? i.fournisseur}</b><small>{i.email ?? ""} · {t("relié le", "linked on")} {dateFr(i.cree_le)}</small>
+                      <form method="post" data-confirmer={t("Retirer ce compte relié ? Tes autres appareils seront déconnectés.", "Remove this linked account? Your other devices will be signed out.")}><input type="hidden" name="action" value="sso-delier" /><input type="hidden" name="fournisseur" value={i.fournisseur} /><button type="submit" class="mini mini--danger">{t("Retirer", "Remove")}</button></form></li>
                   ))}
                 </ul>
-              ) : <p>Aucun compte relié pour l'instant.</p>}
-              {restants.length ? <div class="modif"><BoutonsSSO lier retour="/compte/securite" verbe="Relier" exclure={[...reliees]} /></div> : null}
-              <p class="aide">{fa.motDePasse ? "Ton compte a aussi un mot de passe (avec second facteur obligatoire)." : "Ton compte n'a pas de mot de passe : tu te connectes avec les comptes ci-dessus ou une passkey."}</p>
+              ) : <p>{t("Aucun compte relié pour l'instant.", "No linked accounts yet.")}</p>}
+              {restants.length ? <div class="modif"><BoutonsSSO lier retour="/compte/securite" verbe={t("Relier", "Link")} exclure={[...reliees]} /></div> : null}
+              <p class="aide">{fa.motDePasse ? t("Ton compte a aussi un mot de passe (avec second facteur obligatoire).", "Your account also has a password (with a mandatory second factor).") : t("Ton compte n'a pas de mot de passe : tu te connectes avec les comptes ci-dessus ou une passkey.", "Your account has no password: you sign in with the accounts above or a passkey.")}</p>
             </div></details>
           ) : null}
 
-          {!config ? <h2 class="grp">Accès en cours</h2> : null}
+          {!config ? <h2 class="grp">{t("Accès en cours", "Current access")}</h2> : null}
           {!config ? (
             <details class="carte sec" id="jetons" open={ouvert("jetons")}>
-              <summary><span class="sec__ico" aria-hidden="true">📲</span><span class="sec__t"><b>Appareils et clés d'accès</b><small>{resumeAcces}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
+              <summary><span class="sec__ico" aria-hidden="true">📲</span><span class="sec__t"><b>{t("Appareils et clés d'accès", "Devices and access keys")}</b><small>{resumeAcces}</small></span><span class="sec__chev" aria-hidden="true"></span></summary>
               <div class="bloc">
-              <p>Tout ce qui peut entrer dans ton compte en ce moment. Supprime ce que tu ne reconnais pas ou n'utilises plus.</p>
-              {reauth ? <form method="post"><input type="hidden" name="action" value="reauth" /><button type="submit" class="bouton bouton--contour">Me reconnecter pour pouvoir supprimer</button></form> : null}
+              <p>{t("Tout ce qui peut entrer dans ton compte en ce moment. Supprime ce que tu ne reconnais pas ou n'utilises plus.", "Everything that can currently get into your account. Remove anything you don't recognise or no longer use.")}</p>
+              {reauth ? <form method="post"><input type="hidden" name="action" value="reauth" /><button type="submit" class="bouton bouton--contour">{t("Me reconnecter pour pouvoir supprimer", "Sign in again to be able to remove items")}</button></form> : null}
               <ul class="liste">
                 {appareils.map((s) => (
-                  <li><b>{/iPhone|iPad|Android/.test(s.appareil ?? "") ? "📱" : "💻"} {s.appareil ?? "Appareil non identifié"}{s.courante ? <em class="ici">Cet appareil</em> : null}</b><small>{s.courante ? "Utilisé en ce moment" : s.vu_le ? `Vu le ${dateFr(s.vu_le)}` : `Connecté le ${dateFr(s.ouverte_le)}`} · expire le {dateFr(s.expire_le)}</small>
-                    {s.courante || reauth ? null : <form method="post" data-confirmer="Déconnecter cet appareil ?"><input type="hidden" name="action" value="jeton-session" /><input type="hidden" name="id" value={s.id} /><button type="submit" class="mini mini--danger">Déconnecter</button></form>}</li>
+                  <li><b>{/iPhone|iPad|Android/.test(s.appareil ?? "") ? "📱" : "💻"} {s.appareil ? nomAppareilAffiche(s.appareil) : t("Appareil non identifié", "Unidentified device")}{s.courante ? <em class="ici">{t("Cet appareil", "This device")}</em> : null}</b><small>{s.courante ? t("Utilisé en ce moment", "In use now") : s.vu_le ? t(`Vu le ${dateFr(s.vu_le)}`, `Last seen on ${dateFr(s.vu_le)}`) : t(`Connecté le ${dateFr(s.ouverte_le)}`, `Signed in on ${dateFr(s.ouverte_le)}`)} · {t("expire le", "expires on")} {dateFr(s.expire_le)}</small>
+                    {s.courante || reauth ? null : <form method="post" data-confirmer={t("Déconnecter cet appareil ?", "Sign out this device?")}><input type="hidden" name="action" value="jeton-session" /><input type="hidden" name="id" value={s.id} /><button type="submit" class="mini mini--danger">{t("Déconnecter", "Sign out")}</button></form>}</li>
                 ))}
                 {cles.map((j) => (
-                  <li><b>🤖 {j.nom}{j.console ? " (console)" : ""}</b><small>Clé créée le {dateFr(j.cree_le)} · {j.utilise_le ? `utilisée le ${dateFr(j.utilise_le)}` : "jamais utilisée"}</small>
-                    {reauth ? null : <form method="post" data-confirmer="Supprimer cette clé ? L'assistant qui l'utilise n'aura plus accès."><input type="hidden" name="action" value="jeton-mcp" /><input type="hidden" name="id" value={j.id} /><button type="submit" class="mini mini--danger">Supprimer</button></form>}</li>
+                  <li><b>🤖 {nomCle(j.nom)}{j.console ? " (console)" : ""}</b><small>{t("Clé créée le", "Key created on")} {dateFr(j.cree_le)} · {j.utilise_le ? t(`utilisée le ${dateFr(j.utilise_le)}`, `last used on ${dateFr(j.utilise_le)}`) : t("jamais utilisée", "never used")}</small>
+                    {reauth ? null : <form method="post" data-confirmer={t("Supprimer cette clé ? L'assistant qui l'utilise n'aura plus accès.", "Delete this key? The assistant using it will lose access.")}><input type="hidden" name="action" value="jeton-mcp" /><input type="hidden" name="id" value={j.id} /><button type="submit" class="mini mini--danger">{t("Supprimer", "Delete")}</button></form>}</li>
                 ))}
-                {lienAgenda ? <li><b>📅 Lien d'agenda</b><small>Permet à ton calendrier de lire tes compétitions</small>
-                  {reauth ? null : <form method="post" data-confirmer="Supprimer le lien d'agenda ? Les calendriers abonnés ne se mettront plus à jour."><input type="hidden" name="action" value="jeton-agenda" /><button type="submit" class="mini mini--danger">Supprimer</button></form>}</li> : null}
+                {lienAgenda ? <li><b>{t("📅 Lien d'agenda", "📅 Calendar link")}</b><small>{t("Permet à ton calendrier de lire tes compétitions", "Lets your calendar read your competitions")}</small>
+                  {reauth ? null : <form method="post" data-confirmer={t("Supprimer le lien d'agenda ? Les calendriers abonnés ne se mettront plus à jour.", "Delete the calendar link? Subscribed calendars will no longer update.")}><input type="hidden" name="action" value="jeton-agenda" /><button type="submit" class="mini mini--danger">{t("Supprimer", "Delete")}</button></form>}</li> : null}
               </ul>
-              {!reauth && appareils.length + cles.length + (lienAgenda ? 1 : 0) > 1 ? <form method="post" data-confirmer="Déconnecter tous les autres appareils et supprimer toutes les clés et le lien d'agenda ?"><input type="hidden" name="action" value="jeton-tout" /><button type="submit" class="bouton bouton--contour">Tout supprimer sauf cet appareil</button></form> : null}
-              <p class="aide">Sans connexion au site pendant {INACTIVITE_J} jours, les appareils sont déconnectés et les clés supprimées automatiquement, même si un assistant les utilise encore. Un lien d'agenda créé à ta demande est conservé.</p>
+              {!reauth && appareils.length + cles.length + (lienAgenda ? 1 : 0) > 1 ? <form method="post" data-confirmer={t("Déconnecter tous les autres appareils et supprimer toutes les clés et le lien d'agenda ?", "Sign out all other devices and delete all keys and the calendar link?")}><input type="hidden" name="action" value="jeton-tout" /><button type="submit" class="bouton bouton--contour">{t("Tout supprimer sauf cet appareil", "Remove everything except this device")}</button></form> : null}
+              <p class="aide">{t(`Sans connexion au site pendant ${INACTIVITE_J} jours, les appareils sont déconnectés et les clés supprimées automatiquement, même si un assistant les utilise encore. Un lien d'agenda créé à ta demande est conservé.`, `If you don't visit the site while signed in for ${INACTIVITE_J} days, devices are signed out and keys deleted automatically, even if an assistant is still using them. A calendar link created at your request is kept.`)}</p>
             </div></details>
           ) : null}
 
         </div>
         </>
       ) : null}
-      {!config ? <p><a class="aide" href="/compte/nageurs#compte">← Mon espace</a></p> : null}
+      {!config ? <p><a class="aide" href="/compte/nageurs#compte">{t("← Mon espace", "← My account")}</a></p> : null}
     </div>
   </section>
 </Base>
 <script>
-  import { ajouterPasskey, passkeysDisponibles, montrerCodes, deverrouillerAvecPasskey } from "../../scripts/passkey";
+  import { ajouterPasskey, passkeysDisponibles, montrerCodes, deverrouillerAvecPasskey, cheminLangue } from "../../scripts/passkey";
+  const en = document.documentElement.lang === "en";
   const vp = document.getElementById("verrou-passkey") as HTMLButtonElement | null;
   vp?.addEventListener("click", async () => {
     const e = document.getElementById("verrou-erreur")!; e.hidden = true; vp.disabled = true;
-    try { await deverrouillerAvecPasskey(); location.href = "/compte/securite"; }
+    try { await deverrouillerAvecPasskey(); location.href = cheminLangue("/compte/securite"); }
     catch (x: any) { e.textContent = x.message; e.hidden = false; vp.disabled = false; }
   });
   // Lien direct vers une section (#jetons…) : la déplier
@@ -332,10 +341,10 @@ Astro.response.headers.set("Cache-Control", "no-store");
       const r = await ajouterPasskey((document.getElementById("passkey-nom") as HTMLInputElement).value);
       const config = document.getElementById("secu-grille")?.dataset.config === "1";
       if (r.codes) { document.getElementById("secu-grille")!.hidden = true; montrerCodes(document.getElementById("codes-passkey")!, r.codes, config ? r.retour : "/compte/securite"); }
-      else location.href = config ? r.retour : "/compte/securite";
+      else location.href = config ? r.retour : cheminLangue("/compte/securite");
     } catch (e: any) { err!.textContent = e.message; err!.hidden = false; b.disabled = false; }
   });
-  document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((x) => x.addEventListener("click", () => navigator.clipboard?.writeText(x.dataset.copier!).then(() => { x.textContent = "Copiés ✓"; })));
+  document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((x) => x.addEventListener("click", () => navigator.clipboard?.writeText(x.dataset.copier!).then(() => { x.textContent = en ? "Copied ✓" : "Copiés ✓"; })));
 </script>
 <style>
   .verrou { border-left: 4px solid var(--soleil); display: grid; gap: .8rem; }

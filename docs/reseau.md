@@ -151,7 +151,7 @@ Fichier : `/etc/nginx/sites-available/cao.getyourunicorn.com`. Il n'est pas dans
 | Rôle | Détail |
 |---|---|
 | Relais | Vers `127.0.0.1:3021`, avec `Host`, `X-Forwarded-Proto: https` et `CF-Connecting-IP` |
-| Taille des envois | 64 Ko partout ; 10 Mo pour Mon espace, 50 Mo pour les articles, 95 Mo pour les actualités |
+| Taille des envois | 64 Ko partout ; 10 Mo pour Mon espace (en français et sous `/en`), 50 Mo pour les articles, 95 Mo pour les actualités |
 | En-têtes | `X-Robots-Tag`, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS (1 an), COOP, CORP |
 | Images des e-mails | CORP ouvert pour le logo, les visuels de résultats et les `.jpg` : les messageries peuvent les afficher |
 | Journal | Paramètres masqués pour les clés, agendas, QR codes, connexions et désabonnements |

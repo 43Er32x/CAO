@@ -1,4 +1,5 @@
 ---
+import { traduireMessage } from "../lib/i18n-messages";
 export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
@@ -30,7 +31,7 @@ Astro.response.headers.set("Cache-Control", "public, max-age=1800");
               <span class="evt__date"><b>{jour(e.debut)}</b>{mois(e.debut)}</span>
               <div>
                 <strong>{e.nom}</strong>
-                <span class="evt__info">{periode(e)}{e.lieu ? ` · ${e.lieu}` : ""}</span>
+                <span class="evt__info">{periode(e)}{e.lieu ? ` · ${traduireMessage(langue, e.lieu)}` : ""}</span>
                 {e.qualifies.length ? (
                   <ul class="evt__q">{e.qualifies.map((q: any) => <li><a href={`/nageurs/${q.iuf}`}>{court(q.nom)}</a><small>{epreuves(q.epreuves)}</small></li>)}</ul>
                 ) : <span class="evt__nq">{t("Qualifiés du CAO : liste pas encore publiée", "CAO qualifiers: list not yet published")}</span>}

@@ -1,7 +1,7 @@
 ---
 export const prerender = false;
 import Base from "../layouts/Base.astro";
-import { ACTIVITES } from "../data/club";
+import { activitesDe } from "../data/club";
 import { db } from "../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais } from "../lib/auth.mjs";
 import { notifierDossier, placerInscrits } from "../lib/notifs-dossier.mjs";
@@ -10,19 +10,27 @@ import { saisonCourante } from "../lib/nageur";
 import FicheFFN from "../components/FicheFFN.astro";
 import { licenceRefusee, identiteFFN, relierFiche, cleDuMembre, accesConfirme } from "../lib/identite.mjs";
 import { creneauxDuGroupe } from "../lib/creneaux.mjs";
+import { langueDe, traducteur } from "../lib/i18n";
+import { traduireMessage, traduireCreneau, montantEn } from "../lib/i18n-messages";
+
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const prix = (c: number) => montantEn(langue, c, euros);
+// Bassins : noms enregistrés en base, traduits à l'affichage seulement
+const lieuDe = (l: string) => (langue === "en" ? l.replace(/Bassin d'apprentissage/g, "Learner pool").replace(/Bassin (\d+) m/g, "$1 m pool") : l);
 
 const saison = saisonCourante() + (new Date().getMonth() >= 5 && new Date().getMonth() < 8 ? 1 : 0);
 const compte = compteCourant(Astro.cookies);
 const q = Astro.url.searchParams;
 const activiteVoulue = q.get("activite") ?? "";
-const ACT = Object.fromEntries(ACTIVITES.map((a) => [a.slug, a]));
+const ACT = Object.fromEntries(activitesDe(langue).map((a) => [a.slug, a]));
 let erreur = "";
 // Fiche FFN du titulaire du compte, pas encore dans ses profils : inscription en un clic
 const maFiche = !compte ? null : (db.prepare(`SELECT n.iuf, n.nom, n.annee, n.sexe FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf WHERE l.compte_id = ? AND l.statut = 'valide' AND n.annee IS NOT NULL AND n.sexe IS NOT NULL`).get(compte.id) as any);
 const dejaProfil = !!maFiche && (db.prepare("SELECT * FROM membres WHERE compte_id = ?").all(compte!.id) as any[]).some((m) => m.licence === maFiche.iuf || cleDuMembre(m) === maFiche.iuf);
 
 if (compte && Astro.request.method === "POST") {
-  if (!origineValide(Astro.request)) erreur = "Requête refusée : recharge la page.";
+  if (!origineValide(Astro.request)) erreur = t("Requête refusée : recharge la page.", "Request refused: reload the page.");
   else {
     const f = await Astro.request.formData();
     const action = String(f.get("action"));
@@ -33,15 +41,15 @@ if (compte && Astro.request.method === "POST") {
       const ffn = bloque ? null : identiteFFN(licence);
       const prenom = ffn?.prenom ?? String(f.get("prenom") ?? "").trim().slice(0, 40), nom = ffn?.nom ?? String(f.get("nom") ?? "").trim().slice(0, 60);
       const naissance = ffn?.naissance ?? String(f.get("naissance") ?? "").trim(), sexe = ffn?.sexe ?? String(f.get("sexe") ?? "");
-      if (bloque) erreur = "Trop d'essais : réessaie dans un quart d'heure.";
-      else if (seule && licenceRefusee(licence)) erreur = licenceRefusee(licence);
-      else if (seule && !ffn) erreur = `Licence ${licence} inconnue au CAO : vérifie le numéro. Si le nageur vient d'un autre club, remplis « Sans licence, ou venant d'un autre club ».`;
-      else if (!prenom || !nom) erreur = "Prénom et nom sont nécessaires.";
-      else if (!/^\d{4}$/.test(naissance) || +naissance < 1920 || +naissance > new Date().getFullYear()) erreur = "Année de naissance invalide.";
-      else if (!["F", "M"].includes(sexe)) erreur = "Indique le sexe (licence FFN).";
-      else if (String(f.get("licence") ?? "").trim() && licenceRefusee(licence)) erreur = licenceRefusee(licence);
-      else if (licence && db.prepare("SELECT 1 FROM membres WHERE compte_id = ? AND licence = ?").get(compte.id, licence)) erreur = "Ce nageur est déjà dans ta liste : choisis-le ci-dessous.";
-      else if ((db.prepare("SELECT COUNT(*) n FROM membres WHERE compte_id = ?").get(compte.id) as any).n >= 8) erreur = "8 membres au plus par compte.";
+      if (bloque) erreur = t("Trop d'essais : réessaie dans un quart d'heure.", "Too many attempts: try again in 15 minutes.");
+      else if (seule && licenceRefusee(licence)) erreur = traduireMessage(langue, licenceRefusee(licence));
+      else if (seule && !ffn) erreur = t(`Licence ${licence} inconnue au CAO : vérifie le numéro. Si le nageur vient d'un autre club, remplis « Sans licence, ou venant d'un autre club ».`, `Licence ${licence} is not known at CAO: check the number. If the swimmer comes from another club, fill in “No licence, or coming from another club”.`);
+      else if (!prenom || !nom) erreur = t("Prénom et nom sont nécessaires.", "First name and surname are required.");
+      else if (!/^\d{4}$/.test(naissance) || +naissance < 1920 || +naissance > new Date().getFullYear()) erreur = t("Année de naissance invalide.", "Invalid year of birth.");
+      else if (!["F", "M"].includes(sexe)) erreur = t("Indique le sexe (licence FFN).", "Please indicate the sex (FFN licence).");
+      else if (String(f.get("licence") ?? "").trim() && licenceRefusee(licence)) erreur = traduireMessage(langue, licenceRefusee(licence));
+      else if (licence && db.prepare("SELECT 1 FROM membres WHERE compte_id = ? AND licence = ?").get(compte.id, licence)) erreur = t("Ce nageur est déjà dans ta liste : choisis-le ci-dessous.", "This swimmer is already in your list: choose them below.");
+      else if ((db.prepare("SELECT COUNT(*) n FROM membres WHERE compte_id = ?").get(compte.id) as any).n >= 8) erreur = t("8 membres au plus par compte.", "No more than 8 members per account.");
       else {
         const r = db.prepare("INSERT INTO membres (compte_id, prenom, nom, naissance, sexe, licence) VALUES (?, ?, ?, ?, ?, ?)").run(compte.id, prenom, nom.toUpperCase(), naissance, sexe, licence || null);
         // La fiche FFN n'est plus importée ici (sinon n'importe qui rendrait publique la fiche de n'importe quel licencié) :
@@ -57,7 +65,7 @@ if (compte && Astro.request.method === "POST") {
     }
     // Fiche FFN d'un profil déjà créé : proposition acceptée ou écartée, ou numéro saisi
     if (action === "fiche" || action === "licence") {
-      erreur = relierFiche(compte.id, Number(f.get("membre")), f);
+      erreur = traduireMessage(langue, relierFiche(compte.id, Number(f.get("membre")), f));
       if (!erreur) { await placerInscrits(saison); return Astro.redirect(`/inscription?membre=${Number(f.get("membre"))}${activiteVoulue ? `&activite=${activiteVoulue}` : ""}`, 303); }
     }
     if (action === "inscrire") {
@@ -66,20 +74,20 @@ if (compte && Astro.request.method === "POST") {
       const annee = membre ? Number(String(membre.naissance).slice(0, 4)) : 0;
       const mineur = membre ? ageAu(membre.naissance) < 18 : false;
       const urgence = String(f.get("urgence") ?? "").trim().slice(0, 120);
-      if (!membre || !groupe) erreur = "Membre ou groupe introuvable.";
-      else if ((groupe.annee_min && annee < groupe.annee_min) || (groupe.annee_max && annee > groupe.annee_max)) erreur = "Ce groupe ne correspond pas à l'année de naissance.";
-      else if (!f.get("sante")) erreur = "Réponds au questionnaire de santé.";
-      else if (urgence.length < 8) erreur = "Indique une personne à prévenir en cas d'urgence, avec son téléphone.";
-      else if (mineur && !f.get("parental")) erreur = "L'autorisation parentale est nécessaire pour un mineur.";
-      else if (!f.get("reglement")) erreur = "Merci d'accepter le règlement intérieur.";
-      else if (db.prepare("SELECT 1 FROM inscriptions WHERE membre_id = ? AND groupe_id = ? AND saison = ? AND statut != 'annulee'").get(membre.id, groupe.id, saison)) erreur = "Déjà inscrit dans ce groupe.";
+      if (!membre || !groupe) erreur = t("Membre ou groupe introuvable.", "Member or group not found.");
+      else if ((groupe.annee_min && annee < groupe.annee_min) || (groupe.annee_max && annee > groupe.annee_max)) erreur = t("Ce groupe ne correspond pas à l'année de naissance.", "This group does not match the year of birth.");
+      else if (!f.get("sante")) erreur = t("Réponds au questionnaire de santé.", "Please answer the health questionnaire.");
+      else if (urgence.length < 8) erreur = t("Indique une personne à prévenir en cas d'urgence, avec son téléphone.", "Give the name and phone number of someone to contact in an emergency.");
+      else if (mineur && !f.get("parental")) erreur = t("L'autorisation parentale est nécessaire pour un mineur.", "Parental consent is required for anyone under 18.");
+      else if (!f.get("reglement")) erreur = t("Merci d'accepter le règlement intérieur.", "Please accept the club rules.");
+      else if (db.prepare("SELECT 1 FROM inscriptions WHERE membre_id = ? AND groupe_id = ? AND saison = ? AND statut != 'annulee'").get(membre.id, groupe.id, saison)) erreur = t("Déjà inscrit dans ce groupe.", "Already registered in this group.");
       // Même nageur (ID FFN) déjà inscrit dans ce groupe par un autre compte : pas de double paiement
       else if (membre.licence && db.prepare(`SELECT 1 FROM inscriptions i JOIN membres m ON m.id = i.membre_id WHERE m.licence = ? AND m.id <> ? AND i.groupe_id = ? AND i.saison = ? AND i.statut <> 'annulee'
-        AND NOT EXISTS (SELECT 1 FROM payeurs p WHERE p.compte_id = m.compte_id AND p.iuf = m.licence AND p.statut = 'refuse')`).get(membre.licence, membre.id, groupe.id, saison)) erreur = "Ce nageur a déjà une inscription dans ce groupe, faite depuis un autre compte. Écris au club si ce n'est pas normal.";
+        AND NOT EXISTS (SELECT 1 FROM payeurs p WHERE p.compte_id = m.compte_id AND p.iuf = m.licence AND p.statut = 'refuse')`).get(membre.licence, membre.id, groupe.id, saison)) erreur = t("Ce nageur a déjà une inscription dans ce groupe, faite depuis un autre compte. Écris au club si ce n'est pas normal.", "This swimmer already has a registration in this group, made from another account. Write to the club if this doesn't look right.");
       // Plafonds : 2 inscriptions en cours par membre, 8 par compte et par saison, 20 tentatives par quart d'heure
-      else if ((db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE membre_id = ? AND saison = ? AND statut != 'annulee'").get(membre.id, saison) as any).n >= 2) erreur = "2 inscriptions au plus par membre et par saison : annule-en une pour changer de groupe.";
-      else if ((db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE compte_id = ? AND saison = ? AND statut != 'annulee'").get(compte.id, saison) as any).n >= 8) erreur = "8 inscriptions au plus par compte et par saison. Contacte le club si besoin.";
-      else if (tropDEssais(`inscr:${compte.id}`, 20)) erreur = "Trop d'inscriptions d'affilée : réessaie dans un quart d'heure.";
+      else if ((db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE membre_id = ? AND saison = ? AND statut != 'annulee'").get(membre.id, saison) as any).n >= 2) erreur = t("2 inscriptions au plus par membre et par saison : annule-en une pour changer de groupe.", "No more than 2 registrations per member per season: cancel one to change group.");
+      else if ((db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE compte_id = ? AND saison = ? AND statut != 'annulee'").get(compte.id, saison) as any).n >= 8) erreur = t("8 inscriptions au plus par compte et par saison. Contacte le club si besoin.", "No more than 8 registrations per account per season. Contact the club if you need to.");
+      else if (tropDEssais(`inscr:${compte.id}`, 20)) erreur = t("Trop d'inscriptions d'affilée : réessaie dans un quart d'heure.", "Too many registrations in a row: try again in 15 minutes.");
       else {
         const libre = groupe.places - placesPrises(groupe.id, saison) > 0;
         const statut = !libre ? "attente" : groupe.test_requis ? "test" : "a_payer";
@@ -112,15 +120,36 @@ const aConfirmer = !!compte && !!cleM && !cleM.startsWith("m") && !accesConfirme
 const etape = !compte ? 0 : !membre ? 1 : !groupe ? 2 : 3;
 const nbInscr = compte ? (db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE compte_id = ? AND saison = ? AND statut != 'annulee'").get(compte.id, saison) as any).n : 0;
 const lien = (p: Record<string, string | number>) => "/inscription?" + new URLSearchParams({ ...(activiteVoulue ? { activite: activiteVoulue } : {}), ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])) });
-const ETAPES = ["Compte famille", "Qui nage ?", "Le groupe", "Dossier & paiement"];
+const ETAPES = [t("Compte famille", "Family account"), t("Qui nage ?", "Who's swimming?"), t("Le groupe", "The group"), t("Dossier & paiement", "Application & payment")];
+// Questionnaires de santé, version anglaise (mêmes questions, même ordre)
+const SANTE_MINEUR_EN = [
+  "Have you had an operation or been in hospital in the last 12 months?",
+  "Have you had chest pain, palpitations or unusual breathlessness during exercise?",
+  "Have you lost consciousness or fainted?",
+  "Have you had any pain, injury or discomfort that stopped you doing sport?",
+  "Has a doctor told you to stop doing sport?",
+  "Are you on any long-term treatment?",
+  "Has anyone in your family died suddenly before the age of 50?",
+];
+const SANTE_ADULTE_EN = [
+  "Has a member of your family died suddenly from a cardiac or unexplained cause?",
+  "Have you had chest pain, palpitations, unusual breathlessness or a fainting spell?",
+  "Have you had an episode of wheezing (asthma)?",
+  "Have you lost consciousness?",
+  "Have you stopped sport for 30 days or more for health reasons and started again without medical approval?",
+  "Have you started a long-term medical treatment?",
+  "Do you have any pain, weakness or stiffness following a bone, joint or muscle problem?",
+  "Is your sport currently interrupted for health reasons?",
+  "Do you think you need medical advice before continuing your sport?",
+];
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
-<Base titre="Inscription en ligne" description="Inscription au CA Orsay Natation, directement sur le site : groupe, dossier, paiement.">
+<Base titre={t("Inscription en ligne", "Online registration")} description={t("Inscription au CA Orsay Natation, directement sur le site : groupe, dossier, paiement.", "Register with CA Orsay Natation directly on the site: group, application, payment.")}>
   <section class="insc grain">
     <div class="insc__fond" aria-hidden="true"></div>
     <div class="conteneur">
-      <p class="surtitre">Inscription {saison - 1} – {saison}{MODE_DEMO ? " · démonstration" : ""}</p>
-      <h1>{etape === 0 ? <>Ta saison commence <em>ici.</em></> : etape === 1 ? <>Qui se jette <em>à l'eau ?</em></> : etape === 2 ? <>Choisis ta <em>ligne.</em></> : <>Dernière <em>longueur.</em></>}</h1>
+      <p class="surtitre">{t("Inscription", "Registration")} {saison - 1} – {saison}{MODE_DEMO ? t(" · démonstration", " · demo") : ""}</p>
+      <h1>{etape === 0 ? <>{t("Ta saison commence", "Your season starts")} <em>{t("ici.", "here.")}</em></> : etape === 1 ? <>{t("Qui se jette", "Who's taking")} <em>{t("à l'eau ?", "the plunge?")}</em></> : etape === 2 ? <>{t("Choisis ta", "Choose your")} <em>{t("ligne.", "lane.")}</em></> : <>{t("Dernière", "Final")} <em>{t("longueur.", "length.")}</em></>}</h1>
       <ol class="fil">
         {ETAPES.map((e, i) => <li class={i < etape ? "fait" : i === etape ? "ici" : ""}><span>{i < etape ? "✓" : i + 1}</span>{e}</li>)}
       </ol>
@@ -134,18 +163,18 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       {etape === 0 && (
         <div class="bienvenue">
           <div class="carte">
-            <h2>Un compte pour toute la famille</h2>
-            <p>Inscris tes enfants et toi-même en quelques minutes, sans quitter le site : choix du groupe selon l'âge, places en temps réel, questionnaire de santé, paiement, liste d'attente.</p>
+            <h2>{t("Un compte pour toute la famille", "One account for the whole family")}</h2>
+            <p>{t("Inscris tes enfants et toi-même en quelques minutes, sans quitter le site : choix du groupe selon l'âge, places en temps réel, questionnaire de santé, paiement, liste d'attente.", "Register your children and yourself in a few minutes, without leaving the site: choice of group by age, live places, health questionnaire, payment, waiting list.")}</p>
             <div class="bienvenue__actions">
-              <a class="bouton bouton--soleil" href={`/compte?mode=creer&retour=${encodeURIComponent("/inscription" + Astro.url.search)}`}>Créer mon compte</a>
-              <a class="bouton bouton--contour" href={`/compte?retour=${encodeURIComponent("/inscription" + Astro.url.search)}`}>J'ai déjà un compte</a>
+              <a class="bouton bouton--soleil" href={`/compte?mode=creer&retour=${encodeURIComponent("/inscription" + Astro.url.search)}`}>{t("Créer mon compte", "Create my account")}</a>
+              <a class="bouton bouton--contour" href={`/compte?retour=${encodeURIComponent("/inscription" + Astro.url.search)}`}>{t("J'ai déjà un compte", "I already have an account")}</a>
             </div>
           </div>
           <ul class="atouts">
-            <li><b>⏱</b><span><strong>5 minutes</strong> par inscription</span></li>
-            <li><b>🎟</b><span><strong>Places en direct</strong>, liste d'attente automatique</span></li>
-            <li><b>👨‍👩‍👧</b><span><strong>-10 %</strong> dès la 2e inscription de la famille</span></li>
-            <li><b>💳</b><span><strong>CB, 3 fois</strong>, Pass'Sport, chèques ANCV</span></li>
+            <li><b>⏱</b><span><strong>{t("5 minutes", "5 minutes")}</strong>{t(" par inscription", " per registration")}</span></li>
+            <li><b>🎟</b><span><strong>{t("Places en direct", "Live places")}</strong>{t(", liste d'attente automatique", ", automatic waiting list")}</span></li>
+            <li><b>👨‍👩‍👧</b><span><strong>{t("-10 %", "10% off")}</strong>{t(" dès la 2e inscription de la famille", " from the family's 2nd registration")}</span></li>
+            <li><b>💳</b><span><strong>{t("CB, 3 fois", "Card, 3 instalments")}</strong>{t(", Pass'Sport, chèques ANCV", ", Pass'Sport, ANCV vouchers")}</span></li>
           </ul>
         </div>
       )}
@@ -156,8 +185,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             <a class="membre" href={lien({ membre: m.id })}>
               <span class="membre__av">{m.prenom.slice(0, 1)}</span>
               <strong>{m.prenom} {m.nom}</strong>
-              <em>{ageAu(m.naissance)} ans · né{m.sexe === "F" ? "e" : ""} en {String(m.naissance).slice(0, 4)}{m.licence ? ` · licence ${m.licence}` : ""}</em>
-              <span class="membre__go">Choisir →</span>
+              <em>{ageAu(m.naissance)} {t("ans", "years old")} · {t(`né${m.sexe === "F" ? "e" : ""} en`, "born in")} {String(m.naissance).slice(0, 4)}{m.licence ? t(` · licence ${m.licence}`, ` · licence ${m.licence}`) : ""}</em>
+              <span class="membre__go">{t("Choisir →", "Choose →")}</span>
             </a>
           ))}
           {maFiche && !dejaProfil && membres.length < 8 ? (
@@ -165,35 +194,35 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               <input type="hidden" name="action" value="moi" />
               <span class="membre__av">🏊</span>
               <strong>{maFiche.nom}</strong>
-              <em>Ta fiche FFN · né{maFiche.sexe === "F" ? "e" : ""} en {maFiche.annee} · licence {maFiche.iuf}</em>
-              <button class="bouton bouton--soleil" type="submit">M'inscrire</button>
+              <em>{t("Ta fiche FFN", "Your FFN record")} · {t(`né${maFiche.sexe === "F" ? "e" : ""} en`, "born in")} {maFiche.annee} · licence {maFiche.iuf}</em>
+              <button class="bouton bouton--soleil" type="submit">{t("M'inscrire", "Register me")}</button>
             </form>
           ) : null}
           <form method="post" class="membre membre--ajout">
             <input type="hidden" name="action" value="membre" /><input type="hidden" name="seule" value="1" />
-            <strong>＋ Avec sa licence FFN</strong>
-            <label>Numéro de licence (IUF)<input name="licence" inputmode="numeric" maxlength="12" required placeholder="ex. 1416433" autocomplete="off" /><small class="aide-licence">Le numéro suffit : nom, prénom et année viennent de la FFN. Le nageur retrouve son groupe dans son propre compte, même si c'est toi qui paies.</small></label>
-            <button class="bouton bouton--soleil" type="submit">Ajouter</button>
+            <strong>{t("＋ Avec sa licence FFN", "＋ With an FFN licence")}</strong>
+            <label>{t("Numéro de licence (IUF)", "Licence number (IUF)")}<input name="licence" inputmode="numeric" maxlength="12" required placeholder={t("ex. 1416433", "e.g. 1416433")} autocomplete="off" /><small class="aide-licence">{t("Le numéro suffit : nom, prénom et année viennent de la FFN. Le nageur retrouve son groupe dans son propre compte, même si c'est toi qui paies.", "The number is all we need: surname, first name and year come from the FFN. The swimmer will find their group in their own account, even if you are the one paying.")}</small></label>
+            <button class="bouton bouton--soleil" type="submit">{t("Ajouter", "Add")}</button>
           </form>
           <form method="post" class="membre membre--ajout">
             <input type="hidden" name="action" value="membre" />
-            <strong>＋ Sans licence, ou venant d'un autre club</strong>
-            <div class="duo"><label>Nom<input name="nom" required maxlength="60" autocomplete="off" /></label><label>Prénom<input name="prenom" required maxlength="40" autocomplete="off" /></label></div>
+            <strong>{t("＋ Sans licence, ou venant d'un autre club", "＋ No licence, or coming from another club")}</strong>
+            <div class="duo"><label>{t("Nom", "Surname")}<input name="nom" required maxlength="60" autocomplete="off" /></label><label>{t("Prénom", "First name")}<input name="prenom" required maxlength="40" autocomplete="off" /></label></div>
             <div class="duo">
-              <fieldset class="sexe"><legend>Sexe</legend><label><input type="radio" name="sexe" value="F" required /> Féminin</label><label><input type="radio" name="sexe" value="M" /> Masculin</label></fieldset>
-              <label>Année de naissance<select name="naissance" required><option value="">Choisir…</option>{Array.from({ length: new Date().getFullYear() - 1929 - 2 }, (_, k) => new Date().getFullYear() - 2 - k).map((a) => <option value={a}>{a}</option>)}</select></label>
+              <fieldset class="sexe"><legend>{t("Sexe", "Sex")}</legend><label><input type="radio" name="sexe" value="F" required /> {t("Féminin", "Female")}</label><label><input type="radio" name="sexe" value="M" /> {t("Masculin", "Male")}</label></fieldset>
+              <label>{t("Année de naissance", "Year of birth")}<select name="naissance" required><option value="">{t("Choisir…", "Choose…")}</option>{Array.from({ length: new Date().getFullYear() - 1929 - 2 }, (_, k) => new Date().getFullYear() - 2 - k).map((a) => <option value={a}>{a}</option>)}</select></label>
             </div>
-            <label>Licence FFN <small>(facultatif)</small><input name="licence" inputmode="numeric" maxlength="12" placeholder="ex. 1416433" autocomplete="off" /><small class="aide-licence">Laisse vide si le nageur n'a jamais été licencié : le club s'en occupe.</small></label>
-            <button class="bouton bouton--abysse" type="submit">Ajouter</button>
+            <label>{t("Licence FFN", "FFN licence")} <small>{t("(facultatif)", "(optional)")}</small><input name="licence" inputmode="numeric" maxlength="12" placeholder={t("ex. 1416433", "e.g. 1416433")} autocomplete="off" /><small class="aide-licence">{t("Laisse vide si le nageur n'a jamais été licencié : le club s'en occupe.", "Leave blank if the swimmer has never held a licence: the club will take care of it.")}</small></label>
+            <button class="bouton bouton--abysse" type="submit">{t("Ajouter", "Add")}</button>
           </form>
         </div>
       )}
 
       {etape === 2 && membre && (
         <>
-          <p class="pour">Pour <strong>{membre.prenom}</strong>, {ageAu(membre.naissance)} ans · <a href={lien({})}>changer</a></p>
+          <p class="pour">{t("Pour", "For")} <strong>{membre.prenom}</strong>, {t(`${ageAu(membre.naissance)} ans`, `age ${ageAu(membre.naissance)}`)} · <a href={lien({})}>{t("changer", "change")}</a></p>
           <FicheFFN membre={membre} />
-          {groupes.length === 0 ? <p class="carte">Aucun groupe ne correspond à cette année de naissance pour l'instant. Écris au club : il te proposera une solution.</p> : null}
+          {groupes.length === 0 ? <p class="carte">{t("Aucun groupe ne correspond à cette année de naissance pour l'instant. Écris au club : il te proposera une solution.", "No group matches this year of birth at the moment. Write to the club and we'll find you a solution.")}</p> : null}
           <div class="groupes">
             {groupes.map((g) => {
               const a = ACT[g.activite];
@@ -201,13 +230,13 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                 <a class={`groupe${activiteVoulue && activiteVoulue === g.activite ? " groupe--vise" : ""}`} href={lien({ membre: membre.id, groupe: g.id })} style={`--c:${a?.couleur ?? "var(--lagon)"}`}>
                   <span class="groupe__act">{a?.emoji} {a?.nom ?? g.activite}</span>
                   <strong>{g.nom}</strong>
-                  <span class="groupe__quand">🕒 {g.creneau}</span>
-                  {g.lieu ? <span class="groupe__ou">📍 {g.lieu}</span> : null}
+                  <span class="groupe__quand">🕒 {traduireCreneau(langue, g.creneau)}</span>
+                  {g.lieu ? <span class="groupe__ou">📍 {lieuDe(g.lieu)}</span> : null}
                   <span class="groupe__pied">
-                    <b>{euros(Math.round(g.tarif * (nbInscr >= 1 ? 0.9 : 1)))}</b>
-                    <span class={`places ${g.libres === 0 ? "places--0" : g.libres <= 3 ? "places--peu" : ""}`}>{g.libres === 0 ? "Liste d'attente" : `${g.libres} place${g.libres > 1 ? "s" : ""}`}</span>
+                    <b>{prix(Math.round(g.tarif * (nbInscr >= 1 ? 0.9 : 1)))}</b>
+                    <span class={`places ${g.libres === 0 ? "places--0" : g.libres <= 3 ? "places--peu" : ""}`}>{g.libres === 0 ? t("Liste d'attente", "Waiting list") : t(`${g.libres} place${g.libres > 1 ? "s" : ""}`, `${g.libres} place${g.libres === 1 ? "" : "s"} left`)}</span>
                   </span>
-                  {g.test_requis ? <span class="groupe__test">Test de niveau</span> : null}
+                  {g.test_requis ? <span class="groupe__test">{t("Test de niveau", "Level test")}</span> : null}
                 </a>
               );
             })}
@@ -222,43 +251,43 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <input type="hidden" name="groupe" value={groupe.id} />
           <div class="dossier__champs">
             <fieldset class="carte">
-              <legend>❤️ Questionnaire de santé</legend>
-              <p>{mineur ? "Questionnaire relatif à l'état de santé du sportif mineur" : "Questionnaire de santé QS-SPORT (Cerfa n°15699)"} : lis-le avec {mineur ? "ton enfant" : "attention"}. Les réponses restent chez toi, seul ton résultat est enregistré.</p>
-              <details class="qs"><summary>Voir les questions</summary><ul>
-                {(mineur ? ["As-tu été opéré ou hospitalisé ces 12 derniers mois ?", "As-tu ressenti une douleur dans la poitrine, des palpitations ou un essoufflement inhabituel à l'effort ?", "As-tu perdu connaissance ou fait un malaise ?", "As-tu eu une douleur, une blessure ou une gêne qui t'a empêché de faire du sport ?", "Un médecin t'a-t-il dit d'arrêter le sport ?", "Prends-tu un traitement de longue durée ?", "Un membre de ta famille est-il décédé subitement avant 50 ans ?"] : ["Un membre de votre famille est-il décédé subitement d'une cause cardiaque ou inexpliquée ?", "Avez-vous ressenti une douleur dans la poitrine, des palpitations, un essoufflement inhabituel ou un malaise ?", "Avez-vous eu un épisode de respiration sifflante (asthme) ?", "Avez-vous eu une perte de connaissance ?", "Avez-vous arrêté le sport 30 jours ou plus pour raison de santé et repris sans accord médical ?", "Avez-vous débuté un traitement médical de longue durée ?", "Ressentez-vous une douleur, un manque de force ou une raideur suite à un problème osseux, articulaire ou musculaire ?", "Votre pratique sportive est-elle interrompue pour des raisons de santé ?", "Pensez-vous avoir besoin d'un avis médical pour poursuivre votre pratique sportive ?"]).map((x) => <li>{x}</li>)}
+              <legend>{t("❤️ Questionnaire de santé", "❤️ Health questionnaire")}</legend>
+              <p>{mineur ? t("Questionnaire relatif à l'état de santé du sportif mineur", "Health questionnaire for athletes under 18") : t("Questionnaire de santé QS-SPORT (Cerfa n°15699)", "QS-SPORT health questionnaire (French form Cerfa no. 15699)")}{t(" : lis-le avec", ": read it")} {mineur ? t("ton enfant", "with your child") : t("attention", "carefully")}. {t("Les réponses restent chez toi, seul ton résultat est enregistré.", "Your answers stay with you; only the overall result is recorded.")}</p>
+              <details class="qs"><summary>{t("Voir les questions", "See the questions")}</summary><ul>
+                {(langue === "en" ? (mineur ? SANTE_MINEUR_EN : SANTE_ADULTE_EN) : mineur ? ["As-tu été opéré ou hospitalisé ces 12 derniers mois ?", "As-tu ressenti une douleur dans la poitrine, des palpitations ou un essoufflement inhabituel à l'effort ?", "As-tu perdu connaissance ou fait un malaise ?", "As-tu eu une douleur, une blessure ou une gêne qui t'a empêché de faire du sport ?", "Un médecin t'a-t-il dit d'arrêter le sport ?", "Prends-tu un traitement de longue durée ?", "Un membre de ta famille est-il décédé subitement avant 50 ans ?"] : ["Un membre de votre famille est-il décédé subitement d'une cause cardiaque ou inexpliquée ?", "Avez-vous ressenti une douleur dans la poitrine, des palpitations, un essoufflement inhabituel ou un malaise ?", "Avez-vous eu un épisode de respiration sifflante (asthme) ?", "Avez-vous eu une perte de connaissance ?", "Avez-vous arrêté le sport 30 jours ou plus pour raison de santé et repris sans accord médical ?", "Avez-vous débuté un traitement médical de longue durée ?", "Ressentez-vous une douleur, un manque de force ou une raideur suite à un problème osseux, articulaire ou musculaire ?", "Votre pratique sportive est-elle interrompue pour des raisons de santé ?", "Pensez-vous avoir besoin d'un avis médical pour poursuivre votre pratique sportive ?"]).map((x) => <li>{x}</li>)}
               </ul></details>
-              <label class="choix"><input type="radio" name="sante" value="non" required /> J'atteste avoir répondu <b>NON à toutes</b> les questions</label>
-              <label class="choix"><input type="radio" name="sante" value="oui" /> Au moins une réponse est <b>OUI</b> : je fournirai un certificat médical</label>
+              <label class="choix"><input type="radio" name="sante" value="non" required /> {t("J'atteste avoir répondu", "I confirm that I answered")} <b>{t("NON à toutes", "NO to all")}</b> {t("les questions", "the questions")}</label>
+              <label class="choix"><input type="radio" name="sante" value="oui" /> {t("Au moins une réponse est", "At least one answer is")} <b>{t("OUI", "YES")}</b>{t(" : je fournirai un certificat médical", ": I will provide a medical certificate")}</label>
             </fieldset>
             <fieldset class="carte">
-              <legend>📞 En cas d'urgence</legend>
-              <label>Personne à prévenir et téléphone<input name="urgence" required maxlength="120" placeholder="Ex. Camille, 06 12 34 56 78" /></label>
+              <legend>{t("📞 En cas d'urgence", "📞 In an emergency")}</legend>
+              <label>{t("Personne à prévenir et téléphone", "Person to contact and phone number")}<input name="urgence" required maxlength="120" placeholder={t("Ex. Camille, 06 12 34 56 78", "E.g. Camille, 06 12 34 56 78")} /></label>
             </fieldset>
             <fieldset class="carte">
-              <legend>✍️ Autorisations</legend>
-              {mineur ? <label class="choix"><input type="checkbox" name="parental" required /> Je suis responsable légal de {membre.prenom} et l'autorise à pratiquer au CAO et à être transporté(e) en cas d'urgence.</label> : null}
-              <label class="choix"><input type="checkbox" name="image" /> J'accepte que {mineur ? membre.prenom : "je"} {mineur ? "apparaisse" : "puisse apparaître"} sur les photos du club (site, réseaux). <small>Facultatif</small></label>
-              <label class="choix"><input type="checkbox" name="reglement" required /> J'ai lu et j'accepte le règlement intérieur et l'adhésion à la FFN (licence incluse).</label>
+              <legend>{t("✍️ Autorisations", "✍️ Permissions")}</legend>
+              {mineur ? <label class="choix"><input type="checkbox" name="parental" required /> {t("Je suis responsable légal de", "I am the legal guardian of")} {membre.prenom} {t("et l'autorise à pratiquer au CAO et à être transporté(e) en cas d'urgence.", "and allow them to take part in CAO activities and to be transported in an emergency.")}</label> : null}
+              <label class="choix"><input type="checkbox" name="image" /> {t("J'accepte que", "I agree that")} {mineur ? membre.prenom : t("je", "I")} {mineur ? t("apparaisse", "may appear") : t("puisse apparaître", "may appear")} {t("sur les photos du club (site, réseaux).", "in club photos (website, social media).")} <small>{t("Facultatif", "Optional")}</small></label>
+              <label class="choix"><input type="checkbox" name="reglement" required /> {t("J'ai lu et j'accepte le règlement intérieur et l'adhésion à la FFN (licence incluse).", "I have read and accept the club rules and FFN membership (licence included).")}</label>
             </fieldset>
           </div>
           <aside class="recap carte">
-            <span class="surtitre">Récapitulatif</span>
+            <span class="surtitre">{t("Récapitulatif", "Summary")}</span>
             <h2>{membre.prenom} {membre.nom}</h2>
-            <p class="recap__g"><b>{ACT[groupe.activite]?.emoji} {groupe.nom}</b><br />{groupe.creneau}{groupe.lieu ? ` · ${groupe.lieu}` : ""}</p>
+            <p class="recap__g"><b>{ACT[groupe.activite]?.emoji} {groupe.nom}</b><br />{traduireCreneau(langue, groupe.creneau)}{groupe.lieu ? ` · ${lieuDe(groupe.lieu)}` : ""}</p>
             <dl>
-              <div><dt>Adhésion + licence FFN</dt><dd>{euros(groupe.tarif)}</dd></div>
-              {nbInscr >= 1 ? <div class="remise"><dt>Réduction famille -10 %</dt><dd>-{euros(groupe.tarif - Math.round(groupe.tarif * 0.9))}</dd></div> : null}
-              <div class="total"><dt>Total</dt><dd>{euros(Math.round(groupe.tarif * (nbInscr >= 1 ? 0.9 : 1)))}</dd></div>
+              <div><dt>{t("Adhésion + licence FFN", "Membership + FFN licence")}</dt><dd>{prix(groupe.tarif)}</dd></div>
+              {nbInscr >= 1 ? <div class="remise"><dt>{t("Réduction famille -10 %", "Family discount -10%")}</dt><dd>-{prix(groupe.tarif - Math.round(groupe.tarif * 0.9))}</dd></div> : null}
+              <div class="total"><dt>{t("Total", "Total")}</dt><dd>{prix(Math.round(groupe.tarif * (nbInscr >= 1 ? 0.9 : 1)))}</dd></div>
             </dl>
-            <p class="recap__coach">{groupe.libres === 0 ? "" : <>👥 {membre.prenom} rejoint le groupe dès la validation{coachs.length ? <>, avec <b>{coachs.join(", ")}</b></> : ""}.</>}{membre.licence ? <> Licence FFN {membre.licence}.</> : null}{aConfirmer ? <> Tu paies pour un nageur dont la fiche n'est pas liée à ton compte : lui-même, ou le club, confirmera que tu peux recevoir ses convocations et les messages de son groupe.</> : null}</p>
-            <p class="recap__statut">{groupe.libres === 0 ? "⏳ Groupe complet : tu passes en liste d'attente, sans rien payer." : groupe.test_requis ? "🏊 Un test de niveau valide la place ; le paiement vient après." : "✅ Place réservée 7 jours pour le paiement."}</p>
-            <button class="bouton bouton--soleil" type="submit">{groupe.libres === 0 ? "Rejoindre la liste d'attente" : "Valider l'inscription"}</button>
-            <a class="recap__retour" href={lien({ membre: membre.id })}>← Changer de groupe</a>
+            <p class="recap__coach">{groupe.libres === 0 ? "" : <>👥 {membre.prenom} {t("rejoint le groupe dès la validation", "joins the group as soon as the registration is confirmed")}{coachs.length ? <>{t(", avec", ", with")} <b>{coachs.join(", ")}</b></> : ""}.</>}{membre.licence ? <> {t("Licence FFN", "FFN licence")} {membre.licence}.</> : null}{aConfirmer ? <> {t("Tu paies pour un nageur dont la fiche n'est pas liée à ton compte : lui-même, ou le club, confirmera que tu peux recevoir ses convocations et les messages de son groupe.", "You are paying for a swimmer whose profile isn't linked to your account: they, or the club, will confirm that you can receive their call-ups and their group's messages.")}</> : null}</p>
+            <p class="recap__statut">{groupe.libres === 0 ? t("⏳ Groupe complet : tu passes en liste d'attente, sans rien payer.", "⏳ Group full: you go on the waiting list, with nothing to pay.") : groupe.test_requis ? t("🏊 Un test de niveau valide la place ; le paiement vient après.", "🏊 A level test confirms the place; payment comes afterwards.") : t("✅ Place réservée 7 jours pour le paiement.", "✅ Place reserved for 7 days while you pay.")}</p>
+            <button class="bouton bouton--soleil" type="submit">{groupe.libres === 0 ? t("Rejoindre la liste d'attente", "Join the waiting list") : t("Valider l'inscription", "Confirm the registration")}</button>
+            <a class="recap__retour" href={lien({ membre: membre.id })}>{t("← Changer de groupe", "← Change group")}</a>
           </aside>
         </form>
       )}
 
-      {compte && etape > 0 ? <p class="mes-insc"><a href="/compte/nageurs#inscriptions">Voir les inscriptions de ma famille →</a></p> : null}
+      {compte && etape > 0 ? <p class="mes-insc"><a href="/compte/nageurs#inscriptions">{t("Voir les inscriptions de ma famille →", "See my family's registrations →")}</a></p> : null}
     </div>
   </section>
 </Base>

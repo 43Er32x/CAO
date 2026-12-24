@@ -73,6 +73,14 @@ Le client SMTP (`src/lib/mail.mjs`) et le serveur MCP (`src/lib/mcp.mjs`) sont �
 
 Chaque page vérifie ensuite elle-même les droits. Un formulaire envoie un champ `action` à sa propre page, qui contrôle l'origine de la requête, puis agit.
 
+## Version anglaise
+
+Toutes les pages, publiques et privées, existent en anglais sous `/en` : c'est la même page, avec des textes `t("français", "anglais")`. Les messages venus de `src/lib` (erreurs, statuts) sont traduits par `src/lib/i18n-messages.ts`.
+
+`scripts/test-anglais.mjs` ouvre une centaine de pages et d'états sous `/en` et relève tout texte resté en français ; un seul bloque la mise en ligne. Un contenu volontairement français porte `lang="fr"`.
+
+La console, les e-mails et les notifications restent en français. Les textes écrits par le club s'affichent dans leur langue ; les actualités ont un champ anglais.
+
 ## Conventions du code
 
 - Noms, commentaires et messages en français. Les textes publics passent par `t("français", "anglais")`.

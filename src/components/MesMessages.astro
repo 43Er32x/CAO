@@ -2,7 +2,7 @@
 /** Mes échanges avec le club, intégrés à l'onglet « Messages » de Mon espace (?msg=ID ouvre une conversation). */
 import { echangesDuCompte, message, fil, marquerLu } from "../lib/contact.mjs";
 import { filsDeFamille, msgsDuFil, marquerLuFamille, entraineursAContacter } from "../lib/messagerie.mjs";
-import { langueDe, traducteur } from "../lib/i18n";
+import { langueDe, traducteur, localeDe } from "../lib/i18n";
 interface Props { compteId: number; id: number; coach?: number; info?: string; erreur?: string }
 const { compteId, id, coach = 0, info = "", erreur = "" } = Astro.props;
 // Conversations avec les entraîneurs (toujours à deux : le compte qui a payé ne lit pas celles du nageur)
@@ -18,7 +18,7 @@ const m = id ? (message(id) as any) : null;
 const ouvert = !filC && m && m.compte_id === compteId ? m : null;
 const reponses = ouvert ? (fil(ouvert.id) as any[]) : [];
 if (ouvert) marquerLu(ouvert.id);
-const quand = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+const quand = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString(localeDe(langueDe(Astro)), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const lienMsg = (i: number) => "/compte/nageurs?msg=" + i + "#messages";
 const lienCoach = (i: number) => "/compte/nageurs?coach=" + i + "#messages";
 const ouvertQuelconque = !!(ouvert || filC);

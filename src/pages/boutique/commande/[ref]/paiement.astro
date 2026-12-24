@@ -11,6 +11,12 @@ import { compteCourant, origineValide } from "../../../../lib/auth.mjs";
 import { MODE_DEMO } from "../../../../lib/inscriptions.mjs";
 import { euros, marquerPayee } from "../../../../lib/boutique.mjs";
 import { notifierCommande } from "../../../../lib/notifs-boutique.mjs";
+import { langueDe, traducteur, localeDe } from "../../../../lib/i18n";
+import { traduireMessage, montantEn } from "../../../../lib/i18n-messages";
+
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const prix = (c: number) => montantEn(langue, c, euros);
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname)}`);
@@ -19,9 +25,11 @@ const i = db.prepare(`SELECT c.*, c.total AS montant, (SELECT GROUP_CONCAT(quant
   WHERE c.reference = ? AND c.compte_id = ?`).get(ref, compte.id) as any;
 if (!i) return new Response(null, { status: 404 });
 if (i.statut !== "a_payer") return Astro.redirect(`/boutique/commande/${ref}`, 303);
+// « 2 × Bonnet silicone CAO, 1 × … » : noms d'articles traduits à l'affichage quand ils sont connus
+const resume = langue === "en" ? String(i.resume ?? "").split(", ").map((x) => { const m = /^(\d+ × )(.+)$/.exec(x); return m ? m[1] + traduireMessage(langue, m[2]) : x; }).join(", ") : i.resume;
 const mode = "cb";
 const echeances = [i.montant];
-const dates = echeances.map((_, k) => { const d = new Date(); d.setMonth(d.getMonth() + k); return k === 0 ? "aujourd'hui" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" }); });
+const dates = echeances.map((_, k) => { const d = new Date(); d.setMonth(d.getMonth() + k); return k === 0 ? t("aujourd'hui", "today") : d.toLocaleDateString(localeDe(langue), { day: "numeric", month: "long" }); });
 let erreur = "";
 const luhn = (n: string) => { let s = 0; for (let k = 0; k < n.length; k++) { let c = +n[n.length - 1 - k]; if (k % 2) { c *= 2; if (c > 9) c -= 9; } s += c; } return s % 10 === 0; };
 if (Astro.request.method === "POST" && origineValide(Astro.request) && MODE_DEMO) {
@@ -29,10 +37,10 @@ if (Astro.request.method === "POST" && origineValide(Astro.request) && MODE_DEMO
   const carte = String(f.get("carte") ?? "").replace(/\D/g, ""), exp = String(f.get("exp") ?? "").replace(/\s/g, ""), cvc = String(f.get("cvc") ?? "").replace(/\D/g, "");
   const [mm, aa] = exp.split("/").map(Number);
   const now = new Date(), expire = !mm || mm > 12 || !aa || new Date(2000 + aa, mm) <= now;
-  if (carte.length < 15 || carte.length > 16 || !luhn(carte)) erreur = "Numéro de carte invalide.";
-  else if (expire) erreur = "Date d'expiration invalide ou dépassée.";
-  else if (cvc.length < 3) erreur = "Cryptogramme invalide.";
-  else if (carte === "4000000000000002") erreur = "Paiement refusé par la banque (carte de test « refus »). Essaie une autre carte.";
+  if (carte.length < 15 || carte.length > 16 || !luhn(carte)) erreur = t("Numéro de carte invalide.", "Invalid card number.");
+  else if (expire) erreur = t("Date d'expiration invalide ou dépassée.", "Invalid or past expiry date.");
+  else if (cvc.length < 3) erreur = t("Cryptogramme invalide.", "Invalid security code.");
+  else if (carte === "4000000000000002") erreur = t("Paiement refusé par la banque (carte de test « refus »). Essaie une autre carte.", "Payment declined by the bank (“declined” test card). Try another card.");
   else {
     const { evt } = marquerPayee(i.id, `CB •••• ${carte.slice(-4)}${MODE_DEMO ? " (démo)" : ""}`);
     await notifierCommande(i.id, evt);
@@ -41,33 +49,33 @@ if (Astro.request.method === "POST" && origineValide(Astro.request) && MODE_DEMO
 }
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
-<Base titre={`Paiement · ${i.reference}`}>
+<Base titre={t(`Paiement · ${i.reference}`, `Payment · ${i.reference}`)}>
   <section class="caisse">
     <div class="conteneur caisse__in">
-      <a class="retour" href={`/boutique/commande/${ref}`}>← Retour à la commande</a>
+      <a class="retour" href={`/boutique/commande/${ref}`}>{t("← Retour à la commande", "← Back to the order")}</a>
       <div class="caisse__grille">
         <aside class="recap">
           <p class="recap__club"><img src="/logo-cao.png" alt="" width="40" height="40" /> CA Orsay Natation</p>
-          <p class="recap__lib">Boutique du club · commande {i.reference}</p>
-          <p class="recap__grp">{i.resume}</p>
-          <p class="recap__montant">{euros(i.montant)}</p>
+          <p class="recap__lib">{t("Boutique du club · commande", "Club shop · order")} {i.reference}</p>
+          <p class="recap__grp">{resume}</p>
+          <p class="recap__montant">{prix(i.montant)}</p>
           {mode === "cb3" ? (
-            <ol class="echeancier">{echeances.map((e, k) => <li><span>{dates[k]}</span><b>{euros(e)}</b></li>)}</ol>
+            <ol class="echeancier">{echeances.map((e, k) => <li><span>{dates[k]}</span><b>{prix(e)}</b></li>)}</ol>
           ) : null}
-          <p class="recap__ref">Référence {i.reference}</p>
+          <p class="recap__ref">{t("Référence", "Reference")} {i.reference}</p>
         </aside>
         <form method="post" class="carte-form" id="carte-form">
-          <h1>Paiement {mode === "cb3" ? "en 3 fois" : "par carte"}</h1>
-          {MODE_DEMO ? <p class="demo">🧪 <b>Démonstration</b> : aucun débit. Carte de test acceptée : <code>4242 4242 4242 4242</code>, refusée : <code>4000 0000 0000 0002</code>, n'importe quelle date future et cryptogramme.</p> : null}
+          <h1>{t("Paiement", "Payment")} {mode === "cb3" ? t("en 3 fois", "in 3 instalments") : t("par carte", "by card")}</h1>
+          {MODE_DEMO ? <p class="demo">🧪 <b>{t("Démonstration", "Demo")}</b>{t(" : aucun débit. Carte de test acceptée :", ": nothing is charged. Accepted test card:")} <code>4242 4242 4242 4242</code>, {t("refusée :", "declined:")} <code>4000 0000 0000 0002</code>, {t("n'importe quelle date future et cryptogramme.", "any future date and security code.")}</p> : null}
           {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
-          <label>Numéro de carte<input name="carte" inputmode="numeric" autocomplete="cc-number" placeholder="1234 1234 1234 1234" value={MODE_DEMO ? "4242 4242 4242 4242" : ""} required maxlength="19" /></label>
+          <label>{t("Numéro de carte", "Card number")}<input name="carte" inputmode="numeric" autocomplete="cc-number" placeholder="1234 1234 1234 1234" value={MODE_DEMO ? "4242 4242 4242 4242" : ""} required maxlength="19" /></label>
           <div class="deux">
-            <label>Expiration<input name="exp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/AA" value={MODE_DEMO ? `12/${String(new Date().getFullYear() + 2).slice(2)}` : ""} required maxlength="5" /></label>
-            <label>Cryptogramme<input name="cvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" value={MODE_DEMO ? "123" : ""} required maxlength="4" /></label>
+            <label>{t("Expiration", "Expiry date")}<input name="exp" inputmode="numeric" autocomplete="cc-exp" placeholder={t("MM/AA", "MM/YY")} value={MODE_DEMO ? `12/${String(new Date().getFullYear() + 2).slice(2)}` : ""} required maxlength="5" /></label>
+            <label>{t("Cryptogramme", "Security code")}<input name="cvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" value={MODE_DEMO ? "123" : ""} required maxlength="4" /></label>
           </div>
-          <label>Titulaire<input name="titulaire" autocomplete="cc-name" placeholder="Nom sur la carte" required maxlength="60" /></label>
-          <button class="bouton bouton--soleil payer" type="submit"><span>Payer {euros(echeances[0])}{mode === "cb3" ? " (1re échéance)" : ""}</span></button>
-          <p class="secu">🔒 Paiement sécurisé · {MODE_DEMO ? "simulation, rien n'est enregistré à part les 4 derniers chiffres" : "le site ne voit jamais ta carte"}</p>
+          <label>{t("Titulaire", "Cardholder")}<input name="titulaire" autocomplete="cc-name" placeholder={t("Nom sur la carte", "Name on the card")} required maxlength="60" /></label>
+          <button class="bouton bouton--soleil payer" type="submit"><span>{t("Payer", "Pay")} {prix(echeances[0])}{mode === "cb3" ? t(" (1re échéance)", " (1st instalment)") : ""}</span></button>
+          <p class="secu">🔒 {t("Paiement sécurisé", "Secure payment")} · {MODE_DEMO ? t("simulation, rien n'est enregistré à part les 4 derniers chiffres", "simulation, nothing is stored except the last 4 digits") : t("le site ne voit jamais ta carte", "the site never sees your card")}</p>
         </form>
       </div>
     </div>
@@ -82,7 +90,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   f?.addEventListener("submit", (e) => {
     if (f.dataset.envoi) return;
     e.preventDefault(); f.dataset.envoi = "1";
-    const b = f.querySelector<HTMLButtonElement>(".payer")!; b.disabled = true; b.innerHTML = "<span class='rond'></span> Traitement sécurisé…";
+    const b = f.querySelector<HTMLButtonElement>(".payer")!; b.disabled = true; b.innerHTML = "<span class='rond'></span> " + (document.documentElement.lang === "en" ? "Processing securely…" : "Traitement sécurisé…");
     setTimeout(() => f.submit(), 1400);
   });
 </script>

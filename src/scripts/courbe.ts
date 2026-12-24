@@ -30,7 +30,7 @@ export function tracer(svg: SVGSVGElement, series: Serie[], o: Options) {
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.replaceChildren();
   const tous = series.flatMap((s) => s.points).filter((p) => p.x >= o.xMin && p.x <= o.xMax);
-  if (!tous.length) { el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "c-vide" }, svg).textContent = "Aucune course sur cette période"; return; }
+  if (!tous.length) { el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "c-vide" }, svg).textContent = document.documentElement.lang === "en" ? "No races in this period" : "Aucune course sur cette période"; return; }
   const min = Math.min(...tous.map((p) => p.y)), max = Math.max(...tous.map((p) => p.y));
   const marge = Math.max(15, (max - min) * 0.08);
   const y0 = min - marge, y1 = max + marge;

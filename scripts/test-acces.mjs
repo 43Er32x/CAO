@@ -169,7 +169,7 @@ try {
   await nav("/compte/securite", { action: "jeton-session", id: s1 }); t("appareil déconnecté", !reste("vieux-1"));
   await nav("/compte/securite", { action: "jeton-mcp", id: cNeuf }); t("clé supprimée", nbCles(neuf) === 0);
   const lienAg = () => val("SELECT agenda_jeton FROM comptes WHERE id=?", neuf);
-  r = await nav("/compte/nageurs"); await nav("/compte/securite"); t("lien d'agenda jamais créé sans demande", lienAg() === null && r.t.includes("Créer mon lien d'agenda") && !r.t.includes("agenda.ics?k=") && val("SELECT COUNT(*) FROM comptes WHERE agenda_jeton IS NOT NULL") === 0);
+  r = await nav("/compte/nageurs"); await nav("/compte/securite"); t("lien d'agenda jamais créé sans demande", lienAg() === null && /Créer mon lien d(?:'|&#39;)agenda/.test(r.t) && !r.t.includes("agenda.ics?k=") && val("SELECT COUNT(*) FROM comptes WHERE agenda_jeton IS NOT NULL") === 0);
   await nav("/compte/nageurs", { action: "agenda-jeton" }); const l1 = lienAg(); t("lien d'agenda créé sur demande", !!l1 && (await nav("/compte/agenda.ics?k=" + l1)).s === 200 && (await nav("/compte/nageurs")).t.includes("agenda.ics?k="));
   await nav("/compte/securite", { action: "jeton-agenda" }); await nav("/compte/nageurs"); t("lien d'agenda supprimé, et pas recréé", lienAg() === null && (await nav("/compte/agenda.ics?k=" + l1)).s === 404);
   autre(neuf, "vieux-2"); await nav("/compte/securite", { action: "jeton-tout" }); t("tout supprimer garde l'appareil en cours", !reste("vieux-2") && (await nav("/compte/nageurs")).s === 200);
@@ -410,6 +410,10 @@ try {
   const vis = async (q) => (await (await appel(q, "/console")).text()); const vN = await vis("nova"), vA = await vis("admin");
   t("visite guidée : étapes selon le rôle", vN.includes("cao-guide-console-v1-" + id.nova) && !vN.includes("Donner un accès") && vA.includes("Donner un accès"));
   }
+
+  // ——— Version anglaise : aucune page publique ou privée ne garde de texte français ———
+  { const r = JSON.parse(execFileSync(process.execPath, ["scripts/test-anglais.mjs"], { cwd: racine, env: { PATH: process.env.PATH }, maxBuffer: 1e8 }).toString().trim().split("\n").at(-1));
+    t("version anglaise complète" + (r.fautives.length ? " : " + r.fautives.slice(0, 5).join(" | ") : ""), r.pages > 90 && !r.fautives.length); }
 
   // ——— Documentation de la console ———
   { const lireDoc = async (q, u) => { const r = await appel(q, u); return { s: r.status, x: await r.text() }; }, pages = readdirSync(join(racine, "docs")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));

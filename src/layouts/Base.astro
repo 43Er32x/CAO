@@ -8,6 +8,7 @@ import Validation from "../components/Validation.astro";
 import "../styles/global.css";
 import { CLUB } from "../data/club";
 import { langueDe, traducteur } from "../lib/i18n";
+import { traduireMessage, estTraduit } from "../lib/i18n-messages";
 import { feteActive, particules, fetesDesactivees } from "../lib/fetes.mjs";
 import { compteCourant } from "../lib/auth.mjs";
 interface Props { titre?: string; description?: string; image?: string; nu?: boolean }
@@ -56,7 +57,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
     <meta name="apple-mobile-web-app-title" content="CAO Natation" />
     <link rel="alternate" hreflang="fr" href={lienFR} />
     <link rel="alternate" hreflang="en" href={new URL(lienEN, Astro.site).href} />
-    <link rel="alternate" type="application/rss+xml" title="Actus du CAO Natation" href="/actualites/flux.xml" />
+    <link rel="alternate" type="application/rss+xml" title={t("Actus du CAO Natation", "CAO Natation news")} href="/actualites/flux.xml" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={CLUB.nom} />
     <meta property="og:title" content={titre ?? titreComplet} />
@@ -126,7 +127,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       <dialog class="fete-pop" data-fete-pop data-cle={feteCle} data-apercu={fete.source === "apercu" ? "1" : undefined}>
         <div class="fete-pop__boite">
           <span class="fete-pop__emoji" aria-hidden="true">{fete.emoji}</span>
-          <p class="fete-pop__msg">{fete.message}</p>
+          <p class="fete-pop__msg" lang={langue === "en" && !estTraduit(fete.message) ? "fr" : undefined}>{traduireMessage(langue, fete.message)}</p>
           <div class="fete-pop__act">
             <button type="button" class="bouton bouton--soleil" data-fete-ok>{t("Merci !", "Thanks!")}</button>
             {flocons.length ? <button type="button" class="fete-pop__anim" data-fete-anim aria-pressed="true">{t("Couper les animations", "Turn off animations")}</button> : null}

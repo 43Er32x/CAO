@@ -48,7 +48,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           {items.map((n: any) => (
             <li data-id={n.id} class:list={[{ "non-lu": vuServeur !== null && n.id > vuServeur }]}><a href={n.lien || "/actualites"}>
               <span class="ico">{EMOJI[n.theme] ?? "🔔"}</span>
-              <span class="corps"><b>{n.titre}</b>{n.texte ? <span class="txt">{n.texte}</span> : null}<small>{quand(n.envoyee_le)} · {t((THEMES as any)[n.theme] ?? n.theme, THEMES_EN[n.theme] ?? n.theme)}</small></span>
+              <span class="corps"><b lang={langueDe(Astro) === "en" ? "fr" : undefined}>{n.titre}</b>{n.texte ? <span class="txt" lang={langueDe(Astro) === "en" ? "fr" : undefined}>{n.texte}</span> : null}<small>{quand(n.envoyee_le)} · {t((THEMES as any)[n.theme] ?? n.theme, THEMES_EN[n.theme] ?? n.theme)}</small></span>
               <i class="point" aria-label={t("non lue", "unread")}></i>
             </a></li>
           ))}

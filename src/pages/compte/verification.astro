@@ -8,6 +8,8 @@ import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
 import { mailCodeConnexion } from "../../lib/mail-modele.mjs";
 import { noter } from "../../lib/journal-auth.mjs";
+import { langueDe, traducteur } from "../../lib/i18n";
+const t = traducteur(langueDe(Astro));
 
 if (compteCourant(Astro.cookies)) return Astro.redirect("/compte/nageurs");
 const etape = etapeCourante(Astro.cookies) as any;
@@ -20,8 +22,8 @@ if (Astro.request.method === "POST") {
   const d = await Astro.request.formData();
   const code = String(d.get("code") ?? "");
   const type = d.get("type") === "secours" ? "secours" : "totp";
-  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
-  else if (tropDEssais(`mfa:${etape.compte_id}`, 6) || tropDEssais(`mfa-ip:${ipDe(Astro.request, Astro.clientAddress)}`, 15)) { erreur = "Trop d'essais. Réessaie dans un quart d'heure."; noter("limite", { compteId: etape.compte_id, ip: ipDe(Astro.request, Astro.clientAddress) }); }
+  if (!origineValide(Astro.request)) erreur = t("Requête refusée. Recharge la page et réessaie.", "Request refused. Reload the page and try again.");
+  else if (tropDEssais(`mfa:${etape.compte_id}`, 6) || tropDEssais(`mfa-ip:${ipDe(Astro.request, Astro.clientAddress)}`, 15)) { erreur = t("Trop d'essais. Réessaie dans un quart d'heure.", "Too many attempts. Try again in 15 minutes."); noter("limite", { compteId: etape.compte_id, ip: ipDe(Astro.request, Astro.clientAddress) }); }
   else if (type === "secours" && mailDisponible() && utiliserCodeSecours(etape.compte_id, code)) {
     // Code de secours : confirmation supplémentaire par e-mail
     const c6 = etapeMail(Astro.cookies, etape.compte_id, "/compte/securite?secours=1");
@@ -33,39 +35,39 @@ if (Astro.request.method === "POST") {
     if (type === "secours") await alerteSecurite(etape.compte_id, "code_utilise", { restants: facteurs(etape.compte_id).codes });
     return Astro.redirect(type === "secours" ? "/compte/securite?secours=1" : retourSur(etape.retour), 303);
   } else {
-    erreur = type === "totp" ? "Code incorrect ou déjà utilisé. Attends le suivant et réessaie." : "Code de secours incorrect ou déjà utilisé.";
+    erreur = type === "totp" ? t("Code incorrect ou déjà utilisé. Attends le suivant et réessaie.", "Incorrect or already used code. Wait for the next one and try again.") : t("Code de secours incorrect ou déjà utilisé.", "Incorrect or already used backup code.");
     noter(type === "totp" ? "mfa" : "secours", { compteId: etape.compte_id, ip: ipDe(Astro.request, Astro.clientAddress) });
   }
 }
 Astro.response.headers.set("Cache-Control", "no-store");
 ---
-<Base titre="Vérification">
-  <Tete surtitre="Connexion" titre="Encore une <em>étape.</em>" intro={`Confirme que c'est bien toi avec ton second facteur.`} />
+<Base titre={t("Vérification", "Verification")}>
+  <Tete surtitre={t("Connexion", "Sign in")} titre={t("Encore une <em>étape.</em>", "One more <em>step.</em>")} intro={t("Confirme que c'est bien toi avec ton second facteur.", "Confirm it's really you with your second factor.")} />
   <section class="section section--ecume">
     <div class="conteneur verif">
       <div class="carte verif__carte">
         {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
         <p class="erreur" role="alert" id="passkey-erreur" hidden></p>
-        {f.passkeys ? <button type="button" class="bouton bouton--soleil" id="passkey-mfa">Utiliser ma passkey <span class="fleche">→</span></button> : null}
+        {f.passkeys ? <button type="button" class="bouton bouton--soleil" id="passkey-mfa">{t("Utiliser ma passkey", "Use my passkey")} <span class="fleche">→</span></button> : null}
         {f.totp ? (
           <form method="post" class="verif__form">
             <input type="hidden" name="type" value="totp" />
-            <label>Code à 6 chiffres de ton appli d'authentification
+            <label>{t("Code à 6 chiffres de ton appli d'authentification", "6-digit code from your authenticator app")}
               <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus={!f.passkeys} />
             </label>
-            <button class="bouton bouton--abysse" type="submit">Valider <span class="fleche">→</span></button>
+            <button class="bouton bouton--abysse" type="submit">{t("Valider", "Confirm")} <span class="fleche">→</span></button>
           </form>
         ) : null}
         <details class="verif__secours" open={!f.passkeys && !f.totp}>
-          <summary>Je n'ai plus accès à mon appareil</summary>
+          <summary>{t("Je n'ai plus accès à mon appareil", "I no longer have access to my device")}</summary>
           <form method="post" class="verif__form">
             <input type="hidden" name="type" value="secours" />
-            <label>Code de secours<input name="code" autocomplete="off" placeholder="xxxx-xxxx" required /></label>
-            <button class="bouton bouton--contour" type="submit">Utiliser ce code</button>
+            <label>{t("Code de secours", "Backup code")}<input name="code" autocomplete="off" placeholder="xxxx-xxxx" required /></label>
+            <button class="bouton bouton--contour" type="submit">{t("Utiliser ce code", "Use this code")}</button>
           </form>
-          <p class="aide">Plus de code de secours ? Écris au club depuis la page <a href="/contact">Contact</a> avec l'email de ton compte.</p>
+          <p class="aide">{t("Plus de code de secours ? Écris au club depuis la page", "No backup codes left? Write to the club from the")} <a href="/contact">{t("Contact", "contact page")}</a> {t("avec l'email de ton compte.", "using your account's email.")}</p>
         </details>
-        <a class="aide" href="/compte">← Revenir à la connexion</a>
+        <a class="aide" href="/compte">{t("← Revenir à la connexion", "← Back to sign in")}</a>
       </div>
     </div>
   </section>

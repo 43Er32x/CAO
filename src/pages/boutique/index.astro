@@ -10,6 +10,7 @@ import { echeanceCommande } from "../../lib/notifs-boutique.mjs";
 import { MODE_DEMO } from "../../lib/inscriptions.mjs";
 import { CLUB } from "../../data/club";
 import { langueDe, traducteur, localeDe } from "../../lib/i18n";
+import { traduireMessage, estTraduit } from "../../lib/i18n-messages";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const CATEGORIES_EN: Record<string, string> = { equipement: "Equipment", textile: "Clothing", accessoire: "Accessories" };
@@ -23,6 +24,9 @@ const produits = (db.prepare("SELECT * FROM produits WHERE actif = 1 ORDER BY or
   const dispo = etat ? etat.reduce((s: number, e: any) => s + e.dispo, 0) : Infinity;
   return {
     ...p,
+    // Articles d'exemple traduits ; ceux écrits par le club restent en français, signalés par lang="fr"
+    nom: traduireMessage(langue, p.nom), description: traduireMessage(langue, p.description),
+    langNom: langue === "en" && !estTraduit(p.nom) ? "fr" : undefined, langDesc: langue === "en" && !estTraduit(p.description) ? "fr" : undefined,
     listeTailles: p.tailles ? (JSON.parse(p.tailles) as string[]) : null,
     enCouleurs: !!p.tailles && motVariante(JSON.parse(p.tailles)) === "couleur",
     dispoTaille: Object.fromEntries((etat ?? []).map((e: any) => [e.taille, e.dispo])) as Record<string, number>,
@@ -33,7 +37,7 @@ const produits = (db.prepare("SELECT * FROM produits WHERE actif = 1 ORDER BY or
     stockTexte: !etat || (pre && dispo <= 0) ? "" : dispo <= 0 ? t("Épuisé pour l'instant", "Out of stock for now") : p.tailles ? (motVariante(JSON.parse(p.tailles)) === "couleur" ? t(`📦 ${dispo} en stock, toutes couleurs`, `📦 ${dispo} in stock, all colours`) : t(`📦 ${dispo} en stock, toutes tailles`, `📦 ${dispo} in stock, all sizes`)) : t(`📦 ${dispo} en stock`, `📦 ${dispo} in stock`),
     options: (p.tailles ? (JSON.parse(p.tailles) as string[]) : []).map((x) => {
       const d = etat ? (etat.find((e: any) => e.taille === x)?.dispo ?? 0) : Infinity;
-      const c = couleurDe(x), nom = c && langue === "en" ? c.en : x;
+      const c = couleurDe(x), nom = langue !== "en" ? x : c ? c.en : x.replace(/^(\d+) ans$/, "age $1");
       return { v: x, nom, c, dispo: etat ? d : undefined, off: !pre && d <= 0, label: !etat ? nom : pre && d <= 0 ? `${nom} · ${t("précommande", "pre-order")}` : d <= 0 ? `${nom} · ${t("épuisé", "sold out")}` : `${nom} · ${d} ${t("en stock", "in stock")}` };
     }),
   };
@@ -69,7 +73,7 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
           </ul>
         </div>
       ) : null}
-      {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
+      {erreur ? <p class="erreur" role="alert">{traduireMessage(langue, erreur)}</p> : null}
       {exemples ? <p class="avis">{t("Articles et prix d'exemple pour la démonstration : le club les remplace depuis sa console.", "Sample items and prices for the demo: the club replaces them from its console.")}</p> : null}
       <nav class="cats" aria-label={t("Catégories", "Categories")}>
         <button type="button" data-cat="" aria-pressed="true">{t("Tout", "All")}</button>
@@ -85,8 +89,8 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
               {p.source === "exemple" ? <span class="produit__ex">{t("Exemple", "Sample")}</span> : p.publie_le && Date.now() - p.publie_le < 14 * 864e5 ? <span class="produit__ex produit__neuf">{t("Nouveau", "New")}</span> : null}
               <div class="produit__corps">
                 <span class="produit__cat">{nomCategorie(p.categorie)}</span>
-                <h2>{p.nom}</h2>
-                {p.description ? <p>{p.description}</p> : null}
+                <h2 lang={p.langNom}>{p.nom}</h2>
+                {p.description ? <p lang={p.langDesc}>{p.description}</p> : null}
                 {p.enCouleurs ? <div class="teintes" role="group" aria-label={t(`Couleurs de ${p.nom}`, `Colours for ${p.nom}`)}>{p.options.map((o: any) => <button type="button" data-teinte={o.v} data-nom={o.nom} data-fond={o.c.fond} data-encre={o.c.encre} style={`--t:${o.c.fond}`} disabled={o.off} aria-pressed="false" aria-label={o.label} title={o.label}></button>)}<span class="teintes__nom" data-teinte-nom aria-live="polite">{t("Choisis une couleur", "Pick a colour")}</span></div> : null}
                 <div class="produit__achat">
                   <b class="chrono">{prix(p.prix)}</b>

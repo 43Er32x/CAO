@@ -29,6 +29,7 @@ resume: "Ce qui manque, ce qui est simulé et ce qui reste à décider."
 ## Fonctionnement
 
 - Un article se décline en tailles **ou** en couleurs, pas les deux à la fois.
+- La console, les e-mails et les notifications n'existent qu'en français, même pour un membre qui utilise le site en anglais.
 - Il n'y a pas de lien « mot de passe oublié ».
 - Apple, Microsoft et Facebook sont prévus dans le code, mais pas activés.
 - Tous les groupes n'ont pas encore d'entraîneur attitré : sans lui, seul un responsable valide les tests et confirme les payeurs.

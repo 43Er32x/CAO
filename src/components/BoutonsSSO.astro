@@ -1,8 +1,10 @@
 ---
 /** Boutons « Continuer avec Google / Apple / Microsoft / Facebook » (seulement les fournisseurs configurés). */
 import { fournisseursActifs } from "../lib/sso.mjs";
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
 interface Props { retour?: string; lier?: boolean; verbe?: string; exclure?: string[] }
-const { retour, lier = false, verbe = "Continuer avec", exclure = [] } = Astro.props;
+const { retour, lier = false, verbe = t("Continuer avec", "Continue with"), exclure = [] } = Astro.props;
 const liste = fournisseursActifs().filter((f) => !exclure.includes(f.cle));
 const lien = (cle: string) => { const q = new URLSearchParams(); if (retour && retour !== "/compte/nageurs") q.set("retour", retour); if (lier) q.set("lier", "1"); const s = q.toString(); return `/compte/sso/${cle}${s ? `?${s}` : ""}`; };
 const ICONES: Record<string, string> = {

@@ -10,17 +10,20 @@ import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { souhaiterBienvenue } from "../../lib/notifs.mjs";
 import { fournisseursActifs } from "../../lib/sso.mjs";
 import { noter } from "../../lib/journal-auth.mjs";
+import { langueDe, traducteur } from "../../lib/i18n";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
 
 const retourBrut = Astro.url.searchParams.get("retour") ?? "";
 const retour = /^\/[a-z]/.test(retourBrut) ? retourBrut : "/compte/nageurs";
 if (compteCourant(Astro.cookies)) return Astro.redirect(retour);
 const MESSAGES_SSO: Record<string, string> = {
-  annule: "Connexion annulée.",
-  expire: "La connexion a expiré ou a été interrompue. Réessaie.",
-  indisponible: "Ce mode de connexion n'est pas disponible.",
-  trop: "Trop d'essais. Réessaie dans un quart d'heure.",
-  sansemail: "Ce compte ne nous a pas transmis d'adresse email : autorise l'accès à ton email, ou choisis un autre mode de connexion.",
-  email: "Un compte existe déjà avec cet email. Connecte-toi d'abord (passkey ou mot de passe), puis relie ce compte depuis « Sécurité ».",
+  annule: t("Connexion annulée.", "Sign-in cancelled."),
+  expire: t("La connexion a expiré ou a été interrompue. Réessaie.", "Sign-in expired or was interrupted. Try again."),
+  indisponible: t("Ce mode de connexion n'est pas disponible.", "This sign-in method is not available."),
+  trop: t("Trop d'essais. Réessaie dans un quart d'heure.", "Too many attempts. Try again in 15 minutes."),
+  sansemail: t("Ce compte ne nous a pas transmis d'adresse email : autorise l'accès à ton email, ou choisis un autre mode de connexion.", "This account did not share an email address with us: allow access to your email, or choose another way to sign in."),
+  email: t("Un compte existe déjà avec cet email. Connecte-toi d'abord (passkey ou mot de passe), puis relie ce compte depuis « Sécurité ».", "An account already exists with this email. Sign in first (passkey or password), then link this account from “Security”."),
 };
 let erreur = MESSAGES_SSO[Astro.url.searchParams.get("sso") ?? ""] ?? "";
 let mode = Astro.url.searchParams.get("mode") === "creer" ? "creer" : "connexion";
@@ -33,14 +36,14 @@ if (Astro.request.method === "POST") {
   secours = f.get("mode") === "secours"; local = !secours;
   const email = String(f.get("email") ?? "").trim().toLowerCase();
   const mdp = String(f.get("mdp") ?? "");
-  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
-  else if (tropDEssais(`${mode}:${ipDe(Astro.request, Astro.clientAddress)}`)) { erreur = "Trop d'essais. Réessaie dans un quart d'heure."; noter("limite", { ip: ipDe(Astro.request, Astro.clientAddress) }); }
+  if (!origineValide(Astro.request)) erreur = t("Requête refusée. Recharge la page et réessaie.", "Request refused. Reload the page and try again.");
+  else if (tropDEssais(`${mode}:${ipDe(Astro.request, Astro.clientAddress)}`)) { erreur = t("Trop d'essais. Réessaie dans un quart d'heure.", "Too many attempts. Try again in 15 minutes."); noter("limite", { ip: ipDe(Astro.request, Astro.clientAddress) }); }
   else if (secours) {
     // Appareil perdu : email + code de secours (usage unique) ; la sécurité est ensuite ouverte pour ajouter un nouvel appareil
     const c = db.prepare("SELECT id, hash FROM comptes WHERE email = ?").get(email) as any;
     // Compte à mot de passe : le mot de passe est exigé en plus du code de secours
     const mdpOk = !c?.hash?.startsWith("scrypt$") || verifierMotDePasse(String(f.get("mdp") ?? ""), c.hash);
-    if (tropDEssais(`secours:${email}`, 5)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+    if (tropDEssais(`secours:${email}`, 5)) erreur = t("Trop d'essais. Réessaie dans un quart d'heure.", "Too many attempts. Try again in 15 minutes.");
     else if (c && mdpOk && utiliserCodeSecours(c.id, String(f.get("code") ?? ""))) {
       // Second contrôle : code envoyé à l'adresse e-mail du compte
       if (mailDisponible()) {
@@ -52,13 +55,13 @@ if (Astro.request.method === "POST") {
       // Pas d'ouverture automatique de la sécurité : un autre code de secours la déverrouille au besoin
       await alerteSecurite(c.id, "code_utilise", { restants: facteurs(c.id).codes });
       return Astro.redirect("/compte/securite?secours=1", 303);
-    } else { erreur = "Identifiants ou code de secours incorrects (ou code déjà utilisé)."; noter("secours", { compteId: c?.id ?? null, ip: ipDe(Astro.request, Astro.clientAddress) }); }
+    } else { erreur = t("Identifiants ou code de secours incorrects (ou code déjà utilisé).", "Incorrect sign-in details or backup code (or the code has already been used)."); noter("secours", { compteId: c?.id ?? null, ip: ipDe(Astro.request, Astro.clientAddress) }); }
   }
   else if (mode === "creer") {
-    if (!EMAIL.test(email)) erreur = "Cet email n'a pas l'air valide.";
-    else if (mdp.length < 10) erreur = "Choisis un mot de passe d'au moins 10 caractères.";
-    else if (!f.get("accord")) erreur = "Merci d'accepter l'usage de tes données.";
-    else if (db.prepare("SELECT 1 FROM comptes WHERE email = ?").get(email)) erreur = "Un compte existe déjà avec cet email : connecte-toi.";
+    if (!EMAIL.test(email)) erreur = t("Cet email n'a pas l'air valide.", "This email doesn't look valid.");
+    else if (mdp.length < 10) erreur = t("Choisis un mot de passe d'au moins 10 caractères.", "Choose a password of at least 10 characters.");
+    else if (!f.get("accord")) erreur = t("Merci d'accepter l'usage de tes données.", "Please agree to the use of your data.");
+    else if (db.prepare("SELECT 1 FROM comptes WHERE email = ?").get(email)) erreur = t("Un compte existe déjà avec cet email : connecte-toi.", "An account already exists with this email: sign in.");
     else {
       // Compte à mot de passe : un second facteur (passkey ou appli) est configuré avant d'entrer
       const r = db.prepare("INSERT INTO comptes (email, prenom, hash) VALUES (?, '', ?)").run(email, hashMotDePasse(mdp));
@@ -69,81 +72,81 @@ if (Astro.request.method === "POST") {
     const c = db.prepare("SELECT id, hash FROM comptes WHERE email = ?").get(email) as any;
     if (c && verifierMotDePasse(mdp, c.hash)) return Astro.redirect(apresMotDePasse(Astro.cookies, c.id, retour), 303);
     noter("mdp", { compteId: c?.id ?? null, ip: ipDe(Astro.request, Astro.clientAddress) });
-    erreur = "Email ou mot de passe incorrect. (Compte créé avec Google ou une passkey ? Utilise le bouton correspondant.)";
+    erreur = t("Email ou mot de passe incorrect. (Compte créé avec Google ou une passkey ? Utilise le bouton correspondant.)", "Incorrect email or password. (Account created with Google or a passkey? Use the matching button.)");
   }
 }
 const lien = (m: string) => "/compte" + (m === "creer" ? "?mode=creer" : "") + (retour !== "/compte/nageurs" ? (m === "creer" ? "&" : "?") + "retour=" + encodeURIComponent(retour) : "");
-const ssoNoms = sso.map((f: any) => f.nom).join(", ").replace(/, ([^,]*)$/, " ou $1");
+const ssoNoms = sso.map((f: any) => f.nom).join(", ").replace(/, ([^,]*)$/, t(" ou $1", " or $1"));
 ---
 
-<Base titre="Mon espace">
+<Base titre={t("Mon espace", "My account")}>
   <section class="acces">
     <div class="conteneur acces__grille">
       <div class="acces__carte">
         <div class="acces__tete">
-          <p class="acces__sur">Mon espace CAO</p>
-          <h1>{mode === "creer" ? "Crée ton compte." : "Content de te revoir."}</h1>
+          <p class="acces__sur">{t("Mon espace CAO", "My CAO account")}</p>
+          <h1>{mode === "creer" ? t("Crée ton compte.", "Create your account.") : t("Content de te revoir.", "Good to see you again.")}</h1>
         </div>
         <div class="acces__onglets" role="tablist">
-          <a href={lien("connexion")} role="tab" aria-selected={mode === "connexion"}>Se connecter</a>
-          <a href={lien("creer")} role="tab" aria-selected={mode === "creer"}>Créer un compte</a>
+          <a href={lien("connexion")} role="tab" aria-selected={mode === "connexion"}>{t("Se connecter", "Sign in")}</a>
+          <a href={lien("creer")} role="tab" aria-selected={mode === "creer"}>{t("Créer un compte", "Create an account")}</a>
         </div>
         {erreur && !local && !secours ? <p class="erreur" role="alert">{erreur}</p> : null}
         <div class="acces__rapide">
-          <BoutonsSSO retour={retour} verbe={mode === "creer" ? "S'inscrire avec" : "Continuer avec"} />
+          <BoutonsSSO retour={retour} verbe={mode === "creer" ? t("S'inscrire avec", "Sign up with") : t("Continuer avec", "Continue with")} />
           {mode === "connexion" ? (
             <button type="button" class="bouton-passkey" id="passkey-connexion" hidden>
               <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="9" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 21c.8-3.8 3.6-6 7-6 1.3 0 2.5.3 3.5.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="13" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M18 15.6V22m0-3h2m-2 1.8h1.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-              <span>Se connecter avec une passkey</span>
+              <span>{t("Se connecter avec une passkey", "Sign in with a passkey")}</span>
             </button>
           ) : null}
           <p class="erreur" role="alert" id="passkey-erreur" hidden></p>
-          {mode === "creer" && sso.length ? <p class="note">En continuant avec {ssoNoms}, tu acceptes que ton email et la liste des nageurs que tu suis soient conservés pour ce service ; tu peux supprimer ton compte à tout moment.</p> : null}
+          {mode === "creer" && sso.length ? <p class="note">{t(`En continuant avec ${ssoNoms}, tu acceptes que ton email et la liste des nageurs que tu suis soient conservés pour ce service ; tu peux supprimer ton compte à tout moment.`, `By continuing with ${ssoNoms}, you agree that your email and the list of swimmers you follow will be stored for this service; you can delete your account at any time.`)}</p> : null}
         </div>
-        <p class="acces__ou"><span>ou</span></p>
+        <p class="acces__ou"><span>{t("ou", "or")}</span></p>
         <details class="local" open={!sso.length || local}>
-          <summary>✉️ {mode === "creer" ? "Avec un email et un mot de passe" : "Email et mot de passe"}</summary>
+          <summary>✉️ {mode === "creer" ? t("Avec un email et un mot de passe", "With an email and password") : t("Email et mot de passe", "Email and password")}</summary>
           <form method="post">
             <input type="hidden" name="mode" value={mode} />
             {erreur && local ? <p class="erreur" role="alert">{erreur}</p> : null}
-            <label>Email<input name="email" type="email" autocomplete="email" required placeholder="toi@exemple.fr" /></label>
-            <label>Mot de passe<input name="mdp" type="password" autocomplete={mode === "creer" ? "new-password" : "current-password"} required minlength={mode === "creer" ? 10 : 1} placeholder={mode === "creer" ? "10 caractères minimum" : ""} /></label>
-            {mode === "creer" ? <label class="case"><input type="checkbox" name="accord" required /><span>J'accepte que mon email et la liste des nageurs que je suis soient conservés pour ce service, et je peux supprimer mon compte à tout moment.</span></label> : null}
-            <p class="note">🔐 {mode === "creer" ? "Juste après, tu ajouteras une passkey ou une appli d'authentification : ton compte reste protégé même si ton mot de passe fuite." : "Un second facteur (passkey ou code d'appli) te sera demandé."}</p>
-            <button class="bouton bouton--soleil acces__envoyer" type="submit">{mode === "creer" ? "Créer mon compte" : "Me connecter"} <span class="fleche">→</span></button>
+            <label>Email<input name="email" type="email" autocomplete="email" required placeholder={t("toi@exemple.fr", "you@example.com")} /></label>
+            <label>{t("Mot de passe", "Password")}<input name="mdp" type="password" autocomplete={mode === "creer" ? "new-password" : "current-password"} required minlength={mode === "creer" ? 10 : 1} placeholder={mode === "creer" ? t("10 caractères minimum", "At least 10 characters") : ""} /></label>
+            {mode === "creer" ? <label class="case"><input type="checkbox" name="accord" required /><span>{t("J'accepte que mon email et la liste des nageurs que je suis soient conservés pour ce service, et je peux supprimer mon compte à tout moment.", "I agree that my email and the list of swimmers I follow will be stored for this service, and I can delete my account at any time.")}</span></label> : null}
+            <p class="note">🔐 {mode === "creer" ? t("Juste après, tu ajouteras une passkey ou une appli d'authentification : ton compte reste protégé même si ton mot de passe fuite.", "Right after this, you'll add a passkey or an authenticator app: your account stays protected even if your password leaks.") : t("Un second facteur (passkey ou code d'appli) te sera demandé.", "You'll be asked for a second factor (passkey or app code).")}</p>
+            <button class="bouton bouton--soleil acces__envoyer" type="submit">{mode === "creer" ? t("Créer mon compte", "Create my account") : t("Me connecter", "Sign in")} <span class="fleche">→</span></button>
           </form>
         </details>
         {mode === "connexion" ? (
           <div class="acces__aide">
             <details class="aide-d">
-              <summary>Mot de passe oublié ?</summary>
-              <p>Connecte-toi avec ta <b>passkey</b> ou un compte <b>Google, Apple, Microsoft ou Facebook</b> relié, puis change ton mot de passe dans <b>Mon espace → Compte → Sécurité</b>. Aucun de ces moyens ? Écris au club depuis la page <a href="/contact">Contact</a> avec l'e-mail du compte : un responsable vérifiera ton identité.</p>
+              <summary>{t("Mot de passe oublié ?", "Forgotten your password?")}</summary>
+              <p><Fragment set:html={t("Connecte-toi avec ta <b>passkey</b> ou un compte <b>Google, Apple, Microsoft ou Facebook</b> relié, puis change ton mot de passe dans <b>Mon espace → Compte → Sécurité</b>. Aucun de ces moyens ? Écris au club depuis la page", "Sign in with your <b>passkey</b> or a linked <b>Google, Apple, Microsoft or Facebook</b> account, then change your password in <b>My account → Account → Security</b>. None of these available? Write to the club from the")} /> <a href="/contact">{t("Contact", "contact page")}</a> {t("avec l'e-mail du compte : un responsable vérifiera ton identité.", "using the account's email: a club manager will check your identity.")}</p>
             </details>
             <details class="aide-d" open={secours}>
-              <summary>Appareil perdu ? Code de secours</summary>
+              <summary>{t("Appareil perdu ? Code de secours", "Lost your device? Backup code")}</summary>
               <form method="post">
                 <input type="hidden" name="mode" value="secours" />
                 {erreur && secours ? <p class="erreur" role="alert">{erreur}</p> : null}
-                <label>Email du compte<input name="email" type="email" autocomplete="email" required /></label>
-                <label>Mot de passe <small>(si ton compte en a un)</small><input name="mdp" type="password" autocomplete="current-password" /></label>
-                <label>Code de secours<input name="code" autocomplete="off" placeholder="xxxx-xxxx" required class="code" /></label>
-                <p class="note">Chaque code ne sert qu'une fois. Un code de confirmation te sera ensuite envoyé par e-mail. Une fois connecté, ajoute un nouvel appareil et retire celui perdu dans Sécurité.</p>
-                <button class="bouton bouton--contour" type="submit">Me connecter avec ce code <span class="fleche">→</span></button>
+                <label>{t("Email du compte", "Account email")}<input name="email" type="email" autocomplete="email" required /></label>
+                <label>{t("Mot de passe", "Password")} <small>{t("(si ton compte en a un)", "(if your account has one)")}</small><input name="mdp" type="password" autocomplete="current-password" /></label>
+                <label>{t("Code de secours", "Backup code")}<input name="code" autocomplete="off" placeholder="xxxx-xxxx" required class="code" /></label>
+                <p class="note">{t("Chaque code ne sert qu'une fois. Un code de confirmation te sera ensuite envoyé par e-mail. Une fois connecté, ajoute un nouvel appareil et retire celui perdu dans Sécurité.", "Each code works only once. We'll then email you a confirmation code. Once signed in, add a new device and remove the lost one in Security.")}</p>
+                <button class="bouton bouton--contour" type="submit">{t("Me connecter avec ce code", "Sign in with this code")} <span class="fleche">→</span></button>
               </form>
             </details>
           </div>
         ) : null}
       </div>
       <aside class="acces__plus">
-        <p class="acces__sur">Avec ton compte</p>
-        <h2>Suis tes <em>nageurs.</em></h2>
-        <p class="acces__intro">Les performances FFN de tes nageuses et nageurs du CAO, mises à jour automatiquement.</p>
+        <p class="acces__sur">{t("Avec ton compte", "With your account")}</p>
+        <h2>{t("Suis tes", "Follow your")} <em>{t("nageurs.", "swimmers.")}</em></h2>
+        <p class="acces__intro">{t("Les performances FFN de tes nageuses et nageurs du CAO, mises à jour automatiquement.", "FFN results for your CAO swimmers, updated automatically.")}</p>
         <ul>
-          <li><i>📈</i><div><b>Records personnels</b><span>En 25 m et 50 m, mis à jour chaque nuit depuis la FFN.</span></div></li>
-          <li><i>🔥</i><div><b>Progrès</b><span>Chaque record battu apparaît dans ton fil.</span></div></li>
-          <li><i>🏆</i><div><b>Qualifications</b><span>Aux championnats, dès leur publication.</span></div></li>
-          <li><i>🔔</i><div><b>Notifications</b><span>Résultats, inscriptions, commandes et réponses du club sur ton téléphone.</span></div></li>
-          <li><i>🛍️</i><div><b>Inscriptions & boutique</b><span>Tes dossiers, paiements et commandes au même endroit.</span></div></li>
+          <li><i>📈</i><div><b>{t("Records personnels", "Personal bests")}</b><span>{t("En 25 m et 50 m, mis à jour chaque nuit depuis la FFN.", "In 25 m and 50 m pools, updated every night from the FFN.")}</span></div></li>
+          <li><i>🔥</i><div><b>{t("Progrès", "Progress")}</b><span>{t("Chaque record battu apparaît dans ton fil.", "Every new personal best appears in your feed.")}</span></div></li>
+          <li><i>🏆</i><div><b>{t("Qualifications", "Qualifications")}</b><span>{t("Aux championnats, dès leur publication.", "For championships, as soon as they are published.")}</span></div></li>
+          <li><i>🔔</i><div><b>{t("Notifications", "Notifications")}</b><span>{t("Résultats, inscriptions, commandes et réponses du club sur ton téléphone.", "Results, registrations, orders and replies from the club on your phone.")}</span></div></li>
+          <li><i>🛍️</i><div><b>{t("Inscriptions & boutique", "Registration & shop")}</b><span>{t("Tes dossiers, paiements et commandes au même endroit.", "Your registrations, payments and orders in one place.")}</span></div></li>
         </ul>
       </aside>
     </div>

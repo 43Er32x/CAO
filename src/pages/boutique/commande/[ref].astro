@@ -1,13 +1,24 @@
 ---
 export const prerender = false;
 import Base from "../../../layouts/Base.astro";
-import { CLUB } from "../../../data/club";
+import { permanenceDe } from "../../../data/club";
 import { db } from "../../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../../lib/auth.mjs";
 import { MODE_DEMO } from "../../../lib/inscriptions.mjs";
-import { aPrecommande, remettable, motVariante, STATUTS_COMMANDE, euros, annulerCommande, jetonRetrait, codeRetrait } from "../../../lib/boutique.mjs";
+import { aPrecommande, remettable, motVariante, couleurDe, STATUTS_COMMANDE, euros, annulerCommande, jetonRetrait, codeRetrait } from "../../../lib/boutique.mjs";
 import { SITE } from "../../../lib/auth.mjs";
-import { notifierCommande, echeanceFr } from "../../../lib/notifs-boutique.mjs";
+import { notifierCommande, echeanceFr, echeanceCommande } from "../../../lib/notifs-boutique.mjs";
+import { langueDe, traducteur, localeDe } from "../../../lib/i18n";
+import { traduireMessage, montantEn } from "../../../lib/i18n-messages";
+
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+const prix = (c: number) => montantEn(langue, c, euros);
+const perm = permanenceDe(langue);
+const echeance = (x: any) => (langue === "en" ? echeanceCommande(x).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }) : echeanceFr(x));
+// Moyen de paiement et variantes enregistrés en français, traduits à l'affichage seulement
+const paiementTxt = (p: string) => (langue === "en" ? String(p).replace(/CB en 3 fois/, "Card in 3 instalments").replace(/\bCB\b/, "Card").replace("(démo)", "(demo)").replace("réglé à la permanence", "paid at the club office").replace("réglé (console)", "paid (console)").replace(/(?:réglé|encaissé) au retrait/, "paid on collection").replace(/\bpermanence\b/, "club office") : p);
+const varianteTxt = (v: string) => (langue === "en" ? `${couleurDe(v) ? "colour" : "size"} ${couleurDe(v)?.en ?? v}` : `${motVariante(v)} ${v}`);
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname)}`);
@@ -15,16 +26,16 @@ const ref = String(Astro.params.ref);
 const charger = () => db.prepare("SELECT * FROM commandes WHERE reference = ? AND compte_id = ?").get(ref, compte.id) as any;
 let c = charger();
 if (!c) return new Response(null, { status: 404 });
-let message = Astro.url.searchParams.get("nouvelle") ? "Commande enregistrée." : Astro.url.searchParams.get("paye") ? "Paiement accepté, merci !" : "";
+let message = Astro.url.searchParams.get("nouvelle") ? t("Commande enregistrée.", "Order placed.") : Astro.url.searchParams.get("paye") ? t("Paiement accepté, merci !", "Payment accepted, thank you!") : "";
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
   if (action === "payer" && c.statut === "a_payer") {
     const mode = String(f.get("mode")) === "permanence" ? "permanence" : "cb";
-    if (mode === "permanence") { db.prepare("UPDATE commandes SET paiement = 'permanence' WHERE id = ?").run(c.id); message = aPrecommande(c.id) ? "Noté : tu régleras à la permanence, puis ta précommande sera confirmée." : "Noté : tu régleras au retrait, à la permanence."; await notifierCommande(c.id, "permanence"); }
+    if (mode === "permanence") { db.prepare("UPDATE commandes SET paiement = 'permanence' WHERE id = ?").run(c.id); message = aPrecommande(c.id) ? t("Noté : tu régleras à la permanence, puis ta précommande sera confirmée.", "Noted: you'll pay at the club office, then your pre-order will be confirmed.") : t("Noté : tu régleras au retrait, à la permanence.", "Noted: you'll pay on collection, at the club office."); await notifierCommande(c.id, "permanence"); }
     else return Astro.redirect(`/boutique/commande/${ref}/paiement`, 303);
   }
-  if (action === "annuler" && c.statut === "a_payer") { annulerCommande(c.id); message = "Commande annulée."; await notifierCommande(c.id, "annulee"); }
+  if (action === "annuler" && c.statut === "a_payer") { annulerCommande(c.id); message = t("Commande annulée.", "Order cancelled."); await notifierCommande(c.id, "annulee"); }
   c = charger();
 }
 const lignes = db.prepare("SELECT * FROM lignes_commande WHERE commande_id = ?").all(c.id) as any[];
@@ -37,45 +48,45 @@ const code = avecQr ? codeRetrait(c) : null;
 const qr = avecQr ? await (await import("qrcode")).default.toString(`${SITE}/console/boutique/retrait/${c.reference}?t=${jetonRetrait(c)}`, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#06080c", light: "#ffffff" } }) : null;
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
-<Base titre={`Commande ${c.reference}`}>
+<Base titre={t(`Commande ${c.reference}`, `Order ${c.reference}`)}>
   <section class="section section--ecume cmd">
     <div class="conteneur cmd__in">
-      <p class="surtitre">Boutique · {c.reference}</p>
-      <h1>{c.statut === "a_payer" ? <>Commande <em>à régler.</em></> : c.statut === "annulee" ? <>Commande <em>annulée.</em></> : <>Merci, <em>c'est noté !</em></>}</h1>
+      <p class="surtitre">{t("Boutique", "Shop")} · {c.reference}</p>
+      <h1>{c.statut === "a_payer" ? <>{t("Commande", "Order")} <em>{t("à régler.", "to be paid.")}</em></> : c.statut === "annulee" ? <>{t("Commande", "Order")} <em>{t("annulée.", "cancelled.")}</em></> : <>{t("Merci,", "Thank you,")} <em>{t("c'est noté !", "all set!")}</em></>}</h1>
       {message ? <p class="cmd__msg" role="status">{message}</p> : null}
-      <p class="cmd__statut"><span class={`pastille pastille--${c.statut}`}>{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</span>{c.paiement ? <small> · {c.paiement === "permanence" ? (pre ? "règlement à la permanence" : "règlement au retrait") : c.paiement}</small> : null}</p>
+      <p class="cmd__statut"><span class={`pastille pastille--${c.statut}`}>{traduireMessage(langue, STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE])}</span>{c.paiement ? <small> · {c.paiement === "permanence" ? (pre ? t("règlement à la permanence", "payment at the club office") : t("règlement au retrait", "payment on collection")) : paiementTxt(c.paiement)}</small> : null}</p>
       <table class="cmd__lignes">
         <tbody>
-          {lignes.map((l) => <tr><td><b>{l.nom}</b>{l.taille ? <small> · {motVariante(l.taille)} {l.taille}</small> : null}{l.precommande ? <small> · 🕒 précommande</small> : null}</td><td class="chrono">× {l.quantite}</td><td class="chrono">{euros(l.prix * l.quantite)}</td></tr>)}
+          {lignes.map((l) => <tr><td><b>{traduireMessage(langue, l.nom)}</b>{l.taille ? <small> · {varianteTxt(l.taille)}</small> : null}{l.precommande ? <small> · 🕒 {t("précommande", "pre-order")}</small> : null}</td><td class="chrono">× {l.quantite}</td><td class="chrono">{prix(l.prix * l.quantite)}</td></tr>)}
         </tbody>
-        <tfoot><tr><td>Total</td><td></td><td class="chrono">{euros(c.total)}</td></tr></tfoot>
+        <tfoot><tr><td>{t("Total", "Total")}</td><td></td><td class="chrono">{prix(c.total)}</td></tr></tfoot>
       </table>
-      {arrivee ? <p class="cmd__echeance">📦 <b>Ta précommande est arrivée</b> : règle-la par carte ou sur place à la permanence pour la retirer.</p> : pre && ["a_payer", "payee"].includes(c.statut) ? <p class="cmd__echeance">🕒 <b>Précommande</b> : tu recevras une notification dès que la commande complète sera disponible au retrait.</p> : null}
-      {pre && c.statut === "a_payer" ? <p class="cmd__echeance">⏳ À régler avant le <b>{echeanceFr(c)}</b>{arrivee ? "" : " pour la confirmer"}, sinon elle est annulée automatiquement.</p> : c.statut === "a_payer" ? <p class="cmd__echeance">⏳ Articles réservés jusqu'au <b>{echeanceFr(c)}</b>. Sans paiement d'ici là, la commande est annulée automatiquement et les articles remis en vente.</p> : null}
+      {arrivee ? <p class="cmd__echeance">📦 <b>{t("Ta précommande est arrivée", "Your pre-order has arrived")}</b>{t(" : règle-la par carte ou sur place à la permanence pour la retirer.", ": pay by card, or in person at the club office, to collect it.")}</p> : pre && ["a_payer", "payee"].includes(c.statut) ? <p class="cmd__echeance">🕒 <b>{t("Précommande", "Pre-order")}</b>{t(" : tu recevras une notification dès que la commande complète sera disponible au retrait.", ": you'll get a notification as soon as the whole order is ready to collect.")}</p> : null}
+      {pre && c.statut === "a_payer" ? <p class="cmd__echeance">⏳ {t("À régler avant le", "To be paid by")} <b>{echeance(c)}</b>{arrivee ? "" : t(" pour la confirmer", " to confirm it")}{t(", sinon elle est annulée automatiquement.", ", otherwise it is cancelled automatically.")}</p> : c.statut === "a_payer" ? <p class="cmd__echeance">⏳ {t("Articles réservés jusqu'au", "Items reserved until")} <b>{echeance(c)}</b>. {t("Sans paiement d'ici là, la commande est annulée automatiquement et les articles remis en vente.", "If payment isn't made by then, the order is cancelled automatically and the items go back on sale.")}</p> : null}
       {c.statut === "a_payer" ? (
         <div class="cmd__payer">
-          <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="cb" /><button class="bouton bouton--soleil" type="submit">💳 Payer {euros(c.total)} par carte</button></form>
-          {c.paiement !== "permanence" ? <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="permanence" /><button class="bouton bouton--contour" type="submit">{pre ? "Régler à la permanence (chèque, espèces)" : "Régler au retrait (chèque, espèces)"}</button></form> : null}
-          <form method="post"><input type="hidden" name="action" value="annuler" /><button class="lien-annuler" type="submit">Annuler la commande</button></form>
+          <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="cb" /><button class="bouton bouton--soleil" type="submit">💳 {t("Payer", "Pay")} {prix(c.total)} {t("par carte", "by card")}</button></form>
+          {c.paiement !== "permanence" ? <form method="post"><input type="hidden" name="action" value="payer" /><input type="hidden" name="mode" value="permanence" /><button class="bouton bouton--contour" type="submit">{pre ? t("Régler à la permanence (chèque, espèces)", "Pay at the club office (cheque, cash)") : t("Régler au retrait (chèque, espèces)", "Pay on collection (cheque, cash)")}</button></form> : null}
+          <form method="post"><input type="hidden" name="action" value="annuler" /><button class="lien-annuler" type="submit">{t("Annuler la commande", "Cancel the order")}</button></form>
         </div>
       ) : null}
       {qr ? (
         <div class="cmd__qr">
           <div class="cmd__qr-img" set:html={qr} />
           <div>
-            <h2>{c.statut === "prete" ? "Ta commande est prête" : pre && !arrivee ? "Ton QR code de règlement" : "Ton QR code de retrait"}</h2>
-            {pre && !arrivee && c.statut === "a_payer" ? <p>Montre ce QR code à la permanence et règle {euros(c.total)} sur place : ta précommande est alors confirmée.</p> : <p>Montre ce QR code à la permanence : le responsable le scanne, ce qui valide la remise{c.statut === "a_payer" ? ` après ton règlement de ${euros(c.total)} sur place` : ""}.</p>}
-            <p class="cmd__code">Ou donne le code de retrait : <b class="chrono">{code?.slice(0, 3)} {code?.slice(3)}</b></p>
+            <h2>{c.statut === "prete" ? t("Ta commande est prête", "Your order is ready") : pre && !arrivee ? t("Ton QR code de règlement", "Your payment QR code") : t("Ton QR code de retrait", "Your collection QR code")}</h2>
+            {pre && !arrivee && c.statut === "a_payer" ? <p>{t("Montre ce QR code à la permanence et règle", "Show this QR code at the club office and pay")} {prix(c.total)} {t("sur place : ta précommande est alors confirmée.", "there: your pre-order is then confirmed.")}</p> : <p>{t("Montre ce QR code à la permanence : le responsable le scanne, ce qui valide la remise", "Show this QR code at the club office: the person in charge scans it to confirm the handover")}{c.statut === "a_payer" ? t(` après ton règlement de ${prix(c.total)} sur place`, ` once you have paid ${prix(c.total)} there`) : ""}.</p>}
+            <p class="cmd__code">{t("Ou donne le code de retrait :", "Or give the collection code:")} <b class="chrono">{code?.slice(0, 3)} {code?.slice(3)}</b></p>
             <p class="chrono">{c.reference}</p>
           </div>
         </div>
-      ) : c.statut === "payee" ? <p class="cmd__attente">⏳ {pre ? "Ta précommande attend l'arrivée du stock" : "Un article est en cours de réassort"} : tu recevras une notification avec ton QR code de retrait dès que ta commande sera prête.</p> : c.statut === "retiree" && c.retire_le ? <p class="cmd__attente">✅ Remise le {new Date(c.retire_le + "Z").toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" })}.</p> : null}
+      ) : c.statut === "payee" ? <p class="cmd__attente">⏳ {pre ? t("Ta précommande attend l'arrivée du stock", "Your pre-order is waiting for stock to arrive") : t("Un article est en cours de réassort", "An item is being restocked")}{t(" : tu recevras une notification avec ton QR code de retrait dès que ta commande sera prête.", ": you'll get a notification with your collection QR code as soon as your order is ready.")}</p> : c.statut === "retiree" && c.retire_le ? <p class="cmd__attente">✅ {t("Remise le", "Collected on")} {new Date(c.retire_le + "Z").toLocaleString(localeDe(langue), { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" })}.</p> : null}
       <div class="cmd__retrait">
-        <h2>Retrait</h2>
-        <p><b>{CLUB.permanenceLieu}</b><br />{CLUB.permanence}</p>
-        <p>Le club te prévient quand la commande est prête. Présente la référence <b class="chrono">{c.reference}</b>.</p>
+        <h2>{t("Retrait", "Collection")}</h2>
+        <p><b>{perm.lieu}</b><br />{perm.permanence}</p>
+        <p>{t("Le club te prévient quand la commande est prête. Présente la référence", "The club will let you know when your order is ready. Show the reference")} <b class="chrono">{c.reference}</b>.</p>
       </div>
-      <p><a href="/compte/nageurs#commandes">Toutes mes commandes →</a> · <a href="/boutique">Retour à la boutique</a></p>
+      <p><a href="/compte/nageurs#commandes">{t("Toutes mes commandes →", "All my orders →")}</a> · <a href="/boutique">{t("Retour à la boutique", "Back to the shop")}</a></p>
     </div>
   </section>
 </Base>

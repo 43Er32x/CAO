@@ -21,6 +21,14 @@ import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { creerJeton, jetonsDuCompte, supprimerJeton } from "../../lib/mcp.mjs";
+import { langueDe, traducteur, localeDe, traduireEpreuve } from "../../lib/i18n";
+import { traduireMessage, traduireCreneau, montantEn } from "../../lib/i18n-messages";
+const langue = langueDe(Astro);
+const t = traducteur(langue);
+// Message venu de src/lib ; le plafond de clés API contient un nombre variable
+const msgLib = (m: string) => (langue === "en" ? traduireMessage(langue, m).replace(/^(\d+) clés au maximum : révoque-en une d'abord\.$/, "$1 keys at most: revoke one first.") : m);
+// « 1 × Bonnet silicone CAO, 2 × … » : noms d'articles connus traduits
+const resumeCmd = (r: string | null) => (langue === "en" && r ? r.split(", ").map((x) => x.replace(/^(\d+ × )(.+)$/, (_, q, nom) => q + traduireMessage(langue, nom))).join(", ") : r);
 const DOSSIER_PHOTOS = join(dirname(process.env.CAO_DB ?? "/srv/cao/data/cao.db"), "photos");
 
 const compte = compteCourant(Astro.cookies);
@@ -30,14 +38,14 @@ try { appliquerPreapprobations(compte); } catch (e) { console.error("pré-approb
 // Comptes à mot de passe créés avant le second facteur obligatoire : configuration avant tout le reste
 const secu = facteurs(compte.id);
 if (secu.motDePasse && !secu.mfa) return Astro.redirect("/compte/securite");
-let message = Astro.url.searchParams.get("bienvenue") ? `Bienvenue ! Ajoute ton premier nageur ci-dessous.` : "";
+let message = Astro.url.searchParams.get("bienvenue") ? t("Bienvenue ! Ajoute ton premier nageur ci-dessous.", "Welcome! Add your first swimmer below.") : "";
 let erreur = "";
 let nouvelleCle = "";
 const msgId = Number(Astro.url.searchParams.get("msg")) || 0;
 const coachFil = Number(Astro.url.searchParams.get("coach")) || 0;
 const convocFocus = Number(Astro.url.searchParams.get("convoc")) || 0;
-let agInfo = Astro.url.searchParams.get("rep") === "oui" ? "Présence confirmée ✓ L'entraîneur est prévenu." : Astro.url.searchParams.get("rep") === "non" ? "Absence signalée. L'entraîneur est prévenu." : Astro.url.searchParams.get("rep") === "lien" ? "Nouveau lien d'agenda créé : réabonne tes agendas." : "", agErreur = "";
-let msgInfo = Astro.url.searchParams.get("envoye") ? (coachFil ? "Réponse envoyée à l'entraîneur ✓" : "Réponse envoyée au club ✓") : "", msgErreur = "";
+let agInfo = Astro.url.searchParams.get("rep") === "oui" ? t("Présence confirmée ✓ L'entraîneur est prévenu.", "Attendance confirmed ✓ The coach has been told.") : Astro.url.searchParams.get("rep") === "non" ? t("Absence signalée. L'entraîneur est prévenu.", "Absence reported. The coach has been told.") : Astro.url.searchParams.get("rep") === "lien" ? t("Nouveau lien d'agenda créé : réabonne tes agendas.", "New calendar link created: subscribe your calendars again.") : "", agErreur = "";
+let msgInfo = Astro.url.searchParams.get("envoye") ? (coachFil ? t("Réponse envoyée à l'entraîneur ✓", "Reply sent to the coach ✓") : t("Réponse envoyée au club ✓", "Reply sent to the club ✓")) : "", msgErreur = "";
 const URL_MCP = "https://cao.getyourunicorn.com/mcp";
 let resultats: Awaited<ReturnType<typeof rechercher>> = [];
 const q = (Astro.url.searchParams.get("q") ?? "").trim();
@@ -45,16 +53,16 @@ const q = (Astro.url.searchParams.get("q") ?? "").trim();
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
   const action = String(f.get("action"));
-  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page.";
+  if (!origineValide(Astro.request)) erreur = t("Requête refusée. Recharge la page.", "Request refused. Reload the page.");
   else if (action === "msg-repondre") {
     const idm = Number(f.get("id")) || 0;
-    if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = "Trop de messages d'affilée : réessaie dans un quart d'heure.";
-    else try { repondreMembre(idm, compte.id, f.get("texte")); return Astro.redirect(`/compte/nageurs?msg=${idm}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = e.message; }
+    if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = t("Trop de messages d'affilée : réessaie dans un quart d'heure.", "Too many messages in a row: try again in 15 minutes.");
+    else try { repondreMembre(idm, compte.id, f.get("texte")); return Astro.redirect(`/compte/nageurs?msg=${idm}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = msgLib(e.message); }
   }
   else if (action === "convoc-repondre") {
     const cid = Number(f.get("compet")) || 0, st = String(f.get("statut"));
-    if (tropDEssais(`convoc:${compte.id}`, 30)) agErreur = "Trop de réponses d'affilée : réessaie plus tard.";
-    else try { await repondreConvoc(compte.id, cid, String(f.get("iuf") ?? ""), st, f.get("commentaire")); return Astro.redirect(`/compte/nageurs?convoc=${cid}&rep=${st}#agenda`, 303); } catch (e: any) { agErreur = e.message; }
+    if (tropDEssais(`convoc:${compte.id}`, 30)) agErreur = t("Trop de réponses d'affilée : réessaie plus tard.", "Too many replies in a row: try again later.");
+    else try { await repondreConvoc(compte.id, cid, String(f.get("iuf") ?? ""), st, f.get("commentaire")); return Astro.redirect(`/compte/nageurs?convoc=${cid}&rep=${st}#agenda`, 303); } catch (e: any) { agErreur = msgLib(e.message); }
   }
   else if (action === "agenda-jeton") { creerJetonAgenda(compte.id); return Astro.redirect("/compte/nageurs?rep=lien#agenda", 303); }
   else if (action === "pref-fetes") {
@@ -63,94 +71,94 @@ if (Astro.request.method === "POST") {
   }
   else if (action === "coach-repondre") {
     const idf = Number(f.get("id")) || 0;
-    if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = "Trop de messages d'affilée : réessaie dans un quart d'heure.";
-    else try { await repondreFamille(compte.id, idf, f.get("texte"), compte.prenom); return Astro.redirect(`/compte/nageurs?coach=${idf}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = e.message; }
+    if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = t("Trop de messages d'affilée : réessaie dans un quart d'heure.", "Too many messages in a row: try again in 15 minutes.");
+    else try { await repondreFamille(compte.id, idf, f.get("texte"), compte.prenom); return Astro.redirect(`/compte/nageurs?coach=${idf}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = msgLib(e.message); }
   }
   else if (action === "coach-contacter") {
-    if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = "Trop de messages d'affilée : réessaie dans un quart d'heure.";
-    else try { const idf = await contacterCoach(compte.id, String(f.get("cible") ?? ""), f.get("texte"), compte.prenom); return Astro.redirect(`/compte/nageurs?coach=${idf}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = e.message; }
+    if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = t("Trop de messages d'affilée : réessaie dans un quart d'heure.", "Too many messages in a row: try again in 15 minutes.");
+    else try { const idf = await contacterCoach(compte.id, String(f.get("cible") ?? ""), f.get("texte"), compte.prenom); return Astro.redirect(`/compte/nageurs?coach=${idf}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = msgLib(e.message); }
   }
   else if (action === "suivre") {
     const iuf = String(f.get("iuf") ?? "").replace(/\D/g, "");
-    if (tropDEssais(`ffn:${compte.id}`, 20)) erreur = "Trop d'ajouts d'un coup, réessaie plus tard.";
+    if (tropDEssais(`ffn:${compte.id}`, 20)) erreur = t("Trop d'ajouts d'un coup, réessaie plus tard.", "Too many added at once, try again later.");
     else {
       const trouve = (await rechercher(iuf).catch(() => [])).find((x) => x.iuf === iuf);
-      if (!trouve) erreur = "Nageur introuvable sur le site de la FFN.";
-      else if (trouve.club !== CLUB_FFN.nom) erreur = `${trouve.nom} n'est pas licencié(e) au CA Orsay : seul le CAO est suivi ici.`;
+      if (!trouve) erreur = t("Nageur introuvable sur le site de la FFN.", "Swimmer not found on the FFN website.");
+      else if (trouve.club !== CLUB_FFN.nom) erreur = t(`${trouve.nom} n'est pas licencié(e) au CA Orsay : seul le CAO est suivi ici.`, `${trouve.nom} is not licensed with CA Orsay: only CAO swimmers can be followed here.`);
       else {
         try {
           const existe = db.prepare("SELECT maj_le FROM nageurs WHERE iuf = ? AND maj_le > datetime('now', '-20 hours')").get(iuf);
           if (!existe) enregistrerFiche(iuf, await fiche(iuf));
           db.prepare("INSERT OR IGNORE INTO suivis (compte_id, iuf) VALUES (?, ?)").run(compte.id, iuf);
           return Astro.redirect(`/nageurs/${iuf}`, 303);
-        } catch { erreur = "Le site de la FFN ne répond pas, réessaie dans un instant."; }
+        } catch { erreur = t("Le site de la FFN ne répond pas, réessaie dans un instant.", "The FFN website is not responding, try again in a moment."); }
       }
     }
   } else if (action === "ma-fiche") {
     const nag = db.prepare("SELECT * FROM nageurs WHERE iuf = ? AND etoile IS NULL AND cao_fin IS NOT NULL").get(String(f.get("iuf") ?? "").replace(/\D/g, "")) as any;
-    if (!nag) erreur = "Fiche introuvable parmi les nageurs du CAO.";
-    else try { demanderMaFiche(compte, nag); message = "Demande créée : montre le QR code ci-dessous à ton entraîneur."; } catch (e: any) { erreur = e.message; }
+    if (!nag) erreur = t("Fiche introuvable parmi les nageurs du CAO.", "Profile not found among CAO swimmers.");
+    else try { demanderMaFiche(compte, nag); message = t("Demande créée : montre le QR code ci-dessous à ton entraîneur.", "Request created: show the QR code below to your coach."); } catch (e: any) { erreur = msgLib(e.message); }
   } else if (action === "fiche-masquer" || action === "fiche-reafficher" || action === "fiche-delier") {
     const l = (liaisonsDuCompte(compte.id) as any[]).find((x) => x.statut === "valide");
-    if (!l) erreur = "Aucune fiche liée à ton compte.";
-    else if (action === "fiche-delier") { db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND iuf = ?").run(compte.id, l.iuf); message = "Ton compte n'est plus lié à cette fiche."; }
-    else { const m = action === "fiche-masquer" ? 1 : 0; db.prepare("UPDATE nageurs SET masque = ? WHERE iuf = ?").run(m, l.iuf); message = m ? "Fiche masquée : elle n'apparaît plus sur le site (sauf pour toi et le club)." : "Ta fiche est de nouveau visible."; }
+    if (!l) erreur = t("Aucune fiche liée à ton compte.", "No profile is linked to your account.");
+    else if (action === "fiche-delier") { db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND iuf = ?").run(compte.id, l.iuf); message = t("Ton compte n'est plus lié à cette fiche.", "Your account is no longer linked to this profile."); }
+    else { const m = action === "fiche-masquer" ? 1 : 0; db.prepare("UPDATE nageurs SET masque = ? WHERE iuf = ?").run(m, l.iuf); message = m ? t("Fiche masquée : elle n'apparaît plus sur le site (sauf pour toi et le club).", "Profile hidden: it no longer appears on the site (except to you and the club).") : t("Ta fiche est de nouveau visible.", "Your profile is visible again."); }
   } else if (action === "payeur-oui" || action === "payeur-non") {
-    try { await traiterPayeur(compte, f.get("id"), action === "payeur-oui"); message = action === "payeur-oui" ? "C'est noté : ce compte reçoit aussi tes convocations et les messages de groupe. Tes discussions avec tes entraîneurs restent privées." : "Ce compte n'a pas accès à tes convocations."; } catch (e: any) { erreur = e.message; }
+    try { await traiterPayeur(compte, f.get("id"), action === "payeur-oui"); message = action === "payeur-oui" ? t("C'est noté : ce compte reçoit aussi tes convocations et les messages de groupe. Tes discussions avec tes entraîneurs restent privées.", "Got it: this account also receives your call-ups and group messages. Your conversations with your coaches stay private.") : t("Ce compte n'a pas accès à tes convocations.", "This account has no access to your call-ups."); } catch (e: any) { erreur = msgLib(e.message); }
   } else if (action === "annuler-fiche") {
     db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND statut = 'attente'").run(compte.id);
-    message = "Demande annulée.";
+    message = t("Demande annulée.", "Request cancelled.");
   } else if (action === "profil" || action === "photo-suppr" || action === "profil-effacer") {
     const l = db.prepare("SELECT l.iuf, n.annee FROM liaisons l JOIN nageurs n ON n.iuf = l.iuf WHERE l.compte_id = ? AND l.statut = 'valide' AND l.role = 'nageur'").get(compte.id) as any;
-    if (!l) erreur = "Ta fiche n'est pas encore liée.";
-    else if (action === "photo-suppr") { rmSync(join(DOSSIER_PHOTOS, `${l.iuf}.webp`), { force: true }); majProfil(l.iuf, { photo: null }); message = "Photo supprimée."; }
+    if (!l) erreur = t("Ta fiche n'est pas encore liée.", "Your profile is not linked yet.");
+    else if (action === "photo-suppr") { rmSync(join(DOSSIER_PHOTOS, `${l.iuf}.webp`), { force: true }); majProfil(l.iuf, { photo: null }); message = t("Photo supprimée.", "Photo deleted."); }
     // Effacer tout le profil (photo, bio, liens) : toujours possible, y compris pour un mineur
-    else if (action === "profil-effacer") { rmSync(join(DOSSIER_PHOTOS, `${l.iuf}.webp`), { force: true }); majProfil(l.iuf, { photo: null, bio: null, strava: null, instagram: null }); message = "Profil effacé."; }
+    else if (action === "profil-effacer") { rmSync(join(DOSSIER_PHOTOS, `${l.iuf}.webp`), { force: true }); majProfil(l.iuf, { photo: null, bio: null, strava: null, instagram: null }); message = t("Profil effacé.", "Profile details cleared."); }
     // Nageur mineur : aucune personnalisation de la fiche (photo, bio, liens de réseaux)
-    else if ((ageDe(l.annee) ?? 0) < 18) erreur = "La personnalisation du profil (photo, bio, liens) est réservée aux nageurs majeurs.";
+    else if ((ageDe(l.annee) ?? 0) < 18) erreur = t("La personnalisation du profil (photo, bio, liens) est réservée aux nageurs majeurs.", "Only swimmers aged 18 or over can personalise their profile (photo, bio, links).");
     else {
       try {
         const champs: Record<string, unknown> = { bio: bioPropre(f.get("bio")), strava: await urlStrava(f.get("strava")), instagram: pseudoInstagram(f.get("instagram")) };
         const photo = f.get("photo");
         if (photo instanceof File && photo.size > 0) {
-          if ((ageDe(l.annee) ?? 0) < 18) throw new Error("La photo de profil est réservée aux nageurs majeurs.");
-          if (photo.size > 8_000_000) throw new Error("Photo trop lourde (8 Mo maximum).");
+          if ((ageDe(l.annee) ?? 0) < 18) throw new Error(t("La photo de profil est réservée aux nageurs majeurs.", "Only swimmers aged 18 or over can have a profile photo."));
+          if (photo.size > 8_000_000) throw new Error(t("Photo trop lourde (8 Mo maximum).", "Photo too large (8 MB maximum)."));
           // Recadrée en carré, réencodée (supprime les métadonnées, dont la position GPS)
-          const sortie = await sharp(Buffer.from(await photo.arrayBuffer()), { limitInputPixels: 50_000_000 }).rotate().resize(600, 600, { fit: "cover", position: "attention" }).webp({ quality: 82 }).toBuffer().catch(() => { throw new Error("Ce fichier n'est pas une image lisible (JPEG, PNG, WebP, HEIC…)."); });
+          const sortie = await sharp(Buffer.from(await photo.arrayBuffer()), { limitInputPixels: 50_000_000 }).rotate().resize(600, 600, { fit: "cover", position: "attention" }).webp({ quality: 82 }).toBuffer().catch(() => { throw new Error(t("Ce fichier n'est pas une image lisible (JPEG, PNG, WebP, HEIC…).", "This file is not a readable image (JPEG, PNG, WebP, HEIC…).")); });
           mkdirSync(DOSSIER_PHOTOS, { recursive: true });
           writeFileSync(join(DOSSIER_PHOTOS, `${l.iuf}.webp`), sortie);
           champs.photo = Date.now();
         }
-        majProfil(l.iuf, champs); message = "Profil mis à jour.";
-      } catch (e: any) { erreur = e.message; }
+        majProfil(l.iuf, champs); message = t("Profil mis à jour.", "Profile updated.");
+      } catch (e: any) { erreur = msgLib(e.message); }
     }
   } else if (action === "retirer") {
     db.prepare("DELETE FROM suivis WHERE compte_id = ? AND iuf = ?").run(compte.id, String(f.get("iuf")));
-    message = "Nageur retiré de ton suivi.";
+    message = t("Nageur retiré de ton suivi.", "Swimmer removed from your following list.");
   } else if (action === "mcp-creer") {
-    try { nouvelleCle = creerJeton(compte.id, f.get("nom")); message = "Clé API créée : copie-la maintenant, elle ne sera plus affichée."; }
-    catch (e: any) { erreur = e.message; }
+    try { nouvelleCle = creerJeton(compte.id, f.get("nom")); message = t("Clé API créée : copie-la maintenant, elle ne sera plus affichée.", "API key created: copy it now, it won't be shown again."); }
+    catch (e: any) { erreur = msgLib(e.message); }
   } else if (action === "mcp-suppr") {
     if (authentificationRequise(Astro.cookies, compte.id)) return Astro.redirect("/compte/securite?jetons=1#jetons", 303);
     supprimerJeton(compte.id, f.get("id"));
-    message = "Clé révoquée : l'assistant IA qui l'utilisait n'a plus accès.";
+    message = t("Clé révoquée : l'assistant IA qui l'utilisait n'a plus accès.", "Key revoked: the AI assistant using it no longer has access.");
   } else if (action === "mail-prefs") {
-    if (!(compte as any).email_verifie) erreur = "Vérifie d'abord ton adresse e-mail.";
-    else { reglerMails(compte.id, f.getAll("theme"), f.get("rythme")); message = "Tes choix d'e-mails sont enregistrés ✓"; }
+    if (!(compte as any).email_verifie) erreur = t("Vérifie d'abord ton adresse e-mail.", "Verify your e-mail address first.");
+    else { reglerMails(compte.id, f.getAll("theme"), f.get("rythme")); message = t("Tes choix d'e-mails sont enregistrés ✓", "Your e-mail choices are saved ✓"); }
   } else if (action === "verif-envoyer") {
-    if (tropDEssais(`verif-mail:${compte.id}`, 3)) erreur = "Trop d'envois. Réessaie dans un quart d'heure.";
-    else if (!mailDisponible()) erreur = "L'envoi d'e-mails n'est pas encore disponible sur le site : relie plutôt ton compte Google ou Apple (Sécurité).";
-    else { const code = codeVerifEmail(compte.id); message = (await envoyerMail({ a: compte.email, ...mailCodeVerification(code) })) ? "Code envoyé : regarde ta boîte mail." : "L'e-mail n'a pas pu partir, réessaie."; }
+    if (tropDEssais(`verif-mail:${compte.id}`, 3)) erreur = t("Trop d'envois. Réessaie dans un quart d'heure.", "Too many codes sent. Try again in 15 minutes.");
+    else if (!mailDisponible()) erreur = t("L'envoi d'e-mails n'est pas encore disponible sur le site : relie plutôt ton compte Google ou Apple (Sécurité).", "The site can't send e-mails yet: link your Google or Apple account instead (Security).");
+    else { const code = codeVerifEmail(compte.id); message = (await envoyerMail({ a: compte.email, ...mailCodeVerification(code) })) ? t("Code envoyé : regarde ta boîte mail.", "Code sent: check your inbox.") : t("L'e-mail n'a pas pu partir, réessaie.", "The e-mail could not be sent, try again."); }
   } else if (action === "verif-code") {
-    if (tropDEssais(`verif-code:${compte.id}`, 6)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
-    else if (confirmerEmail(compte.id, f.get("code"))) { message = "Adresse e-mail vérifiée ✓"; (compte as any).email_verifie = 1; mailBienvenue(compte.id); }
-    else erreur = "Code incorrect ou expiré.";
+    if (tropDEssais(`verif-code:${compte.id}`, 6)) erreur = t("Trop d'essais. Réessaie dans un quart d'heure.", "Too many attempts. Try again in 15 minutes.");
+    else if (confirmerEmail(compte.id, f.get("code"))) { message = t("Adresse e-mail vérifiée ✓", "E-mail address verified ✓"); (compte as any).email_verifie = 1; mailBienvenue(compte.id); }
+    else erreur = t("Code incorrect ou expiré.", "Incorrect or expired code.");
   } else if (action === "supprimer-compte") {
     // Action irréversible : second facteur exigé (passkey juste avant, code d'appli ou code de secours)
     const codeMfa = String(f.get("code") ?? "").trim(), typeMfa = String(f.get("type") ?? "");
     const mfaOk = !secu.mfa || !confirmationRequise(Astro.cookies, compte.id)
       || (!tropDEssais(`suppr-mfa:${compte.id}`, 6) && !!codeMfa && (typeMfa === "secours" ? utiliserCodeSecours(compte.id, codeMfa) : verifierTotp(compte.id, codeMfa)));
-    if (!mfaOk) { erreur = "Suppression refusée : confirme avec ta passkey, ton code d'appli ou un code de secours."; }
+    if (!mfaOk) { erreur = t("Suppression refusée : confirme avec ta passkey, ton code d'appli ou un code de secours.", "Deletion refused: confirm with your passkey, your app code or a backup code."); }
     else {
     fermerSession(Astro.cookies);
     db.prepare("DELETE FROM comptes WHERE id = ?").run(compte.id);
@@ -158,12 +166,12 @@ if (Astro.request.method === "POST") {
     }
   }
 } else if (q.length >= 4) {
-  if (tropDEssais(`rch:${ipDe(Astro.request, Astro.clientAddress)}`, 30)) erreur = "Trop de recherches, réessaie dans quelques minutes.";
+  if (tropDEssais(`rch:${ipDe(Astro.request, Astro.clientAddress)}`, 30)) erreur = t("Trop de recherches, réessaie dans quelques minutes.", "Too many searches, try again in a few minutes.");
   else resultats = (await rechercher(q).catch(() => [])).filter((r) => r.club === CLUB_FFN.nom).slice(0, 12);
 }
 
 const jetonsMcp = jetonsDuCompte(compte.id);
-const confJson = JSON.stringify({ mcpServers: { "cao-natation": { type: "http", url: URL_MCP, headers: { Authorization: `Bearer ${nouvelleCle || "TA_CLE"}` } } } }, null, 2);
+const confJson = JSON.stringify({ mcpServers: { "cao-natation": { type: "http", url: URL_MCP, headers: { Authorization: `Bearer ${nouvelleCle || t("TA_CLE", "YOUR_KEY")}` } } } }, null, 2);
 // Ma fiche : liaison en cours ou validée (une fiche par compte), recherche sinon
 const maFiche = (liaisonsDuCompte(compte.id) as any[]).find((l) => l.statut !== "refuse") ?? null;
 const payeurs = maFiche?.statut === "valide" ? (payeursDuNageur(maFiche.iuf) as any[]).filter((p) => p.compte_id !== compte.id) : [];
@@ -181,7 +189,7 @@ const suivis = db.prepare(`SELECT n.*, (SELECT COUNT(*) FROM perfs p WHERE p.iuf
   FROM suivis s JOIN nageurs n ON n.iuf = s.iuf WHERE s.compte_id = ? ORDER BY n.nom`).all(compte.id) as any[];
 const fil = db.prepare(`SELECT g.*, n.nom FROM progres g JOIN suivis s ON s.iuf = g.iuf AND s.compte_id = ? JOIN nageurs n ON n.iuf = g.iuf ORDER BY g.vu_le DESC, g.date DESC LIMIT 12`).all(compte.id) as any[];
 const prenomDe = (nom: string) => nom.split(" ").filter((m) => m !== m.toUpperCase()).join(" ") || nom;
-const deTemps = (c: number) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")} s`;
+const deTemps = (c: number) => `${Math.floor(c / 100)}${t(",", ".")}${String(c % 100).padStart(2, "0")} s`;
 // Accès à la console (responsable ou entraîneur) : tuile dans « Mon compte »
 import { roleConsole } from "../../lib/console.mjs";
 import { STATUTS, euros } from "../../lib/inscriptions.mjs";
@@ -198,102 +206,102 @@ const photoAff = maFiche?.statut === "valide" && profil?.photo && majeur ? `/nag
 const nbConvoc = aRepondre(compte.id);
 const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compteCourant(Astro.cookies) as any)?.id ?? 0) + nonLusFamille(compte.id);
 ---
-<Base titre="Mon espace">
+<Base titre={t("Mon espace", "My account")}>
   <section class="esp">
     <div class="conteneur">
       <header class="esp-tete">
         {photoAff ? <img class="esp-tete__av" src={photoAff} alt="" width="64" height="64" /> : <span class="esp-tete__av">{prenomAff.slice(0, 1).toUpperCase()}</span>}
         <div class="esp-tete__txt">
-          <p class="esp-tete__sur">Mon espace</p>
-          <h1>Salut {prenomAff}.</h1>
+          <p class="esp-tete__sur">{t("Mon espace", "My account")}</p>
+          <h1>{t("Salut", "Hi")} {prenomAff}.</h1>
           <p class="esp-tete__mail">{compte.email}</p>
         </div>
         <ul class="esp-tete__stats">
-          <li><a href="#suivis"><b>{suivis.length}</b><span>suivi{suivis.length > 1 ? "s" : ""}</span></a></li>
-          <li class:list={[{ alerte: aRegler }]}><a href="#inscriptions"><b>{aRegler || mesInscriptions.length}</b><span>{aRegler ? "à régler" : "inscription" + (mesInscriptions.length > 1 ? "s" : "")}</span></a></li>
-          <li><a href="#commandes"><b>{mesCommandes.length}</b><span>commande{mesCommandes.length > 1 ? "s" : ""}</span></a></li>
+          <li><a href="#suivis"><b>{suivis.length}</b><span>{t("suivi" + (suivis.length > 1 ? "s" : ""), "following")}</span></a></li>
+          <li class:list={[{ alerte: aRegler }]}><a href="#inscriptions"><b>{aRegler || mesInscriptions.length}</b><span>{aRegler ? t("à régler", "to pay") : t("inscription" + (mesInscriptions.length > 1 ? "s" : ""), "registration" + (mesInscriptions.length === 1 ? "" : "s"))}</span></a></li>
+          <li><a href="#commandes"><b>{mesCommandes.length}</b><span>{t("commande" + (mesCommandes.length > 1 ? "s" : ""), "order" + (mesCommandes.length === 1 ? "" : "s"))}</span></a></li>
         </ul>
       </header>
       {message ? <p class="info">{message}</p> : null}
       {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
       <div class="esp-cadre">
-      <nav class="esp-onglets" id="esp-onglets" aria-label="Mon espace">
-        <a href="#ma-fiche" data-onglet="ma-fiche"><i>🏊</i> <span class="l-long">Ma fiche</span><span class="l-court">Fiche</span>{maFiche?.statut === "attente" || payeursAttente ? <span class="pastille">{payeursAttente || 1}</span> : null}</a>
-        <a href="#suivis" data-onglet="suivis"><i>⭐</i> Suivis{suivis.length ? <span class="nb-o">{suivis.length}</span> : null}</a>
-        <a href="#inscriptions" data-onglet="inscriptions"><i>📝</i> <span class="l-long">Inscriptions</span><span class="l-court">Inscrip.</span>{aRegler ? <span class="pastille">{aRegler}</span> : mesInscriptions.length ? <span class="nb-o">{mesInscriptions.length}</span> : null}</a>
-        <a href="#commandes" data-onglet="commandes"><i>🛍️</i> <span class="l-long">Commandes</span><span class="l-court">Achats</span>{mesCommandes.length ? <span class="nb-o">{mesCommandes.length}</span> : null}</a>
-        <a href="#agenda" data-onglet="agenda"><i>📅</i> Agenda{nbConvoc ? <span class="pastille">{nbConvoc}</span> : null}</a>
+      <nav class="esp-onglets" id="esp-onglets" aria-label={t("Mon espace", "My account")}>
+        <a href="#ma-fiche" data-onglet="ma-fiche"><i>🏊</i> <span class="l-long">{t("Ma fiche", "My profile")}</span><span class="l-court">{t("Fiche", "Profile")}</span>{maFiche?.statut === "attente" || payeursAttente ? <span class="pastille">{payeursAttente || 1}</span> : null}</a>
+        <a href="#suivis" data-onglet="suivis"><i>⭐</i> {t("Suivis", "Following")}{suivis.length ? <span class="nb-o">{suivis.length}</span> : null}</a>
+        <a href="#inscriptions" data-onglet="inscriptions"><i>📝</i> <span class="l-long">{t("Inscriptions", "Registrations")}</span><span class="l-court">{t("Inscrip.", "Reg.")}</span>{aRegler ? <span class="pastille">{aRegler}</span> : mesInscriptions.length ? <span class="nb-o">{mesInscriptions.length}</span> : null}</a>
+        <a href="#commandes" data-onglet="commandes"><i>🛍️</i> <span class="l-long">{t("Commandes", "Orders")}</span><span class="l-court">{t("Achats", "Orders")}</span>{mesCommandes.length ? <span class="nb-o">{mesCommandes.length}</span> : null}</a>
+        <a href="#agenda" data-onglet="agenda"><i>📅</i> {t("Agenda", "Calendar")}{nbConvoc ? <span class="pastille">{nbConvoc}</span> : null}</a>
         <a href="#messages" data-onglet="messages"><i>💬</i> Messages{msgNonLus ? <span class="pastille">{msgNonLus}</span> : null}</a>
-        <a href="#notifications" data-onglet="notifications"><i>🔔</i> <span class="l-long">Notifications</span><span class="l-court">Notifs</span></a>
-        <a href="#assistant" data-onglet="assistant"><i>🤖</i> <span class="l-long">Assistant IA</span><span class="l-court">IA</span></a>
-        <a href="#compte" data-onglet="compte"><i>⚙️</i> Compte</a>
-        {roleCompte ? <a href="/console" class="esp-onglets__console"><i>🗂</i> <span class="l-long">Console du club</span><span class="l-court">Console</span></a> : null}
+        <a href="#notifications" data-onglet="notifications"><i>🔔</i> <span class="l-long">Notifications</span><span class="l-court">{t("Notifs", "Alerts")}</span></a>
+        <a href="#assistant" data-onglet="assistant"><i>🤖</i> <span class="l-long">{t("Assistant IA", "AI assistant")}</span><span class="l-court">{t("IA", "AI")}</span></a>
+        <a href="#compte" data-onglet="compte"><i>⚙️</i> {t("Compte", "Account")}</a>
+        {roleCompte ? <a href="/console" class="esp-onglets__console"><i>🗂</i> <span class="l-long">{t("Console du club", "Club console")}</span><span class="l-court">Console</span></a> : null}
       </nav>
       <div class="esp-contenu">
       <div class="ma-fiche panneau" data-panneau="ma-fiche">
-        <h2>Ma fiche nageur.</h2>
+        <h2>{t("Ma fiche nageur.", "My swimmer profile.")}</h2>
         {payeurs.map((p) => (
           <div class:list={["mf-payeur", { "mf-payeur--ok": p.statut === "valide" }]}>
-            {p.statut === "attente" ? <p><b>👋 Un autre compte t'a inscrit au CAO</b> : {p.prenom ? p.prenom + " · " : ""}{emailMasque(p.email)}. Est-ce bien un proche (parent, conjoint…) ? Si oui, il recevra aussi tes convocations et les messages envoyés à tout ton groupe. Il ne lira jamais tes discussions avec tes entraîneurs.</p>
-              : <p>👥 {p.prenom ? p.prenom + " · " : ""}{emailMasque(p.email)} gère ton inscription et reçoit aussi tes convocations et les messages de groupe, pas tes discussions avec tes entraîneurs.</p>}
+            {p.statut === "attente" ? <p><b>{t("👋 Un autre compte t'a inscrit au CAO", "👋 Another account registered you with CAO")}</b>{t(" : ", ": ")}{p.prenom ? p.prenom + " · " : ""}{emailMasque(p.email)}{t(". Est-ce bien un proche (parent, conjoint…) ? Si oui, il recevra aussi tes convocations et les messages envoyés à tout ton groupe. Il ne lira jamais tes discussions avec tes entraîneurs.", ". Is this someone close to you (parent, partner…)? If so, they will also receive your call-ups and the messages sent to your whole group. They will never read your conversations with your coaches.")}</p>
+              : <p>👥 {p.prenom ? p.prenom + " · " : ""}{emailMasque(p.email)}{t(" gère ton inscription et reçoit aussi tes convocations et les messages de groupe, pas tes discussions avec tes entraîneurs.", " manages your registration and also receives your call-ups and group messages, but not your conversations with your coaches.")}</p>}
             <div>
-              {p.statut === "attente" ? <form method="post"><input type="hidden" name="action" value="payeur-oui" /><input type="hidden" name="id" value={p.id} /><button class="bouton bouton--soleil" type="submit">Oui, c'est un proche</button></form> : null}
-              <form method="post" data-confirmer="Ce compte ne recevra pas tes convocations ni les messages de ton groupe. Continuer ?"><input type="hidden" name="action" value="payeur-non" /><input type="hidden" name="id" value={p.id} /><button class={p.statut === "attente" ? "bouton bouton--contour" : "lien-discret"} type="submit">{p.statut === "attente" ? "Non" : "Retirer l'accès"}</button></form>
+              {p.statut === "attente" ? <form method="post"><input type="hidden" name="action" value="payeur-oui" /><input type="hidden" name="id" value={p.id} /><button class="bouton bouton--soleil" type="submit">{t("Oui, c'est un proche", "Yes, I know them")}</button></form> : null}
+              <form method="post" data-confirmer={t("Ce compte ne recevra pas tes convocations ni les messages de ton groupe. Continuer ?", "This account will not receive your call-ups or your group's messages. Continue?")}><input type="hidden" name="action" value="payeur-non" /><input type="hidden" name="id" value={p.id} /><button class={p.statut === "attente" ? "bouton bouton--contour" : "lien-discret"} type="submit">{p.statut === "attente" ? t("Non", "No") : t("Retirer l'accès", "Remove access")}</button></form>
             </div>
           </div>
         ))}
         {!maFiche ? (
           <>
-            <p class="vide">Tu nages (ou as nagé) au CAO ? Retrouve ta fiche FFN et lie-la à ton compte : ton entraîneur valide en scannant un QR code.</p>
-            <form method="get" class="mf-cherche"><input name="fiche" value={qFiche} placeholder="Ton nom ou ton numéro de licence (IUF)" minlength="2" required /><button class="bouton bouton--soleil" type="submit">Chercher</button></form>
+            <p class="vide">{t("Tu nages (ou as nagé) au CAO ? Retrouve ta fiche FFN et lie-la à ton compte : ton entraîneur valide en scannant un QR code.", "Do you swim (or did you swim) at CAO? Find your FFN profile and link it to your account: your coach confirms it by scanning a QR code.")}</p>
+            <form method="get" class="mf-cherche"><input name="fiche" value={qFiche} placeholder={t("Ton nom ou ton numéro de licence (IUF)", "Your name or licence number (IUF)")} minlength="2" required /><button class="bouton bouton--soleil" type="submit">{t("Chercher", "Search")}</button></form>
             {candidats.length ? (
               <ul class="mf-liste">{candidats.map((c) => (
-                <li><a href={`/nageurs/${c.iuf}`} target="_blank"><b>{prenomDe(c.nom)}</b> {c.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</a><span>né(e) en {c.annee} · CAO {c.cao_debut?.slice(0, 4)}{c.cao_fin && c.cao_fin.slice(0, 4) !== c.cao_debut?.slice(0, 4) ? `–${c.cao_fin.slice(0, 4)}` : ""}</span>
-                  <form method="post"><input type="hidden" name="action" value="ma-fiche" /><input type="hidden" name="iuf" value={c.iuf} /><button class="bouton bouton--contour" type="submit">C'est moi</button></form></li>
+                <li><a href={`/nageurs/${c.iuf}`} target="_blank"><b>{prenomDe(c.nom)}</b> {c.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</a><span>{t("né(e) en", "born in")} {c.annee} · CAO {c.cao_debut?.slice(0, 4)}{c.cao_fin && c.cao_fin.slice(0, 4) !== c.cao_debut?.slice(0, 4) ? `–${c.cao_fin.slice(0, 4)}` : ""}</span>
+                  <form method="post"><input type="hidden" name="action" value="ma-fiche" /><input type="hidden" name="iuf" value={c.iuf} /><button class="bouton bouton--contour" type="submit">{t("C'est moi", "That's me")}</button></form></li>
               ))}</ul>
-            ) : qFiche ? <p class="vide">Aucun nageur du CAO trouvé pour « {qFiche} ».</p> : null}
+            ) : qFiche ? <p class="vide">{t(`Aucun nageur du CAO trouvé pour « ${qFiche} ».`, `No CAO swimmer found for “${qFiche}”.`)}</p> : null}
           </>
         ) : maFiche.statut === "attente" ? (
           <div class="mf-qr">
             <div class="mf-qr__img" set:html={qrFiche} />
             <div>
-              <p class="mf-etat">⏳ <b>{prenomDe(maFiche.nom)} {maFiche.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</b> · en attente</p>
-              <p><b>Montre ce QR code à ton entraîneur</b> à l'entraînement : il le scanne avec son téléphone et ta fiche FFN est liée à ton compte CAO Natation.</p>
-              <p class="petit">Pense à monter la luminosité de l'écran.</p>
-              <form method="post"><input type="hidden" name="action" value="annuler-fiche" /><button class="lien-discret" type="submit">Annuler la demande</button></form>
+              <p class="mf-etat">⏳ <b>{prenomDe(maFiche.nom)} {maFiche.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</b> · {t("en attente", "pending")}</p>
+              <p>{langue === "en" ? <><b>Show this QR code to your coach</b> at training: they scan it with their phone and your FFN profile is linked to your CAO Natation account.</> : <><b>Montre ce QR code à ton entraîneur</b> à l'entraînement : il le scanne avec son téléphone et ta fiche FFN est liée à ton compte CAO Natation.</>}</p>
+              <p class="petit">{t("Pense à monter la luminosité de l'écran.", "Remember to turn up your screen brightness.")}</p>
+              <form method="post"><input type="hidden" name="action" value="annuler-fiche" /><button class="lien-discret" type="submit">{t("Annuler la demande", "Cancel the request")}</button></form>
             </div>
           </div>
         ) : (
           <div class="mf-ok">
             <a class="mf-carte" href={`/nageurs/${maFiche.iuf}`}>
               {profil?.photo && majeur ? <img src={`/nageurs/photo/${maFiche.iuf}.webp?v=${profil.photo}`} alt="" width="72" height="72" /> : <span class="mf-init">{prenomDe(maFiche.nom).slice(0, 1)}</span>}
-              <span><b>{prenomDe(maFiche.nom)} {maFiche.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</b><em>✓ fiche liée à ton compte · voir ma fiche →</em></span>
+              <span><b>{prenomDe(maFiche.nom)} {maFiche.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")}</b><em>{t("✓ fiche liée à ton compte · voir ma fiche →", "✓ profile linked to your account · view my profile →")}</em></span>
             </a>
             <div class="mf-cols"><div>
             {!majeur ? (
               <div class="mf-profil">
-                <p class="petit">🔒 Pour les nageurs mineurs, la fiche n'est pas personnalisable : pas de photo, de bio ni de liens vers les réseaux sociaux. Ce sera possible à tes 18 ans.</p>
-                {profil?.photo || profil?.bio || profil?.strava || profil?.instagram ? <form method="post"><input type="hidden" name="action" value="profil-effacer" /><button class="lien-discret" type="submit">Effacer les anciennes infos de profil (non affichées)</button></form> : null}
+                <p class="petit">{t("🔒 Pour les nageurs mineurs, la fiche n'est pas personnalisable : pas de photo, de bio ni de liens vers les réseaux sociaux. Ce sera possible à tes 18 ans.", "🔒 Swimmers under 18 can't personalise their profile: no photo, bio or social media links. You'll be able to when you turn 18.")}</p>
+                {profil?.photo || profil?.bio || profil?.strava || profil?.instagram ? <form method="post"><input type="hidden" name="action" value="profil-effacer" /><button class="lien-discret" type="submit">{t("Effacer les anciennes infos de profil (non affichées)", "Clear old profile details (not displayed)")}</button></form> : null}
               </div>
             ) : (<>
             <form method="post" enctype="multipart/form-data" class="mf-profil">
               <input type="hidden" name="action" value="profil" />
-              <label>Photo de profil<input type="file" name="photo" accept="image/*" class="mf-fichier" /><small>Carrée de préférence ; recadrée automatiquement, données de localisation supprimées.</small></label>
-              <label>Bio <span class="compteur" data-compteur>{[...(profil?.bio ?? "")].length}/140</span><textarea name="bio" rows="2" maxlength="140" placeholder="Ex. : Brasseur depuis 2009, objectif 50 Bra. sous les 40 s">{profil?.bio ?? ""}</textarea></label>
-              <label>Strava<input name="strava" value={profil?.strava ?? ""} placeholder="strava.app.link/… (Partager mon profil dans l'appli)" /></label>
-              <label>Instagram<input name="instagram" value={profil?.instagram ? `@${profil.instagram}` : ""} placeholder="@ton.pseudo" /></label>
-              <button class="bouton bouton--soleil" type="submit">Enregistrer</button>
+              <label>{t("Photo de profil", "Profile photo")}<input type="file" name="photo" accept="image/*" class="mf-fichier" /><small>{t("Carrée de préférence ; recadrée automatiquement, données de localisation supprimées.", "Square if possible; cropped automatically, location data removed.")}</small></label>
+              <label>Bio <span class="compteur" data-compteur>{[...(profil?.bio ?? "")].length}/140</span><textarea name="bio" rows="2" maxlength="140" placeholder={t("Ex. : Brasseur depuis 2009, objectif 50 Bra. sous les 40 s", "E.g. Breaststroker since 2009, aiming for 50 Breast under 40 s")}>{profil?.bio ?? ""}</textarea></label>
+              <label>Strava<input name="strava" value={profil?.strava ?? ""} placeholder={t("strava.app.link/… (Partager mon profil dans l'appli)", "strava.app.link/… (Share my profile in the app)")} /></label>
+              <label>Instagram<input name="instagram" value={profil?.instagram ? `@${profil.instagram}` : ""} placeholder={t("@ton.pseudo", "@your.username")} /></label>
+              <button class="bouton bouton--soleil" type="submit">{t("Enregistrer", "Save")}</button>
             </form>
-            {profil?.photo ? <form method="post"><input type="hidden" name="action" value="photo-suppr" /><button class="lien-discret" type="submit">Supprimer ma photo</button></form> : null}
+            {profil?.photo ? <form method="post"><input type="hidden" name="action" value="photo-suppr" /><button class="lien-discret" type="submit">{t("Supprimer ma photo", "Delete my photo")}</button></form> : null}
             </>)}
             </div>
             <div class="mf-reglages">
-              <h3>Visibilité de ma fiche</h3>
-              <p class={ficheMasquee ? "mf-vis mf-vis--off" : "mf-vis"}>{ficheMasquee ? "🙈 Masquée : elle n'apparaît plus sur le site (seuls toi et le club la voient)." : "👀 Visible par tous sur le site."}</p>
-              <p class="petit">Les temps restent publics sur le site de la FFN.</p>
+              <h3>{t("Visibilité de ma fiche", "Profile visibility")}</h3>
+              <p class={ficheMasquee ? "mf-vis mf-vis--off" : "mf-vis"}>{ficheMasquee ? t("🙈 Masquée : elle n'apparaît plus sur le site (seuls toi et le club la voient).", "🙈 Hidden: it no longer appears on the site (only you and the club can see it).") : t("👀 Visible par tous sur le site.", "👀 Visible to everyone on the site.")}</p>
+              <p class="petit">{t("Les temps restent publics sur le site de la FFN.", "Times remain public on the FFN website.")}</p>
               <div class="mf-reglages__actions">
-                <form method="post"><input type="hidden" name="action" value={ficheMasquee ? "fiche-reafficher" : "fiche-masquer"} /><button class="bouton bouton--contour" type="submit">{ficheMasquee ? "Réafficher ma fiche" : "Masquer ma fiche"}</button></form>
-                <form method="post" data-confirmer="Ne plus lier cette fiche à ton compte ? Il faudra refaire valider par un entraîneur pour la relier."><input type="hidden" name="action" value="fiche-delier" /><button class="lien-discret" type="submit">Délier ma fiche de mon compte</button></form>
+                <form method="post"><input type="hidden" name="action" value={ficheMasquee ? "fiche-reafficher" : "fiche-masquer"} /><button class="bouton bouton--contour" type="submit">{ficheMasquee ? t("Réafficher ma fiche", "Show my profile again") : t("Masquer ma fiche", "Hide my profile")}</button></form>
+                <form method="post" data-confirmer={t("Ne plus lier cette fiche à ton compte ? Il faudra refaire valider par un entraîneur pour la relier.", "Unlink this profile from your account? A coach will have to confirm it again if you want to link it back.")}><input type="hidden" name="action" value="fiche-delier" /><button class="lien-discret" type="submit">{t("Délier ma fiche de mon compte", "Unlink my profile from my account")}</button></form>
               </div>
             </div>
             </div>
@@ -302,173 +310,173 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
       </div>
       <div class="mes panneau" data-panneau="suivis">
         <div>
-          <h2>Suivis.</h2>
-          {suivis.length === 0 ? <p class="vide">Aucun nageur suivi pour l'instant. Cherche-le par son nom ou son numéro de licence (IUF).</p> : (
+          <h2>{t("Suivis.", "Following.")}</h2>
+          {suivis.length === 0 ? <p class="vide">{t("Aucun nageur suivi pour l'instant. Cherche-le par son nom ou son numéro de licence (IUF).", "You're not following any swimmers yet. Search by name or licence number (IUF).")}</p> : (
             <ul class="cartes-nageurs">
               {suivis.map((n) => (
                 <li>
                   <a class="nageur" href={`/nageurs/${n.iuf}`}>
                     <span class={`nageur__avatar nageur__avatar--${n.sexe ?? "x"}`}>{prenomDe(n.nom).slice(0, 1)}</span>
                     <span class="nageur__nom"><strong>{prenomDe(n.nom)}</strong><em>{n.nom.split(" ").filter((m: string) => m === m.toUpperCase()).join(" ")} · {n.annee}</em></span>
-                    <span class="nageur__stat"><b>{n.nb_mpp}</b> records perso</span>
-                    <span class="nageur__stat"><b>{n.meilleur ?? "–"}</b> pts max</span>
+                    <span class="nageur__stat"><b>{n.nb_mpp}</b> {t("records perso", n.nb_mpp === 1 ? "personal best" : "personal bests")}</span>
+                    <span class="nageur__stat"><b>{n.meilleur ?? "–"}</b> {t("pts max", "max pts")}</span>
                   </a>
                 </li>
               ))}
             </ul>
           )}
           <form method="get" class="recherche carte">
-            <label for="q"><strong>Ajouter un nageur du CAO</strong><span>Nom et prénom, ou numéro IUF (4 caractères minimum)</span></label>
-            <div class="recherche__ligne"><input id="q" name="q" value={q} minlength="4" placeholder="Ex. DUPONT Léa" /><button class="bouton bouton--soleil" type="submit">Chercher</button></div>
-            {q && resultats.length === 0 && !erreur ? <p class="vide">Aucun nageur du CA Orsay trouvé pour « {q} ».</p> : null}
+            <label for="q"><strong>{t("Ajouter un nageur du CAO", "Add a CAO swimmer")}</strong><span>{t("Nom et prénom, ou numéro IUF (4 caractères minimum)", "Surname and first name, or IUF number (at least 4 characters)")}</span></label>
+            <div class="recherche__ligne"><input id="q" name="q" value={q} minlength="4" placeholder={t("Ex. DUPONT Léa", "E.g. DUPONT Léa")} /><button class="bouton bouton--soleil" type="submit">{t("Chercher", "Search")}</button></div>
+            {q && resultats.length === 0 && !erreur ? <p class="vide">{t(`Aucun nageur du CA Orsay trouvé pour « ${q} ».`, `No CA Orsay swimmer found for “${q}”.`)}</p> : null}
           </form>
           {resultats.length ? (
             <ul class="resultats">
               {resultats.map((r) => (
                 <li>
                   <span><strong>{r.nom}</strong> · {r.annee} · IUF {r.iuf}</span>
-                  <form method="post"><input type="hidden" name="action" value="suivre" /><input type="hidden" name="iuf" value={r.iuf} /><button class="bouton bouton--abysse" type="submit">Suivre</button></form>
+                  <form method="post"><input type="hidden" name="action" value="suivre" /><input type="hidden" name="iuf" value={r.iuf} /><button class="bouton bouton--abysse" type="submit">{t("Suivre", "Follow")}</button></form>
                 </li>
               ))}
             </ul>
           ) : null}
         </div>
         <aside>
-          <h2>Progrès.</h2>
-          {fil.length === 0 ? <p class="vide">Les records battus par tes nageurs apparaîtront ici, après chaque compétition.</p> : (
-            <ol class="fil">{fil.map((g) => <li><span class="fil__flamme">🔥</span><div><strong>{prenomDe(g.nom)}</strong> bat son record sur {g.epreuve} ({g.bassin} m)<br /><em>{g.ancien} → <b>{g.nouveau}</b>{g.gain ? ` · −${deTemps(g.gain)}` : ""}</em></div></li>)}</ol>
+          <h2>{t("Progrès.", "Progress.")}</h2>
+          {fil.length === 0 ? <p class="vide">{t("Les records battus par tes nageurs apparaîtront ici, après chaque compétition.", "Personal bests set by your swimmers will show up here after each competition.")}</p> : (
+            <ol class="fil">{fil.map((g) => <li><span class="fil__flamme">🔥</span><div><strong>{prenomDe(g.nom)}</strong> {t("bat son record sur", "set a new personal best in")} {traduireEpreuve(langue, g.epreuve)} ({g.bassin} m)<br /><em>{g.ancien} → <b>{g.nouveau}</b>{g.gain ? ` · −${deTemps(g.gain)}` : ""}</em></div></li>)}</ol>
           )}
         </aside>
       </div>
       <div class="panneau insc-p" data-panneau="inscriptions">
-        <h2>Mes inscriptions.</h2>
-        <p class="vide">Toutes les inscriptions de ta famille : statut, groupe, paiement, attestations.</p>
+        <h2>{t("Mes inscriptions.", "My registrations.")}</h2>
+        <p class="vide">{t("Toutes les inscriptions de ta famille : statut, groupe, paiement, attestations.", "All your family's registrations: status, group, payment, certificates.")}</p>
         <div class="insc-liste">
           {mesInscriptions.map((i) => (
             <a class={`insc-l insc-l--${i.statut}`} href={`/inscription/${i.reference}`}>
               <strong>{i.prenom}<small>{i.saison - 1}-{i.saison}</small></strong>
-              <span>{i.groupe}<small>{i.creneau}</small></span>
-              <span class="insc-badge">{STATUTS[i.statut as keyof typeof STATUTS] ?? i.statut}</span>
-              <b>{euros(i.montant)}</b>
+              <span>{i.groupe}<small>{traduireCreneau(langue, i.creneau)}</small></span>
+              <span class="insc-badge">{traduireMessage(langue, STATUTS[i.statut as keyof typeof STATUTS] ?? i.statut)}</span>
+              <b>{montantEn(langue, i.montant, euros)}</b>
             </a>
           ))}
-          {mesInscriptions.length === 0 ? <p class="vide">Aucune inscription pour l'instant.</p> : null}
+          {mesInscriptions.length === 0 ? <p class="vide">{t("Aucune inscription pour l'instant.", "No registrations yet.")}</p> : null}
         </div>
-        <a class="bouton bouton--soleil" href="/inscription">＋ Nouvelle inscription</a>
+        <a class="bouton bouton--soleil" href="/inscription">{t("＋ Nouvelle inscription", "＋ New registration")}</a>
       </div>
       <div class="panneau cmd-p" data-panneau="commandes">
-        <h2>Mes commandes.</h2>
-        {mesCommandes.length === 0 ? <p class="vide">Aucune commande pour l'instant.</p> : (
+        <h2>{t("Mes commandes.", "My orders.")}</h2>
+        {mesCommandes.length === 0 ? <p class="vide">{t("Aucune commande pour l'instant.", "No orders yet.")}</p> : (
           <ul class="cmd-liste">
             {mesCommandes.map((c) => (
               <li><a href={`/boutique/commande/${c.reference}`}>
-                <span><b class="chrono">{c.reference}</b><small>{new Date(c.cree_le + "Z").toLocaleDateString("fr-FR")} · {c.resume}</small></span>
-                <span class="cmd-d"><em>{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</em><b class="chrono">{euros(c.total)}</b></span>
+                <span><b class="chrono">{c.reference}</b><small>{new Date(c.cree_le + "Z").toLocaleDateString(localeDe(langue))} · {resumeCmd(c.resume)}</small></span>
+                <span class="cmd-d"><em>{traduireMessage(langue, STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE])}</em><b class="chrono">{montantEn(langue, c.total, euros)}</b></span>
               </a></li>
             ))}
           </ul>
         )}
-        <a class="bouton bouton--soleil" href="/boutique">🛍️ Boutique du club</a>
+        <a class="bouton bouton--soleil" href="/boutique">{t("🛍️ Boutique du club", "🛍️ Club shop")}</a>
       </div>
       <div class="panneau" data-panneau="agenda">
-        <h2>Mon agenda.</h2>
+        <h2>{t("Mon agenda.", "My calendar.")}</h2>
         <MonAgenda compteId={compte.id} focus={convocFocus} info={agInfo} erreur={agErreur} />
       </div>
       <div class="panneau msg-p" data-panneau="messages">
-        <h2>Mes messages.</h2>
+        <h2>{t("Mes messages.", "My messages.")}</h2>
         <MesMessages compteId={compte.id} id={msgId} coach={coachFil} info={msgInfo} erreur={msgErreur} />
       </div>
       <div class="reglages panneau" data-panneau="notifications">
-        <h2>Mes notifications.</h2>
+        <h2>{t("Mes notifications.", "My notifications.")}</h2>
         <Abonnement compact />
         <AbonnementMail compteId={compte.id} email={compte.email} />
       </div>
       <div class="panneau ia" data-panneau="assistant">
-        <h2>Mon assistant IA.</h2>
-        <p class="ia__intro">Connecte ton assistant IA (Claude, ChatGPT, Le Chat, Cursor…) aux données du club : il pourra répondre à tes questions sur tes temps et comparer avec d'autres nageurs. Il passe par le <b>serveur MCP</b> du club, en lecture seule, avec ta <b>clé API</b> personnelle.</p>
+        <h2>{t("Mon assistant IA.", "My AI assistant.")}</h2>
+        <p class="ia__intro">{langue === "en" ? <>Connect your AI assistant (Claude, ChatGPT, Le Chat, Cursor…) to the club's data: it can answer questions about your times and compare them with other swimmers. It uses the club's <b>MCP server</b>, read-only, with your personal <b>API key</b>.</> : <>Connecte ton assistant IA (Claude, ChatGPT, Le Chat, Cursor…) aux données du club : il pourra répondre à tes questions sur tes temps et comparer avec d'autres nageurs. Il passe par le <b>serveur MCP</b> du club, en lecture seule, avec ta <b>clé API</b> personnelle.</>}</p>
         <ul class="ia__exemples">
-          <li>« Quels sont mes records perso en petit bassin ? »</li>
-          <li>« Comment a évolué mon 100 nage libre saison après saison ? »</li>
-          <li>« Compare-moi à Léa M. sur le 50 papillon. »</li>
-          <li>« À 15 ans, j'étais plus rapide que lui ? »</li>
-          <li>« Quels records du club sont les plus proches de mes temps ? »</li>
-          <li>« Faut-il un certificat médical pour s'inscrire ? »</li>
+          <li>{t("« Quels sont mes records perso en petit bassin ? »", "“What are my short course personal bests?”")}</li>
+          <li>{t("« Comment a évolué mon 100 nage libre saison après saison ? »", "“How has my 100 freestyle changed season after season?”")}</li>
+          <li>{t("« Compare-moi à Léa M. sur le 50 papillon. »", "“Compare me with Léa M. in the 50 butterfly.”")}</li>
+          <li>{t("« À 15 ans, j'étais plus rapide que lui ? »", "“Was I faster than him at 15?”")}</li>
+          <li>{t("« Quels records du club sont les plus proches de mes temps ? »", "“Which club records are closest to my times?”")}</li>
+          <li>{t("« Faut-il un certificat médical pour s'inscrire ? »", "“Do I need a medical certificate to register?”")}</li>
         </ul>
-        {maFiche?.statut !== "valide" && <p class="ia__note">💡 Lie d'abord ta fiche dans l'onglet <a href="#ma-fiche">Ma fiche</a> : l'assistant saura alors qui est « moi ».</p>}
+        {maFiche?.statut !== "valide" && <p class="ia__note">{langue === "en" ? <>💡 First link your profile in the <a href="#ma-fiche">My profile</a> tab: the assistant will then know who “me” is.</> : <>💡 Lie d'abord ta fiche dans l'onglet <a href="#ma-fiche">Ma fiche</a> : l'assistant saura alors qui est « moi ».</>}</p>}
         <div class="ia__bloc">
-          <span class="ia__etiq">Adresse du serveur MCP (la même pour tous)</span>
-          <div class="ia__copie"><input readonly value={URL_MCP} /><button type="button" class="bouton bouton--contour" data-copier={URL_MCP}>Copier</button></div>
+          <span class="ia__etiq">{t("Adresse du serveur MCP (la même pour tous)", "MCP server address (the same for everyone)")}</span>
+          <div class="ia__copie"><input readonly value={URL_MCP} /><button type="button" class="bouton bouton--contour" data-copier={URL_MCP}>{t("Copier", "Copy")}</button></div>
         </div>
         {nouvelleCle && (
           <div class="ia__nouveau">
-            <b>Ta nouvelle clé API :</b>
-            <div class="ia__copie"><input readonly value={nouvelleCle} /><button type="button" class="bouton bouton--soleil" data-copier={nouvelleCle}>Copier</button></div>
-            <small>Garde-la secrète : quiconque l'a peut interroger les données via ton compte. Elle ne sera plus affichée ; en cas de perte, supprime-la et crée-en une autre. Sans connexion au site pendant 30 jours, elle est supprimée automatiquement.</small>
-            <span class="ia__etiq">Configuration prête à coller (Claude Code, Cursor, Claude Desktop…)</span>
+            <b>{t("Ta nouvelle clé API :", "Your new API key:")}</b>
+            <div class="ia__copie"><input readonly value={nouvelleCle} /><button type="button" class="bouton bouton--soleil" data-copier={nouvelleCle}>{t("Copier", "Copy")}</button></div>
+            <small>{t("Garde-la secrète : quiconque l'a peut interroger les données via ton compte. Elle ne sera plus affichée ; en cas de perte, supprime-la et crée-en une autre. Sans connexion au site pendant 30 jours, elle est supprimée automatiquement.", "Keep it secret: anyone who has it can query the data through your account. It won't be shown again; if you lose it, delete it and create another. If you don't sign in to the site for 30 days, it is deleted automatically.")}</small>
+            <span class="ia__etiq">{t("Configuration prête à coller (Claude Code, Cursor, Claude Desktop…)", "Ready-to-paste configuration (Claude Code, Cursor, Claude Desktop…)")}</span>
             <pre class="ia__code">{confJson}</pre>
-            <button type="button" class="bouton bouton--contour" data-copier={confJson}>Copier la configuration</button>
+            <button type="button" class="bouton bouton--contour" data-copier={confJson}>{t("Copier la configuration", "Copy the configuration")}</button>
           </div>
         )}
-        <form method="post" class="ia__creer"><input type="hidden" name="action" value="mcp-creer" /><input name="nom" maxlength="40" placeholder="Nom de la clé (ex. Claude sur mon ordinateur)" /><button class="bouton bouton--soleil" type="submit">Créer une clé API</button></form>
+        <form method="post" class="ia__creer"><input type="hidden" name="action" value="mcp-creer" /><input name="nom" maxlength="40" placeholder={t("Nom de la clé (ex. Claude sur mon ordinateur)", "Key name (e.g. Claude on my computer)")} /><button class="bouton bouton--soleil" type="submit">{t("Créer une clé API", "Create an API key")}</button></form>
         {jetonsMcp.length > 0 && (
           <ul class="ia__liste">
             {jetonsMcp.map((j: any) => (
-              <li><span><b>🔑 {j.nom}</b><small>Créée le {j.cree_le.slice(0, 10)} · {j.utilise_le ? `utilisée le ${j.utilise_le.slice(0, 10)} (${j.appels} requête${j.appels > 1 ? "s" : ""})` : "jamais utilisée"}</small></span>
-                <form method="post"><input type="hidden" name="action" value="mcp-suppr" /><input type="hidden" name="id" value={j.id} /><button class="bouton bouton--contour" type="submit">Révoquer</button></form></li>
+              <li><span><b>🔑 {j.nom === "Mon assistant IA" ? t(j.nom, "My AI assistant") : j.nom}</b><small>{t("Créée le", "Created on")} {j.cree_le.slice(0, 10)} · {j.utilise_le ? t(`utilisée le ${j.utilise_le.slice(0, 10)} (${j.appels} requête${j.appels > 1 ? "s" : ""})`, `last used on ${j.utilise_le.slice(0, 10)} (${j.appels} request${j.appels === 1 ? "" : "s"})`) : t("jamais utilisée", "never used")}</small></span>
+                <form method="post"><input type="hidden" name="action" value="mcp-suppr" /><input type="hidden" name="id" value={j.id} /><button class="bouton bouton--contour" type="submit">{t("Révoquer", "Revoke")}</button></form></li>
             ))}
           </ul>
         )}
-        <details class="ia__aide" open={nouvelleCle ? true : undefined}><summary>Comment l'ajouter à mon assistant ?</summary>
+        <details class="ia__aide" open={nouvelleCle ? true : undefined}><summary>{t("Comment l'ajouter à mon assistant ?", "How do I add it to my assistant?")}</summary>
           <ol>
-            <li><b>Claude Code</b> : <code>claude mcp add --transport http cao-natation {URL_MCP} --header "Authorization: Bearer TA_CLE"</code></li>
-            <li><b>Cursor, Claude Desktop, VS Code…</b> : colle la configuration ci-dessus dans le fichier de serveurs MCP (adresse + en-tête <code>Authorization: Bearer TA_CLE</code>).</li>
-            <li><b>Applis sans champ d'en-tête</b> (connecteur personnalisé de claude.ai, ChatGPT, Le Chat) : colle l'adresse avec la clé en paramètre : <code>{URL_MCP}?cle=TA_CLE</code>, sans authentification. ⚠️ La clé apparaît alors dans l'adresse (historique, journaux) : réserve cette méthode aux applis qui l'exigent, et révoque la clé au moindre doute.</li>
+            <li><b>Claude Code</b>{t(" : ", ": ")}<code>claude mcp add --transport http cao-natation {URL_MCP} --header "Authorization: Bearer {t("TA_CLE", "YOUR_KEY")}"</code></li>
+            <li>{langue === "en" ? <><b>Cursor, Claude Desktop, VS Code…</b>: paste the configuration above into the MCP servers file (address + header <code>Authorization: Bearer YOUR_KEY</code>).</> : <><b>Cursor, Claude Desktop, VS Code…</b> : colle la configuration ci-dessus dans le fichier de serveurs MCP (adresse + en-tête <code>Authorization: Bearer TA_CLE</code>).</>}</li>
+            <li>{langue === "en" ? <><b>Apps without a header field</b> (claude.ai custom connector, ChatGPT, Le Chat): paste the address with the key as a parameter: <code>{URL_MCP}?cle=YOUR_KEY</code>, with no authentication. ⚠️ The key is then visible in the address (history, logs): only use this method for apps that require it, and revoke the key if you have any doubt.</> : <><b>Applis sans champ d'en-tête</b> (connecteur personnalisé de claude.ai, ChatGPT, Le Chat) : colle l'adresse avec la clé en paramètre : <code>{URL_MCP}?cle=TA_CLE</code>, sans authentification. ⚠️ La clé apparaît alors dans l'adresse (historique, journaux) : réserve cette méthode aux applis qui l'exigent, et révoque la clé au moindre doute.</>}</li>
           </ol>
-          <p>Ce que l'assistant peut lire : tes temps et ceux des nageurs du club présents sur le site (données publiques FFN), tes nageurs suivis et les records du club. Il ne peut rien modifier, et n'a accès ni à ton e-mail ni à ton mot de passe. Tu peux révoquer une clé à tout moment. Entraîneurs et responsables : les outils de la console passent par une clé distincte, à créer dans Console → Assistant IA.</p>
+          <p>{t("Ce que l'assistant peut lire : tes temps et ceux des nageurs du club présents sur le site (données publiques FFN), tes nageurs suivis et les records du club. Il ne peut rien modifier, et n'a accès ni à ton e-mail ni à ton mot de passe. Tu peux révoquer une clé à tout moment. Entraîneurs et responsables : les outils de la console passent par une clé distincte, à créer dans Console → Assistant IA.", "What the assistant can read: your times and those of the club swimmers on the site (public FFN data), the swimmers you follow and the club records. It can't change anything, and has no access to your e-mail or password. You can revoke a key at any time. Coaches and managers: the console tools use a separate key, created in Console → Assistant IA (AI assistant).")}</p>
         </details>
       </div>
       <div class="panneau compte-p" data-panneau="compte">
-        <h2>Mon compte.</h2>
-        <dl class="compte-infos"><dt>E-mail</dt><dd>{compte.email} {(compte as any).email_verifie ? <span class="verif-ok">✓ vérifiée</span> : <span class="verif-non">non vérifiée</span>}</dd></dl>
+        <h2>{t("Mon compte.", "My account.")}</h2>
+        <dl class="compte-infos"><dt>E-mail</dt><dd>{compte.email} {(compte as any).email_verifie ? <span class="verif-ok">{t("✓ vérifiée", "✓ verified")}</span> : <span class="verif-non">{t("non vérifiée", "not verified")}</span>}</dd></dl>
         {!(compte as any).email_verifie ? (
           <div class="verif-bloc">
-            <p>Vérifie ton adresse : c'est nécessaire pour recevoir un accès à la console, et ça protège ton compte.{mailDisponible() ? "" : " Le plus simple : relie ton compte Google ou Apple dans Sécurité."}</p>
+            <p>{t("Vérifie ton adresse : c'est nécessaire pour recevoir un accès à la console, et ça protège ton compte.", "Verify your address: you need this to be given access to the console, and it protects your account.")}{mailDisponible() ? "" : t(" Le plus simple : relie ton compte Google ou Apple dans Sécurité.", " The easiest way: link your Google or Apple account in Security.")}</p>
             {mailDisponible() ? (
               <div class="verif-f">
-                <form method="post"><input type="hidden" name="action" value="verif-envoyer" /><button class="bouton bouton--contour" type="submit">✉️ M'envoyer un code</button></form>
-                <form method="post" class="verif-code"><input type="hidden" name="action" value="verif-code" /><input name="code" inputmode="numeric" maxlength="7" placeholder="Code reçu" required /><button class="bouton bouton--soleil" type="submit">Vérifier</button></form>
+                <form method="post"><input type="hidden" name="action" value="verif-envoyer" /><button class="bouton bouton--contour" type="submit">{t("✉️ M'envoyer un code", "✉️ Send me a code")}</button></form>
+                <form method="post" class="verif-code"><input type="hidden" name="action" value="verif-code" /><input name="code" inputmode="numeric" maxlength="7" placeholder={t("Code reçu", "Code received")} required /><button class="bouton bouton--soleil" type="submit">{t("Vérifier", "Verify")}</button></form>
               </div>
-            ) : <a class="bouton bouton--contour" href="/compte/securite">🔗 Relier Google ou Apple</a>}
+            ) : <a class="bouton bouton--contour" href="/compte/securite">{t("🔗 Relier Google ou Apple", "🔗 Link Google or Apple")}</a>}
           </div>
         ) : null}
         <form method="post" class="pref" data-pref-fetes>
           <input type="hidden" name="action" value="pref-fetes" />
-          <h3>Préférences</h3>
-          <label class="pref__l"><input type="checkbox" name="fetes" value="1" role="switch" checked={!fetesDesactivees(compte.id)} data-auto /> <span><b>🎄 Thèmes de fête</b><small>Décor de Noël, Halloween… sur le site (fenêtre de vœux, flocons, emoji sur le logo).</small></span></label>
-          <noscript><button class="bouton bouton--contour" type="submit">Enregistrer</button></noscript>
-          {Astro.url.searchParams.get("pref") ? <p class="pref__ok" role="status">Préférence enregistrée ✓</p> : null}
+          <h3>{t("Préférences", "Preferences")}</h3>
+          <label class="pref__l"><input type="checkbox" name="fetes" value="1" role="switch" checked={!fetesDesactivees(compte.id)} data-auto /> <span><b>{t("🎄 Thèmes de fête", "🎄 Festive themes")}</b><small>{t("Décor de Noël, Halloween… sur le site (fenêtre de vœux, flocons, emoji sur le logo).", "Christmas, Halloween… decorations on the site (greetings window, snowflakes, emoji on the logo).")}</small></span></label>
+          <noscript><button class="bouton bouton--contour" type="submit">{t("Enregistrer", "Save")}</button></noscript>
+          {Astro.url.searchParams.get("pref") ? <p class="pref__ok" role="status">{t("Préférence enregistrée ✓", "Preference saved ✓")}</p> : null}
         </form>
         <div class="compte-liens">
-          {roleCompte ? <a class="tuile-c" href="/console"><b>🗂 Console du club</b><span>{roleCompte === "admin" ? "Responsable" : "Entraîneur"}</span></a> : null}
-          <a class="tuile-c" href="/compte/securite#jetons"><b>📲 Appareils et clés d'accès</b><span>Déconnecter un appareil, supprimer une clé</span></a>
-          <a class="tuile-c" href="/compte/securite"><b>🔐 Sécurité</b><span>{secu.passkeys ? `${secu.passkeys} passkey${secu.passkeys > 1 ? "s" : ""}` : secu.totp ? "Appli d'authentification" : "Passkeys, comptes reliés"}{secu.identites ? ` · ${secu.identites} compte${secu.identites > 1 ? "s" : ""} relié${secu.identites > 1 ? "s" : ""}` : ""}</span></a>
+          {roleCompte ? <a class="tuile-c" href="/console"><b>{t("🗂 Console du club", "🗂 Club console")}</b><span>{roleCompte === "admin" ? t("Responsable", "Club manager") : t("Entraîneur", "Coach")}</span></a> : null}
+          <a class="tuile-c" href="/compte/securite#jetons"><b>{t("📲 Appareils et clés d'accès", "📲 Devices and access keys")}</b><span>{t("Déconnecter un appareil, supprimer une clé", "Sign out a device, delete a key")}</span></a>
+          <a class="tuile-c" href="/compte/securite"><b>{t("🔐 Sécurité", "🔐 Security")}</b><span>{secu.passkeys ? `${secu.passkeys} passkey${secu.passkeys > 1 ? "s" : ""}` : secu.totp ? t("Appli d'authentification", "Authenticator app") : t("Passkeys, comptes reliés", "Passkeys, linked accounts")}{secu.identites ? t(` · ${secu.identites} compte${secu.identites > 1 ? "s" : ""} relié${secu.identites > 1 ? "s" : ""}`, ` · ${secu.identites} linked account${secu.identites > 1 ? "s" : ""}`) : ""}</span></a>
         </div>
-        <form method="post" action="/compte/deconnexion"><button class="bouton bouton--contour" type="submit">Se déconnecter</button></form>
-        <details class="danger"><summary>Supprimer mon compte</summary>
+        <form method="post" action="/compte/deconnexion"><button class="bouton bouton--contour" type="submit">{t("Se déconnecter", "Sign out")}</button></form>
+        <details class="danger"><summary>{t("Supprimer mon compte", "Delete my account")}</summary>
           <div class="suppr-f">
-            <p>Ton compte, ta liste de suivi et la liaison de ta fiche seront effacés immédiatement. {secu.mfa ? "Confirme avec ton second facteur :" : ""}</p>
+            <p>{t("Ton compte, ta liste de suivi et la liaison de ta fiche seront effacés immédiatement.", "Your account, your following list and your profile link will be deleted immediately.")} {secu.mfa ? t("Confirme avec ton second facteur :", "Confirm with your second factor:") : ""}</p>
             {secu.passkeys ? (
-              <form method="post" id="suppr-passkey"><input type="hidden" name="action" value="supprimer-compte" /><button class="bouton bouton--contour bouton-danger" type="button" data-suppr-passkey>🔑 Confirmer avec ma passkey et supprimer</button></form>
+              <form method="post" id="suppr-passkey"><input type="hidden" name="action" value="supprimer-compte" /><button class="bouton bouton--contour bouton-danger" type="button" data-suppr-passkey>{t("🔑 Confirmer avec ma passkey et supprimer", "🔑 Confirm with my passkey and delete")}</button></form>
             ) : null}
             {secu.totp ? (
-              <form method="post" class="suppr-code" data-confirmer="Supprimer définitivement ton compte ? Cette action est irréversible."><input type="hidden" name="action" value="supprimer-compte" /><input type="hidden" name="type" value="totp" /><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="Code de l'appli" required /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer</button></form>
+              <form method="post" class="suppr-code" data-confirmer={t("Supprimer définitivement ton compte ? Cette action est irréversible.", "Permanently delete your account? This cannot be undone.")}><input type="hidden" name="action" value="supprimer-compte" /><input type="hidden" name="type" value="totp" /><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder={t("Code de l'appli", "App code")} required /><button class="bouton bouton--contour bouton-danger" type="submit">{t("Supprimer", "Delete")}</button></form>
             ) : null}
             {secu.mfa ? (
-              <details class="suppr-secours"><summary>Utiliser un code de secours</summary>
-                <form method="post" class="suppr-code" data-confirmer="Supprimer définitivement ton compte ? Cette action est irréversible."><input type="hidden" name="action" value="supprimer-compte" /><input type="hidden" name="type" value="secours" /><input name="code" autocomplete="off" placeholder="xxxx-xxxx" required /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer</button></form>
+              <details class="suppr-secours"><summary>{t("Utiliser un code de secours", "Use a backup code")}</summary>
+                <form method="post" class="suppr-code" data-confirmer={t("Supprimer définitivement ton compte ? Cette action est irréversible.", "Permanently delete your account? This cannot be undone.")}><input type="hidden" name="action" value="supprimer-compte" /><input type="hidden" name="type" value="secours" /><input name="code" autocomplete="off" placeholder="xxxx-xxxx" required /><button class="bouton bouton--contour bouton-danger" type="submit">{t("Supprimer", "Delete")}</button></form>
               </details>
             ) : (
-              <form method="post" data-confirmer="Supprimer définitivement ton compte ? Cette action est irréversible."><input type="hidden" name="action" value="supprimer-compte" /><button class="bouton bouton--contour bouton-danger" type="submit">Supprimer définitivement</button></form>
+              <form method="post" data-confirmer={t("Supprimer définitivement ton compte ? Cette action est irréversible.", "Permanently delete your account? This cannot be undone.")}><input type="hidden" name="action" value="supprimer-compte" /><button class="bouton bouton--contour bouton-danger" type="submit">{t("Supprimer définitivement", "Delete permanently")}</button></form>
             )}
             <p class="erreur" role="alert" id="suppr-erreur" hidden></p>
           </div>
@@ -671,13 +679,20 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
 <script>
   // Suppression du compte : passkey présentée juste avant (session déverrouillée), puis envoi
   import { deverrouillerAvecPasskey } from "../../scripts/passkey";
-  const avertir = () => (window as any).caoConfirmer("Supprimer définitivement ton compte ? Cette action est irréversible.", { oui: "Supprimer définitivement", danger: true }) as Promise<boolean>;
+  import { traduireMessage } from "../../lib/i18n-messages";
+  const en = document.documentElement.lang === "en";
+  // Messages de scripts/passkey absents du dictionnaire commun
+  const PASSKEY_EN: Record<string, string> = { "Confirmation annulée.": "Confirmation cancelled.", "Ton appareil n'a pas pu utiliser de passkey pour ce site.": "Your device could not use a passkey for this site.",
+    "Requête refusée. Recharge la page.": "Request refused. Reload the page.", "Requête invalide.": "Invalid request.", "Trop d'essais. Réessaie dans un quart d'heure.": "Too many attempts. Try again in 15 minutes.",
+    "La demande a expiré. Réessaie.": "The request has expired. Try again.", "Connecte-toi d'abord.": "Sign in first.", "Passkey refusée. Réessaie.": "Passkey refused. Try again." };
+  const msgErr = (m: string) => (en ? PASSKEY_EN[m] ?? traduireMessage("en", m) : m);
+  const avertir = () => (window as any).caoConfirmer(en ? "Permanently delete your account? This cannot be undone." : "Supprimer définitivement ton compte ? Cette action est irréversible.", { oui: en ? "Delete permanently" : "Supprimer définitivement", danger: true }) as Promise<boolean>;
   document.querySelector<HTMLButtonElement>("[data-suppr-passkey]")?.addEventListener("click", async (e) => {
     const b = e.currentTarget as HTMLButtonElement, err = document.getElementById("suppr-erreur")!;
     if (!(await avertir())) return;
     b.disabled = true; err.hidden = true;
     try { await deverrouillerAvecPasskey(); (document.getElementById("suppr-passkey") as HTMLFormElement).submit(); }
-    catch (x: any) { err.textContent = x.message; err.hidden = false; b.disabled = false; }
+    catch (x: any) { err.textContent = msgErr(x.message); err.hidden = false; b.disabled = false; }
   });
 </script>
 <script>
@@ -690,7 +705,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
   document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((b) => b.addEventListener("click", async () => {
     const t = b.dataset.copier!, avant = b.textContent;
     try { await navigator.clipboard.writeText(t); } catch { const z = Object.assign(document.createElement("textarea"), { value: t }); document.body.append(z); z.select(); document.execCommand("copy"); z.remove(); }
-    b.textContent = "Copié ✓"; setTimeout(() => (b.textContent = avant), 1800);
+    b.textContent = document.documentElement.lang === "en" ? "Copied ✓" : "Copié ✓"; setTimeout(() => (b.textContent = avant), 1800);
   }));
   const nav = document.getElementById("esp-onglets");
   if (nav) {

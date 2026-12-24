@@ -15,7 +15,7 @@ demarrerMails();
  * puis on préfixe les liens internes du HTML (href, action) et les redirections, pour rester en anglais.
  * Le choix de langue est mémorisé (cookie cao_langue) : une arrivée directe sur une page FR redirige vers l'anglais.
  */
-const NE_PAS_PREFIXER = /^\/(?:_astro|api|console|mcp|en|compte|inscription)(?:[\/?#]|$)|\.[a-z0-9]{2,12}(?:[?#]|$)/i;
+const NE_PAS_PREFIXER = /^\/(?:_astro|api|console|mcp|en|compte\/(?:sso|deconnexion))(?:[\/?#]|$)|\.[a-z0-9]{2,12}(?:[?#]|$)/i;
 const prefixer = (url: string) => (NE_PAS_PREFIXER.test(url) || url.startsWith("//") ? url : url === "/" ? "/en" : "/en" + url);
 
 /** Espace privé : jamais gardé en cache (navigateur, CDN), y compris les redirections et les pages qui oublieraient l'en-tête */

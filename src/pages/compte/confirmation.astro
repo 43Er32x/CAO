@@ -6,6 +6,8 @@ import { etapeCourante, fermerEtape, ouvrirSession, deverrouiller, verifierCodeM
 import { envoyerMail } from "../../lib/mail.mjs";
 import { mailCodeConnexion } from "../../lib/mail-modele.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
+import { langueDe, traducteur } from "../../lib/i18n";
+const t = traducteur(langueDe(Astro));
 
 if (compteCourant(Astro.cookies)) return Astro.redirect("/compte/nageurs");
 const etape = etapeCourante(Astro.cookies) as any;
@@ -15,41 +17,41 @@ const masque = (e: string) => e.replace(/^(.)(.*)(.@.*)$/, (_m, a, b, c) => a + 
 let erreur = "", info = "";
 if (Astro.request.method === "POST") {
   const f = await Astro.request.formData();
-  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
+  if (!origineValide(Astro.request)) erreur = t("Requête refusée. Recharge la page et réessaie.", "Request refused. Reload the page and try again.");
   else if (f.get("action") === "renvoyer") {
-    if (tropDEssais(`mail-renvoi:${etape.compte_id}`, 3)) erreur = "Trop d'envois. Réessaie dans un quart d'heure.";
+    if (tropDEssais(`mail-renvoi:${etape.compte_id}`, 3)) erreur = t("Trop d'envois. Réessaie dans un quart d'heure.", "Too many codes sent. Try again in 15 minutes.");
     else {
       const code = etapeMail(Astro.cookies, etape.compte_id, etape.retour);
-      info = (await envoyerMail({ a: etape.email, ...mailCodeConnexion(code) })) ? "Nouveau code envoyé." : "L'e-mail n'a pas pu partir. Réessaie dans un instant.";
+      info = (await envoyerMail({ a: etape.email, ...mailCodeConnexion(code) })) ? t("Nouveau code envoyé.", "New code sent.") : t("L'e-mail n'a pas pu partir. Réessaie dans un instant.", "The email could not be sent. Try again in a moment.");
     }
-  } else if (tropDEssais(`mail-code:${etape.compte_id}`, 8)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
+  } else if (tropDEssais(`mail-code:${etape.compte_id}`, 8)) erreur = t("Trop d'essais. Réessaie dans un quart d'heure.", "Too many attempts. Try again in 15 minutes.");
   else if (verifierCodeMail(Astro.cookies, f.get("code"))) {
     fermerEtape(Astro.cookies);
     ouvrirSession(Astro.cookies, etape.compte_id, ipDe(Astro.request, Astro.clientAddress));
     await alerteSecurite(etape.compte_id, "code_utilise", { restants: facteurs(etape.compte_id).codes });
     return Astro.redirect("/compte/securite?secours=1", 303);
   } else {
-    erreur = etapeCourante(Astro.cookies) ? "Code incorrect." : "Trop d'erreurs : recommence la connexion avec un autre code de secours.";
+    erreur = etapeCourante(Astro.cookies) ? t("Code incorrect.", "Incorrect code.") : t("Trop d'erreurs : recommence la connexion avec un autre code de secours.", "Too many mistakes: start signing in again with another backup code.");
     (await import("../../lib/journal-auth.mjs")).noter("mail", { compteId: etape.compte_id, ip: ipDe(Astro.request, Astro.clientAddress) });
   }
 }
 ---
-<Base titre="Confirmation par e-mail">
+<Base titre={t("Confirmation par e-mail", "Email confirmation")}>
   <section class="conf">
     <div class="conteneur">
       <div class="conf__carte">
-        <p class="conf__sur">Connexion · code de secours</p>
-        <h1>Vérifie tes e-mails.</h1>
-        <p>Nous avons envoyé un code à 6 chiffres à <b>{masque(etape.email)}</b>. Il est valable 10 minutes.</p>
+        <p class="conf__sur">{t("Connexion · code de secours", "Sign in · backup code")}</p>
+        <h1>{t("Vérifie tes e-mails.", "Check your email.")}</h1>
+        <p>{t("Nous avons envoyé un code à 6 chiffres à", "We've sent a 6-digit code to")} <b>{masque(etape.email)}</b>{t(". Il est valable 10 minutes.", ". It is valid for 10 minutes.")}</p>
         {info ? <p class="ok" role="status">{info}</p> : null}
         {erreur ? <p class="erreur" role="alert">{erreur}</p> : null}
         <form method="post" class="conf__form">
-          <label>Code reçu par e-mail<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus /></label>
-          <button class="bouton bouton--soleil" type="submit">Valider <span class="fleche">→</span></button>
+          <label>{t("Code reçu par e-mail", "Code received by email")}<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus /></label>
+          <button class="bouton bouton--soleil" type="submit">{t("Valider", "Confirm")} <span class="fleche">→</span></button>
         </form>
-        <form method="post"><input type="hidden" name="action" value="renvoyer" /><button class="lien" type="submit">Je n'ai rien reçu : renvoyer un code</button></form>
-        <p class="note">Pense à regarder dans les indésirables. Plus accès à cette adresse ? Écris au club depuis la page <a href="/contact">Contact</a>.</p>
-        <a class="note" href="/compte">← Revenir à la connexion</a>
+        <form method="post"><input type="hidden" name="action" value="renvoyer" /><button class="lien" type="submit">{t("Je n'ai rien reçu : renvoyer un code", "I haven't received anything: send a new code")}</button></form>
+        <p class="note">{t("Pense à regarder dans les indésirables. Plus accès à cette adresse ? Écris au club depuis la page", "Remember to check your spam folder. No longer have access to this address? Write to the club from the")} <a href="/contact">{t("Contact", "contact page")}</a>.</p>
+        <a class="note" href="/compte">{t("← Revenir à la connexion", "← Back to sign in")}</a>
       </div>
     </div>
   </section>
