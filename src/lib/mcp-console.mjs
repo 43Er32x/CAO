@@ -11,7 +11,7 @@ import { compteursConsole, listeAcces } from "./console.mjs";
 import { saisonCourante } from "./nageur";
 import { testsAFaire, entraineurDuCompte } from "./tests-niveau.mjs";
 import { competsAVenir, competsPassees, convocationsPour, compet, STATUTS as STATUTS_CONVOC } from "./convocations.mjs";
-import { filsDuCoach, msgsDuFil, nonLusCoach, nomNageur } from "./messagerie.mjs";
+import { texteAuteur, filsDuCoach, msgsDuFil, nonLusCoach, nomNageur } from "./messagerie.mjs";
 import { groupesDeLaSaison, libelleSaison } from "./groupes-saison.mjs";
 import { STATUTS as STATUTS_INSCR, placesPrises, euros } from "./inscriptions.mjs";
 import { STATUTS_COMMANDE, etatStock } from "./boutique.mjs";
@@ -91,7 +91,7 @@ export const OUTILS_CONSOLE = [
         const c = compet(a.id); if (!c) throw new Error("Compétition introuvable.");
         const v = convocationsPour(moi(compte), c.id);
         return `${c.titre}${c.annulee ? " (ANNULÉE)" : ""} · ${date(c.debut)}${c.fin !== c.debut ? ` → ${date(c.fin)}` : ""}${c.lieu ? ` · ${c.lieu}` : ""}${c.bassin ? ` · bassin ${c.bassin} m` : ""}${c.limite ? ` · réponse avant le ${date(c.limite)}` : ""}\n` +
-          (v.map((x) => `- ${x.nom} (IUF ${x.iuf}) : ${x.envoyee_le ? STATUTS_CONVOC[x.statut] : "convocation pas encore envoyée"}${x.epreuves ? ` · ${x.epreuves}` : ""}${x.commentaire ? ` · « ${extrait(x.commentaire, 120)} »` : ""}${x.comptes ? "" : " · ⚠️ aucun compte famille lié"}`).join("\n") || "Aucun nageur convoqué.");
+          (v.map((x) => `- ${x.nom} (IUF ${x.iuf}) : ${x.envoyee_le ? STATUTS_CONVOC[x.statut] : "convocation pas encore envoyée"}${x.par ? ` · répondu par : ${texteAuteur(x.par)}` : ""}${x.epreuves ? ` · ${x.epreuves}` : ""}${x.commentaire ? ` · « ${extrait(x.commentaire, 120)} »` : ""}${x.comptes ? "" : " · ⚠️ aucun compte famille lié"}`).join("\n") || "Aucun nageur convoqué.");
       }
       const l = competsAVenir().map((c) => `- [id ${c.id}] ${date(c.debut)} · ${c.titre}${c.annulee ? " (annulée)" : ""}${c.lieu ? ` · ${c.lieu}` : ""} · ${c.nb} convoqué(s) : ${c.oui} présent(s), ${c.non} absent(s), ${c.attente} sans réponse`);
       const p = a.passees ? competsPassees().map((c) => `- [id ${c.id}] ${date(c.debut)} · ${c.titre} · ${c.nb} convoqué(s)`) : [];
@@ -102,7 +102,7 @@ export const OUTILS_CONSOLE = [
       const fils = filsDuCoach(compte.id);
       if (a.nageur) {
         const f = fils.find((x) => x.iuf === String(a.nageur).trim()); if (!f) throw new Error("Aucune conversation avec ce nageur dans ta messagerie.");
-        return `Conversation avec la famille de ${f.nom} (IUF ${f.iuf}) :\n` + msgsDuFil(f.id).slice(-60).map((m) => `[${quand(m.cree_le)}] ${m.auteur === "coach" ? "Toi" : `Famille${m.signature ? ` (${m.signature})` : ""}`}${m.auteur === "famille" && !m.lu_le ? " · non lu" : ""} : ${extrait(m.texte, 1500)}`).join("\n");
+        return `Conversation avec la famille de ${f.nom} (IUF ${f.iuf}) :\n` + msgsDuFil(f.id).slice(-60).map((m) => `[${quand(m.cree_le)}] ${m.auteur === "coach" ? "Toi" : texteAuteur(m.par)}${m.auteur === "famille" && !m.lu_le ? " · non lu" : ""} : ${extrait(m.texte, 1500)}`).join("\n");
       }
       const l = fils.filter((f) => !a.non_lus || f.non_lus).sort((x, y) => (y.non_lus > 0) - (x.non_lus > 0));
       if (!l.length) return a.non_lus ? "Aucun message non lu." : "Aucune conversation.";

@@ -56,6 +56,7 @@ const inscr = db.prepare(`SELECT i.*, m.prenom, m.nom, m.naissance, m.sexe, m.li
   JOIN groupes g ON g.id = i.groupe_id JOIN comptes c ON c.id = i.compte_id WHERE i.saison = ? AND (? = '' OR i.statut = ?) ORDER BY i.cree_le DESC`).all(saison, filtre, filtre) as any[];
 const groupes = (db.prepare("SELECT * FROM groupes ORDER BY actif DESC, activite, nom").all() as any[]).map((g) => ({ ...g, pris: placesPrises(g.id, saison), attente: (db.prepare("SELECT COUNT(*) n FROM inscriptions WHERE groupe_id = ? AND saison = ? AND statut = 'attente'").get(g.id, saison) as any).n }));
 const k = db.prepare("SELECT COUNT(*) n, SUM(statut = 'payee') payees, SUM(CASE WHEN statut = 'payee' AND COALESCE(paiement, '') NOT LIKE '%(démo)%' THEN montant ELSE 0 END) encaisse, SUM(statut = 'payee' AND paiement LIKE '%(démo)%') demo, SUM(statut = 'attente') attente, SUM(statut = 'a_payer') apayer, SUM(certificat_requis) certifs FROM inscriptions WHERE saison = ? AND statut != 'annulee'").get(saison) as any;
+const compteNageur = db.prepare("SELECT c.id, c.email FROM liaisons l JOIN comptes c ON c.id = l.compte_id WHERE l.iuf = ? AND l.statut = 'valide' AND l.role = 'nageur'");
 const ACT = Object.fromEntries(ACTIVITES.map((x) => [x.slug, x]));
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
@@ -87,7 +88,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                     : fi.etat === "en_cours" ? <span class="fiche">⏳ lecture FFN en cours…</span>
                     : <span class="fiche fiche--non">Nouveau nageur (pas de licence)</span>; })()}</td>
                 <td>{i.groupe}</td>
-                <td><small>{i.email}<br />Urgence : {i.contact_urgence}</small></td>
+                <td><small>{i.email}<br />Urgence : {i.contact_urgence}</small>{(() => { const n = i.licence ? (compteNageur.get(i.licence) as any) : null; return <small class="qui-gere">{!n ? "💳 Compte qui gère l'inscription (le nageur n'a pas de compte lié)" : n.id === i.compte_id ? "🏊 Inscrit depuis le compte du nageur" : <>💳 Géré par un autre compte<br />🏊 Compte du nageur : {n.email}</>}</small>; })()}</td>
                 <td><small>{i.certificat_requis ? "📄 certificat" : "✅ santé"} · {i.droit_image ? "📸 oui" : "📸 non"}{i.autorisation_parentale ? " · ✍️" : ""}</small></td>
                 <td>{euros(i.montant)}<br /><small>{i.paiement ?? ""}</small>{i.statut === "payee" && /\(démo\)/.test(i.paiement ?? "") ? <><br /><b class="demo-nc" title="Paiement de démonstration : rien n'a été encaissé">démo, non encaissé</b></> : null}</td>
                 <td><form method="post"><input type="hidden" name="action" value="statut" /><input type="hidden" name="id" value={i.id} />
@@ -105,6 +106,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 </Console>
 <style>
   .demo-nc { display: inline-block; margin-top: .2rem; padding: .05rem .4rem; border-radius: 999px; background: #fff4d6; color: #8a5a00; font-size: .72rem; font-weight: 700; }
+  .qui-gere { display: block; margin-top: .3rem; color: var(--doux); }
   .ech { display: block; margin-top: .25rem; font-size: .72rem; color: var(--doux); }
   .console { background: var(--surface); padding: 9rem 0 5rem; min-height: 100vh; }
   .console h1 { font-size: clamp(2.6rem, 6vw, 4.5rem); }

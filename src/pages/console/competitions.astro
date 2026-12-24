@@ -4,6 +4,7 @@ export const prerender = false;
 import Console from "../../layouts/Console.astro";
 import { compteCourant, estAdmin, origineValide, tropDEssais } from "../../lib/auth.mjs";
 import { estEntraineur } from "../../lib/liaisons.mjs";
+import AuteurReponse from "../../components/AuteurReponse.astro";
 import { groupesJoignables, nageursJoignables } from "../../lib/messagerie.mjs";
 import { competsAVenir, competsPassees, compet, convocationsPour, enregistrerCompet, majConvoques, envoyerConvocations, annulerCompet, supprimerCompet, peutModifier, STATUTS } from "../../lib/convocations.mjs";
 
@@ -111,10 +112,10 @@ const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Pa
               <>
                 <div class="bilan"><span class="ok-c">✅ {cpt.oui} présent{cpt.oui > 1 ? "s" : ""}</span><span class="ko-c">❌ {cpt.non} absent{cpt.non > 1 ? "s" : ""}</span><span class="at-c">⏳ {sansReponse} sans réponse</span>{nonEnvoyees ? <span>✉️ {nonEnvoyees} pas encore envoyée{nonEnvoyees > 1 ? "s" : ""}</span> : null}</div>
                 <table class="cz-table rep">
-                  <thead><tr><th>Nageur</th><th>Épreuves</th><th>Réponse</th><th>Mot de la famille</th></tr></thead>
+                  <thead><tr><th>Nageur</th><th>Épreuves</th><th>Réponse</th><th>Répondu par</th><th>Mot de la famille</th></tr></thead>
                   <tbody>{convs.map((v) => (
                     <tr><td><b>{v.nom}</b>{v.comptes ? null : <small class="sc"> · sans compte</small>}</td><td>{v.epreuves ?? "–"}</td>
-                      <td><span class={"st st--" + v.statut}>{v.envoyee_le ? STATUTS[v.statut as keyof typeof STATUTS] : "non envoyée"}</span></td><td>{v.commentaire ?? ""}</td></tr>
+                      <td><span class={"st st--" + v.statut}>{v.envoyee_le ? STATUTS[v.statut as keyof typeof STATUTS] : "non envoyée"}</span></td><td>{v.par ? <><AuteurReponse par={v.par} /><br /><small class="qd">{new Date(v.repondu_le.replace(" ", "T") + "Z").toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}</small></> : "–"}</td><td>{v.commentaire ?? ""}</td></tr>
                   ))}</tbody>
                 </table>
               </>
@@ -194,6 +195,7 @@ const aujourdhui = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Pa
   .pied { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; } .pied small { color: var(--doux); }
   .bilan { display: flex; gap: 1rem; flex-wrap: wrap; font-weight: 700; }
   .rep { width: 100%; border-collapse: collapse; font-size: .9rem; } .rep th, .rep td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--trait); } .rep th { color: var(--doux); font-size: .75rem; text-transform: uppercase; }
+  .qd { color: var(--doux); }
   .st { font-weight: 700; font-size: .82rem; } .st--oui { color: #3ddc84; } .st--non { color: var(--corail); } .st--attente { color: var(--soleil); }
   .sc { color: var(--doux); }
   .actions { display: flex; gap: .6rem; flex-wrap: wrap; }

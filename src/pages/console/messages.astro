@@ -38,6 +38,8 @@ const m = id ? (db.prepare("SELECT * FROM messages_contact WHERE id = ?").get(id
 const reponses = m ? (fil(m.id) as any[]) : [];
 const ls = m?.compte_id ? (liaisonsDuCompte(m.compte_id) as any[]) : [];
 const fiche = ls.find((x) => x.statut === "valide" && x.role === "nageur") ?? ls.find((x) => x.statut === "valide") ?? null;
+// Nageurs inscrits par ce compte (autres que lui-même) : la demande vient peut-être de leur part
+const gere = m?.compte_id ? (db.prepare("SELECT DISTINCT m.prenom, m.nom, m.licence FROM membres m JOIN inscriptions i ON i.membre_id = m.id WHERE m.compte_id = ? AND i.statut <> 'annulee'").all(m.compte_id) as any[]).filter((x) => !x.licence || !ls.some((l) => l.statut === "valide" && l.iuf === x.licence)) : [];
 const quand = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const lien = (x: number) => `?${vue === "traites" ? "vue=traites&" : ""}id=${x}`;
 const MODELES = [
@@ -97,7 +99,7 @@ const demain = new Date(Date.now() + 86400000).toLocaleDateString("sv-SE", { tim
               <a class="retour" href={vue === "traites" ? "?vue=traites" : "?"}>← Liste</a>
               <span class="sujet">{m.sujet}</span>
               <h2>{m.nom || "Sans nom"}</h2>
-              <p class="qui"><a href={`mailto:${m.email}`}>{m.email}</a>{m.compte_id ? <span> · compte n° {m.compte_id}</span> : <span> · sans compte (réponse par e-mail)</span>}{fiche ? <a class="fiche" href={`/nageurs/${fiche.iuf}`}>🏊 {fiche.nom}</a> : null}</p>
+              <p class="qui"><a href={`mailto:${m.email}`}>{m.email}</a>{m.compte_id ? <span> · compte n° {m.compte_id}</span> : <span> · sans compte (réponse par e-mail)</span>}{fiche ? <a class="fiche" href={`/nageurs/${fiche.iuf}`}>🏊 {fiche.role === "parent" ? "Parent de" : "Compte du nageur"} {fiche.nom}</a> : null}{gere.length ? <span> · 💳 Gère l'inscription de {gere.map((x) => `${x.prenom} ${x.nom}`).join(", ")}</span> : null}</p>
             </div>
             <ol class="bulles">
               <li class="bulle bulle--eux"><p>{m.message}</p><small>{m.nom || m.email} · {quand(m.cree_le)}</small></li>

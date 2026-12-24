@@ -1,0 +1,10 @@
+---
+/** Pastille de la console : qui a répondu (compte du nageur, d'un parent, ou qui gère l'inscription) */
+const { par } = Astro.props;
+---
+{par ? <span class={"aut aut--" + par.type}>{par.ico} {par.libelle}{par.nom ? <i> · {par.nom}</i> : null}</span> : null}
+<style>
+  .aut { display: inline-block; padding: .1rem .5rem; border-radius: 10px; font-size: .74rem; font-weight: 700; line-height: 1.5; border: 1px solid currentColor; }
+  .aut i { font-style: normal; font-weight: 400; }
+  .aut--nageur { color: var(--lagon); } .aut--parent { color: #3ddc84; } .aut--gestion { color: var(--soleil); } .aut--ancien { color: var(--doux); }
+</style>

@@ -4,7 +4,8 @@ export const prerender = false;
 import Console from "../../layouts/Console.astro";
 import { compteCourant, estAdmin, origineValide, tropDEssais } from "../../lib/auth.mjs";
 import { estEntraineur } from "../../lib/liaisons.mjs";
-import { groupesJoignables, nageursJoignables, listesDuCoach, membresListe, enregistrerListe, supprimerListe, envoyerCoach, filsDuCoach, filCoach, msgsDuFil, marquerLuCoach, nomNageur, comptesDuNageur, signatureCoach } from "../../lib/messagerie.mjs";
+import AuteurReponse from "../../components/AuteurReponse.astro";
+import { auteurPour, groupesJoignables, nageursJoignables, listesDuCoach, membresListe, enregistrerListe, supprimerListe, envoyerCoach, filsDuCoach, filCoach, msgsDuFil, marquerLuCoach, nomNageur, comptesDuNageur, signatureCoach } from "../../lib/messagerie.mjs";
 
 const compte = compteCourant(Astro.cookies) as any;
 if (!compte) return Astro.redirect("/compte?retour=/console/messagerie");
@@ -46,7 +47,7 @@ if (filId && !fil) vue = "nouveau";
 const msgs = fil ? (msgsDuFil(fil.id) as any[]) : [];
 if (fil) marquerLuCoach(fil.id);
 const nomFil = fil ? nomNageur(fil.iuf) : "";
-const comptesFil = fil ? comptesDuNageur(fil.iuf).length : 0;
+const destFil = fil ? (comptesDuNageur(fil.iuf) as number[]).map((c) => auteurPour(c, fil.iuf)) : [];
 const edit = vue === "listes" && editId ? listes.find((l) => l.id === editId) : null;
 const membresEdit = new Set(edit ? membresListe(edit.id) : []);
 const parGroupe = groupes.map((g) => ({ ...g, nageurs: nageurs.filter((n) => n.groupes.includes(g.nom)) }));
@@ -73,7 +74,7 @@ const signature = signatureCoach(compte);
             <ul>{fils.map((x) => (
               <li><a href={`?fil=${x.id}`} aria-current={fil?.id === x.id ? "page" : undefined} class:list={{ relance: x.non_lus > 0 }}>
                 <span class="l1"><b>{x.nom}</b><time>{quand(x.dernier_le)}</time></span>
-                <span class="l3">{x.non_lus ? <em class="nl">{x.non_lus} nouveau{x.non_lus > 1 ? "x" : ""}</em> : null}{String(x.dernier ?? "").slice(0, 90)}</span>
+                <span class="l3">{x.non_lus ? <em class="nl">{x.non_lus} nouveau{x.non_lus > 1 ? "x" : ""}</em> : null}{x.par ? <b title={x.par.libelle}>{x.par.ico} </b> : null}{String(x.dernier ?? "").slice(0, 90)}</span>
               </a></li>
             ))}</ul>
           )}
@@ -84,14 +85,14 @@ const signature = signatureCoach(compte);
             <div class="echange__tete">
               <a class="retour" href="/console/messagerie">← Liste</a>
               <h2>{nomFil}</h2>
-              <p class="qui">{/^m\d+$/.test(fil.iuf) ? <span>Inscrit sans fiche FFN</span> : <a href={`/nageurs/${fil.iuf}`}>🏊 Fiche du nageur</a>}<span>· {comptesFil ? `${comptesFil} compte${comptesFil > 1 ? "s" : ""} prévenu${comptesFil > 1 ? "s" : ""}` : "⚠️ aucun compte lié : il ne voit pas encore les messages"}</span></p>
+              <p class="qui">{/^m\d+$/.test(fil.iuf) ? <span>Inscrit sans fiche FFN</span> : <a href={`/nageurs/${fil.iuf}`}>🏊 Fiche du nageur</a>}<span>· {destFil.length ? "tes messages arrivent à :" : "⚠️ aucun compte lié : il ne voit pas encore les messages"}</span>{destFil.map((d) => <AuteurReponse par={d} />)}</p>
             </div>
             <ol class="bulles">
               {msgs.map((m) => (
                 <li class:list={["bulle", m.auteur === "coach" ? "bulle--moi" : "bulle--eux"]}>
                   {m.diffusion ? <span class="diff">📢 {m.diffusion}</span> : null}
                   <p>{m.texte}</p>
-                  <small>{m.auteur === "coach" ? (m.compte_id === compte.id ? "Toi" : m.signature) : (m.signature || "Famille")} · {quand(m.cree_le)}{m.auteur === "coach" && m.lu_le ? " · lu ✓" : ""}</small>
+                  <small>{m.auteur === "coach" ? (m.compte_id === compte.id ? "Toi" : m.signature) : <AuteurReponse par={m.par} />} · {quand(m.cree_le)}{m.auteur === "coach" && m.lu_le ? " · lu ✓" : ""}</small>
                 </li>
               ))}
             </ol>

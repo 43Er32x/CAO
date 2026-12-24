@@ -355,6 +355,21 @@ try {
   t("fiche confirmée : licence, nom et prénom corrigés", val("SELECT licence || prenom || nom FROM membres WHERE id = ?", mH) === "990021HectorFAUTE"); t("fiche confirmée : le nageur voit son groupe", (await espace("hector")).includes("5h43"));
   t("payeur toujours à confirmer", val("SELECT statut FROM payeurs WHERE compte_id = ? AND iuf = '990021'", id.luc2) === "attente");
 
+  // Console : qui a répondu, le compte du nageur ou celui qui gère l'inscription
+  {
+  await code("hector", "/compte/nageurs", { corps: { action: "payeur-oui", id: val("SELECT id FROM payeurs WHERE compte_id = ? AND iuf = '990021'", id.luc2) } });
+  const filH = ins("coach_fils", { coach_id: id.coachB, iuf: "990021" }); ins("coach_msgs", { fil_id: filH, auteur: "coach", texte: "Bonjour" });
+  const cH = ins("compets_club", { titre: "Meeting auteur", debut: "2099-01-01", fin: "2099-01-01", cree_par: id.coachB }); ins("convocations", { compet_id: cH, iuf: "990021", envoyee_le: "2026-01-01 00:00:00" });
+  const page = async (u, q = "coachB") => (await (await appel(q, u)).text()).replace(/<style[\s\S]*?<\/style>/g, "").replaceAll("&#39;", "'"), rep = (q, statut) => code(q, "/compte/nageurs", { corps: { action: "convoc-repondre", compet: cH, iuf: "990021", statut } });
+  await rep("hector", "oui"); let pc = await page("/console/competitions?id=" + cH); t("convocation : réponse du compte du nageur", pc.includes("Compte du nageur") && !pc.includes("Compte qui gère"));
+  await rep("luc2", "non"); pc = await page("/console/competitions?id=" + cH); t("convocation : réponse du compte qui gère l'inscription", pc.includes("Compte qui gère l'inscription") && pc.includes("luc2") && !pc.includes("Compte du nageur"));
+  t("autre entraîneur : nom du payeur masqué", !(await page("/console/competitions?id=" + cH, "coachA")).includes("luc2"));
+  for (const q of ["hector", "luc2"]) await code(q, "/compte/nageurs", { corps: { action: "coach-repondre", id: filH, texte: "REP-" + q } });
+  const pm = await page("/console/messagerie?fil=" + filH), apres = (x) => pm.slice(pm.lastIndexOf("REP-" + x)).slice(0, 400);
+  t("messagerie : auteur de chaque réponse", apres("hector").includes("Compte du nageur") && apres("luc2").includes("Compte qui gère l'inscription"));
+  t("console inscriptions : compte du nageur indiqué", (await page("/console/inscriptions", "admin")).includes("Compte du nageur : hector@example.com"));
+  }
+
   t("aucune erreur 500 dans le journal du serveur", !/\[ERROR\]/.test(journal), journal.split("\n").filter((l) => /ERROR/.test(l))[0]);
   d.close();
 } catch (e) { echecs.push("exécution"); console.log("ARRÊT", e, journal.slice(-1500)); }

@@ -9,8 +9,7 @@ import "./identite.mjs";
 const LISTE = `SELECT p.*, c.email, c.prenom, (SELECT compte_id FROM liaisons l WHERE l.iuf = p.iuf AND l.statut = 'valide') nageur_compte
   FROM payeurs p JOIN comptes c ON c.id = p.compte_id`;
 const joli = (p) => ({ ...p, nom: nomNageur(p.iuf) });
-/** « te•••@gmail.com » : assez pour reconnaître un proche */
-export const emailMasque = (e) => String(e).replace(/^(.{1,2})[^@]*/, "$1•••");
+export { emailMasque } from "./messagerie.mjs";
 /** Comptes qui ont inscrit ce nageur, vus depuis son propre espace */
 export const payeursDuNageur = (iuf) => db.prepare(LISTE + " WHERE p.iuf = ? AND p.statut <> 'refuse' ORDER BY p.statut, p.id").all(iuf).map(joli);
 

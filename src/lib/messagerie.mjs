@@ -62,6 +62,28 @@ export function nomNageur(iuf) {
   return prenom ? `${prenom} ${fam.charAt(0)}${fam.slice(1).toLowerCase()}` : n.nom;
 }
 
+/** « te•••@gmail.com » : assez pour reconnaître un proche */
+export const emailMasque = (e) => String(e).replace(/^(.{1,2})[^@]*/, "$1•••");
+/**
+ * Qui se cache derrière un compte, pour un nageur donné : « nageur » (sa fiche est liée à ce compte), « parent » (fiche liée en tant que parent),
+ * « gestion » (compte qui a fait l'inscription) ou « ancien » (compte supprimé, ou accès retiré depuis).
+ */
+export function auteurPour(compteId, iuf) {
+  const c = compteId ? db.prepare("SELECT id, email, prenom FROM comptes WHERE id = ?").get(compteId) : null;
+  if (!c) return { type: "ancien", ico: "❔", libelle: "Compte supprimé", nom: "" };
+  const l = db.prepare("SELECT role FROM liaisons WHERE compte_id = ? AND iuf = ? AND statut = 'valide'").get(c.id, iuf);
+  if (l?.role === "nageur") return { type: "nageur", ico: "🏊", libelle: "Compte du nageur", nom: "" };
+  // Nom de la personne : prénom du compte, sinon sa propre fiche nageur, sinon e-mail masqué
+  const sienne = db.prepare("SELECT iuf FROM liaisons WHERE compte_id = ? AND statut = 'valide' AND role = 'nageur' LIMIT 1").get(c.id);
+  const nom = c.prenom || (sienne ? nomNageur(sienne.iuf) : emailMasque(c.email));
+  if (l) return { type: "parent", ico: "👪", libelle: "Compte d'un parent", nom };
+  const m = /^m(\d+)$/.exec(iuf);
+  const gere = m ? db.prepare("SELECT 1 FROM membres WHERE id = ? AND compte_id = ?").get(Number(m[1]), c.id)
+    : comptesConfirmes(iuf).includes(c.id) || db.prepare("SELECT 1 FROM membres WHERE compte_id = ? AND licence = ?").get(c.id, iuf);
+  return gere ? { type: "gestion", ico: "💳", libelle: "Compte qui gère l'inscription", nom } : { type: "ancien", ico: "❔", libelle: "Compte qui n'a plus accès", nom };
+}
+export const texteAuteur = (a) => (a ? `${a.ico} ${a.libelle}${a.nom ? ` (${a.nom})` : ""}` : "");
+
 /** Comptes qui reçoivent les messages d'un nageur : fiche liée (nageur ou parent) et payeur confirmé */
 export function comptesDuNageur(iuf) {
   const m = /^m(\d+)$/.exec(iuf);
@@ -141,9 +163,10 @@ export async function envoyerCoach(compte, cible, texte) {
 
 /** Conversations de l'entraîneur (les plus récentes d'abord), avec les réponses non lues */
 export const filsDuCoach = (coachId) => db.prepare(`SELECT f.*, (SELECT texte FROM coach_msgs m WHERE m.fil_id = f.id ORDER BY id DESC LIMIT 1) dernier,
-  (SELECT COUNT(*) FROM coach_msgs m WHERE m.fil_id = f.id AND m.auteur = 'famille' AND m.lu_le IS NULL) non_lus FROM coach_fils f WHERE coach_id = ? ORDER BY dernier_le DESC LIMIT 300`).all(coachId).map((f) => ({ ...f, nom: nomNageur(f.iuf) }));
+  (SELECT CASE WHEN auteur = 'famille' THEN COALESCE(compte_id, 0) END FROM coach_msgs m WHERE m.fil_id = f.id ORDER BY id DESC LIMIT 1) dernier_par,
+  (SELECT COUNT(*) FROM coach_msgs m WHERE m.fil_id = f.id AND m.auteur = 'famille' AND m.lu_le IS NULL) non_lus FROM coach_fils f WHERE coach_id = ? ORDER BY dernier_le DESC LIMIT 300`).all(coachId).map((f) => ({ ...f, nom: nomNageur(f.iuf), par: f.dernier_par == null ? null : auteurPour(f.dernier_par, f.iuf) }));
 export const nonLusCoach = (coachId) => db.prepare("SELECT COUNT(*) n FROM coach_msgs m JOIN coach_fils f ON f.id = m.fil_id WHERE f.coach_id = ? AND m.auteur = 'famille' AND m.lu_le IS NULL").get(coachId).n;
-export const msgsDuFil = (filId) => db.prepare("SELECT * FROM coach_msgs WHERE fil_id = ? ORDER BY id").all(Number(filId)).map((m) => (m.auteur === "coach" ? { ...m, signature: signer(m.signature, m.compte_id) } : m));
+export const msgsDuFil = (filId) => db.prepare("SELECT m.*, f.iuf FROM coach_msgs m JOIN coach_fils f ON f.id = m.fil_id WHERE fil_id = ? ORDER BY m.id").all(Number(filId)).map((m) => (m.auteur === "coach" ? { ...m, signature: signer(m.signature, m.compte_id) } : { ...m, par: auteurPour(m.compte_id, m.iuf) }));
 export const filCoach = (coachId, filId) => db.prepare("SELECT * FROM coach_fils WHERE id = ? AND coach_id = ?").get(Number(filId), coachId) ?? null;
 export const marquerLuCoach = (filId) => db.prepare("UPDATE coach_msgs SET lu_le = datetime('now') WHERE fil_id = ? AND auteur = 'famille' AND lu_le IS NULL").run(Number(filId));
 
@@ -171,5 +194,5 @@ export async function repondreFamille(compteId, filId, texte, prenom) {
   if (dejaEnvoye(f.id, "famille", compteId, t)) return;
   const mid = db.prepare("INSERT INTO coach_msgs (fil_id, auteur, compte_id, signature, texte) VALUES (?, 'famille', ?, ?, ?)").run(f.id, compteId, prenom || null, t).lastInsertRowid;
   db.prepare("UPDATE coach_fils SET dernier_le = datetime('now') WHERE id = ?").run(f.id);
-  await notifier([f.coach_id], { cle: `coachrep-${mid}`, titre: `💬 ${f.nom} t'a répondu`, texte: t, lien: `/console/messagerie?fil=${f.id}` });
+  await notifier([f.coach_id], { cle: `coachrep-${mid}`, titre: `💬 ${f.nom} · nouvelle réponse`, texte: `${texteAuteur(auteurPour(compteId, f.iuf))} : ${t}`, lien: `/console/messagerie?fil=${f.id}` });
 }

@@ -4,7 +4,7 @@
  */
 import { db } from "./db.mjs";
 import { randomBytes } from "node:crypto";
-import { comptesDuNageur, nomNageur, nageursJoignables } from "./messagerie.mjs";
+import { comptesDuNageur, nomNageur, nageursJoignables, auteurPour, texteAuteur } from "./messagerie.mjs";
 import { estAdmin } from "./auth.mjs";
 import { iufsConfirmes } from "./identite.mjs";
 
@@ -48,11 +48,11 @@ export const competsAVenir = () => db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM
   (SELECT COUNT(*) FROM convocations v WHERE v.compet_id = c.id AND statut = 'attente' AND envoyee_le IS NOT NULL) attente
   FROM compets_club c WHERE c.fin >= ? ORDER BY c.debut`).all(aujourdhui());
 export const competsPassees = () => db.prepare("SELECT c.*, (SELECT COUNT(*) FROM convocations v WHERE v.compet_id = c.id) nb FROM compets_club c WHERE c.fin < ? ORDER BY c.debut DESC LIMIT 20").all(aujourdhui());
-export const convocationsDe = (competId) => db.prepare("SELECT * FROM convocations WHERE compet_id = ?").all(Number(competId)).map((v) => ({ ...v, nom: nomNageur(v.iuf), comptes: comptesDuNageur(v.iuf).length })).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+export const convocationsDe = (competId) => db.prepare("SELECT * FROM convocations WHERE compet_id = ?").all(Number(competId)).map((v) => ({ ...v, nom: nomNageur(v.iuf), comptes: comptesDuNageur(v.iuf).length, par: v.repondu_le ? auteurPour(v.repondu_par, v.iuf) : null })).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
 /** Convocations vues par un compte de la console : les commentaires des familles restent entre elles, le créateur de la compétition et les responsables */
 export function convocationsPour(compte, competId) {
   const c = compet(competId), complet = !!c && (estAdmin(compte) || c.cree_par === compte.id);
-  return convocationsDe(competId).map((v) => (complet || !v.commentaire ? v : { ...v, commentaire: "(réservé à l'entraîneur organisateur)" }));
+  return convocationsDe(competId).map((v) => (complet ? v : { ...v, commentaire: v.commentaire ? "(réservé à l'entraîneur organisateur)" : v.commentaire, par: v.par && { ...v.par, nom: "" } }));
 }
 export function annulerCompet(compte, id, annulee = true) { peutModifier(compte, id); db.prepare("UPDATE compets_club SET annulee = ? WHERE id = ?").run(annulee ? 1 : 0, Number(id)); }
 export function supprimerCompet(compte, id) { peutModifier(compte, id); db.prepare("DELETE FROM compets_club WHERE id = ?").run(Number(id)); }
@@ -123,7 +123,7 @@ export async function repondre(compteId, competId, iuf, statut, commentaire) {
     const c = compet(competId);
     if (c?.cree_par) {
       const { envoyer } = await import("./notifs.mjs");
-      await envoyer({ cle: `convoc-rep-${competId}-${iuf}-${Date.now()}`, theme: "agenda", titre: `${statut === "oui" ? "✅" : "❌"} ${v.nom} : ${statut === "oui" ? "présent" : "absent"}`, texte: `${c.titre}${commentaire ? ` · « ${String(commentaire).slice(0, 120)} »` : ""}`, lien: `/console/competitions?id=${competId}`, abonnes: db.prepare("SELECT * FROM abonnements WHERE compte_id = ?").all(c.cree_par), compte_id: c.cree_par });
+      await envoyer({ cle: `convoc-rep-${competId}-${iuf}-${Date.now()}`, theme: "agenda", titre: `${statut === "oui" ? "✅" : "❌"} ${v.nom} : ${statut === "oui" ? "présent" : "absent"}`, texte: `${c.titre} · ${texteAuteur(auteurPour(compteId, iuf))}${commentaire ? ` · « ${String(commentaire).slice(0, 120)} »` : ""}`, lien: `/console/competitions?id=${competId}`, abonnes: db.prepare("SELECT * FROM abonnements WHERE compte_id = ?").all(c.cree_par), compte_id: c.cree_par });
     }
   } catch (e) { console.error("notification réponse convocation", e); }
 }
