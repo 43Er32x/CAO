@@ -119,7 +119,11 @@ const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + en
 </div>
 <script>
   document.querySelectorAll<HTMLButtonElement>("[data-copier]").forEach((b) => b.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(b.dataset.copier!); b.textContent = "Lien copié ✓"; } catch { prompt("Copie ce lien :", b.dataset.copier); }
+    try { await navigator.clipboard.writeText(b.dataset.copier!); b.textContent = "Lien copié ✓"; } catch {
+      // Copie refusée par l'appareil : le lien s'affiche, déjà sélectionné
+      const l = b.parentElement!.querySelector<HTMLInputElement>(".ag__lien") ?? Object.assign(document.createElement("input"), { className: "ag__lien", readOnly: true, value: b.dataset.copier! });
+      l.setAttribute("aria-label", "Lien à copier"); l.style.cssText = "flex:1 1 100%;width:100%;min-width:0;padding:.7rem;font:inherit"; b.after(l); l.focus(); l.select(); b.textContent = "Copie le lien ci-dessous";
+    }
   }));
   document.querySelector(".ag__c.focus")?.scrollIntoView({ block: "center" });
 </script>

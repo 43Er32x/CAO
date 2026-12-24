@@ -1,0 +1,79 @@
+---
+/**
+ * Champ manquant ou mal rempli : message du site à côté du champ, à la place de la bulle du navigateur. Rien à ajouter aux formulaires.
+ * Facultatif sur un champ : data-erreur="Message précis" (sinon le title est utilisé pour un format imposé).
+ */
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const M = {
+  vide: t("Ce champ est à remplir.", "Please fill in this field."), coche: t("Coche cette case pour continuer.", "Tick this box to continue."),
+  choix: t("Choisis une option.", "Choose an option."), fichier: t("Choisis un fichier.", "Choose a file."),
+  email: t("Cette adresse e-mail n'est pas complète (exemple : prenom@exemple.fr).", "This email address isn't complete (example: name@example.com)."),
+  url: t("Cette adresse doit commencer par https://", "This address must start with https://"), format: t("Ce format n'est pas valide.", "This format isn't valid."),
+  code: t("Le code fait 6 chiffres.", "The code has 6 digits."),
+  court: t("Encore un peu court : {n} caractères au minimum.", "A bit too short: at least {n} characters."), long: t("Trop long : {n} caractères au maximum.", "Too long: {n} characters at most."),
+  min: t("Minimum : {n}.", "Minimum: {n}."), max: t("Maximum : {n}.", "Maximum: {n}."), nombre: t("Cette valeur n'est pas valide.", "This value isn't valid."),
+};
+---
+<div class="ve" id="cao-validation" role="alert" popover="manual" data-messages={JSON.stringify(M)} data-langue={langueDe(Astro)}></div>
+<script>
+  const b = document.getElementById("cao-validation")!, M = JSON.parse(b.dataset.messages!) as Record<string, string>;
+  type Champ = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  let champ: Champ | null = null, ancre: Element | null = null, occupe = false;
+  const lisible = (v: string) => (/^\d{4}-\d\d-\d\d$/.test(v) ? new Date(v + "T12:00").toLocaleDateString(b.dataset.langue === "en" ? "en-GB" : "fr-FR") : v);
+  const message = (c: Champ) => {
+    const v = c.validity, i = c as HTMLInputElement, mot = (m: string, n: unknown) => m.replace("{n}", lisible(String(n)));
+    if (v.customError) return c.validationMessage;
+    if (c.dataset.erreur) return c.dataset.erreur;
+    if (v.valueMissing) return c.type === "checkbox" ? M.coche : c.type === "radio" || c.tagName === "SELECT" ? M.choix : c.type === "file" ? M.fichier : M.vide;
+    if (v.typeMismatch) return c.type === "url" ? M.url : M.email;
+    if (v.tooShort) return mot(M.court, i.minLength);
+    if (v.tooLong) return mot(M.long, i.maxLength);
+    if (v.patternMismatch) return c.title || (c.name === "code" ? M.code : M.format);
+    if (v.rangeUnderflow) return mot(M.min, i.min);
+    if (v.rangeOverflow) return mot(M.max, i.max);
+    return M.nombre;
+  };
+  const visible = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && getComputedStyle(e).opacity !== "0"; };
+  const placer = () => {
+    if (!champ || !ancre) return;
+    const r = ancre.getBoundingClientRect(), l = b.offsetWidth, h = b.offsetHeight, dessous = r.bottom + h + 14 < innerHeight;
+    const x = Math.max(10, Math.min(r.left, document.documentElement.clientWidth - l - 10));
+    b.classList.toggle("ve--haut", !dessous);
+    b.style.left = x + "px"; b.style.top = (dessous ? r.bottom + 10 : r.top - h - 10) + "px";
+    b.style.setProperty("--fleche", Math.max(12, Math.min(l - 24, r.left - x + Math.min(r.width / 2, 24) - 6)) + "px");
+  };
+  const fermer = () => {
+    if (!champ) return;
+    champ.removeAttribute("aria-invalid"); ancre?.classList.remove("ve-champ"); champ = ancre = null;
+    b.classList.remove("ve--ouvert"); try { b.hidePopover?.(); } catch {}
+  };
+  document.addEventListener("invalid", (e) => {
+    e.preventDefault(); // pas de bulle du navigateur
+    if (occupe) return; // un seul message à la fois : le premier champ concerné
+    occupe = true; setTimeout(() => { occupe = false; });
+    fermer();
+    const c = e.target as Champ;
+    for (let d = c.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+    let a: Element | null = c; while (a && a.tagName !== "FORM" && !visible(a)) a = a.parentElement;
+    champ = c; ancre = a ?? c;
+    c.focus({ preventScroll: true });
+    const r = ancre.getBoundingClientRect(); if (r.top < 110 || r.bottom > innerHeight - 130) ancre.scrollIntoView({ block: "center" });
+    c.setAttribute("aria-invalid", "true"); ancre.classList.add("ve-champ");
+    (c.closest("dialog") ?? document.body).append(b); // dans la fenêtre ouverte, sinon le message serait inerte
+    b.classList.add("ve--ouvert"); try { b.showPopover?.(); } catch {}
+    b.textContent = message(c); placer();
+  }, true);
+  const corrige = (e: Event) => { const c = e.target as Champ; if (champ && (c === champ || (c.name && c.name === champ.name))) fermer(); };
+  document.addEventListener("input", corrige, true); document.addEventListener("change", corrige, true);
+  document.addEventListener("pointerdown", (e) => { if (champ && e.target !== champ) fermer(); }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermer(); });
+  addEventListener("scroll", placer, { capture: true, passive: true }); addEventListener("resize", placer);
+</script>
+<style is:global>
+  .ve { display: none; position: fixed !important; inset: auto; margin: 0; z-index: 10000; max-width: min(20rem, calc(100vw - 20px)); padding: .7rem .95rem; overflow: visible; border: 0; border-left: 4px solid var(--corail, #ff2a3d); border-radius: .4rem; background: #0b1426; color: #fff; font: 600 .92rem/1.4 var(--corps, inherit); text-align: left; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 18px 45px -12px #000; pointer-events: none; }
+  .ve--ouvert { display: block; }
+  .ve::before { content: ""; position: absolute; left: var(--fleche, 14px); top: -6px; width: 12px; height: 12px; background: #0b1426; transform: rotate(45deg); box-shadow: -1px -1px 0 rgba(255, 255, 255, .16); }
+  .ve--haut::before { top: auto; bottom: -6px; box-shadow: 1px 1px 0 rgba(255, 255, 255, .16); }
+  .ve-champ { outline: 2px solid var(--corail, #ff2a3d) !important; outline-offset: 2px; }
+</style>

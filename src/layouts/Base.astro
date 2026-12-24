@@ -4,6 +4,7 @@ import Infobulle from "../components/Infobulle.astro";
 import AppliMobile from "../components/AppliMobile.astro";
 import Bienvenue from "../components/Bienvenue.astro";
 import Confirmation from "../components/Confirmation.astro";
+import Validation from "../components/Validation.astro";
 import "../styles/global.css";
 import { CLUB } from "../data/club";
 import { langueDe, traducteur } from "../lib/i18n";
@@ -426,6 +427,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       </script>
     ) : null}
   <Confirmation />
+  <Validation />
   {nu ? null : <Bienvenue />}
 </body>
 </html>

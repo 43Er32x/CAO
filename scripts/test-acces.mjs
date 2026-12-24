@@ -7,7 +7,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -407,6 +407,11 @@ try {
   const vis = async (q) => (await (await appel(q, "/console")).text()); const vN = await vis("nova"), vA = await vis("admin");
   t("visite guidée : étapes selon le rôle", vN.includes("cao-guide-console-v1-" + id.nova) && !vN.includes("Donner un accès") && vA.includes("Donner un accès"));
   }
+
+  // ——— Aucune fenêtre du navigateur : confirmations et messages de formulaire passent par le site ———
+  { const natives = /(^|[^\w.$-])(?:(?:window|globalThis|self)\.)?(?:alert|confirm|prompt)\s*\(|reportValidity\s*\(|["']beforeunload["']/m;
+    const fautifs = ["src", "public"].flatMap((d) => readdirSync(join(racine, d), { recursive: true }).map((f) => join(d, String(f)))).filter((f) => /\.(astro|m?[jt]s|html)$/.test(f) && natives.test(readFileSync(join(racine, f), "utf8")));
+    t("aucune fenêtre du navigateur (alert, confirm, prompt)" + (fautifs.length ? " : " + fautifs.join(", ") : ""), !fautifs.length); }
 
   // ——— Visuels à partager : dimensions Instagram exactes ———
   { process.env.CAO_DB = base; const v = await import("../src/lib/visuel.mjs"), faux = { titre: "2 podiums à Massy", competition: "Meeting", date: "2026-12-20", medailles: { o: 1, a: 1, b: 0 }, records: [], podiums: [], nageurs: [1], courses: [1], court: (x) => x };

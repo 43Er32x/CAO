@@ -234,7 +234,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   // Photos trop lourdes ou trop nombreuses : prévenir avant l'envoi
   document.querySelectorAll<HTMLInputElement>("[data-photo]").forEach((i) => i.addEventListener("change", () => {
     const max = Number(i.dataset.photo), reste = Number(i.dataset.reste), fs = [...(i.files ?? [])], gros = fs.filter((x) => x.size > max * 1048576);
-    i.setCustomValidity(gros.length ? `Trop lourd (${max} Mo maximum) : ${gros.map((x) => x.name).join(", ")}` : fs.length > reste ? `${reste} photo(s) au plus peuvent encore être ajoutées.` : ""); if (!i.checkValidity()) i.reportValidity();
+    i.setCustomValidity(gros.length ? `Trop lourd (${max} Mo maximum) : ${gros.map((x) => x.name).join(", ")}` : fs.length > reste ? `${reste} photo(s) au plus peuvent encore être ajoutées.` : ""); i.checkValidity(); // affiche le message du site (Validation.astro)
   }));
   // Couleur d'une photo : enregistrée dès le choix
   document.querySelectorAll<HTMLSelectElement>("[data-couleur-photo]").forEach((s) => s.addEventListener("change", () => s.form?.requestSubmit()));
