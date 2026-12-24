@@ -46,7 +46,7 @@ try {
     d.prepare("INSERT INTO sessions (jeton, compte_id, expire_le) VALUES (?, ?, datetime('now', '+1 day'))").run(h("s-" + q), id[q]);
   }
   for (const q of ["admin", "adminSans"]) ins("acces_console", { compte_id: id[q], role: "admin" });
-  const ent = {}; for (const q of ["coachA", "coachB", "coachSans"]) ent[q] = ins("entraineurs", { nom: q, email: q.toLowerCase() + "@example.com" });
+  const ent = {}; for (const q of ["coachA", "coachB", "coachSans"]) { ins("acces_console", { compte_id: id[q], role: "entraineur" }); ent[q] = ins("entraineurs", { nom: q, compte_id: id[q] }); }
   const n = new Date(), saison = n.getMonth() >= 8 ? n.getFullYear() + 1 : n.getFullYear();
   const gr = ins("groupes", { activite: "natation-course", nom: "Groupe test", creneau: "Lundi", places: 10, tarif: 30000, test_requis: 1 });
   ins("creneaux", { groupe_id: gr, jour: 1, debut: "18:00", fin: "19:00", entraineur_id: ent.coachA });
@@ -119,7 +119,7 @@ try {
   for (const p of CONSOLE_ADMIN) for (const [q, bon] of [["famA", [403]], ["coachA", [403]], ["admin", [200]], ["adminSans", [302]], ["coachSans", [302]]]) { const s = await code(q, "/console/" + p); t(q + " /console/" + p, bon.includes(s), s); }
   for (const p of CONSOLE_COACH) for (const [q, bon] of [["famA", [403]], ["coachA", [200]], ["admin", [200]], ["adminSans", [302]], ["coachSans", [302]]]) { const s = await code(q, "/console/" + p); t(q + " /console/" + p, bon.includes(s), s); }
   { const s = await code("adminSans", "/en/console/acces"); t("second facteur exigé aussi sous /en", s === 302, s); }
-  for (const q of ["famA", "coachA"]) { await code(q, "/console/acces", { corps: { action: "ajouter", email: q.toLowerCase() + "@example.com", role: "admin" } }); t(q + " ne se donne pas le rôle responsable", val("SELECT COUNT(*) FROM acces_console WHERE compte_id=?", id[q]) === 0); }
+  for (const q of ["famA", "coachA"]) { await code(q, "/console/acces", { corps: { action: "ajouter", email: q.toLowerCase() + "@example.com", role: "admin" } }); t(q + " ne se donne pas le rôle responsable", val("SELECT COUNT(*) FROM acces_console WHERE role = 'admin' AND compte_id=?", id[q]) === 0); }
   await code("coachA", "/console/inscriptions", { corps: { action: "statut", id: iPay, statut: "payee" } }); t("entraîneur ne valide pas un paiement", val("SELECT statut FROM inscriptions WHERE id=?", iPay) === "a_payer");
   await code("coachA", "/console/liaisons", { corps: { action: "revoquer", id: lia } }); t("entraîneur ne révoque pas une liaison", val("SELECT COUNT(*) FROM liaisons WHERE id=?", lia) === 1);
 
@@ -231,7 +231,7 @@ try {
   t("MCP lot de 20 accepté", (await mcp(K.admin, lot(20))).json?.length === 20); t("MCP lot de 21 refusé", (await mcp(K.admin, lot(21))).statut === 400);
   t("MCP clé absente de la table des essais", !d.prepare("SELECT cle FROM essais").all().some((r) => r.cle.includes("cao_")));
   let bloque = false; for (let k = 0; k < 20 && !bloque; k++) bloque = (await mcp(K.coachB, lot(20))).statut === 429; t("MCP les lots comptent dans la limite", bloque);
-  d.prepare("DELETE FROM entraineurs WHERE id=?").run(ent.coachA); t("MCP rôle retiré : effet immédiat", !(await outils(K.coachA)).includes("mes_groupes"));
+  d.prepare("DELETE FROM acces_console WHERE compte_id=?").run(id.coachA); t("MCP rôle retiré : effet immédiat", !(await outils(K.coachA)).includes("mes_groupes"));
   t("journal MCP rempli", val("SELECT COUNT(*) FROM mcp_journal") > 5);
   // ——— Boutique : article décliné en couleurs ———
   const bon = ins("produits", { nom: "Bonnet couleurs", categorie: "equipement", prix: 1200, tailles: '["Noir","Rose"]', suivi_stock: 1 });
@@ -380,6 +380,30 @@ try {
   const pm = (await page("/console/messagerie?fil=" + filH)) + (await page("/console/messagerie?fil=" + filP)), apres = (x) => pm.slice(pm.lastIndexOf("REP-" + x)).slice(0, 400);
   t("messagerie : auteur de chaque réponse", apres("hector").includes("Compte du nageur") && apres("luc2").includes("Compte qui gère l'inscription"));
   t("console inscriptions : compte du nageur indiqué", (await page("/console/inscriptions", "admin")).includes("Compte du nageur : hector@example.com"));
+  }
+
+  // ——— Première visite d'un entraîneur : nom et prénom, fiche créée ou reprise ———
+  {
+  const coach = (q) => { id[q] = ins("comptes", { email: q + "@example.com", prenom: "", hash: "x", email_verifie: 1, totp: "factice" }); d.prepare("INSERT INTO sessions (jeton, compte_id, expire_le) VALUES (?, ?, datetime('now', '+1 day'))").run(h("s-" + q), id[q]); return code("admin", "/console/acces", { corps: { action: "ajouter", email: q + "@example.com", role: "entraineur" } }); };
+  const loc = async (q, u, corps) => (await appel(q, u, { corps })).headers.get("location"), fichE = (q) => val("SELECT nom FROM entraineurs WHERE compte_id = ?", id[q]);
+  const dire = (q, prenom, nom, visible = "oui", u = "/console/bienvenue") => loc(q, u, { prenom, nom, visible });
+  const robin = ins("entraineurs", { nom: "Robin LÉTOURNEUR", visible: 1 }); ins("groupes_saison", { saison, nom: "Groupe de Robin", entraineur_id: robin });
+  await coach("nova"); await coach("robin"); await coach("double");
+  t("première visite : nom demandé", (await loc("nova", "/console/messagerie?fil=1")) === "/console/bienvenue?retour=%2Fconsole%2Fmessagerie%3Ffil%3D1", await loc("nova", "/console/messagerie?fil=1"));
+  t("première visite : rien ne s'exécute avant", (await loc("nova", "/console/competitions", { action: "creer", titre: "X" }))?.startsWith("/console/bienvenue"));
+  t("première visite : page affichée", (await code("nova", "/console/bienvenue")) === 200); t("console : en attente de son nom", (await (await appel("admin", "/console/entraineurs")).text()).includes("nova@example.com"));
+  await dire("nova", "", "Martin"); await dire("nova", "Zoé", "<b>x</b>"); await dire("nova", "Zoé", "Martin", ""); t("nom vide, invalide ou sans choix : refusé", fichE("nova") === undefined);
+  t("nom donné : retour à la page demandée", (await dire("nova", "zoé", "martin", "non", "/console/bienvenue?retour=" + encodeURIComponent("/console/messagerie?fil=1"))) === "/console/messagerie?fil=1"); t("fiche créée, non visible", fichE("nova") === "Zoé Martin" && val("SELECT visible FROM entraineurs WHERE compte_id = ?", id.nova) === 0, fichE("nova"));
+  t("nom donné : console ouverte, plus redemandé", (await code("nova", "/console")) === 200 && (await loc("nova", "/console/bienvenue")) === "/console");
+  t("retour vers un autre site ignoré", (await dire("robin", "robin", "Letourneur", "oui", "/console/bienvenue?retour=" + encodeURIComponent("//evil.example"))) === "/console"); t("fiche existante reprise avec ses groupes", val("SELECT compte_id FROM entraineurs WHERE id = ?", robin) === id.robin && fichE("robin") === "Robin LÉTOURNEUR" && (await (await appel("robin", "/console/messagerie")).text()).includes("Groupe de Robin"));
+  await dire("double", "Robin", "Letourneur"); t("nom déjà pris par un compte actif : refusé", fichE("double") === undefined && val("SELECT compte_id FROM entraineurs WHERE id = ?", robin) === id.robin);
+  t("responsables prévenus", val("SELECT COUNT(*) FROM notifications WHERE compte_id = ? AND titre LIKE '%a rejoint la console'", id.admin) === 2);
+  await code("admin", "/console/entraineurs", { corps: { action: "supprimer-entraineur", id: robin } }); t("fiche d'un entraîneur actif : pas supprimable", fichE("robin") === "Robin LÉTOURNEUR");
+  await code("admin", "/console/acces", { corps: { action: "retirer", compte_id: id.robin } }); t("accès retiré : console fermée, fiche gardée", (await code("robin", "/console")) === 403 && fichE("robin") === "Robin LÉTOURNEUR");
+  await code("admin", "/console/entraineurs", { corps: { action: "relier-entraineur", id: robin, compte: id.double } }); t("fiche libérée : reliée par un responsable", fichE("double") === "Robin LÉTOURNEUR" && fichE("robin") === undefined);
+  await code("admin", "/console/entraineurs", { corps: { action: "relier-entraineur", id: robin, compte: id.famB } }); t("jamais reliée à un compte sans accès", fichE("famB") === undefined);
+  const vis = async (q) => (await (await appel(q, "/console")).text()); const vN = await vis("nova"), vA = await vis("admin");
+  t("visite guidée : étapes selon le rôle", vN.includes("cao-guide-console-v1-" + id.nova) && !vN.includes("Donner un accès") && vA.includes("Donner un accès"));
   }
 
   t("aucune erreur 500 dans le journal du serveur", !/\[ERROR\]/.test(journal), journal.split("\n").filter((l) => /ERROR/.test(l))[0]);

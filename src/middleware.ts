@@ -2,6 +2,7 @@ import { defineMiddleware } from "astro:middleware";
 import type { APIContext, MiddlewareNext } from "astro";
 import { compteCourant, facteurs, ipDe, suivreSession } from "./lib/auth.mjs";
 import { roleConsole } from "./lib/console.mjs";
+import { doitSePresenter } from "./lib/entraineurs.mjs";
 import { reseau, estBloquee } from "./lib/journal-auth.mjs";
 // Charge dès le démarrage la vérification des échéances de paiement (toutes les 10 min)
 import "./lib/notifs-dossier.mjs";
@@ -120,6 +121,8 @@ async function traiter(ctx: APIContext, next: MiddlewareNext): Promise<Response>
   if (/^\/console(?:\/|$)/i.test(chemin) && !ctx.isPrerendered) {
     const compte = compteCourant(ctx.cookies) as any;
     if (compte && roleConsole(compte) && !facteurs(compte.id).mfa) return ctx.redirect(`/compte/securite?console=1`, 302);
+    // Première visite d'un entraîneur : prénom et nom d'abord
+    if (compte && !/^\/console\/bienvenue\/?$/i.test(chemin) && doitSePresenter(compte)) return ctx.redirect(`/console/bienvenue?retour=${encodeURIComponent(chemin + ctx.url.search)}`, 302);
   }
   if (!enAnglais) {
     (ctx.locals as any).langue = "fr";

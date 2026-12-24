@@ -115,7 +115,7 @@ const couleur: Record<string, string> = { "jardin-aquatique": "#7fdcff", "ecole-
 
   {charge.length ? (
     <ul class="charge">{charge.map((e) => <li><a href={lien({ entraineur: String(e.id) })}><b>{e.nom}</b><span>{e.n} créneau{e.n > 1 ? "x" : ""} · {e.h.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} h / sem.</span></a></li>)}</ul>
-  ) : <p class="aide">Aucun entraîneur pour l'instant : <a href="/console/entraineurs">ajoute-les ici</a>.</p>}
+  ) : <p class="aide">Aucun entraîneur pour l'instant : <a href="/console/acces">donne-leur un accès</a>.</p>}
 
   {vue === "semaine" ? (
     <div class="semaine">

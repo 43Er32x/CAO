@@ -1,0 +1,76 @@
+---
+/** Visite guidée de la console, selon le rôle : proposée à la première visite, relançable depuis le menu (bouton [data-guide-ouvrir]) ou avec ?guide=1. */
+import Guide from "./Guide.astro";
+interface Props { compteId: number; role: "admin" | "entraineur"; prenom?: string }
+const { compteId, role, prenom = "" } = Astro.props;
+const admin = role === "admin";
+/** Étape qui montre une ligne du menu : à gauche sur ordinateur, dans le tiroir sur téléphone */
+const menu = (href: string, nom: string) => { const c = [`#cz-menu nav a[href="${href}"]`]; return { cibles: c, defile: true, m: { feuille: true, chemin: `☰ Menu → ${nom}`, cibles: c } }; };
+const etapes = [
+  { seulMobile: true, cibles: [], m: { cibles: ["#cz-plus"], doigt: true }, emoji: "☰", titre: "Le bouton Menu", texte: "Toutes les rubriques de la console sont derrière ce bouton, en bas à droite. Le chiffre rouge compte ce qui attend une action. On l'ouvre pour toi à l'étape suivante." },
+  { ...menu("/console", "Tableau de bord"), emoji: "◧", titre: "Le tableau de bord", texte: "Ta page d'accueil : ce qui est à traiter en premier, puis les dernières demandes. Les pastilles rouges du menu donnent le détail, rubrique par rubrique." },
+  ...(admin ? [
+    { ...menu("/console/inscriptions", "Inscriptions"), emoji: "📝", titre: "Les inscriptions", texte: "Tous les dossiers de la saison et leur étape : test de niveau, liste d'attente, à payer, payé. Quand tu changes l'étape d'un dossier, la famille est prévenue." },
+    { ...menu("/console/messages", "Messages"), emoji: "✉️", titre: "Les messages au club", texte: "Les questions envoyées depuis la page Contact. Tu réponds ici et tu marques le message comme traité." },
+    { ...menu("/console/boutique", "Boutique"), emoji: "🛍", titre: "La boutique", texte: "Commandes à préparer et à remettre, articles, stock par taille ou couleur, précommandes à exporter." },
+    { ...menu("/console/actus", "Actualités du club"), emoji: "📣", titre: "Informer tout le club", texte: "Publie une actualité avec ses photos. Juste en dessous : « Notifications » pour envoyer une info sur les téléphones, et « Thème du site » pour les fêtes. Les résultats FFN partent tout seuls chaque matin." },
+  ] : []),
+  { ...menu("/console/liaisons", "Fiches liées"), emoji: "✓", titre: "Vérifier les fiches", texte: "Un nageur demande à relier son compte à sa fiche FFN. Au bord du bassin, le plus simple est le QR code :", illu: "qr" },
+  { ...menu("/console/competitions", "Compétitions"), emoji: "🏁", titre: "Convoquer aux compétitions", texte: "De la création aux réponses, tout se fait ici :", illu: "convoquer" },
+  { ...menu("/console/messagerie", "Messagerie"), emoji: "💬", titre: "Écrire aux nageurs", texte: admin ? "Vers n'importe quel nageur ou groupe du club :" : "Vers les nageurs de tes groupes :", illu: "ecrire" },
+  { ...menu("/console/tests", "Tests de niveau"), emoji: "🏅", titre: "Les tests de niveau", texte: admin ? "Les nouveaux inscrits à voir nager. Leur entraîneur valide, réoriente ou refuse ; tu peux le faire à sa place. Une fois validé, la famille peut payer." : "Les nouveaux inscrits de tes groupes à voir nager. Tu valides, tu orientes vers un autre groupe ou tu refuses avec un mot. Une fois validé, la famille peut payer." },
+  ...(admin ? [
+    { ...menu("/console/creneaux", "Groupes & créneaux"), emoji: "🗓", titre: "Groupes et créneaux", texte: "Les groupes ouverts à l'inscription, leurs horaires de la semaine et l'entraîneur de chaque créneau. C'est ce créneau qui relie un nouvel inscrit à son entraîneur." },
+    { ...menu("/console/entraineurs", "Entraîneurs & effectifs"), emoji: "🏊", titre: "Entraîneurs et effectifs", texte: "Qui nage dans quel groupe cette saison, et avec quel entraîneur. Les inscrits arrivent tout seuls dans leur groupe ; tu peux en ajouter ou les déplacer." },
+    { ...menu("/console/acces", "Accès à la console"), emoji: "🔑", titre: "Donner un accès", texte: "Ajoute un entraîneur ou un responsable avec l'e-mail de son compte. Un entraîneur donne son prénom et son nom à sa première connexion, puis suit sa propre visite." },
+    { ...menu("/console/securite", "Journal de sécurité"), emoji: "🛡", titre: "Le journal de sécurité", texte: "Connexions, échecs et adresses bloquées, regroupés par adresse IP." },
+  ] : []),
+  { ...menu("/console/assistant", "Assistant IA"), emoji: "🤖", titre: "Ton assistant IA", texte: "Relie Claude ou ChatGPT à la console et pose tes questions : « Qui n'a pas répondu à la convocation ? ». Il lit, mais ne peut rien modifier ni envoyer." },
+  { fin: true, emoji: "🌊", titre: "À toi de jouer !", texte: "Tu peux revoir cette visite à tout moment avec « Visite guidée », en bas du menu de la console." },
+];
+const libelles = { suivant: "Suivant", precedent: "Précédent", passer: "Passer la visite", terminer: "Terminer", nouveau: "Nouveau", sur: "sur" };
+---
+<dialog class="guide-accueil" data-guide-accueil aria-labelledby="guide-titre">
+  <div class="guide-accueil__boite">
+    <img src="/logo-cao.png" alt="" width="64" height="64" class="guide-accueil__logo" />
+    <p class="guide-accueil__sur">{prenom ? `Bienvenue ${prenom}` : "Bienvenue"}</p>
+    <h2 id="guide-titre">La <em>console</em></h2>
+    <p class="guide-accueil__intro">{admin ? "C'est ici que se gère le club : inscriptions, boutique, entraîneurs, compétitions. On te fait faire le tour en deux minutes ?" : "C'est ici que tu suis tes groupes : compétitions, messages, tests de niveau. On te fait faire le tour en une minute ?"}</p>
+    <ul class="guide-accueil__points">
+      {admin ? <li><span aria-hidden="true">📝</span>Les inscriptions et la boutique</li> : <li><span aria-hidden="true">🏅</span>Voir nager et valider les nouveaux inscrits</li>}
+      <li><span aria-hidden="true">🏁</span>Convoquer et suivre les réponses</li>
+      <li><span aria-hidden="true">💬</span>Écrire à un nageur ou à tout un groupe</li>
+    </ul>
+    <div class="guide-accueil__act">
+      <button type="button" class="bouton bouton--soleil" data-guide-go>Faire la visite <span class="fleche">→</span></button>
+      <button type="button" class="guide-lien" data-guide-passer>Non merci, je découvre seul</button>
+    </div>
+  </div>
+</dialog>
+<template data-illu="qr">
+  <ol class="gi gi-etapes">
+    <li><b>Le nageur ouvre Mon espace</b><span>Son QR code s'affiche sur son téléphone.</span></li>
+    <li><b>Tu le scannes</b><span>Avec l'appareil photo de ton téléphone, sans appli.</span></li>
+    <li><b>Tu valides</b><span>Sa fiche est liée. Sans QR code, la demande t'attend dans cette rubrique.</span></li>
+  </ol>
+</template>
+<template data-illu="convoquer">
+  <ol class="gi gi-etapes">
+    <li><b>Crée la compétition</b><span>Date, piscine, heure et lieu de rendez-vous.</span></li>
+    <li><b>Choisis les nageurs et leurs épreuves</b><span>Puis envoie : le nageur et le compte qui gère son inscription sont prévenus.</span></li>
+    <li><b>Suis les réponses</b><span>Présent, absent, et qui a répondu. Un rappel part la veille à partir de 17 h.</span></li>
+  </ol>
+  <div class="gi gi-convoc gi-exemple"><b>Léa M.</b><small>50 NL, 100 Dos</small><span class="gi-oui">Présente</span></div>
+</template>
+<template data-illu="ecrire">
+  <dl class="gi gi-liste">
+    <dt>👤 Un nageur</dt><dd>Une conversation à deux. Le parent qui a payé ne la lit pas.</dd>
+    <dt>👥 Un groupe</dt><dd>Chacun reçoit le message, le nageur et le compte qui gère son inscription. Les réponses restent privées.</dd>
+    <dt>✍️ Un parent</dt><dd>Il peut t'écrire en premier : c'est une conversation à part.</dd>
+  </dl>
+</template>
+<Guide etapes={etapes} libelles={libelles} reglages={{ cle: `cao-guide-console-v1-${compteId}`, barre: ".cz-bas", menu: "#cz-menu", bouton: "#cz-plus", ouvert: "#cz.cz--ouvert" }} />
+<style is:global>
+  .gi-exemple { margin-top: .6rem; }
+  @media (max-width: 900px) { .gi-exemple { display: none; } .guide__illu .gi { font-size: .8rem; gap: .35rem; } .guide__illu .gi-liste dd { margin-bottom: .2rem; } }
+</style>

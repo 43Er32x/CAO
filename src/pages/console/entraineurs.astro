@@ -8,6 +8,8 @@ import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import "../../lib/liaisons.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
+import { listeAcces } from "../../lib/console.mjs";
+import { ficheActive, presenter, relierEntraineur } from "../../lib/entraineurs.mjs";
 import { prenomDe, nomDeFamille, saisonCourante } from "../../lib/nageur";
 import { synchroniserInscriptions, groupesDeLaSaison, creerGroupe, modifierGroupe, supprimerGroupe, placerNageurs, retirerNageur, reprendreSaison, libelleSaison, bornesSaison } from "../../lib/groupes-saison.mjs";
 
@@ -24,15 +26,21 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const id = Number(f.get("id"));
   const texte = (k: string) => String(f.get(k) ?? "").trim().replace(/\s+/g, " ");
   try {
-    if (a === "entraineur" && texte("nom")) {
-      db.prepare("INSERT INTO entraineurs (nom, visible, email) VALUES (?, ?, ?)").run(texte("nom"), f.get("visible") ? 1 : 0, texte("email").toLowerCase() || null);
-      message = `Entraîneur « ${texte("nom")} » ajouté.`;
-    }
     if (a === "modifier-entraineur" && id && texte("nom")) {
-      db.prepare("UPDATE entraineurs SET nom = ?, visible = ?, email = ? WHERE id = ?").run(texte("nom"), f.get("visible") ? 1 : 0, texte("email").toLowerCase() || null, id);
+      db.prepare("UPDATE entraineurs SET nom = ?, visible = ? WHERE id = ?").run(texte("nom"), f.get("visible") ? 1 : 0, id);
       message = "Entraîneur mis à jour.";
     }
-    if (a === "supprimer-entraineur" && id) { db.prepare("DELETE FROM entraineurs WHERE id = ?").run(id); message = "Entraîneur supprimé (ses groupes restent, sans entraîneur)."; }
+    if (a === "relier-entraineur" && id) { relierEntraineur(id, f.get("compte")); message = "Fiche reliée au compte : ses groupes et ses créneaux sont à lui."; }
+    if (a === "delier-entraineur" && id) { db.prepare("UPDATE entraineurs SET compte_id = NULL WHERE id = ?").run(id); message = "Compte délié : s'il a l'accès entraîneur, la console lui redemandera son nom."; }
+    if (a === "presenter-entraineur") {
+      const c = listeAcces().find((x: any) => x.compte_id === Number(f.get("compte")) && !x.nom) as any;
+      if (!c) erreur = "Choisis un compte qui a accès à la console.";
+      else { const r = presenter({ id: c.compte_id }, { prenom: texte("prenom"), nom: texte("nom"), visible: false }); message = r.reprise ? `Fiche « ${r.fiche.nom} » reliée à ${c.email}.` : `« ${r.fiche.nom} » ajouté.`; }
+    }
+    if (a === "supprimer-entraineur" && id) {
+      if (ficheActive(db.prepare("SELECT * FROM entraineurs WHERE id = ?").get(id))) erreur = "Retire d'abord son accès à la console.";
+      else { db.prepare("DELETE FROM entraineurs WHERE id = ?").run(id); message = "Entraîneur supprimé (ses groupes restent, sans entraîneur)."; }
+    }
     if (a === "groupe" && texte("nom")) {
       creerGroupe(saison, texte("nom"), Number(f.get("entraineur")) || null, texte("creneau"));
       message = `Groupe « ${texte("nom")} » créé pour ${libelleSaison(saison)}.`;
@@ -56,6 +64,10 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
 const synchro = synchroniserInscriptions(saison);
 if (!message && (synchro.crees || synchro.places || synchro.retires)) message = [synchro.crees ? `${synchro.crees} groupe${synchro.crees > 1 ? "s" : ""} créé${synchro.crees > 1 ? "s" : ""}` : "", synchro.places ? `${synchro.places} inscrit${synchro.places > 1 ? "s" : ""} placé${synchro.places > 1 ? "s" : ""}` : "", synchro.retires ? `${synchro.retires} retiré${synchro.retires > 1 ? "s" : ""} (inscription annulée)` : ""].filter(Boolean).join(", ") + " depuis les inscriptions.";
 const entraineurs = db.prepare("SELECT * FROM entraineurs ORDER BY nom").all() as any[];
+// Entraîneurs : ceux dont le compte a accès à la console, puis les fiches sans accès ; et les accès encore sans nom
+const acces = listeAcces().filter((a: any) => a.compte_id) as any[];
+const avecAcces = entraineurs.filter((e) => ficheActive(e)), sansAcces = entraineurs.filter((e) => !ficheActive(e));
+const sansFiche = acces.filter((a) => !a.nom), enAttente = sansFiche.filter((a) => a.role === "entraineur");
 const groupes = groupesDeLaSaison(saison) as any[];
 const groupeDe = new Map<string, any>(); for (const g of groupes) for (const m of g.membres) groupeDe.set(m.iuf, g);
 const [debut, fin] = bornesSaison(saison);
@@ -157,31 +169,60 @@ const groupesEnt = (id: number) => groupes.filter((g) => g.entraineur_id === id)
     </section>
   ) : null}
 
-  <section class="bloc">
+  <section class="bloc" id="entraineurs">
     <h2>Entraîneurs du club</h2>
-    <p class="aide">Un entraîneur peut avoir plusieurs groupes ; un groupe n'a qu'un entraîneur. Son nom n'apparaît sur les fiches publiques que s'il est « visible » (avec son accord). L'e-mail de son compte lui donne l'accès entraîneur à la console (vérifier les fiches).</p>
+    <p class="aide">Cette liste suit les <a class="lien" href="/console/acces">accès à la console</a> : donne l'accès « Entraîneur » à un compte, et il indiquera lui-même son prénom et son nom à sa première connexion. Il devient alors disponible pour les groupes et les créneaux. « Visible » : son nom apparaît sur le site public (il donne son accord à la première connexion).</p>
     <ul class="ents">
-      {entraineurs.map((e) => (
+      {avecAcces.map((e) => (
         <li>
           <form method="post" class="ligne-form">
             <input type="hidden" name="action" value="modifier-entraineur" /><input type="hidden" name="id" value={e.id} />
             <input name="nom" value={e.nom} required maxlength="80" aria-label="Nom" />
-            <input name="email" type="email" value={e.email ?? ""} placeholder="e-mail de son compte" maxlength="120" aria-label="E-mail" />
+            <span class="ent-mail">{acces.find((a) => a.compte_id === e.compte_id)?.email}{acces.find((a) => a.compte_id === e.compte_id)?.role === "admin" ? <small>responsable</small> : null}</span>
             <label class="case"><input type="checkbox" name="visible" checked={!!e.visible} /> visible</label>
             <span class="nb">{groupesEnt(e.id).join(", ") || "aucun groupe cette saison"}</span>
             <button class="bouton bouton--contour" type="submit">Enregistrer</button>
           </form>
-          <form method="post" data-confirmer="Supprimer cet entraîneur ? Ses groupes restent, sans entraîneur."><input type="hidden" name="action" value="supprimer-entraineur" /><input type="hidden" name="id" value={e.id} /><button class="suppr" type="submit" title="Supprimer">✕</button></form>
+          <form method="post" data-confirmer="Délier ce compte de cette fiche ? Il n'aura plus les groupes de cet entraîneur, et la console lui redemandera son nom."><input type="hidden" name="action" value="delier-entraineur" /><input type="hidden" name="id" value={e.id} /><button class="suppr-texte" type="submit">Délier</button></form>
         </li>
       ))}
+      {enAttente.map((a) => <li class="ent-attente"><span class="ent-mail">{a.email}</span><span class="nb">⏳ Accès donné. Son nom lui sera demandé à sa première connexion.</span></li>)}
+      {!avecAcces.length && !enAttente.length ? <li class="nb">Aucun compte n'a encore l'accès entraîneur.</li> : null}
     </ul>
-    <form method="post" class="ligne-form nouveau-ent">
-      <input type="hidden" name="action" value="entraineur" />
-      <input name="nom" placeholder="Prénom Nom" required maxlength="80" />
-      <input name="email" type="email" placeholder="e-mail (facultatif)" maxlength="120" />
-      <label class="case"><input type="checkbox" name="visible" /> visible sur le site</label>
-      <button class="bouton bouton--soleil" type="submit">Ajouter un entraîneur</button>
-    </form>
+    <p><a class="bouton bouton--soleil petit" href="/console/acces">＋ Donner un accès entraîneur</a></p>
+
+    {sansAcces.length ? <>
+      <h3>Sans accès à la console</h3>
+      <p class="aide">Leurs groupes et leurs créneaux sont conservés, mais ils ne reçoivent pas les messages des nageurs. Quand l'un d'eux aura son accès et se présentera sous ce nom, sa fiche sera reprise automatiquement. Tu peux aussi la relier ici à un compte.</p>
+      <ul class="ents">
+        {sansAcces.map((e) => (
+          <li>
+            <form method="post" class="ligne-form">
+              <input type="hidden" name="action" value="modifier-entraineur" /><input type="hidden" name="id" value={e.id} />
+              <input name="nom" value={e.nom} required maxlength="80" aria-label="Nom" />
+              <label class="case"><input type="checkbox" name="visible" checked={!!e.visible} /> visible</label>
+              <span class="nb">{groupesEnt(e.id).join(", ") || "aucun groupe cette saison"}</span>
+              <button class="bouton bouton--contour" type="submit">Enregistrer</button>
+            </form>
+            {sansFiche.length ? <form method="post" class="ent-relier"><input type="hidden" name="action" value="relier-entraineur" /><input type="hidden" name="id" value={e.id} /><select name="compte" required aria-label={`Compte de ${e.nom}`}><option value="">Relier à un compte…</option>{sansFiche.map((a) => <option value={a.compte_id}>{a.email}</option>)}</select><button class="bouton bouton--contour" type="submit">Relier</button></form> : null}
+            <form method="post" data-confirmer="Supprimer cet entraîneur ? Ses groupes et ses créneaux restent, sans entraîneur."><input type="hidden" name="action" value="supprimer-entraineur" /><input type="hidden" name="id" value={e.id} /><button class="suppr" type="submit" title="Supprimer" aria-label={`Supprimer ${e.nom}`}>✕</button></form>
+          </li>
+        ))}
+      </ul>
+    </> : null}
+
+    {sansFiche.some((a) => a.role === "admin") ? (
+      <details class="ent-resp">
+        <summary>Un responsable entraîne aussi ?</summary>
+        <form method="post" class="ligne-form nouveau-ent">
+          <input type="hidden" name="action" value="presenter-entraineur" />
+          <select name="compte" required aria-label="Compte du responsable">{sansFiche.filter((a) => a.role === "admin").map((a) => <option value={a.compte_id}>{a.email}</option>)}</select>
+          <input name="prenom" placeholder="Prénom" required maxlength="40" aria-label="Prénom" />
+          <input name="nom" placeholder="Nom" required maxlength="40" aria-label="Nom" />
+          <button class="bouton bouton--contour" type="submit">Ajouter comme entraîneur</button>
+        </form>
+      </details>
+    ) : null}
   </section>
 </Console>
 <script>
@@ -258,6 +299,12 @@ const groupesEnt = (id: number) => groupes.filter((g) => g.entraineur_id === id)
   #nb-coches { font: 700 .8rem var(--chrono); color: var(--soleil); }
   .ents { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .5rem; }
   .ents li { display: flex; gap: .5rem; align-items: center; padding-top: .5rem; border-top: 1px solid var(--trait); }
+  .ent-mail { font-size: .85rem; color: var(--texte); word-break: break-all; } .ent-mail small { margin-left: .4rem; color: var(--soleil); }
+  .ent-attente { padding: .6rem 0; flex-wrap: wrap; } .ents .nb { font-size: .8rem; color: var(--doux); }
+  .ent-relier { display: flex; gap: .4rem; } .ent-relier button { padding: .45rem .9rem; font-size: .8rem; }
+  .ent-relier select, .nouveau-ent select { font: 500 .9rem var(--corps, inherit); padding: .5rem .6rem; border: 1px solid var(--trait); background: var(--surface); color: var(--fort); min-width: 0; max-width: 100%; }
+  .bloc h3 { margin: 1.6rem 0 .4rem; } .ent-resp { margin-top: 1.2rem; } .ent-resp summary { cursor: pointer; color: var(--lagon); margin-bottom: .7rem; } .lien { color: var(--lagon); }
+  @media (max-width: 760px) { .ents li { flex-wrap: wrap; } .ents li > .ligne-form { flex-basis: 100%; } }
   .ligne-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; flex: 1; }
   .ligne-form .nb { font-size: .78rem; color: var(--doux); }
   .ligne-form button { padding: .45rem .9rem; font-size: .8rem; }

@@ -1,0 +1,73 @@
+---
+/** Première visite d'un entraîneur dans la console : prénom et nom (crée sa fiche ou reprend celle qui existe à son nom). */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import { compteCourant, origineValide } from "../../lib/auth.mjs";
+import { doitSePresenter, presenter, annoncerEntraineur } from "../../lib/entraineurs.mjs";
+
+const compte = compteCourant(Astro.cookies) as any;
+if (!compte) return Astro.redirect("/compte?retour=/console");
+// Retour vers la page de la console demandée au départ (QR code scanné, lien d'une notification…)
+const demande = Astro.url.searchParams.get("retour") ?? "";
+const retour = /^\/console(?:\/[\w\/-]*)?(?:\?[\w=&%.-]*)?$/.test(demande) && !/bienvenue/.test(demande) ? demande : "/console";
+if (!doitSePresenter(compte)) return Astro.redirect("/console");
+Astro.response.headers.set("Cache-Control", "private, no-store");
+let erreur = "";
+const v = { prenom: String(compte.prenom ?? ""), nom: "", visible: "" };
+if (Astro.request.method === "POST") {
+  const f = await Astro.request.formData();
+  for (const k of ["prenom", "nom", "visible"] as const) v[k] = String(f.get(k) ?? "");
+  if (!origineValide(Astro.request)) erreur = "Requête refusée. Recharge la page et réessaie.";
+  else if (!["oui", "non"].includes(v.visible)) erreur = "Dis-nous si ton nom peut apparaître sur le site.";
+  else {
+    try {
+      const r = presenter(compte, { prenom: v.prenom, nom: v.nom, visible: v.visible === "oui" });
+      await annoncerEntraineur(compte, r);
+      return Astro.redirect(retour, 303);
+    } catch (e) { erreur = (e as Error).message; }
+  }
+}
+---
+<Base titre="Bienvenue dans la console" nu>
+  <main class="bv">
+    <div class="bv__carte">
+      <p class="bv__sur">Console du club · première visite</p>
+      <h1>Bienvenue, coach.</h1>
+      <p>Avant de commencer, dis-nous qui tu es. Ton nom signe tes messages aux nageurs et te relie à tes groupes et à tes créneaux.</p>
+      {erreur ? <p class="bv__ko" role="alert">{erreur}</p> : null}
+      <form method="post">
+        <div class="bv__duo">
+          <label>Prénom<input name="prenom" value={v.prenom} required maxlength="40" autocomplete="given-name" autofocus /></label>
+          <label>Nom<input name="nom" value={v.nom} required maxlength="40" autocomplete="family-name" /></label>
+        </div>
+        <fieldset>
+          <legend>Afficher ton nom sur le site ?</legend>
+          <p>Sur les créneaux d'entraînement et les fiches de tes nageurs. Les nageurs de tes groupes voient ton nom dans tes messages dans tous les cas.</p>
+          <label class="bv__choix"><input type="radio" name="visible" value="oui" required checked={v.visible === "oui"} /> Oui, je suis d'accord</label>
+          <label class="bv__choix"><input type="radio" name="visible" value="non" required checked={v.visible === "non"} /> Non</label>
+        </fieldset>
+        <button class="bouton bouton--soleil" type="submit">Entrer dans la console <span class="fleche">→</span></button>
+      </form>
+      <p class="bv__note">Connecté avec {compte.email}. <a href="/">Retour au site</a></p>
+    </div>
+  </main>
+</Base>
+<style>
+  .bv { min-height: 100vh; display: grid; place-items: center; padding: 2rem 1rem; background: var(--surface); }
+  .bv__carte { width: min(100%, 540px); display: grid; gap: 1.1rem; padding: clamp(1.4rem, 4vw, 2.4rem); background: #06080c; border: 1px solid var(--trait); border-top: 3px solid var(--soleil); border-radius: 6px; }
+  .bv__carte p { margin: 0; }
+  .bv__sur { font: 700 .7rem var(--chrono); letter-spacing: .14em; text-transform: uppercase; color: var(--lagon); }
+  .bv h1 { margin: 0; font-family: var(--titre); font-style: italic; text-transform: uppercase; font-size: clamp(2rem, 6vw, 2.8rem); line-height: 1; color: var(--fort); }
+  .bv form { display: grid; gap: 1.1rem; }
+  .bv__duo { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+  .bv__duo label { display: grid; gap: .35rem; font-weight: 700; color: var(--fort); min-width: 0; }
+  .bv__duo input { font: 500 1rem var(--corps, inherit); padding: .75rem .85rem; border: 1px solid var(--trait); border-radius: 4px; background: var(--surface); color: var(--fort); min-width: 0; }
+  .bv fieldset { border: 1px solid var(--trait); border-radius: 4px; padding: .9rem 1rem; margin: 0; display: grid; gap: .55rem; min-width: 0; }
+  .bv legend { font-weight: 700; color: var(--fort); padding: 0 .4rem; }
+  .bv fieldset p { font-size: .85rem; color: var(--doux); }
+  .bv__choix { display: flex; align-items: center; gap: .55rem; cursor: pointer; }
+  .bv .bouton { justify-content: center; }
+  .bv__ko { background: rgba(255,42,61,.12); color: var(--corail); padding: .7rem .9rem; }
+  .bv__note { font-size: .82rem; color: var(--doux); word-break: break-word; } .bv__note a { color: var(--lagon); }
+  @media (max-width: 460px) { .bv__duo { grid-template-columns: 1fr; } }
+</style>

@@ -4,11 +4,15 @@ import Base from "./Base.astro";
 import { compteCourant } from "../lib/auth.mjs";
 import { roleConsole, compteursConsole } from "../lib/console.mjs";
 import { nonLusCoach } from "../lib/messagerie.mjs";
+import { ficheEntraineur } from "../lib/entraineurs.mjs";
+import VisiteConsole from "../components/VisiteConsole.astro";
 interface Props { titre: string; actif: string }
 const { titre, actif } = Astro.props;
 const compte = compteCourant(Astro.cookies) as any;
 const role = roleConsole(compte);
 const n = compteursConsole();
+const nomFiche = (ficheEntraineur(compte) as any)?.nom as string | undefined;
+const prenom = nomFiche?.split(" ")[0] ?? "";
 type Lien = { id: string; href: string; ico: string; nom: string; badge?: number; tous?: boolean };
 const GROUPES: [string, Lien[]][] = [
   ["", [{ id: "tableau", href: "/console", ico: "◧", nom: "Tableau de bord", tous: true }]],
@@ -61,8 +65,10 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
         ))}
       </nav>
       <div class="cz-moi">
+        {nomFiche ? <strong>{nomFiche}</strong> : null}
         <span>{compte?.email}</span>
         <em>{role === "admin" ? "Responsable" : role === "entraineur" ? "Entraîneur" : ""}</em>
+        <button type="button" class="cz-guide" data-guide-ouvrir>🧭 Visite guidée</button>
         <a href="/compte/securite">Sécurité du compte</a>
         <a href="/">← Retour au site</a>
       </div>
@@ -73,6 +79,7 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
     <a href="/" class="cz-bas__site">↗ Site</a>
     <button type="button" class="cz-burger" id="cz-plus" aria-controls="cz-menu" aria-expanded="false" aria-label="Menu de la console"><i><span></span><span></span><span></span></i><em>Menu</em>{totalBadges ? <b>{totalBadges}</b> : null}</button>
   </nav>
+  {role ? <VisiteConsole compteId={compte.id} role={role as "admin" | "entraineur"} prenom={prenom} /> : null}
   <script>
     // Console sur téléphone : tableaux lisibles en cartes (libellé de colonne devant chaque valeur) et menu complet en tiroir
     document.querySelectorAll<HTMLTableElement>(".cz-main table").forEach((t) => {
@@ -106,6 +113,8 @@ const groupes = GROUPES.map(([g, liens]) => [g, liens.filter((l) => role === "ad
   .cz-moi { margin-top: auto; display: grid; gap: .2rem; padding: .9rem .7rem 0; border-top: 1px solid var(--trait); font-size: .8rem; color: var(--doux); word-break: break-all; }
   .cz-moi em { font-style: normal; font: 700 .66rem var(--chrono); text-transform: uppercase; letter-spacing: .1em; color: var(--soleil); }
   .cz-moi a { color: var(--lagon); }
+  .cz-moi strong { color: var(--fort); font-size: .9rem; }
+  .cz-guide { justify-self: start; font: inherit; color: var(--lagon); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
   .entete[hidden], .pied[hidden] { display: none !important; }
   .cz-main { min-width: 0; padding: 2.2rem clamp(1rem, 3vw, 2.6rem) 4rem; }
   /* Les pages de la console gardent leurs styles, sans leurs marges d'origine (en-tête de page complète) */

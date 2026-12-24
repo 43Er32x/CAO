@@ -5,6 +5,7 @@ import Console from "../../layouts/Console.astro";
 import { db } from "../../lib/db.mjs";
 import { compteCourant, estAdmin, adminServeur, origineValide } from "../../lib/auth.mjs";
 import { listeAcces } from "../../lib/console.mjs";
+import { ficheEntraineur } from "../../lib/entraineurs.mjs";
 import { dateFr } from "../../lib/nageur";
 
 const compte = compteCourant(Astro.cookies) as any;
@@ -25,7 +26,7 @@ if (Astro.request.method === "POST") {
     else if (!(db.prepare("SELECT email_verifie FROM comptes WHERE id = ?").get(cible.id) as any)?.email_verifie) erreur = `L'adresse ${cible.email} n'est pas encore vérifiée : la personne doit relier son compte Google ou Apple, ou vérifier son e-mail depuis Mon espace → Compte, avant de recevoir un accès.`;
     else {
       db.prepare("INSERT INTO acces_console (compte_id, role, ajoute_par) VALUES (?, ?, ?) ON CONFLICT(compte_id) DO UPDATE SET role = excluded.role, ajoute_par = excluded.ajoute_par, cree_le = datetime('now')").run(cible.id, role, compte.email);
-      message = `${cible.email} est maintenant ${role === "admin" ? "responsable" : "entraîneur"} dans la console.`;
+      message = `${cible.email} est maintenant ${role === "admin" ? "responsable" : "entraîneur"} dans la console.${role === "entraineur" && !ficheEntraineur({ id: cible.id }) ? " Son prénom et son nom lui seront demandés à sa première connexion." : ""}`;
     }
   } else if (a === "retirer") {
     const id = Number(f.get("compte_id"));
@@ -35,11 +36,11 @@ if (Astro.request.method === "POST") {
 }
 const acces = listeAcces();
 const ROLES: Record<string, string> = { admin: "Responsable", entraineur: "Entraîneur" };
-const SOURCES: Record<string, string> = { serveur: "Fixé sur le serveur (CAO_ADMINS)", console: "Donné dans la console", fiche: "E-mail renseigné dans Entraîneurs & groupes" };
+const SOURCES: Record<string, string> = { serveur: "Fixé sur le serveur (CAO_ADMINS)", console: "Donné dans la console" };
 ---
 <Console titre="Accès à la console" actif="acces">
   <h1>Accès à la console</h1>
-  <p class="aide">Deux rôles. <b>Responsable</b> : toute la console (inscriptions, messages, boutique, notifications, accès…). <b>Entraîneur</b> : le tableau de bord et la vérification des fiches (valider ou refuser une demande de liaison, scanner le QR code). Tout accès demande une passkey ou une appli d'authentification sur le compte, et personne ne peut valider sa propre demande.</p>
+  <p class="aide">Deux rôles. <b>Responsable</b> : toute la console (inscriptions, messages, boutique, notifications, accès…). <b>Entraîneur</b> : le tableau de bord, les fiches à vérifier, les compétitions et convocations, la messagerie et les tests de niveau de ses groupes. À sa première connexion, la console lui demande son prénom et son nom, puis lui propose une visite guidée. Tout accès demande une passkey ou une appli d'authentification sur le compte, et personne ne peut valider sa propre demande.</p>
   {message ? <p class="msg ok">{message}</p> : null}
   {erreur ? <p class="msg ko">{erreur}</p> : null}
 
@@ -47,11 +48,11 @@ const SOURCES: Record<string, string> = { serveur: "Fixé sur le serveur (CAO_AD
     <thead><tr><th>Compte</th><th>Rôle</th><th>Origine</th><th>Second facteur</th><th></th></tr></thead>
     <tbody>{acces.map((a: any) => (
       <tr>
-        <td><b>{a.email}</b>{a.nom ? <small>{a.nom}</small> : null}{a.compte_id === compte.id ? <small>c'est toi</small> : null}</td>
+        <td><b>{a.email}</b>{a.nom ? <small>{a.nom}</small> : a.role === "entraineur" ? <small>⏳ donnera son nom à sa première connexion</small> : null}{a.compte_id === compte.id ? <small>c'est toi</small> : null}</td>
         <td><span class={`role role--${a.role}`}>{ROLES[a.role]}</span></td>
         <td><small>{SOURCES[a.source]}{a.source === "console" ? ` · par ${a.ajoute_par} le ${dateFr(a.cree_le.slice(0, 10))}` : ""}</small></td>
         <td>{!a.compte_id ? <span class="ko">pas encore de compte</span> : a.mfa ? <span class="ok">🔐 oui</span> : <span class="ko">⚠️ non</span>}</td>
-        <td>{a.source === "console" && a.compte_id !== compte.id ? <form method="post"><input type="hidden" name="action" value="retirer" /><input type="hidden" name="compte_id" value={a.compte_id} /><button class="lien" data-confirmer="Retirer cet accès ?">retirer</button></form> : a.source === "fiche" ? <a class="lien" href="/console/entraineurs">modifier</a> : null}</td>
+        <td>{a.source === "console" && a.compte_id !== compte.id ? <form method="post"><input type="hidden" name="action" value="retirer" /><input type="hidden" name="compte_id" value={a.compte_id} /><button class="lien" data-confirmer="Retirer cet accès ?">retirer</button></form> : null}</td>
       </tr>
     ))}</tbody>
   </table>

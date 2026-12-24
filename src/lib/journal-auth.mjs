@@ -53,7 +53,7 @@ export function noter(evt, { compteId = null, ip = null } = {}) {
 const locale = (r) => !r || r === "?" || /^127\./.test(r) || /^(?:0:0:0:0|::1)$/.test(r) || /^::ffff:127\./i.test(r);
 /** Adresse d'où un responsable ou un entraîneur s'est connecté depuis 30 jours : jamais bloquée automatiquement (réseau du club, domicile) */
 const deLEquipe = (r) => db.prepare("SELECT DISTINCT c.id, c.email FROM journal_auth j JOIN comptes c ON c.id = j.compte_id WHERE j.evt = 'connexion' AND j.reseau = ? AND c.email_verifie = 1 AND j.cree_le > datetime('now', '-30 days')").all(r)
-  .some((c) => adminServeur(c.email) || db.prepare("SELECT 1 FROM acces_console WHERE compte_id = ?").get(c.id) || db.prepare("SELECT 1 FROM entraineurs WHERE lower(email) = ?").get(String(c.email).toLowerCase()));
+  .some((c) => adminServeur(c.email) || db.prepare("SELECT 1 FROM acces_console WHERE compte_id = ?").get(c.id));
 /**
  * Bloque les adresses au-delà du seuil sur une heure. Les clés MCP refusées ne comptent pas : elles arrivent des serveurs
  * partagés des assistants (Claude, ChatGPT), qu'une seule clé expirée ferait bloquer pour tout le monde.

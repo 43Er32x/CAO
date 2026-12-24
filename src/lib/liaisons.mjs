@@ -73,8 +73,8 @@ export function pseudoInstagram(v) {
   if (!m) throw new Error("Compte Instagram invalide : indique ton @pseudo.");
   return m[1];
 }
-/** Qui peut scanner et valider : les responsables (CAO_ADMINS) et les entraîneurs dont l'adresse est renseignée dans la console */
-export const estEntraineur = (compte) => !!compte && emailVerifie(compte) && (!!db.prepare("SELECT 1 FROM entraineurs WHERE email = ? COLLATE NOCASE").get(compte.email) || !!db.prepare("SELECT 1 FROM acces_console WHERE compte_id = ? AND role = 'entraineur'").get(compte.id));
+/** Qui peut scanner et valider : les responsables et les comptes qui ont un accès « entraîneur » (Console → Accès) */
+export { estEntraineur } from "./entraineurs.mjs";
 /** Demande simple depuis « Mon espace » : « c'est ma fiche » ; un compte = une fiche */
 export function demanderMaFiche(compte, nageur) {
   const autre = db.prepare("SELECT 1 FROM liaisons WHERE iuf = ? AND statut = 'valide' AND compte_id <> ?").get(nageur.iuf, compte.id);

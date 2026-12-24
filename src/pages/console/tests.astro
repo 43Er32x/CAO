@@ -34,7 +34,7 @@ const autres = (t: any) => (db.prepare("SELECT id, nom FROM groupes WHERE actif 
 <Console titre="Tests de niveau" actif="tests">
   <h1>Tests <em>de niveau</em></h1>
   <p class="aide">C'est l'entraîneur attitré du groupe qui valide le niveau d'un nouvel inscrit, après l'avoir vu nager sur un de ses créneaux. Une fois validé, la famille peut payer l'inscription depuis son espace. {admin ? "En tant que responsable, tu vois tous les tests et peux valider à la place de l'entraîneur." : moi ? `Tu vois les inscrits des groupes dont tu es l'entraîneur (${moi.nom}).` : null}</p>
-  {!admin && !moi ? <p class="msg ko">Ton compte n'est relié à aucune fiche entraîneur : demande à un responsable d'indiquer ton e-mail ({compte.email}) sur ta fiche dans « Entraîneurs &amp; effectifs ».</p> : null}
+  {!admin && !moi ? <p class="msg ko">Ton compte n'est relié à aucune fiche entraîneur : vois avec un responsable du club.</p> : null}
   {message ? <p class="msg ok">{message}</p> : null}
   {erreur ? <p class="msg ko">{erreur}</p> : null}
   {tests.length ? (

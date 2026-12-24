@@ -5,10 +5,11 @@
 import { db } from "./db.mjs";
 import { estAdmin } from "./auth.mjs";
 import "./creneaux.mjs";
+import { ficheEntraineur } from "./entraineurs.mjs";
 import { notifierDossier } from "./notifs-dossier.mjs";
 
-/** Fiche entraîneur reliée au compte (même e-mail) */
-export const entraineurDuCompte = (compte) => (compte?.email ? db.prepare("SELECT * FROM entraineurs WHERE email = ? COLLATE NOCASE").get(compte.email) : null);
+/** Fiche entraîneur reliée au compte */
+export const entraineurDuCompte = ficheEntraineur;
 
 /** Groupes dont le compte est l'entraîneur attitré d'au moins un créneau */
 export const groupesDuCoach = (entraineurId) => db.prepare("SELECT DISTINCT groupe_id FROM creneaux WHERE entraineur_id = ?").all(entraineurId).map((r) => r.groupe_id);

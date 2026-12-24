@@ -1,0 +1,257 @@
+---
+/**
+ * Moteur de visite guidée pas à pas (site et console) : bulle, projecteur sur l'élément, ouverture du menu sur téléphone.
+ * La page fournit la fenêtre d'accueil (dialog [data-guide-accueil]), les illustrations (template[data-illu]) et les étapes.
+ */
+interface Props { etapes: any[]; libelles: Record<string, string>; reglages: { cle: string; barre: string; menu: string; bouton: string; ouvert: string } }
+const { etapes, libelles, reglages } = Astro.props;
+---
+<div class="guide" data-guide hidden data-etapes={JSON.stringify(etapes)} data-libelles={JSON.stringify(libelles)} data-reglages={JSON.stringify(reglages)}>
+  <div class="guide__voile" data-guide-voile></div>
+  <div class="guide__trou" data-guide-trou aria-hidden="true"></div>
+  <div class="guide__doigt" data-guide-doigt aria-hidden="true" hidden>👇</div>
+  <div class="guide__bulle" data-guide-bulle role="dialog" aria-modal="true" aria-labelledby="guide-b-titre" aria-describedby="guide-b-texte">
+    <div class="guide__haut"><span class="guide__nouveau" data-guide-nouveau hidden></span><span class="guide__compte" data-guide-compte></span><button type="button" class="guide__x" data-guide-fermer aria-label={libelles.passer}>✕</button></div>
+    <p class="guide__chemin" data-guide-chemin hidden></p>
+    <p class="guide__titre" id="guide-b-titre"><span data-guide-emoji aria-hidden="true"></span> <span data-guide-titre></span></p>
+    <p class="guide__texte" id="guide-b-texte" data-guide-texte></p>
+    <div class="guide__illu" data-guide-illu hidden></div>
+    <div class="guide__fin" data-guide-liens hidden><slot name="fin" /></div>
+    <div class="guide__points" data-guide-points aria-hidden="true"></div>
+    <div class="guide__act">
+      <button type="button" class="guide-lien" data-guide-fermer2>{libelles.passer}</button>
+      <span>
+        <button type="button" class="guide__btn guide__btn--sec" data-guide-prec>{libelles.precedent}</button>
+        <button type="button" class="guide__btn" data-guide-suiv>{libelles.suivant}</button>
+      </span>
+    </div>
+  </div>
+</div>
+<script is:inline>
+  (function () {
+    var racine = document.querySelector("[data-guide]"), accueil = document.querySelector("[data-guide-accueil]");
+    if (!racine || !accueil) return;
+    var R = JSON.parse(racine.getAttribute("data-reglages")), CLE = R.cle;
+    var toutes = JSON.parse(racine.getAttribute("data-etapes")), etapes = toutes, L = JSON.parse(racine.getAttribute("data-libelles"));
+    var q = function (s) { return racine.querySelector(s); };
+    var trou = q("[data-guide-trou]"), bulle = q("[data-guide-bulle]"), i = 0, cible = null, retour = null, suivi = 0, taille = "", doigt = false, eCourante = null;
+    var marquer = function () { try { localStorage.setItem(CLE, String(Date.now())); } catch (e) {} };
+    var visible = function (el) { if (!el) return false; var r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return false; var s = getComputedStyle(el); return s.visibility !== "hidden" && s.display !== "none" && r.bottom > 0 && r.top < innerHeight; };
+    var feuille = document.querySelector(R.menu), boutonMenu = document.querySelector(R.bouton), mobile = false;
+    var feuilleOuverte = function () { return !!document.querySelector(R.ouvert); };
+    var jeton = 0;
+    var menu = function (o) {
+      if (!boutonMenu || feuilleOuverte() === o) return;
+      var n = ++jeton;
+      if (!o) { boutonMenu.click(); return; }
+      boutonMenu.classList.add("guide-tape");
+      setTimeout(function () { boutonMenu.classList.remove("guide-tape"); if (n === jeton && !racine.hidden && feuilleOuverte() !== o) { boutonMenu.click(); setTimeout(function () { if (n === jeton) { cible = trouver(eCourante); placer(); } }, 420); setTimeout(placer, 800); } }, 650);
+    };
+    var trouver = function (e) { var l = e.cibles || [];
+      if (mobile && e.feuille && feuille) { for (var a = 0; a < l.length; a++) { var x = feuille.querySelector(l[a]); if (x && x.offsetWidth) { x.scrollIntoView({ block: "nearest" }); return x; } } return null; } for (var k = 0; k < l.length; k++) { var els = document.querySelectorAll(l[k]); for (var j = 0; j < els.length; j++) { if (e.defile && els[j].offsetWidth) els[j].scrollIntoView({ block: "nearest" }); if (visible(els[j])) return els[j]; } } return null; };
+    var placer = function () {
+      var bw = bulle.offsetWidth, bh = bulle.offsetHeight, m = 12;
+      if (!cible || !visible(cible)) {
+        trou.style.opacity = "0"; trou.style.left = (innerWidth / 2) + "px"; trou.style.top = (innerHeight / 2) + "px"; trou.style.width = "0px"; trou.style.height = "0px";
+        racine.classList.add("guide--centre"); q("[data-guide-doigt]").hidden = true;
+        bulle.style.left = Math.max(m, (innerWidth - bw) / 2) + "px"; bulle.style.top = Math.max(m, (innerHeight - bh) / 2) + "px";
+        return;
+      }
+      racine.classList.remove("guide--centre");
+      var r = cible.getBoundingClientRect(), p = 6;
+      trou.style.opacity = "1"; trou.style.left = (r.left - p) + "px"; trou.style.top = (r.top - p) + "px"; trou.style.width = (r.width + 2 * p) + "px"; trou.style.height = (r.height + 2 * p) + "px";
+      var ecart = doigt ? 66 : 14;
+      // Trop haut pour tenir au-dessus ou au-dessous : l'illustration rétrécit (et défile) plutôt que de cacher ce qu'on montre
+      var dessus = r.top - p - ecart - m, dessous = innerHeight - m - r.bottom - p - 14, cleT = [i, Math.round(r.top), innerHeight, innerWidth].join();
+      if (cleT !== taille) { taille = cleT; var ilu = q("[data-guide-illu]"); ilu.style.maxHeight = ""; bh = bulle.offsetHeight; if (!ilu.hidden && bh > Math.max(dessus, dessous)) { ilu.style.maxHeight = Math.max(90, ilu.offsetHeight - (bh - Math.max(dessus, dessous))) + "px"; bh = bulle.offsetHeight; } }
+      var haut = bh > dessous && dessus >= Math.min(bh, dessous + 1);
+      var y = haut ? r.top - p - ecart - bh : Math.min(r.bottom + p + 14, innerHeight - bh - m);
+      var x = Math.min(Math.max(m, r.left + r.width / 2 - bw / 2), innerWidth - bw - m);
+      bulle.style.left = x + "px"; bulle.style.top = Math.max(m, y) + "px";
+      bulle.style.setProperty("--fl", Math.min(Math.max(18, r.left + r.width / 2 - x), bw - 18) + "px");
+      bulle.setAttribute("data-cote", haut ? "haut" : "bas");
+      var dg = q("[data-guide-doigt]"); dg.hidden = !doigt; if (doigt) { dg.style.left = (r.left + r.width / 2 - 22) + "px"; dg.style.top = (r.top - p - 52) + "px"; }
+    };
+    var montrer = function (n) {
+      i = Math.max(0, Math.min(etapes.length - 1, n));
+      var e = etapes[i]; if (mobile && e.m) e = Object.assign({}, e, e.m);
+      jeton++; menu(!!(mobile && e.feuille));
+      var ch = q("[data-guide-chemin]"); ch.hidden = !(mobile && e.chemin); ch.textContent = e.chemin || "";
+      doigt = !!(mobile && e.doigt);
+      setTimeout(placer, 380);
+      var ent = document.querySelector("[data-entete]"); if (ent) ent.classList.remove("entete--cache");
+      eCourante = e;
+      cible = (mobile && e.feuille && !feuilleOuverte() && boutonMenu) ? boutonMenu : trouver(e);
+      q("[data-guide-emoji]").textContent = e.emoji; q("[data-guide-titre]").textContent = e.titre; q("[data-guide-texte]").textContent = e.texte;
+      var nv = q("[data-guide-nouveau]"); nv.hidden = !e.nouveau; nv.textContent = "✨ " + L.nouveau;
+      q("[data-guide-compte]").textContent = (i + 1) + " " + L.sur + " " + etapes.length;
+      q("[data-guide-liens]").hidden = !e.fin;
+      var il = q("[data-guide-illu]"); il.innerHTML = ""; var tp = e.illu && document.querySelector('template[data-illu="' + e.illu + '"]'); if (tp) il.appendChild(tp.content.cloneNode(true)); il.hidden = !tp; il.scrollTop = 0; il.style.maxHeight = ""; taille = "";
+      bulle.classList.toggle("guide__bulle--large", !!tp);
+      q("[data-guide-prec]").hidden = i === 0;
+      q("[data-guide-suiv]").textContent = e.fin ? L.terminer : L.suivant + " →";
+      q("[data-guide-fermer2]").hidden = !!e.fin;
+      var pts = q("[data-guide-points]"); pts.innerHTML = ""; for (var k = 0; k < etapes.length; k++) { var b = document.createElement("i"); if (k === i) b.className = "on"; else if (k < i) b.className = "vu"; pts.appendChild(b); }
+      bulle.classList.remove("guide__bulle--anim"); void bulle.offsetWidth; bulle.classList.add("guide__bulle--anim");
+      placer();
+      q("[data-guide-suiv]").focus({ preventScroll: true });
+    };
+    var clavier = function (ev) {
+      if (racine.hidden) return;
+      if (ev.key === "Escape") { ev.preventDefault(); fermer(); }
+      else if (ev.key === "ArrowRight") { ev.preventDefault(); suivant(); }
+      else if (ev.key === "ArrowLeft") { ev.preventDefault(); montrer(i - 1); }
+      else if (ev.key === "Tab") { var f = [].slice.call(bulle.querySelectorAll("button:not([hidden]), a")).filter(function (x) { return x.offsetParent; }); if (!f.length) return; var a = f[0], z = f[f.length - 1]; if (ev.shiftKey && document.activeElement === a) { ev.preventDefault(); z.focus(); } else if (!ev.shiftKey && document.activeElement === z) { ev.preventDefault(); a.focus(); } }
+    };
+    var demarrer = function () {
+      marquer(); retour = document.activeElement;
+      var barre = document.querySelector(R.barre); mobile = !!barre && barre.offsetWidth > 0 && getComputedStyle(barre).display !== "none";
+      etapes = toutes.filter(function (x) { return mobile || !x.seulMobile; });
+      if (accueil.open) accueil.close();
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document.documentElement.classList.add("guide-actif");
+      racine.hidden = false;
+      clearInterval(suivi); suivi = setInterval(function () { if (!racine.hidden) placer(); }, 300);
+      montrer(0);
+    };
+    var fermer = function () {
+      marquer(); racine.hidden = true; clearInterval(suivi); jeton++; if (mobile) menu(false); document.documentElement.classList.remove("guide-actif");
+      if (retour && retour.focus) try { retour.focus({ preventScroll: true }); } catch (e) {}
+    };
+    var suivant = function () { if (i >= etapes.length - 1) fermer(); else montrer(i + 1); };
+    q("[data-guide-suiv]").addEventListener("click", suivant);
+    q("[data-guide-prec]").addEventListener("click", function () { montrer(i - 1); });
+    q("[data-guide-fermer]").addEventListener("click", fermer);
+    q("[data-guide-fermer2]").addEventListener("click", fermer);
+    q("[data-guide-liens]").addEventListener("click", function () { fermer(); });
+    document.addEventListener("keydown", clavier);
+    addEventListener("resize", function () { if (!racine.hidden) placer(); });
+    addEventListener("scroll", function () { if (!racine.hidden) placer(); }, { passive: true });
+    accueil.querySelector("[data-guide-go]").addEventListener("click", demarrer);
+    accueil.querySelector("[data-guide-passer]").addEventListener("click", function () { marquer(); accueil.close(); });
+    accueil.addEventListener("cancel", marquer);
+    accueil.addEventListener("click", function (e) { if (e.target === accueil) { marquer(); accueil.close(); } });
+    document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("[data-guide-ouvrir]"); if (b) { e.preventDefault(); if (accueil.open) accueil.close(); demarrer(); } });
+    var force = /[?&]guide=1/.test(location.search), vu = false;
+    try { vu = !!localStorage.getItem(CLE); } catch (e) { vu = true; }
+    if (force) setTimeout(demarrer, 300);
+    else if (!vu && !/[?&]fete=/.test(location.search) && !/^\/(en\/)?compte\/sso/.test(location.pathname) && accueil.showModal) setTimeout(function () { if (racine.hidden && !document.querySelector("dialog[open]")) accueil.showModal(); }, 600);
+  })();
+</script>
+<style is:global>
+  .guide-accueil { border: 0; padding: 0; background: transparent; color: var(--texte, #fff); max-width: min(94vw, 30rem); }
+  .guide-accueil::backdrop { background: rgba(2, 10, 28, .7); backdrop-filter: blur(5px); }
+  .guide-accueil[open] { animation: guide-entree .5s cubic-bezier(.2, 1.3, .4, 1); }
+  .guide-accueil__boite { position: relative; overflow: hidden; display: grid; justify-items: center; gap: .7rem; text-align: center; padding: 2rem 1.6rem 1.5rem; background: radial-gradient(120% 70% at 50% 0%, #12305c 0%, #0b1426 60%); border: 1px solid rgba(255, 255, 255, .12); border-top: 5px solid var(--soleil, #d4ff1e); box-shadow: 0 30px 90px -20px rgba(0, 0, 0, .7); }
+  .guide-accueil__boite::after { content: ""; position: absolute; inset: auto -10% -40px; height: 80px; background: repeating-radial-gradient(circle at 50% -20px, transparent 0 18px, rgba(80, 170, 255, .12) 19px 21px); pointer-events: none; }
+  .guide-accueil__logo { width: 64px; height: 64px; animation: guide-flotte 3s ease-in-out infinite; }
+  .guide-accueil__sur { margin: 0; text-transform: uppercase; letter-spacing: .18em; font-size: .75rem; color: var(--doux, #9fb0c8); }
+  .guide-accueil h2 { margin: -.3rem 0 0; font-size: 2.1rem; line-height: 1; }
+  .guide-accueil h2 em { color: var(--soleil, #d4ff1e); }
+  .guide-accueil__intro { margin: .2rem 0 0; line-height: 1.5; color: #dbe5f3; }
+  .guide-accueil__points { list-style: none; margin: .2rem 0 .4rem; padding: 0; display: grid; gap: .45rem; text-align: left; width: 100%; }
+  .guide-accueil__points li { display: flex; gap: .6rem; align-items: center; padding: .55rem .8rem; background: rgba(255, 255, 255, .05); border-radius: .6rem; font-size: .92rem; }
+  .guide-accueil__act { display: grid; gap: .55rem; justify-items: center; position: relative; z-index: 1; }
+  .guide-lien { font: inherit; font-size: .85rem; color: var(--doux, #9fb0c8); background: none; border: 0; text-decoration: underline; cursor: pointer; padding: .3rem; }
+  .guide-lien:hover { color: #fff; }
+  .guide { position: fixed; inset: 0; z-index: 1000; }
+  .guide[hidden] { display: none; }
+  .guide__voile { position: absolute; inset: 0; }
+  .guide--centre .guide__voile { background: rgba(2, 10, 28, .72); backdrop-filter: blur(3px); }
+  .guide__trou { position: fixed; border-radius: .7rem; box-shadow: 0 0 0 200vmax rgba(2, 10, 28, .72); outline: 2px solid var(--soleil, #d4ff1e); outline-offset: 2px; transition: left .35s ease, top .35s ease, width .35s ease, height .35s ease, opacity .2s; pointer-events: none; }
+  .guide__trou::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; animation: guide-pulse 1.8s ease-out infinite; }
+  .guide__bulle { position: fixed; width: min(92vw, 22rem); padding: 1rem 1.1rem .9rem; background: #0b1426; color: #fff; border: 1px solid rgba(255, 255, 255, .14); border-radius: .9rem; box-shadow: 0 24px 70px -18px rgba(0, 0, 0, .8); transition: left .35s ease, top .35s ease; }
+  .guide__bulle--anim { animation: guide-bulle .35s ease; }
+  .guide__bulle::before { content: ""; position: absolute; left: calc(var(--fl, 50%) - 8px); width: 16px; height: 16px; background: inherit; border: inherit; transform: rotate(45deg); }
+  .guide__bulle[data-cote="bas"]::before { top: -9px; border-right: 0; border-bottom: 0; }
+  .guide__bulle[data-cote="haut"]::before { bottom: -9px; border-left: 0; border-top: 0; }
+  .guide--centre .guide__bulle::before { display: none; }
+  .guide--centre .guide__bulle { width: min(92vw, 25rem); }
+  .guide__haut { display: flex; align-items: center; gap: .5rem; font-size: .75rem; color: var(--doux, #9fb0c8); }
+  .guide__nouveau { background: var(--soleil, #d4ff1e); color: #000; font-weight: 800; padding: .15rem .5rem; border-radius: 99px; text-transform: uppercase; letter-spacing: .05em; font-size: .68rem; }
+  .guide__nouveau[hidden] { display: none; }
+  .guide__x { margin-left: auto; background: none; border: 0; color: inherit; font-size: 1rem; cursor: pointer; padding: .2rem .35rem; border-radius: .4rem; }
+  .guide__x:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+  .guide__titre { margin: .45rem 0 .35rem; font-size: 1.15rem; font-weight: 800; line-height: 1.25; }
+  .guide--centre .guide__titre span:first-child { display: block; font-size: 2.6rem; margin-bottom: .3rem; }
+  .guide__texte { margin: 0; line-height: 1.5; color: #dbe5f3; font-size: .95rem; }
+  .guide__fin { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+  .guide__fin[hidden] { display: none; }
+  .guide__points { display: flex; gap: 4px; margin: .9rem 0 .7rem; }
+  .guide__points i { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .15); }
+  .guide__points i.vu { background: rgba(212, 255, 30, .45); }
+  .guide__points i.on { background: var(--soleil, #d4ff1e); }
+  .guide__act { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .guide__act .guide-lien { padding-left: 0; }
+  .guide__act > span { display: flex; gap: .4rem; margin-left: auto; }
+  .guide__btn { font: inherit; font-weight: 800; font-size: .9rem; padding: .5rem .9rem; border-radius: .55rem; border: 0; cursor: pointer; background: var(--soleil, #d4ff1e); color: #000; }
+  .guide__btn--sec { background: rgba(255, 255, 255, .1); color: #fff; }
+  .guide__btn[hidden], .guide-lien[hidden] { display: none; }
+  .guide__btn:focus-visible, .guide-lien:focus-visible, .guide__x:focus-visible { outline: 2px solid var(--soleil, #d4ff1e); outline-offset: 2px; }
+
+  .guide__bulle { max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+  .guide__bulle--large, .guide--centre .guide__bulle--large { width: min(94vw, 28rem); }
+  .guide__illu { margin-top: .75rem; overflow-y: auto; }
+  .guide__illu[hidden] { display: none; }
+  .gi { margin: 0; font-size: .86rem; }
+  .gi-fiche, .gi-espace { background: #101c33; border: 1px solid rgba(255, 255, 255, .1); border-radius: .7rem; padding: .75rem; display: grid; gap: .6rem; }
+  .gi-ligne, .gi-esp-tete { display: flex; align-items: center; gap: .6rem; }
+  .gi-av { width: 2.1rem; height: 2.1rem; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #2b7bff, #7a5cff); font-weight: 800; flex: none; }
+  .gi-nom { display: grid; line-height: 1.2; }
+  .gi-nom small, .gi-pts small { color: var(--doux, #9fb0c8); font-size: .72rem; }
+  .gi-pts { margin-left: auto; font-weight: 800; color: var(--soleil, #d4ff1e); }
+  .gi-courbe { width: 100%; height: 44px; }
+  .gi-courbe polyline { fill: none; stroke: var(--soleil, #d4ff1e); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  .gi-courbe circle { fill: var(--soleil, #d4ff1e); }
+  .gi-temps { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
+  .gi-temps li { display: flex; gap: .5rem; align-items: center; padding: .35rem .5rem; background: rgba(255, 255, 255, .04); border-radius: .4rem; }
+  .gi-temps b { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .gi-temps em { font-style: normal; font-size: .65rem; font-weight: 800; background: var(--soleil, #d4ff1e); color: #000; padding: .05rem .3rem; border-radius: .25rem; }
+  .gi-etapes { list-style: none; counter-reset: gi var(--debut, 0); padding: 0; display: grid; gap: .5rem; }
+  .gi-etapes[start="3"] { --debut: 2; }
+  .gi-etapes li { counter-increment: gi; display: grid; grid-template-columns: 1.6rem 1fr; column-gap: .55rem; }
+  .gi-etapes li::before { content: counter(gi); grid-row: span 2; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center; background: var(--soleil, #d4ff1e); color: #000; font-weight: 800; font-size: .8rem; }
+  .gi-etapes li span { color: #c3cfe0; line-height: 1.4; }
+  .gi-etapes--court { margin-top: .7rem; }
+  .gi-cnx { display: grid; gap: .35rem; }
+  .gi-btn { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: .5rem; background: #fff; color: #111; font-weight: 700; }
+  .gi-btn b { width: 1.2rem; text-align: center; }
+  .gi-esp-tete b { font-size: 1rem; }
+  .gi-ok { margin-left: auto; font-size: .72rem; color: #5ee08a; }
+  .gi-onglets { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .gi-onglets span { font-size: .72rem; padding: .25rem .45rem; border-radius: 99px; background: rgba(255, 255, 255, .07); white-space: nowrap; }
+  .gi-onglets span.on { background: var(--soleil, #d4ff1e); color: #000; font-weight: 800; }
+  .gi-onglets i { font-style: normal; font-size: .62rem; background: #ff2a3d; color: #fff; border-radius: 99px; padding: 0 .3rem; margin-left: .1rem; }
+  .gi-tuiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; }
+  .gi-tuiles span { display: grid; padding: .45rem; border-radius: .45rem; background: rgba(255, 255, 255, .05); font-size: .7rem; color: var(--doux, #9fb0c8); }
+  .gi-tuiles b { font-size: .95rem; color: #fff; }
+  .gi-convoc { display: grid; grid-template-columns: 1fr auto auto; gap: .2rem .35rem; align-items: center; padding: .5rem; border-radius: .45rem; border-left: 3px solid var(--soleil, #d4ff1e); background: rgba(212, 255, 30, .06); }
+  .gi-convoc b { grid-column: 1; }
+  .gi-convoc small { grid-column: 1; grid-row: 2; color: var(--doux, #9fb0c8); }
+  .gi-oui, .gi-non { grid-row: 1 / span 2; font-size: .72rem; font-weight: 800; padding: .3rem .5rem; border-radius: .4rem; }
+  .gi-oui { background: #2ecc71; color: #04210f; }
+  .gi-non { background: rgba(255, 255, 255, .1); }
+  .gi-liste { display: grid; grid-template-columns: auto 1fr; gap: .35rem .7rem; }
+  .gi-liste dt { font-weight: 800; white-space: nowrap; }
+  .gi-liste dd { margin: 0; color: #c3cfe0; line-height: 1.35; }
+  .gi-cases { display: flex; flex-wrap: wrap; gap: .3rem; margin: .45rem 0 0 2.15rem; }
+  .gi-cases span { font-size: .74rem; padding: .25rem .5rem; border-radius: .4rem; border: 1px solid rgba(255, 255, 255, .18); }
+  .gi-cases span::before { content: "☐ "; }
+  .gi-cases span.on { border-color: var(--soleil, #d4ff1e); }
+  .gi-cases span.on::before { content: "☑ "; color: var(--soleil, #d4ff1e); }
+  .gi-note { margin: .7rem 0 0; padding: .5rem .6rem; border-radius: .45rem; background: rgba(43, 123, 255, .12); font-size: .8rem; line-height: 1.4; color: #c3cfe0; }
+  @media (max-width: 420px) { .gi-liste { grid-template-columns: 1fr; gap: 0; } .gi-liste dd { margin-bottom: .35rem; } }
+  .guide__chemin { margin: .5rem 0 -.1rem; display: inline-block; font-size: .78rem; font-weight: 800; padding: .2rem .55rem; border-radius: .4rem; background: rgba(212, 255, 30, .14); color: var(--soleil, #d4ff1e); }
+  .guide__chemin[hidden] { display: none; }
+  .guide__doigt { position: fixed; z-index: 2; width: 44px; text-align: center; font-size: 2.3rem; line-height: 1; pointer-events: none; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .6)); animation: guide-doigt 1s ease-in-out infinite; }
+  .guide__doigt[hidden] { display: none; }
+  @keyframes guide-doigt { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(10px); } }
+  .appli-barre__menu.guide-tape, .cz-burger.guide-tape { animation: guide-tape .6s ease; }
+  @keyframes guide-tape { 0% { transform: scale(1); } 35% { transform: scale(.82); background: rgba(212, 255, 30, .35); } 100% { transform: scale(1); } }
+  .pied__guide { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  @keyframes guide-entree { from { transform: translateY(24px) scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes guide-bulle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes guide-flotte { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-6px) rotate(3deg); } }
+  @keyframes guide-pulse { from { box-shadow: 0 0 0 0 rgba(212, 255, 30, .55); } to { box-shadow: 0 0 0 14px rgba(212, 255, 30, 0); } }
+  @media (prefers-reduced-motion: reduce) { .guide-accueil[open], .guide__bulle--anim, .guide-accueil__logo, .guide__trou::after { animation: none; } .guide__trou, .guide__bulle { transition: none; } }
+</style>

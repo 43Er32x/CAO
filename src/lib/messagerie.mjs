@@ -8,6 +8,7 @@ import { db } from "./db.mjs";
 import { estAdmin } from "./auth.mjs";
 import { comptesConfirmes, comptesFiche, comptesGestion, accesConfirme } from "./identite.mjs";
 import { estEntraineur } from "./liaisons.mjs";
+import { ficheEntraineur } from "./entraineurs.mjs";
 // Saison = année de fin (2027 pour 2026-2027) ; défini ici pour rester utilisable hors d'Astro (script de synchro)
 const saisonCourante = () => { const n = new Date(); return n.getMonth() >= 8 ? n.getFullYear() + 1 : n.getFullYear(); };
 
@@ -55,7 +56,7 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('coach_fils') WHERE name = 'com
 }
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS coach_fils_unique ON coach_fils (coach_id, iuf, COALESCE(compte_id, 0))");
 
-const fiche = (compte) => (compte?.email ? db.prepare("SELECT * FROM entraineurs WHERE email = ? COLLATE NOCASE").get(compte.email) : null);
+const fiche = ficheEntraineur;
 /** Signature nominative : fiche d'entraîneur, sinon la fiche nageur du titulaire du compte (jamais celle d'un enfant), sinon le club */
 export function signatureCoach(compte) {
   const f = fiche(compte);
@@ -240,10 +241,10 @@ export function entraineursAContacter(compteId) {
   const saison = saisonCourante(), res = new Map(); let sansCompte = false;
   const iufs = db.prepare(`SELECT iuf FROM liaisons WHERE compte_id = ?1 AND statut = 'valide' UNION SELECT iuf FROM payeurs WHERE compte_id = ?1 AND statut = 'valide'
     UNION SELECT 'm' || id FROM membres WHERE compte_id = ?1`).all(compteId).map((r) => r.iuf);
-  for (const iuf of iufs) for (const e of db.prepare(`SELECT DISTINCT e.nom, e.email, g.nom groupe FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id
+  for (const iuf of iufs) for (const e of db.prepare(`SELECT DISTINCT e.nom, e.compte_id, g.nom groupe FROM groupes_saison_membres m JOIN groupes_saison g ON g.id = m.groupe_id
       JOIN entraineurs e ON e.id = g.entraineur_id OR e.id IN (SELECT entraineur_id FROM creneaux c WHERE c.groupe_id = g.groupe_insc) WHERE g.saison = ? AND m.iuf = ? ORDER BY e.nom`).all(saison, iuf)) {
-    const c = e.email ? db.prepare("SELECT * FROM comptes WHERE email = ? COLLATE NOCASE").get(e.email) : null;
-    if (!c || !estEntraineur(c)) { sansCompte = true; continue; }
+    const c = e.compte_id ? db.prepare("SELECT * FROM comptes WHERE id = ?").get(e.compte_id) : null;
+    if (!c || !(estEntraineur(c) || estAdmin(c))) { sansCompte = true; continue; }
     if (c.id !== compteId) res.set(`${iuf}|${c.id}`, { cle: `${iuf}|${c.id}`, iuf, coach_id: c.id, entraineur: e.nom, groupe: e.groupe, nageur: nomNageur(iuf) });
   }
   return { contacts: [...res.values()], sansCompte };

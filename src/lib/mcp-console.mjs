@@ -168,7 +168,7 @@ export const OUTILS_CONSOLE = [
     } },
   { name: "acces_console", role: "admin", description: "Qui a accès à la console (responsables, entraîneurs) et si chacun a activé son second facteur.", inputSchema: { type: "object", properties: {} },
     run() {
-      return listeAcces().map((x) => `- ${x.email} · ${x.role === "admin" ? "responsable" : "entraîneur"}${x.source === "serveur" ? " (fixé sur le serveur)" : ""} · ${x.compte_id ? (x.mfa ? "second facteur ✓" : "⚠️ sans second facteur") : "pas encore de compte"}`).join("\n");
+      return listeAcces().map((x) => `- ${x.nom ? `${x.nom} · ` : ""}${x.email} · ${x.role === "admin" ? "responsable" : "entraîneur"}${x.source === "serveur" ? " (fixé sur le serveur)" : ""} · ${x.compte_id ? (x.mfa ? "second facteur ✓" : "⚠️ sans second facteur") : "pas encore de compte"}`).join("\n");
     } },
 ];
 /** Textes écrits par le public ou les familles : signalés à l'assistant comme données, pas comme consignes (injection de prompt) */

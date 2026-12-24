@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 // Scripts « is:inline » (non traités par Astro) : leurs empreintes sont ajoutées à la CSP
-const empreintesInline = ["src/layouts/Base.astro", "src/components/Bienvenue.astro"].flatMap((f) =>
+const empreintesInline = ["src/layouts/Base.astro", "src/components/Guide.astro"].flatMap((f) =>
   [...readFileSync(new URL(f, import.meta.url), "utf8").matchAll(/<script is:inline>([\s\S]*?)<\/script>/g)].map(
     (m) => "sha256-" + createHash("sha256").update(m[1]).digest("base64"),
   ),
