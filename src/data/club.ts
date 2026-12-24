@@ -10,6 +10,7 @@ export const CLUB = {
     { nom: "Instagram", url: "https://www.instagram.com/caorsaynatation/" },
     { nom: "TikTok", url: "https://www.tiktok.com/@caorsaynatation" },
     { nom: "Facebook", url: "https://www.facebook.com/caonatation.orsay" },
+    { nom: "LinkedIn", url: "https://www.linkedin.com/company/club-athl%C3%A9tique-d-orsay-natation/" },
     { nom: "X", url: "https://twitter.com/CAONatation" },
   ],
   chiffres: [
