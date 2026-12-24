@@ -236,6 +236,7 @@ try {
   // ——— Précommande : vente illimitée, remise à l'arrivée du stock ———
   const majStock = (champs) => envoyerArticle("admin", { action: "stock", motif: "réassort", ...champs });
   await majStock({ precommande: "1", q_Noir: "0", q_Rose: "1" }); t("précommande activée, stock suivi", val("SELECT precommande FROM produits WHERE id = ?", bon) === 1 && val("SELECT suivi_stock FROM produits WHERE id = ?", bon) === 1);
+  t("précommande : limitée au stock tant qu'il en reste", !(await (async () => { d.prepare("INSERT OR REPLACE INTO stocks (produit_id, taille, quantite) VALUES (?, 'Noir', 1)").run(bon); const r = await appel("coachA", "/boutique/commander", { corps: { panier: JSON.stringify([{ id: bon, taille: "Noir", quantite: 3 }]) } }); await r.arrayBuffer(); d.prepare("UPDATE stocks SET quantite = 0 WHERE produit_id = ? AND taille = 'Noir'").run(bon); return /CMD-/.test(r.headers.get("location") ?? ""); })()));
   t("boutique : précommande affichée", /notification dès que le produit sera disponible au retrait/.test(await (await appel(null, "/boutique")).text()));
   const cmdPre = async (qui, quantite) => { const r = await appel(qui, "/boutique/commander", { corps: { panier: JSON.stringify([{ id: bon, taille: "Noir", quantite }]) } }); await r.arrayBuffer(); return /CMD-[\w-]+/.exec(r.headers.get("location") ?? "")?.[0]; };
   const statut = (r) => val("SELECT statut FROM commandes WHERE reference = ?", r), payer = (qui, r) => code(qui, "/boutique/commande/" + r + "/paiement", { corps: { carte: "4242424242424242", exp: "12/90", cvc: "123" } });

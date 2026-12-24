@@ -72,9 +72,11 @@ export const marquerBoutiqueVue = (compteId, t = Date.now()) => db.prepare("UPDA
 export const physique = (pid, taille) => db.prepare("SELECT quantite FROM stocks WHERE produit_id = ? AND taille = ?").get(pid, ct(taille))?.quantite ?? 0;
 const reserveDe = (pid, taille, statuts = ['a_payer', 'payee', 'prete']) => db.prepare(`SELECT COALESCE(SUM(l.quantite), 0) q FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id
   WHERE l.produit_id = ? AND COALESCE(l.taille, '') = ? AND c.statut IN (${statuts.map(() => "?").join(",")})`).get(pid, ct(taille), ...statuts).q;
+/** Vente en précommande : option activée et plus rien de disponible. Tant qu'il reste du stock, c'est une vente normale. */
+export const enPrecommande = (p, taille) => !!p.precommande && physique(p.id, taille) - reserveDe(p.id, taille) <= 0;
 /** Disponible à la commande (Infinity si l'article n'est pas suivi, ou en précommande : la remise attend alors l'arrivée du stock) */
 export function disponible(p, taille) {
-  if (!p.suivi_stock || p.precommande) return Infinity;
+  if (!p.suivi_stock || enPrecommande(p, taille)) return Infinity;
   return Math.max(0, physique(p.id, taille) - reserveDe(p.id, taille));
 }
 /** État du stock d'un article : une ligne par taille { taille, physique, reserve, dispo } */
@@ -189,8 +191,7 @@ export function creerCommande(compteId, panier) {
     const k = `${p.id}|${taille ?? ""}`; demande.set(k, (demande.get(k) ?? 0) + q);
     const dispo = disponible(p, taille);
     if (dispo < demande.get(k)) throw new Error(dispo > 0 ? `Plus que ${dispo} « ${p.nom}${taille ? ` (${taille})` : ""} » disponible${dispo > 1 ? "s" : ""}.` : `« ${p.nom}${taille ? ` (${taille})` : ""} » est épuisé.`);
-    // Précommande : l'article n'est pas (ou plus assez) en stock au moment de la commande
-    const pre = p.precommande && Math.max(0, physique(p.id, taille) - reserveDe(p.id, taille)) < demande.get(k) ? 1 : 0;
+    const pre = enPrecommande(p, taille) ? 1 : 0;
     lignes.push({ p, q, taille, pre });
   }
   if (!lignes.length) throw new Error("Ton panier est vide.");

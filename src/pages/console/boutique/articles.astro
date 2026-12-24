@@ -117,7 +117,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             <label>Photos <small>{PHOTOS_MAX} max, JPEG, PNG ou WebP, {IMAGE_MAX_MO} Mo chacune</small><input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp" data-photo={IMAGE_MAX_MO} data-reste={PHOTOS_MAX} /></label>
           </div>
           <div class="formu__pied">
-            <span class="precmd"><label class="case"><input type="checkbox" name="precommande" value="1" /> 🕒 Précommande <small>(vente illimitée, remise à l'arrivée du stock)</small></label></span>
+            <span class="precmd"><label class="case"><input type="checkbox" name="precommande" value="1" /> 🕒 Précommande <small>(à stock 0 : vente illimitée, remise à l'arrivée)</small></label></span>
             <label class="case"><input type="checkbox" name="annoncer" value="1" checked /> 🔔 Annoncer aux abonnés « Boutique du club »</label>
             <button class="bouton bouton--soleil" type="submit">Créer l'article</button>
           </div>
@@ -137,7 +137,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                   {p.source !== "club" ? <span class="tag">{p.source}</span> : null}
                   <span class="art__vendus">{p.vendus} vendu{p.vendus > 1 ? "s" : ""}</span>
                 </p>
-                {p.precommande ? <p class="art__pre">🕒 En précommande · <b>{p.etat.reduce((s: number, e: any) => s + Math.max(0, e.reserve - e.physique), 0)}</b> à recevoir{p.etat.some((e: any) => e.taille && e.reserve > e.physique) ? ` (${p.etat.filter((e: any) => e.reserve > e.physique).map((e: any) => `${e.reserve - e.physique} × ${e.taille}`).join(", ")})` : ""}</p> : null}
+                {p.precommande ? <p class="art__pre">🕒 {p.dispo > 0 ? (p.tailles ? "Précommande pour ce qui est épuisé" : "Précommande dès que le stock sera à 0") : "En précommande"} · <b>{p.etat.reduce((s: number, e: any) => s + Math.max(0, e.reserve - e.physique), 0)}</b> à recevoir{p.etat.some((e: any) => e.taille && e.reserve > e.physique) ? ` (${p.etat.filter((e: any) => e.reserve > e.physique).map((e: any) => `${e.reserve - e.physique} × ${e.taille}`).join(", ")})` : ""}</p> : null}
                 <div class="pastilles">
                   {p.suivi_stock ? p.etat.map((e: any) => <span class:list={["pas", { "pas--vide": e.dispo === 0 && !p.precommande, "pas--bas": e.dispo > 0 && e.dispo <= 2 }]} title={`En main ${e.physique} · réservé ${e.reserve}`}><b>{e.taille || "unique"}</b> {e.dispo}</span>) : <span class="pas pas--inf">stock illimité</span>}
                 </div>
@@ -149,7 +149,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               <form method="post" class="stk">
                 <input type="hidden" name="action" value="stock" /><input type="hidden" name="id" value={p.id} />
                 <label class="case"><input type="checkbox" name="suivi" checked={!!p.suivi_stock} /> Suivre le stock de cet article <small>(sinon quantité illimitée)</small></label>
-                <span class="precmd"><label class="case"><input type="checkbox" name="precommande" value="1" checked={!!p.precommande} /> 🕒 Précommande <small>(vente illimitée ; la commande passe en « prête » quand le stock arrive)</small></label></span>
+                <span class="precmd"><label class="case"><input type="checkbox" name="precommande" value="1" checked={!!p.precommande} /> 🕒 Précommande <small>(démarre quand le stock est à 0 : vente illimitée, la commande passe en « prête » à l'arrivée)</small></label></span>
                 {p.suivi_stock ? (
                   <div class="stk__grille">
                     <span class="stk__h">{p.tailles && motVariante(JSON.parse(p.tailles)) === "couleur" ? "Couleur" : "Taille"}</span><span class="stk__h">En main</span><span class="stk__h">Réservé</span><span class="stk__h">Dispo</span>

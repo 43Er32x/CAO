@@ -26,7 +26,7 @@ const produits = (db.prepare("SELECT * FROM produits WHERE actif = 1 ORDER BY or
     listeTailles: p.tailles ? (JSON.parse(p.tailles) as string[]) : null,
     enCouleurs: !!p.tailles && motVariante(JSON.parse(p.tailles)) === "couleur",
     dispoTaille: Object.fromEntries((etat ?? []).map((e: any) => [e.taille, e.dispo])) as Record<string, number>,
-    pre,
+    pre, preVisible: pre && dispo <= 0,
     epuise: !pre && dispo <= 0,
     peu: !pre && dispo > 0 && dispo <= 5,
     // Stock affiché aux familles : quantité disponible (déjà déduite des commandes en cours)
@@ -91,9 +91,9 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
                 <div class="produit__achat">
                   <b class="chrono">{prix(p.prix)}</b>
                   {tailles ? <select hidden={p.enCouleurs} aria-label={p.enCouleurs ? t(`Couleur pour ${p.nom}`, `Colour for ${p.nom}`) : t(`Taille pour ${p.nom}`, `Size for ${p.nom}`)} data-taille><option value="">{p.enCouleurs ? t("Couleur", "Colour") : t("Taille", "Size")}</option>{p.options.map((o: any) => <option value={o.v} disabled={o.off} data-nom={o.nom} data-dispo={o.dispo}>{o.label}</option>)}</select> : null}
-                  <button type="button" class="bouton bouton--soleil" data-ajouter disabled={epuise}>{epuise ? t("Épuisé", "Sold out") : p.pre && !p.stockTexte ? t("Précommander", "Pre-order") : t("Ajouter", "Add")}</button>
+                  <button type="button" class="bouton bouton--soleil" data-ajouter disabled={epuise}>{epuise ? t("Épuisé", "Sold out") : p.preVisible ? t("Précommander", "Pre-order") : t("Ajouter", "Add")}</button>
                 </div>
-                {p.pre ? <p class="produit__pre">🕒 <b>{t("Précommande", "Pre-order")}</b> · {t("tu recevras une notification dès que le produit sera disponible au retrait", "you'll get a notification as soon as the item is ready to collect")}</p> : null}
+                {p.pre ? <p class="produit__pre" data-pre hidden={!p.preVisible}>🕒 <b>{t("Précommande", "Pre-order")}</b> · {t("tu recevras une notification dès que le produit sera disponible au retrait", "you'll get a notification as soon as the item is ready to collect")}</p> : null}
                 {p.stockTexte || (p.pre && tailles) ? <small class={p.peu ? "produit__stock produit__stock--bas" : "produit__stock"} data-stock aria-live="polite">{p.stockTexte}</small> : null}
               </div>
             </article>
@@ -175,13 +175,17 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
     // Phrase du stock : celle de la couleur ou de la taille choisie, sinon le total de l'article
     const stock = p.querySelector<HTMLElement>("[data-stock]"), liste = p.querySelector<HTMLSelectElement>("[data-taille]");
     if (stock && liste) {
+      // Le message et le bouton « Précommander » n'apparaissent que si ce choix n'est plus en stock
+      const mention = p.querySelector<HTMLElement>("[data-pre]"), bouton = p.querySelector<HTMLButtonElement>("[data-ajouter]")!, preDepart = !!mention && !mention.hidden;
+      const precommande = (oui: boolean) => { if (!mention) return; mention.hidden = !oui; bouton.dataset.texte = oui ? (en ? "Pre-order" : "Précommander") : en ? "Add" : "Ajouter"; bouton.textContent = bouton.dataset.texte; };
       const total = stock.textContent ?? "", totalBas = stock.classList.contains("produit__stock--bas");
       liste.addEventListener("change", () => {
         const o = liste.selectedOptions[0], brut = o?.dataset.dispo;
-        if (!liste.value || brut === undefined) { stock.textContent = total; stock.classList.toggle("produit__stock--bas", totalBas); return; }
+        if (!liste.value || brut === undefined) { stock.textContent = total; stock.classList.toggle("produit__stock--bas", totalBas); precommande(preDepart); return; }
         const n = Number(brut), quoi = p.querySelector("[data-teinte]") ? o.dataset.nom! : `${en ? "size" : "taille"} ${o.dataset.nom}`;
         stock.textContent = n > 0 ? `📦 ${n} ${en ? "in stock" : "en stock"} · ${quoi}` : `🕒 ${en ? "On pre-order" : "En précommande"} · ${quoi}`;
         stock.classList.toggle("produit__stock--bas", n > 0 && n <= 2);
+        precommande(n <= 0);
       });
     }
     // Couleurs : les pastilles remplissent la liste (masquée), et le dessin prend la couleur choisie
@@ -262,6 +266,7 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
   .produit__achat select.manque { border-color: var(--corail); outline: 2px solid var(--corail); }
   .produit__achat .bouton { padding: .7rem 1.2rem; font-size: 1rem; }
   .produit__achat .bouton[disabled] { opacity: .4; cursor: not-allowed; }
+  .produit .produit__pre[hidden] { display: none; }
   .produit .produit__pre { font-size: .82rem; color: var(--lagon); }
   .produit__stock { color: var(--doux); font-family: var(--chrono); font-size: .72rem; }
   .panier { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 60; width: min(380px, calc(100vw - 2.4rem)); background: #0b0f15; border: 1px solid var(--trait); border-top: 4px solid var(--soleil); box-shadow: 0 30px 80px -20px #000; padding: 1.1rem 1.2rem; }
