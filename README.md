@@ -38,5 +38,6 @@ Un fournisseur n'apparaît sur `/compte` que si ses identifiants sont définis (
 | Facebook | `CAO_FACEBOOK_ID`, `CAO_FACEBOOK_SECRET` | `…/compte/sso/facebook/retour` |
 
 - `CAO_URL` : origine du site (passkeys et retours SSO), `https://cao.getyourunicorn.com` par défaut ; en local `http://localhost:4321`.
+- E-mails (codes de vérification) : `sudo /opt/node-24/bin/node scripts/configurer-mail.mjs` teste la boîte, puis enregistre `CAO_SMTP_URL` et `CAO_MAIL_FROM` dans `/etc/cao/sso.env`.
 - `CAO_CLE_MFA` : chiffre les secrets TOTP en base (AES-256-GCM). À définir avant la première activation et à ne plus changer.
 - Un email déjà inscrit n'est rattaché automatiquement qu'avec Google ou Apple (adresse vérifiée) ; sinon, se connecter puis relier le compte depuis `/compte/securite`.
