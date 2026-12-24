@@ -34,7 +34,8 @@ ${a.texte ? `<div style="font-family:${CORPS};font-size:14px;line-height:1.5;col
 <tr><td style="height:6px;line-height:6px;font-size:0;background:${JAUNE}" bgcolor="${JAUNE}">&nbsp;</td></tr>
 <tr><td class="m" bgcolor="#050505" style="background:#050505;padding:12px 32px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td><a href="${SITE_MAIL}"><img src="${SITE_MAIL}/logo-cao.png?mail=1" width="76" height="76" alt="CAO" style="display:block;border:0;color:#ffffff;font-family:${TITRE};font-size:24px"></a></td>
-<td style="padding-left:14px;font-family:${TITRE};font-size:26px;font-weight:900;font-style:italic;color:#ffffff;text-transform:uppercase">CAO Natation</td></tr></table></td></tr>
+<td style="padding-left:14px"><div style="font-family:${TITRE};font-size:28px;line-height:1.1;font-weight:900;font-style:italic;color:#ffffff;text-transform:uppercase">CA Orsay</div>
+<a href="https://cao-natation.com" style="display:inline-block;padding-top:3px;font-family:${TITRE};font-size:18px;line-height:1.2;font-weight:700;color:${CYAN};text-decoration:none">cao-natation.com</a></td></tr></table></td></tr>
 ${ligne(`<div style="font-family:${CHRONO};font-size:12px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:${CYAN}">${x(surtitre)}</div>`, 30, 8)}
 ${ligne(`<h1 class="t" style="margin:0;font-family:${TITRE};font-size:36px;line-height:1.08;font-weight:900;font-style:italic;text-transform:uppercase;color:#ffffff">${x(sansEmoji(titre))}</h1>`)}
 ${paragraphes.map((t) => ligne(p(br(t)), 0, 14)).join("\n")}
