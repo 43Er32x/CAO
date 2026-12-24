@@ -91,7 +91,7 @@ if (Astro.request.method === "POST") {
       )}
     </div>
   </section>
-  <script type="application/json" id="faq-donnees" set:html={JSON.stringify(FAQ_THEMES.map((t) => ({ id: t.id, titre: t.titre, questions: t.questions }))).replace(/</g, "\\u003c")} />
+  <script type="application/json" id="faq-donnees" set:html={JSON.stringify(FAQ_THEMES.map((t) => ({ id: t.id, titre: t.titre, questions: t.questions.map(({ q, r }) => ({ q, r })) }))).replace(/</g, "\\u003c")} />
   <section class="section" id="faq">
     <div class="conteneur">
       <span class="surtitre">{t("Questions fréquentes", "Frequently asked questions")}</span>
@@ -105,7 +105,7 @@ if (Astro.request.method === "POST") {
         {FAQ_THEMES.map((t) => (
           <div class="faq-bloc" id={`faq-${t.id}`} data-faq-bloc>
             <h3>{t.emoji} {t.titre}</h3>
-            {t.questions.map((f) => <details data-faq-q><summary>{f.q}</summary><p>{f.r}</p></details>)}
+            {t.questions.map((f) => <details data-faq-q><summary>{f.q}</summary><p>{f.r}</p>{f.img ? <figure class="faq-img"><div>{f.img.map((i) => <img src={`/faq/${i.nom}.webp`} width={i.l} height={i.h} alt={langue === "en" ? i.altEn : i.alt} loading="lazy" decoding="async" />)}</div><figcaption>{langue === "en" ? "Example with made-up data (screen in French)" : "Exemple avec des données fictives"}</figcaption></figure> : null}</details>)}
           </div>
         ))}
       </div>
@@ -249,6 +249,10 @@ if (Astro.request.method === "POST") {
   .faq-bloc summary::after { content: "+"; font-size: 1.4rem; line-height: 1; color: var(--ocean); }
   .faq-bloc details[open] summary::after { content: "−"; }
   .faq-bloc p { margin: .6rem 0 0; color: var(--doux); line-height: 1.6; }
+  .faq-img { margin: .9rem 0 .3rem; }
+  .faq-img div { display: flex; flex-wrap: wrap; gap: .8rem; }
+  .faq-img img { display: block; width: auto; height: auto; max-width: min(100%, 300px); border: 1px solid var(--trait-hex); border-radius: 6px; }
+  .faq-img figcaption { margin-top: .4rem; font-size: .8rem; color: var(--doux); }
   .faq-vide { color: var(--doux); }
   @media (max-width: 860px) { .contact { grid-template-columns: 1fr; } .faq-grille { grid-template-columns: 1fr; } }
 </style>
