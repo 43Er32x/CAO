@@ -4,7 +4,7 @@
  * - « Boutique du club » (au choix) : nouvel article, article de retour en stock.
  */
 import { db } from "./db.mjs";
-import { aPrecommande, arriveeCommande } from "./boutique.mjs"; // crée aussi les tables (base neuve)
+import { aPrecommande } from "./boutique.mjs"; // crée aussi les tables (base neuve)
 import { envoyer } from "./notifs.mjs";
 // Chargé aussi par le script de nuit (node seul, sans .ts) : infos de permanence recopiées de src/data/club.ts
 const CLUB = { permanence: "lundi et vendredi, 18 h – 20 h (hors vacances scolaires)", permanenceLieu: "local du CAO, 1er étage de la piscine d'Orsay" };
@@ -19,10 +19,9 @@ export const echeanceFr = (c) => echeanceCommande(c).toLocaleDateString("fr-FR",
 function contenu(evt, c) {
   const r = c.reference, t = euros(c.total), quoi = c.resume ? ` (${c.resume})` : "";
   // Précommande : payée d'avance, remise quand le stock arrive au club
-  const arrivee = c.pre ? arriveeCommande(c.id) : null;
-  if (c.pre && evt === "a_payer") return [`🕒 Précommande ${r} enregistrée`, `${t}${quoi}. À régler avant le ${echeanceFr(c)}, par carte ou à la permanence. Tu seras prévenu dès l'arrivée au club${arrivee ? `, prévue vers le ${arrivee}` : ""}.`];
+  if (c.pre && evt === "a_payer") return [`🕒 Précommande ${r} enregistrée`, `${t}${quoi}. À régler avant le ${echeanceFr(c)}, par carte ou à la permanence. Tu recevras une notification dès qu'elle sera disponible au retrait.`];
   if (c.pre && evt === "permanence") return [`🕒 Précommande ${r} : règlement à la permanence`, `Tu régleras ${t} à la permanence (${CLUB.permanence}) avant le ${echeanceFr(c)}. Ta précommande sera alors confirmée.`];
-  if (c.pre && evt === "payee") return [`✅ Paiement reçu · précommande ${r} confirmée`, `${t} réglés. Ta commande${quoi} attend l'arrivée du stock au club${arrivee ? `, prévue vers le ${arrivee}` : ""} : tu seras prévenu dès qu'elle sera prête.`];
+  if (c.pre && evt === "payee") return [`✅ Paiement reçu · précommande ${r} confirmée`, `${t} réglés. Tu recevras une notification dès que ta commande${quoi} sera disponible au retrait.`];
   switch (evt) {
     case "a_payer": return [`🛍 Commande ${r} enregistrée`, `${t}${quoi} : articles réservés jusqu'au ${echeanceFr(c)}. À régler par carte, ou au retrait à la permanence avant cette date.`];
     case "permanence": return [`🛍 Commande ${r} : règlement au retrait`, `Noté : tu régleras ${t} à la permanence (${CLUB.permanence}), avant le ${echeanceFr(c)} : sinon la réservation est annulée.`];

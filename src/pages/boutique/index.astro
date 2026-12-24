@@ -4,7 +4,7 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import VisuelProduit from "../../components/VisuelProduit.astro";
 import { db } from "../../lib/db.mjs";
-import { CATEGORIES, euros, etatStock, STATUTS_COMMANDE, couleurDe, motVariante, photosDe, couleursPhotos, arriveeFr } from "../../lib/boutique.mjs";
+import { CATEGORIES, euros, etatStock, STATUTS_COMMANDE, couleurDe, motVariante, photosDe, couleursPhotos } from "../../lib/boutique.mjs";
 import { compteCourant } from "../../lib/auth.mjs";
 import { echeanceCommande } from "../../lib/notifs-boutique.mjs";
 import { MODE_DEMO } from "../../lib/inscriptions.mjs";
@@ -27,7 +27,6 @@ const produits = (db.prepare("SELECT * FROM produits WHERE actif = 1 ORDER BY or
     enCouleurs: !!p.tailles && motVariante(JSON.parse(p.tailles)) === "couleur",
     dispoTaille: Object.fromEntries((etat ?? []).map((e: any) => [e.taille, e.dispo])) as Record<string, number>,
     pre,
-    arrivee: pre ? arriveeFr(p.arrivee, localeDe(langue)) : null,
     epuise: !pre && dispo <= 0,
     peu: !pre && dispo > 0 && dispo <= 5,
     // Stock affiché aux familles : quantité disponible (déjà déduite des commandes en cours)
@@ -94,7 +93,7 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
                   {tailles ? <select hidden={p.enCouleurs} aria-label={p.enCouleurs ? t(`Couleur pour ${p.nom}`, `Colour for ${p.nom}`) : t(`Taille pour ${p.nom}`, `Size for ${p.nom}`)} data-taille><option value="">{p.enCouleurs ? t("Couleur", "Colour") : t("Taille", "Size")}</option>{p.options.map((o: any) => <option value={o.v} disabled={o.off} data-nom={o.nom} data-dispo={o.dispo}>{o.label}</option>)}</select> : null}
                   <button type="button" class="bouton bouton--soleil" data-ajouter disabled={epuise}>{epuise ? t("Épuisé", "Sold out") : p.pre && !p.stockTexte ? t("Précommander", "Pre-order") : t("Ajouter", "Add")}</button>
                 </div>
-                {p.pre ? <p class="produit__pre">🕒 <b>{t("Précommande", "Pre-order")}</b> · {p.arrivee ? t(`arrivée au club prévue vers le ${p.arrivee}`, `due at the club around ${p.arrivee}`) : t("remise dès l'arrivée du stock au club", "handed over once stock reaches the club")}</p> : null}
+                {p.pre ? <p class="produit__pre">🕒 <b>{t("Précommande", "Pre-order")}</b> · {t("tu recevras une notification dès que le produit sera disponible au retrait", "you'll get a notification as soon as the item is ready to collect")}</p> : null}
                 {p.stockTexte || (p.pre && tailles) ? <small class={p.peu ? "produit__stock produit__stock--bas" : "produit__stock"} data-stock aria-live="polite">{p.stockTexte}</small> : null}
               </div>
             </article>

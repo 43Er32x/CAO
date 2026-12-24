@@ -5,7 +5,7 @@ import { CLUB } from "../../../data/club";
 import { db } from "../../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../../lib/auth.mjs";
 import { MODE_DEMO } from "../../../lib/inscriptions.mjs";
-import { aPrecommande, arriveeCommande, motVariante, STATUTS_COMMANDE, euros, annulerCommande, jetonRetrait, codeRetrait } from "../../../lib/boutique.mjs";
+import { aPrecommande, motVariante, STATUTS_COMMANDE, euros, annulerCommande, jetonRetrait, codeRetrait } from "../../../lib/boutique.mjs";
 import { SITE } from "../../../lib/auth.mjs";
 import { notifierCommande, echeanceFr } from "../../../lib/notifs-boutique.mjs";
 
@@ -28,7 +28,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   c = charger();
 }
 const lignes = db.prepare("SELECT * FROM lignes_commande WHERE commande_id = ?").all(c.id) as any[];
-const pre = aPrecommande(c.id), arrivee = pre ? arriveeCommande(c.id) : null;
+const pre = aPrecommande(c.id);
 // QR code de retrait : commande prête, ou à régler sur place ; scanné par un responsable, il valide la remise et retire le stock
 const avecQr = c.statut === "prete" || (c.statut === "a_payer" && c.paiement === "permanence");
 const code = avecQr ? codeRetrait(c) : null;
@@ -48,7 +48,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         </tbody>
         <tfoot><tr><td>Total</td><td></td><td class="chrono">{euros(c.total)}</td></tr></tfoot>
       </table>
-      {pre && ["a_payer", "payee"].includes(c.statut) ? <p class="cmd__echeance">🕒 <b>Précommande</b> : la commande complète te sera remise quand le stock sera arrivé au club{arrivee ? <>, vers le <b>{arrivee}</b></> : null}. Tu recevras une notification.</p> : null}
+      {pre && ["a_payer", "payee"].includes(c.statut) ? <p class="cmd__echeance">🕒 <b>Précommande</b> : tu recevras une notification dès que la commande complète sera disponible au retrait.</p> : null}
       {pre && c.statut === "a_payer" ? <p class="cmd__echeance">⏳ À régler avant le <b>{echeanceFr(c)}</b> pour la confirmer, sinon elle est annulée automatiquement.</p> : c.statut === "a_payer" ? <p class="cmd__echeance">⏳ Articles réservés jusqu'au <b>{echeanceFr(c)}</b>. Sans paiement d'ici là, la commande est annulée automatiquement et les articles remis en vente.</p> : null}
       {c.statut === "a_payer" ? (
         <div class="cmd__payer">

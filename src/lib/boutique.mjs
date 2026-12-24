@@ -30,7 +30,7 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS stocks (produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', quantite INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (produit_id, taille));
 CREATE TABLE IF NOT EXISTS mouvements_stock (id INTEGER PRIMARY KEY, produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', delta INTEGER NOT NULL, motif TEXT, commande_id INTEGER, compte_id INTEGER, cree_le TEXT NOT NULL DEFAULT (datetime('now')));
 `);
-for (const sql of ["ALTER TABLE produits ADD COLUMN precommande INTEGER NOT NULL DEFAULT 0", "ALTER TABLE produits ADD COLUMN arrivee TEXT", "ALTER TABLE lignes_commande ADD COLUMN precommande INTEGER NOT NULL DEFAULT 0", "ALTER TABLE produits ADD COLUMN photos TEXT", "ALTER TABLE produits ADD COLUMN photos_couleurs TEXT", "ALTER TABLE produits ADD COLUMN publie_le INTEGER", "ALTER TABLE comptes ADD COLUMN boutique_vu INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER", "ALTER TABLE mouvements_stock ADD COLUMN article TEXT", "ALTER TABLE mouvements_stock ADD COLUMN auteur TEXT"]) { try { db.exec(sql); } catch {} }
+for (const sql of ["ALTER TABLE produits ADD COLUMN precommande INTEGER NOT NULL DEFAULT 0", "ALTER TABLE lignes_commande ADD COLUMN precommande INTEGER NOT NULL DEFAULT 0", "ALTER TABLE produits ADD COLUMN photos TEXT", "ALTER TABLE produits ADD COLUMN photos_couleurs TEXT", "ALTER TABLE produits ADD COLUMN publie_le INTEGER", "ALTER TABLE comptes ADD COLUMN boutique_vu INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER", "ALTER TABLE mouvements_stock ADD COLUMN article TEXT", "ALTER TABLE mouvements_stock ADD COLUMN auteur TEXT"]) { try { db.exec(sql); } catch {} }
 {
   // Reprise de l'ancien stock (une colonne par article, décrémentée à la commande) : physique = ancien stock + commandes en cours
   db.exec("CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT)");
@@ -101,10 +101,6 @@ export function remettable(cid) {
 }
 /** La commande contient-elle un article précommandé (pas en stock au moment de la commande) ? */
 export const aPrecommande = (cid) => !!db.prepare("SELECT 1 FROM lignes_commande WHERE commande_id = ? AND precommande = 1").get(cid);
-/** Date d'arrivée prévue (AAAA-MM-JJ) en clair, ou null si absente ou dépassée */
-export const arriveeFr = (d, locale = "fr-FR") => (/^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && d >= new Date().toISOString().slice(0, 10) ? new Date(d + "T12:00:00Z").toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "Europe/Paris" }) : null);
-/** Arrivée prévue la plus tardive des articles précommandés d'une commande */
-export const arriveeCommande = (cid) => arriveeFr(db.prepare("SELECT MAX(p.arrivee) d FROM lignes_commande l JOIN produits p ON p.id = l.produit_id WHERE l.commande_id = ? AND l.precommande = 1").get(cid)?.d);
 /** Passe en « prête » les commandes payées dont le stock est là (ordre de paiement). Renvoie les ids passés en prête. */
 export function allouer() {
   const prets = [];
