@@ -115,7 +115,7 @@ Si le fichier d'identifiants fuite : supprimer le tunnel dans Cloudflare, en cr�
 
 | Réglage | Constat |
 |---|---|
-| Versions TLS | 1.2 et 1.3 acceptées ; 1.0 et 1.1 refusées |
+| Versions TLS | 1.3 uniquement ; 1.0, 1.1 et 1.2 refusées |
 | Protocoles | HTTP/2 et HTTP/3 |
 | Certificat | Émis et renouvelé par Cloudflare (Let's Encrypt), pour le domaine et ses sous-domaines directs |
 | Pages | Jamais en cache (`cf-cache-status: DYNAMIC`) |
@@ -127,7 +127,7 @@ Si le fichier d'identifiants fuite : supprimer le tunnel dans Cloudflare, en cr�
 | Où | Réglage conseillé |
 |---|---|
 | SSL/TLS → Overview | Full (strict) ; sans effet sur le tunnel lui-même, utile aux autres noms de la zone |
-| SSL/TLS → Edge Certificates | Garder « Always Use HTTPS » et **Universal SSL** activés (le bouton du bas affiche l'action : « Disable Universal SSL » veut dire qu'il est actif, ne pas cliquer). Sans Universal SSL, plus de certificat : tout le domaine tombe avec `ERR_SSL_VERSION_OR_CIPHER_MISMATCH`. Remède : le réactiver une seule fois et attendre que le certificat passe de « Pending Validation » à « Active » ; minimum TLS 1.2, TLS 1.3 activé |
+| SSL/TLS → Edge Certificates | Garder « Always Use HTTPS » et **Universal SSL** activés (le bouton du bas affiche l'action : « Disable Universal SSL » veut dire qu'il est actif, ne pas cliquer). Sans Universal SSL, plus de certificat : tout le domaine tombe avec `ERR_SSL_VERSION_OR_CIPHER_MISMATCH`. Remède : le réactiver une seule fois et attendre que le certificat passe de « Pending Validation » à « Active » . **Minimum TLS Version : 1.3**, choix du 24 décembre 2026 : la sécurité passe avant les appareils anciens (Android 8.0 et avant, Safari 10, Internet Explorer 11), qui ne peuvent plus ouvrir le site. Pour les accepter de nouveau : remettre 1.2. **HSTS** : réglé ici pour tout le domaine, sous-domaines compris ; garder au moins 6 mois, sans Preload |
 | Caching → Configuration | Respecter les en-têtes du site ; aucune règle « Cache Everything » sur ce nom, sinon des pages privées pourraient être partagées |
 | Speed | Rocket Loader désactivé : la politique CSP bloquerait ses scripts |
 | Scrape Shield | Email Obfuscation désactivé, pour la même raison |
@@ -148,7 +148,7 @@ Fichier : `/etc/nginx/sites-available/cao.getyourunicorn.com`. Il n'est pas dans
 |---|---|
 | Relais | Vers `127.0.0.1:3021`, avec `Host`, `X-Forwarded-Proto: https` et `CF-Connecting-IP` |
 | Taille des envois | 64 Ko partout ; 10 Mo pour Mon espace (en français et sous `/en`), 50 Mo pour les articles, 95 Mo pour les actualités |
-| En-têtes | `X-Robots-Tag`, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS (1 an), COOP, CORP |
+| En-têtes | `X-Robots-Tag`, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS (1 an, remplacé par la valeur réglée dans Cloudflare), COOP, CORP |
 | Images des e-mails | CORP ouvert pour le logo, les visuels de résultats et les `.jpg` : les messageries peuvent les afficher |
 | Journal | Paramètres masqués pour les clés, agendas, QR codes, connexions et désabonnements |
 

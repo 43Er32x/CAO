@@ -63,7 +63,7 @@ Lecture seule. Les outils de la console demandent une clé dédiée, valable 90 
 
 ## Serveur
 
-- Site joignable seulement par le tunnel Cloudflare, en TLS 1.2 ou 1.3, avec HSTS et redirection de HTTP vers HTTPS : voir [Réseau, DNS et Cloudflare](reseau.md).
+- Site joignable seulement par le tunnel Cloudflare, en TLS 1.3 uniquement, avec HSTS et redirection de HTTP vers HTTPS : voir [Réseau, DNS et Cloudflare](reseau.md).
 - Domaine signé par DNSSEC. SPF, DKIM et DMARC (`p=reject`) empêchent d'envoyer un e-mail au nom du domaine : voir [E-mails](emails-technique.md).
 - Service lancé sous un utilisateur sans privilège, système en lecture seule sauf le dossier de données, mémoire limitée à 512 Mo.
 - Code en production appartenant à `root` : le site ne peut pas se modifier.
