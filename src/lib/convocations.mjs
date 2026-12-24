@@ -4,7 +4,7 @@
  */
 import { db } from "./db.mjs";
 import { randomBytes } from "node:crypto";
-import { comptesDuNageur, nomNageur, nageursJoignables, auteurPour, texteAuteur } from "./messagerie.mjs";
+import { comptesDuNageur, nomNageur, nageursJoignables, auteurPour, texteAuteur, estSoi } from "./messagerie.mjs";
 import { estAdmin } from "./auth.mjs";
 import { iufsConfirmes } from "./identite.mjs";
 
@@ -75,11 +75,12 @@ export function majConvoques(compte, competId, selection) {
 }
 
 const periode = (c) => { const f = (d) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }); return c.debut === c.fin ? f(c.debut) : `du ${f(c.debut)} au ${f(c.fin)}`; };
-async function notifier(iuf, { cle, titre, texte, lien }) {
+/** titrePour(nom) : titre envoyé aux comptes qui ne sont pas celui du nageur (parent, compte qui gère l'inscription) */
+async function notifier(iuf, { cle, titre, titrePour, texte, lien }) {
   const { envoyer } = await import("./notifs.mjs");
   let n = 0;
   for (const c of comptesDuNageur(iuf)) {
-    try { await envoyer({ cle: `${cle}-${c}`, theme: "agenda", titre, texte, lien, abonnes: db.prepare("SELECT * FROM abonnements WHERE compte_id = ?").all(c), compte_id: c, iuf }); n++; } catch (e) { console.error("notification convocation", e); }
+    try { await envoyer({ cle: `${cle}-${c}`, theme: "agenda", titre: estSoi(c, iuf) ? titre : titrePour(nomNageur(iuf)), texte, lien, abonnes: db.prepare("SELECT * FROM abonnements WHERE compte_id = ?").all(c), compte_id: c, iuf }); n++; } catch (e) { console.error("notification convocation", e); }
   }
   return n;
 }
@@ -90,6 +91,7 @@ export async function envoyerConvocations(compte, competId, { relance = false } 
   let joints = 0; const sansCompte = [];
   for (const v of vs) {
     const n = await notifier(v.iuf, { cle: `convoc-${competId}-${v.iuf}-${relance ? Date.now() : "1"}`, titre: `${relance ? "⏰ Réponds à ta convocation" : "📋 Convocation"} : ${c.titre}`,
+      titrePour: (nom) => (relance ? `⏰ Convocation de ${nom} à confirmer : ${c.titre}` : `📋 Convocation de ${nom} : ${c.titre}`),
       texte: `${nomNageur(v.iuf)}, ${periode(c)}${c.lieu ? ` à ${c.lieu}` : ""}${v.epreuves ? ` · ${v.epreuves}` : ""}. Confirme ta présence${c.limite ? ` avant le ${new Date(c.limite + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : ""}.`,
       lien: `/compte/nageurs?convoc=${competId}#agenda` });
     db.prepare("UPDATE convocations SET envoyee_le = COALESCE(envoyee_le, datetime('now')) WHERE compet_id = ? AND iuf = ?").run(competId, v.iuf);
@@ -155,7 +157,7 @@ export async function rappelsVeille() {
   const vs = db.prepare(`SELECT v.*, c.titre, c.lieu, c.rdv FROM convocations v JOIN compets_club c ON c.id = v.compet_id
     WHERE c.debut = ? AND c.annulee = 0 AND v.envoyee_le IS NOT NULL AND v.statut <> 'non' AND v.rappel_le IS NULL`).all(demain);
   for (const v of vs) {
-    await notifier(v.iuf, { cle: `convoc-veille-${v.compet_id}-${v.iuf}`, titre: `🏊 Demain : ${v.titre}`, texte: `${v.rdv ? `RDV ${v.rdv}` : v.lieu ?? ""}${v.epreuves ? ` · ${v.epreuves}` : ""}. Bonnet, lunettes, maillot… et bonne compét' !`, lien: `/compte/nageurs?convoc=${v.compet_id}#agenda` });
+    await notifier(v.iuf, { cle: `convoc-veille-${v.compet_id}-${v.iuf}`, titre: `🏊 Demain : ${v.titre}`, titrePour: (nom) => `🏊 Demain pour ${nom} : ${v.titre}`, texte: `${v.rdv ? `RDV ${v.rdv}` : v.lieu ?? ""}${v.epreuves ? ` · ${v.epreuves}` : ""}. Bonnet, lunettes, maillot… et bonne compét' !`, lien: `/compte/nageurs?convoc=${v.compet_id}#agenda` });
     db.prepare("UPDATE convocations SET rappel_le = datetime('now') WHERE compet_id = ? AND iuf = ?").run(v.compet_id, v.iuf);
   }
   return vs.length;

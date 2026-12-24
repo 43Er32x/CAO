@@ -110,6 +110,8 @@ export function auteurPour(compteId, iuf) {
     : comptesConfirmes(iuf).includes(c.id) || db.prepare("SELECT 1 FROM membres WHERE compte_id = ? AND licence = ?").get(c.id, iuf);
   return gere ? { type: "gestion", ico: "💳", libelle: "Compte qui gère l'inscription", nom } : { type: "ancien", ico: "❔", libelle: "Compte qui n'a plus accès", nom };
 }
+/** Ce nageur est-il le titulaire du compte ? Sinon, toujours préciser de qui on parle */
+export const estSoi = (compteId, iuf) => auteurPour(compteId, iuf).type === "nageur";
 export const texteAuteur = (a) => (a ? `${a.ico} ${a.libelle}${a.nom ? ` (${a.nom})` : ""}` : "");
 
 /** Comptes prévenus pour un nageur (convocations, objectifs) : le sien et ceux qui gèrent son inscription, une fois confirmés */

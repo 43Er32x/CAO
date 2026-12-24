@@ -2,6 +2,7 @@
 /** Mon espace → Agenda : horaires d'entraînement des groupes de la saison, convocations aux compétitions (réponse présent/absent), qualifications FFN, abonnement iCal. */
 import { agendaDuCompte, qualifsDuCompte, jetonAgenda } from "../lib/convocations.mjs";
 import { entrainementsDuCompte } from "../lib/entrainements.mjs";
+import { estSoi } from "../lib/messagerie.mjs";
 import { JOURS, heure } from "../lib/creneaux.mjs";
 import { vacancesEnCours } from "../data/vacances";
 interface Props { compteId: number; focus?: number; info?: string; erreur?: string }
@@ -11,7 +12,9 @@ const passees = agendaDuCompte(compteId, { passees: true }) as any[];
 const qualifs = (await qualifsDuCompte(compteId)) as any[];
 const jeton = jetonAgenda(compteId);
 const groupes = entrainementsDuCompte(compteId) as any[];
-const plusieursN = new Set(groupes.map((g) => g.cle)).size > 1;
+// Le nom du nageur est précisé dès que ce n'est pas le titulaire du compte (parent, compte qui a payé)
+const autre = (iuf: string) => !estSoi(compteId, iuf);
+const plusieursN = new Set(groupes.map((g) => g.cle)).size > 1 || groupes.some((g) => autre(g.cle));
 const auj = new Date(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }) + "T12:00:00").getDay();
 const vac = vacancesEnCours();
 // Une convocation sans réponse passe avant les horaires
@@ -20,7 +23,8 @@ const base = (Astro.site?.href ?? Astro.url.origin + "/").replace(/\/$/, "");
 const ics = base + "/compte/agenda.ics?k=" + jeton;
 const webcal = ics.replace(/^https?:/, "webcal:");
 const gcal = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(webcal);
-const plusieurs = new Set([...vs, ...qualifs].map((v) => v.iuf)).size > 1;
+const plusieurs = new Set([...vs, ...qualifs].map((v) => v.iuf)).size > 1 || [...vs, ...qualifs, ...passees].some((v) => autre(v.iuf));
+const prenom = (v: any) => String(v.nom).split(" ")[0];
 const jourL = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 const periode = (v: any) => (v.debut === v.fin ? jourL(v.debut) : "du " + jourL(v.debut) + " au " + jourL(v.fin));
 const jj = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric" });
@@ -38,8 +42,9 @@ const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + en
       <li class:list={["ag__c", "ag__c--" + (v.annulee ? "annulee" : v.statut), { focus: focus === v.compet_id }]} id={carte(v)}>
         <span class="ag__date"><b>{jj(v.debut)}</b>{mm(v.debut)}</span>
         <div class="ag__corps">
-          <p class="ag__sur">📋 Convocation{plusieurs ? " · " + v.nom : ""}{v.annulee ? " · ANNULÉE" : ""}</p>
+          <p class="ag__sur">📋 Convocation{v.annulee ? " · ANNULÉE" : ""}</p>
           <h3>{v.titre}</h3>
+          {plusieurs ? <p class="ag__qui">🏊 Pour <b>{v.nom}</b></p> : null}
           <p class="ag__meta">{periode(v)}{v.lieu ? <> · <a href={plan(v)} target="_blank" rel="noopener">📍 {v.lieu}</a></> : null}{v.bassin ? " · bassin " + v.bassin + " m" : ""}</p>
           {v.epreuves ? <p class="ag__ep"><b>Épreuves :</b> {v.epreuves}</p> : null}
           {v.rdv ? <p class="ag__ep"><b>Rendez-vous :</b> {v.rdv}</p> : null}
@@ -47,7 +52,7 @@ const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + en
           {v.annulee ? null : (
             <form method="post" class="ag__rep">
               <input type="hidden" name="action" value="convoc-repondre" /><input type="hidden" name="compet" value={v.compet_id} /><input type="hidden" name="iuf" value={v.iuf} />
-              <p class="ag__statut">{v.statut === "oui" ? "✅ Présence confirmée" : v.statut === "non" ? "❌ Absence signalée" : "⏳ Réponds" + (v.limite ? " avant le " + limiteTxt(v.limite) : "") + " :"}{v.commentaire ? <small> · « {v.commentaire} »</small> : null}</p>
+              <p class="ag__statut">{v.statut === "oui" ? (autre(v.iuf) ? "✅ Présence de " + prenom(v) + " confirmée" : "✅ Présence confirmée") : v.statut === "non" ? (autre(v.iuf) ? "❌ Absence de " + prenom(v) + " signalée" : "❌ Absence signalée") : "⏳ Réponds" + (autre(v.iuf) ? " pour " + prenom(v) : "") + (v.limite ? " avant le " + limiteTxt(v.limite) : "") + " :"}{v.commentaire ? <small> · « {v.commentaire} »</small> : null}</p>
               <input name="commentaire" maxlength="300" placeholder="Un mot pour l'entraîneur (facultatif)" value={v.commentaire ?? ""} />
               <div class="ag__btns">
                 <button class:list={["bouton", v.statut === "oui" ? "bouton--soleil" : "bouton--contour"]} name="statut" value="oui" type="submit">✅ Présent</button>
@@ -143,6 +148,7 @@ const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + en
   .ag__corps { display: grid; gap: .35rem; min-width: 0; }
   .ag__sur { margin: 0; font: 700 .7rem var(--chrono); text-transform: uppercase; letter-spacing: .08em; color: var(--soleil); }
   .ag__c--qualif .ag__sur { color: var(--ocean, #00e0ff); }
+  .ag__qui { margin: 0; } .ag__qui b { color: var(--soleil); }
   .ag__corps h3 { margin: 0; font-size: 1.25rem; }
   .ag__meta, .ag__ep { margin: 0; color: var(--doux); font-size: .9rem; } .ag__ep b { color: var(--texte); } .ag__meta a { color: var(--lagon); text-decoration: none; }
   .ag__infos { margin: 0; white-space: pre-wrap; font-size: .9rem; }
@@ -157,5 +163,5 @@ const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + en
   .ag__lien { background: none; border: 0; padding: 0; color: var(--doux); text-decoration: underline; font: inherit; font-size: .8rem; cursor: pointer; }
   .ag__passees summary { cursor: pointer; font-weight: 700; } .ag__passees ul { color: var(--doux); padding-left: 1.2rem; }
   @media (max-width: 700px) { .ag__grp li { grid-template-columns: 1fr auto; } .ag__grp small { grid-column: 1 / -1; } }
-  @media (max-width: 560px) { .ag__c { grid-template-columns: 1fr; } .ag__date { justify-items: start; grid-auto-flow: column; gap: .4rem; align-items: baseline; } .ag__date b { font-size: 1.5rem; } }
+  @media (max-width: 560px) { .ag__c { grid-template-columns: 1fr; } .ag__date { justify-items: start; justify-content: start; grid-auto-flow: column; gap: .4rem; align-items: baseline; } .ag__date b { font-size: 1.5rem; } }
 </style>
