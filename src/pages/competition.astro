@@ -4,7 +4,7 @@ import Base from "../layouts/Base.astro";
 import Tete from "../components/Tete.astro";
 import { db } from "../lib/db.mjs";
 import "../lib/relais.mjs"; // crée les tables des relais (base neuve)
-import { classementsClub, urlClassement, NIVEAUX } from "../lib/classements.mjs";
+import { classementsClub, competiteursParAnnee, urlClassement, NIVEAUX } from "../lib/classements.mjs";
 import { langueDe, traducteur, localeDe } from "../lib/i18n";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
@@ -33,8 +33,9 @@ for (const t of ["courses", "relais"]) for (const r of db.prepare(`SELECT ${ANNE
 }
 // Nageurs du CAO engagés en compétition chaque année (individuel), pour mettre les médailles en perspective
 for (const r of db.prepare(`SELECT ${ANNEE_SQL} s, COUNT(DISTINCT x.iuf) n, COUNT(DISTINCT CASE WHEN x.place BETWEEN 1 AND 3 THEN x.iuf END) med FROM courses x JOIN competitions c ON c.idcpt = x.idcpt WHERE c.date IS NOT NULL GROUP BY s`).all() as any[]) {
-  const m = parSaisonMed.get(r.s); if (m) { m.nageurs = r.n; m.medailles = r.med; }
+  const m = parSaisonMed.get(r.s); if (m) m.medailles = r.med;
 }
+for (const [a, c] of competiteursParAnnee()) { const m = parSaisonMed.get(a); if (m) m.nageurs = c.course.size; } // même décompte que la FFN
 const saisonsMed = [...parSaisonMed.values()].filter((m) => m.o + m.a + m.b > 0).sort((a, b) => b.s - a.s);
 const maxMed = Math.max(1, ...saisonsMed.map((m) => m.o + m.a + m.b));
 const fr = (n: number) => n.toLocaleString(localeDe(langue));
@@ -80,7 +81,7 @@ Astro.response.headers.set("Cache-Control", "no-cache");
               </a>
             ); })}
           </div>
-          <p class="clt__detail"><b>{fr(clt.points)} points</b> {t("marqués par", "scored by")} <b>{fr(clt.competiteurs)} {t("compétiteurs", "competitors")}</b>{t(" : ", ": ")}{fr(clt.pts_nageurs)} {t("pour les performances des nageurs", "for swimmers' performances")}, {fr(clt.pts_club)} {t("au Trophée Élite", "in the Elite Trophy")}, {fr(clt.pts_equipe)} {t("aux interclubs", "in team championships")}.{clt.saison >= 2021 ? t(` Nageurs comptés de janvier à décembre ${clt.saison}, comme sur la page Nageurs. Celle-ci n'affiche pas ceux qui ont depuis rejoint un autre club.`, ` Swimmers are counted from January to December ${clt.saison}, as on the Swimmers page, which leaves out those who have since joined another club.`) : ""}</p>
+          <p class="clt__detail"><b>{fr(clt.points)} points</b> {t("marqués par", "scored by")} <b>{fr(clt.competiteurs)} {t("compétiteurs", "competitors")}</b>{t(" : ", ": ")}{fr(clt.pts_nageurs)} {t("pour les performances des nageurs", "for swimmers' performances")}, {fr(clt.pts_club)} {t("au Trophée Élite", "in the Elite Trophy")}, {fr(clt.pts_equipe)} {t("aux interclubs", "in team championships")}.{clt.saison >= 2021 ? t(` Compétiteurs engagés en natation course de janvier à décembre ${clt.saison}, forfaits compris, comme sur la page Nageurs.`, ` Competitors entered in competitive swimming from January to December ${clt.saison}, withdrawals included, as on the Swimmers page.`) : ""}</p>
           {classements.length > 1 ? (
             <details class="clt__histo">
               <summary>{t(`Voir les ${classements.length} classements`, `Show all ${classements.length} rankings`)}</summary>
@@ -113,7 +114,7 @@ Astro.response.headers.set("Cache-Control", "no-cache");
       <ul class="med__saisons">
         {saisonsMed.map((m, i) => (
           <li data-plus={i >= 8 ? "1" : undefined} hidden={i >= 8}>
-            <span>{m.s}{m.s === new Date().getFullYear() ? <small class="med__encours">{t("en cours", "ongoing")}</small> : null}{m.nageurs ? <small class="med__nb" title={t(`${m.nageurs} nageurs du CAO en compétition, dont ${m.medailles ?? 0} médaillés en individuel`, `${m.nageurs} CAO swimmers competing, ${m.medailles ?? 0} of them individual medallists`)}>{m.nageurs} {t("nageurs", "swimmers")}</small> : null}</span>
+            <span>{m.s}{m.s === new Date().getFullYear() ? <small class="med__encours">{t("en cours", "ongoing")}</small> : null}{m.nageurs ? <small class="med__nb" title={t(`${m.nageurs} nageurs du CAO en natation course (décompte FFN) ; ${m.medailles ?? 0} médaillés en individuel, Maîtres compris`, `${m.nageurs} CAO competitive swimmers (FFN count); ${m.medailles ?? 0} individual medallists, Masters included`)}>{m.nageurs} {t("nageurs", "swimmers")}</small> : null}</span>
             <i style={`--l:${((m.o + m.a + m.b) / maxMed) * 100}%`}><em class="o" style={`flex:${m.o}`}></em><em class="a" style={`flex:${m.a}`}></em><em class="b" style={`flex:${m.b}`}></em></i>
             <b>🥇 {m.o} · 🥈 {m.a} · 🥉 {m.b}</b>
           </li>

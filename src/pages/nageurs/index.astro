@@ -6,19 +6,19 @@ import { db } from "../../lib/db.mjs";
 import { prenomDe, nomDeFamille, categorie, saisonCourante } from "../../lib/nageur";
 import { langueDe, traducteur, localeDe } from "../../lib/i18n";
 import { compteCourant } from "../../lib/auth.mjs";
-import { anneeNageurs } from "../../lib/classements.mjs";
+import { anneeNageurs, competiteurs } from "../../lib/classements.mjs";
 const langue = langueDe(Astro);
 const t = traducteur(langue);
 const saison = saisonCourante();
 // Liste sur l'année civile, comme le classement des clubs de la FFN ; les catégories d'âge restent celles de la saison
 const annee = anneeNageurs();
-const debutAnnee = `${annee}-01-01`;
+const { course: enCourse, maitres: enMaitres } = competiteurs(annee);
 // Favoris : les nageurs suivis par le compte connecté (rien sans compte)
 const compte = compteCourant(Astro.cookies);
 const idsFavoris = compte ? (db.prepare("SELECT iuf FROM suivis WHERE compte_id = ?").all(compte.id) as any[]).map((r) => r.iuf) : [];
 const favori = new Set<string>(idsFavoris);
 const vueDemandee = Astro.url.searchParams.get("vue");
-const vue = vueDemandee === "anciens" ? "anciens" : vueDemandee === "favoris" && compte ? "favoris" : "saison";
+const vue = vueDemandee === "anciens" ? "anciens" : vueDemandee === "maitres" ? "maitres" : vueDemandee === "favoris" && compte ? "favoris" : "saison";
 const COLONNES = `n.iuf, n.nom, n.annee, n.sexe, n.club, n.cao_debut,
   COALESCE(n.cao_fin, MAX(COALESCE((SELECT MAX(c.date) FROM courses r JOIN competitions c ON c.idcpt = r.idcpt WHERE r.iuf = n.iuf), ''), COALESCE((SELECT MAX(date) FROM perfs p WHERE p.iuf = n.iuf), ''))) AS derniere,
   COALESCE(n.top, (SELECT MAX(points) FROM perfs p WHERE p.iuf = n.iuf)) AS top,
@@ -28,23 +28,23 @@ const COLONNES = `n.iuf, n.nom, n.annee, n.sexe, n.club, n.cao_debut,
   (SELECT MAX(q.saison) FROM qualifs q WHERE q.iuf = n.iuf AND q.saison >= ?) AS qualifs`;
 const tous = db.prepare(`SELECT ${COLONNES}
   FROM nageurs n WHERE n.actif = 1 AND n.masque = 0 AND n.etoile IS NULL AND n.maj_le IS NOT NULL AND n.nom GLOB '*[A-Za-z]*'
-    AND (n.cao_fin IS NOT NULL OR n.histo_le IS NULL) ORDER BY top DESC NULLS LAST, n.nom`).all(saison - 1) as any[];
+    AND (n.cao_fin IS NOT NULL OR n.histo_le IS NULL OR EXISTS (SELECT 1 FROM incidents i WHERE i.iuf = n.iuf)) ORDER BY top DESC NULLS LAST, n.nom`).all(saison - 1) as any[];
 const saisonDe = (d: string) => (Number(d.slice(5, 7)) >= 9 ? Number(d.slice(0, 4)) + 1 : Number(d.slice(0, 4)));
 const an = (d: string | null) => (d ? d.slice(0, 4) : "");
-// Licencié ailleurs aujourd'hui = ancien du CAO, même s'il a nagé pour le club cette année
-const auCAO = (n: any) => !n.club || n.club === "CA ORSAY";
-const actifs = tous.filter((n) => n.derniere >= debutAnnee && auCAO(n));
-const anciens = tous.filter((n) => n.derniere && (n.derniere < debutAnnee || !auCAO(n)));
+// Même liste que les compétiteurs du classement FFN : partis en cours d'année et forfaits compris ; Maîtres seulement = onglet à part
+const actifs = tous.filter((n) => enCourse.has(n.iuf));
+const maitres = tous.filter((n) => enMaitres.has(n.iuf));
+const anciens = tous.filter((n) => n.derniere && !enCourse.has(n.iuf) && !enMaitres.has(n.iuf));
 const saisonsAnciens = [...new Set(anciens.map((n) => saisonDe(n.derniere)))].sort((a, b) => b - a);
 const anciensTries = anciens.slice().sort((a, b) => b.derniere.localeCompare(a.derniere) || (b.top ?? 0) - (a.top ?? 0));
-const groupeDe = new Map<string, string>([...actifs.map((n) => [n.iuf, "saison"] as [string, string]), ...anciens.map((n) => [n.iuf, "anciens"] as [string, string])]);
+const groupeDe = new Map<string, string>([...actifs.map((n) => [n.iuf, "saison"] as [string, string]), ...maitres.map((n) => [n.iuf, "maitres"] as [string, string]), ...anciens.map((n) => [n.iuf, "anciens"] as [string, string])]);
 // Favoris hors CAO (suivis mais licenciés ailleurs) : chargés à part, visibles seulement dans l'onglet Favoris
 const favorisHors = idsFavoris.length ? (db.prepare(`SELECT ${COLONNES} FROM nageurs n WHERE n.iuf IN (${idsFavoris.map(() => "?").join(",")}) AND n.actif = 1 AND n.masque = 0 AND n.etoile IS NULL`).all(saison - 1, ...idsFavoris) as any[]).filter((n) => !groupeDe.has(n.iuf)) : [];
 const favoris = [...tous.filter((n) => favori.has(n.iuf) && groupeDe.has(n.iuf)), ...favorisHors];
-const liste = vue === "anciens" ? anciensTries : vue === "favoris" ? favoris : actifs;
+const liste = vue === "anciens" ? anciensTries : vue === "maitres" ? maitres : vue === "favoris" ? favoris : actifs;
 // Toutes les fiches sont dans la page (onglet courant d'abord) : la recherche couvre tous les onglets
 const dejaLa = new Set(liste.map((n) => n.iuf));
-const autreVue = [...actifs, ...anciensTries, ...favorisHors].filter((n) => !dejaLa.has(n.iuf));
+const autreVue = [...actifs, ...maitres, ...anciensTries, ...favorisHors].filter((n) => !dejaLa.has(n.iuf));
 const sansAccents = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const dateFrCourte = (d: string) => d ? new Date(d).toLocaleDateString(localeDe(langue), { month: "long", year: "numeric" }) : "";
 // Dernier annuaire des qualifiés publié par la FFN (saison en cours dès sa publication, sinon la précédente)
@@ -80,6 +80,7 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
     <div class="conteneur">
       <nav class="vues" aria-label={t("Listes de nageurs", "Swimmer lists")}>
         <a href="/nageurs" data-vue="saison" class:list={[{ actif: vue === "saison" }]} aria-current={vue === "saison" ? "page" : undefined}>{t(`En ${annee}`, `In ${annee}`)} <b data-n={actifs.length}>{actifs.length}</b></a>
+        {maitres.length ? <a href="/nageurs?vue=maitres" data-vue="maitres" class:list={[{ actif: vue === "maitres" }]} aria-current={vue === "maitres" ? "page" : undefined}>{t("Maîtres uniquement", "Masters only")} <b data-n={maitres.length}>{maitres.length}</b></a> : null}
         <a href="/nageurs?vue=anciens" data-vue="anciens" class:list={[{ actif: vue === "anciens" }]} aria-current={vue === "anciens" ? "page" : undefined}>{t("Anciens du CAO", "Former swimmers")} <b data-n={anciens.length}>{anciens.length}</b></a>
         {compte ? <a href="/nageurs?vue=favoris" data-vue="favoris" class:list={["vues__fav", { actif: vue === "favoris" }]} aria-current={vue === "favoris" ? "page" : undefined}>★ {t("Mes favoris", "My favourites")} <b data-n={favoris.length}>{favoris.length}</b></a> : null}
       </nav>
@@ -117,7 +118,9 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
           ) : null}
         </div>
       </div>
-      {vue === "anciens" ? <p class="note-vue">{t(`Toutes celles et ceux qui ont nagé en compétition pour le CAO, mais qui ont rejoint un autre club ou n'ont pas de compétition depuis le 1er janvier ${annee}, du plus récent au plus ancien.`, `Everyone who has raced for CAO but has since joined another club or hasn't competed since 1 January ${annee}, most recent first.`)}</p> : null}
+      {vue === "anciens" ? <p class="note-vue">{t(`Toutes celles et ceux qui ont nagé en compétition pour le CAO, mais pas en ${annee}, du plus récent au plus ancien.`, `Everyone who has raced for CAO, but not in ${annee}, most recent first.`)}</p> : null}
+      {vue === "saison" ? <p class="note-vue">{t(`Engagés pour le CAO en natation course de janvier à décembre ${annee}, forfaits compris : le même décompte que la FFN.`, `Entered for CAO in competitive swimming from January to December ${annee}, withdrawals included: the same count as the FFN.`)}</p> : null}
+      {vue === "maitres" ? <p class="note-vue">{t(`Nageurs du CAO qui n'ont fait que des compétitions Maîtres en ${annee} : la FFN ne les compte pas dans le classement des clubs.`, `CAO swimmers who only entered Masters competitions in ${annee}: the FFN does not count them in the club rankings.`)}</p> : null}
       {vue === "favoris" ? <p class="note-vue">{favoris.length ? <>{t("Les nageurs que tu suis, du CAO ou d'ailleurs. ", "The swimmers you follow, from CAO or elsewhere. ")}<a href="/compte/nageurs">{t("Gérer mes favoris →", "Manage →")}</a></> : <>{t("Tu ne suis encore personne : ouvre la fiche d'un nageur et clique sur « ＋ Suivre ». ", "You don't follow anyone yet: open a swimmer's page and click “＋ Follow”. ")}<a href="/compte/nageurs">{t("Mon espace →", "My space →")}</a></>}</p> : null}
       <ul class="trombi" id="trombi">
         {[...liste, ...autreVue].map((n, i) => {
@@ -137,6 +140,7 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
                   <span><b>{n.compets}</b>{t("compét.", "meets")}</span>
                 </span>
                 {groupeDe.get(n.iuf) === "anciens" ? <span class="carte-n__vu">{n.cao_debut && an(n.cao_debut) !== an(n.derniere) ? t(`Au CAO de ${an(n.cao_debut)} à ${an(n.derniere)}`, `At CAO from ${an(n.cao_debut)} to ${an(n.derniere)}`) : t(`Au CAO en ${dateFrCourte(n.derniere)}`, `At CAO in ${dateFrCourte(n.derniere)}`)}{n.club && n.club !== "CA ORSAY" ? <em>{t("Aujourd'hui : ", "Now: ")}{n.club}</em> : null}</span> : null}
+                {["saison", "maitres"].includes(groupeDe.get(n.iuf) ?? "") && n.club && n.club !== "CA ORSAY" ? <span class="carte-n__vu"><em>{t("Aujourd'hui : ", "Now: ")}{n.club}</em></span> : null}
                 {n.qualifs ? <span class="carte-n__q" title={t(`Dans l'annuaire des qualifiés FFN de la saison ${n.qualifs - 1}-${n.qualifs}`, `In the FFN list of qualifiers for the ${n.qualifs - 1}-${n.qualifs} season`)}>🏆 {langue === "en" ? "Qualified" : n.sexe === "F" ? "Qualifiée" : "Qualifié"}</span> : null}
               </a>
             </li>
@@ -172,10 +176,10 @@ const photos = new Map((db.prepare(`SELECT p.iuf, p.photo FROM profils p JOIN na
       if (rang && ok) rang.textContent = `#${n}`;
     }
     // Recherche : les onglets qui contiennent aussi des résultats passent en vert, avec leur nombre de résultats
-    const parVue: Record<string, number> = { saison: 0, anciens: 0, favoris: 0 };
+    const parVue: Record<string, number> = { saison: 0, maitres: 0, anciens: 0, favoris: 0 };
     if (q) for (const li of items) if (mots.every((m) => li.dataset.nom!.includes(m)) && (!filtres.sexe || li.dataset.sexe === filtres.sexe) && (!filtres.cat || li.dataset.cat === filtres.cat)) { if (li.dataset.vue! in parVue) parVue[li.dataset.vue!]++; if (li.dataset.fav === "1") parVue.favoris++; }
     // Rien dans l'onglet courant mais des résultats ailleurs : le soulignement passe sur l'onglet qui les contient
-    const vueActive = !q || parVue[vueCourante] > 0 ? vueCourante : (["saison", "anciens", "favoris"].find((v) => parVue[v] > 0 && onglets.some((a) => a.dataset.vue === v)) ?? vueCourante);
+    const vueActive = !q || parVue[vueCourante] > 0 ? vueCourante : (["saison", "maitres", "anciens", "favoris"].find((v) => parVue[v] > 0 && onglets.some((a) => a.dataset.vue === v)) ?? vueCourante);
     for (const a of onglets) {
       const v = a.dataset.vue!, b = a.querySelector("b")!;
       // Résultats répartis sur plusieurs onglets (actifs et anciens) : tous ceux qui en contiennent s'allument

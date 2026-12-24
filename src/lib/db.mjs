@@ -70,9 +70,10 @@ for (const sql of ["ALTER TABLE nageurs ADD COLUMN masque INTEGER NOT NULL DEFAU
 
 /** Enregistre la fiche d'un nageur ; renvoie le nombre de records personnels battus depuis la dernière lecture. */
 export function enregistrerFiche(iuf, f, source = "suivi") {
+  // La FFN renvoie une fiche vide (« [] ») pour un engagé qui n'a jamais nagé : on garde alors le nom et l'année déjà connus
   const clubActuel = f.perfs.slice().sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0]?.club ?? null;
   db.prepare(`INSERT INTO nageurs (iuf, nom, annee, sexe, club, nb_perfs, maj_le, source) VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)
-    ON CONFLICT(iuf) DO UPDATE SET nom = excluded.nom, annee = excluded.annee, sexe = COALESCE(excluded.sexe, sexe), club = COALESCE(excluded.club, club), nb_perfs = excluded.nb_perfs, maj_le = excluded.maj_le`)
+    ON CONFLICT(iuf) DO UPDATE SET nom = CASE WHEN excluded.nom GLOB '*[A-Za-z]*' THEN excluded.nom ELSE nom END, annee = COALESCE(excluded.annee, annee), sexe = COALESCE(excluded.sexe, sexe), club = COALESCE(excluded.club, club), nb_perfs = excluded.nb_perfs, maj_le = excluded.maj_le`)
     .run(iuf, f.nom, f.annee, f.sexe, clubActuel, f.nbPerfs, source);
   const avant = db.prepare("SELECT centiemes, temps FROM perfs WHERE iuf = ? AND epreuve = ? AND bassin = ?");
   const maj = db.prepare(`INSERT INTO perfs (iuf, epreuve, bassin, temps, centiemes, age, points, lieu, date, niveau) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -97,7 +98,7 @@ export function enregistrerHistorique(iuf, h, { source = "club", etoile = null }
   try {
     const parDate = h.chronos.slice().sort((a, b) => b.date.localeCompare(a.date));
     db.prepare(`INSERT INTO nageurs (iuf, nom, annee, sexe, club, nb_perfs, source, etoile) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(iuf) DO UPDATE SET nom = excluded.nom, annee = COALESCE(excluded.annee, annee), sexe = COALESCE(excluded.sexe, sexe), club = COALESCE(excluded.club, club), nb_perfs = excluded.nb_perfs, etoile = COALESCE(excluded.etoile, etoile)`)
+      ON CONFLICT(iuf) DO UPDATE SET nom = CASE WHEN excluded.nom GLOB '*[A-Za-z]*' THEN excluded.nom ELSE nom END, annee = COALESCE(excluded.annee, annee), sexe = COALESCE(excluded.sexe, sexe), club = COALESCE(excluded.club, club), nb_perfs = excluded.nb_perfs, etoile = COALESCE(excluded.etoile, etoile)`)
       .run(iuf, h.nom, h.annee, h.sexe, parDate[0]?.club || null, h.nbPerfs, source, etoile);
     db.prepare("DELETE FROM chronos WHERE iuf = ?").run(iuf);
     const ins = db.prepare("INSERT INTO chronos (iuf, epreuve, bassin, temps, centiemes, age, points, lieu, date, niveau, idcpt, club) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -145,7 +146,8 @@ export function enregistrerCompetition(idcpt, r) {
     ON CONFLICT(idcpt) DO UPDATE SET titre = excluded.titre, lieu = excluded.lieu, date = excluded.date, quand = excluded.quand, bassin = excluded.bassin, lu_le = excluded.lu_le`)
     .run(idcpt, r.titre, r.lieu, r.date, r.quand, r.bassin ?? null);
   const nag = db.prepare(`INSERT INTO nageurs (iuf, nom, annee, club, source, vu_le) VALUES (?, ?, ?, 'CA ORSAY', 'club', ?)
-    ON CONFLICT(iuf) DO UPDATE SET vu_le = MAX(COALESCE(vu_le, ''), excluded.vu_le)`);
+    ON CONFLICT(iuf) DO UPDATE SET vu_le = MAX(COALESCE(vu_le, ''), excluded.vu_le), annee = COALESCE(annee, excluded.annee),
+      nom = CASE WHEN nom GLOB '*[A-Za-z]*' THEN nom ELSE excluded.nom END`);
   const crs = db.prepare(`INSERT OR REPLACE INTO courses (iuf, idcpt, epreuve, phase, place, temps, centiemes, points, evolution, ancien) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   for (const n of r.nageurs) {
     nag.run(n.iuf, n.nom, n.annee, r.date ?? "");
