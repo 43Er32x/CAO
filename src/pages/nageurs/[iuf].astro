@@ -74,7 +74,7 @@ const mineur = (ageDe(n.annee) ?? 0) < 18;
 // Profil public d'une fiche liée : photo (majeurs seulement), Strava, Instagram
 const profil = verifiee ? (profilDe(iuf) as any) : null;
 // Version du visuel de partage : change quand la photo change, pour ne pas servir une image en cache
-const versionVisuel = `c6-${profil?.photo && !mineur ? profil.photo : 0}`;
+const versionVisuel = `c7-${profil?.photo && !mineur ? profil.photo : 0}`;
 const photo = profil?.photo && !mineur ? `/nageurs/photo/${iuf}.webp?v=${profil.photo}` : null;
 if (!n.histo_le) { await assurerHistorique(n); Object.assign(n, db.prepare("SELECT * FROM nageurs WHERE iuf = ?").get(iuf)); }
 const ONGLETS = [

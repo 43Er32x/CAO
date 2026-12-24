@@ -1,4 +1,5 @@
 /** Visuels de résultats à partager (PNG), aux dimensions d'Instagram. */
+import { CLUB_FFN } from "./ffn.mjs";
 import sharp from "sharp";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -48,7 +49,7 @@ function cadre(format, { accent, surtitre, contenu, droite }) {
   ${contenu}
   <rect x="0" y="${h - 164}" width="${W}" height="${164 + marge}" fill="#000"/>
   ${logo ? `<image x="${M - 20}" y="${h - 168}" width="172" height="172" filter="url(#noir)" href="${logo}" xlink:href="${logo}"/>` : ""}
-  <text x="${M + 160}" y="${h - 80}" font-family="${F}" font-weight="900" font-style="italic" font-size="50" fill="#fff">CAO NATATION</text>
+  <text x="${M + 160}" y="${h - 80}" font-family="${F}" font-weight="900" font-style="italic" font-size="50" fill="#fff">${CLUB_FFN.nom}</text>
   <text x="${M + 160}" y="${h - 40}" font-family="${F}" font-weight="700" font-size="32" letter-spacing="1" fill="${CYAN}">cao-natation.com</text>
   <text x="${W - M}" y="${h - 72}" text-anchor="end" font-family="${F}" font-weight="700" font-size="27" fill="${JAUNE}">${droite}</text>
   </g>
