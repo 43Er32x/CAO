@@ -120,18 +120,14 @@ Si le fichier d'identifiants fuite : supprimer le tunnel dans Cloudflare, en cr�
 | Certificat | Émis et renouvelé par Cloudflare (Let's Encrypt), pour le domaine et ses sous-domaines directs |
 | Pages | Jamais en cache (`cf-cache-status: DYNAMIC`) |
 | Images et fichiers | En cache, 4 heures pour le logo |
-| **HTTP vers HTTPS** | **Pas de redirection** : une adresse tapée en `http://` répond sans chiffrement |
-
-### À activer
-
-**SSL/TLS → Edge Certificates → Always Use HTTPS.** Le site envoie HSTS, mais un navigateur ignore cet en-tête reçu en HTTP : sans redirection, une première visite en `http://` reste en clair. Le cookie de session, réservé à HTTPS, n'est pas envoyé dans ce cas.
+| HTTP vers HTTPS | Redirection 301 vers la même adresse (« Always Use HTTPS », activé le 24 décembre 2026) |
 
 ### À vérifier dans le tableau de bord
 
 | Où | Réglage conseillé |
 |---|---|
 | SSL/TLS → Overview | Full (strict) ; sans effet sur le tunnel lui-même, utile aux autres noms de la zone |
-| SSL/TLS → Edge Certificates | Minimum TLS 1.2, TLS 1.3 activé |
+| SSL/TLS → Edge Certificates | Garder « Always Use HTTPS » activé ; minimum TLS 1.2, TLS 1.3 activé |
 | Caching → Configuration | Respecter les en-têtes du site ; aucune règle « Cache Everything » sur ce nom, sinon des pages privées pourraient être partagées |
 | Speed | Rocket Loader désactivé : la politique CSP bloquerait ses scripts |
 | Scrape Shield | Email Obfuscation désactivé, pour la même raison |

@@ -412,7 +412,9 @@ try {
   }
 
   // ——— Version anglaise : aucune page publique ou privée ne garde de texte français ———
-  { const r = JSON.parse(execFileSync(process.execPath, ["scripts/test-anglais.mjs"], { cwd: racine, env: { PATH: process.env.PATH }, maxBuffer: 1e8 }).toString().trim().split("\n").at(-1));
+  { // Asynchrone : bloquer plusieurs secondes ferait réutiliser une connexion déjà fermée par le serveur
+    const { execFile } = await import("node:child_process"), { promisify } = await import("node:util");
+    const r = JSON.parse((await promisify(execFile)(process.execPath, ["scripts/test-anglais.mjs"], { cwd: racine, env: { PATH: process.env.PATH }, maxBuffer: 1e8 })).stdout.trim().split("\n").at(-1));
     t("version anglaise complète" + (r.fautives.length ? " : " + r.fautives.slice(0, 5).join(" | ") : ""), r.pages > 90 && !r.fautives.length); }
 
   // ——— Documentation de la console ———

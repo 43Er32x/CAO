@@ -18,7 +18,6 @@ resume: "Ce qui manque, ce qui est simulé et ce qui reste à décider."
 | Surveillance de disponibilité | Aucune alerte externe si le site tombe |
 | Mentions légales | À relire et compléter par le club |
 | Audit de sécurité indépendant | Pas réalisé par une personne extérieure |
-| Redirection HTTPS | À activer dans Cloudflare (« Always Use HTTPS ») : `http://` répond encore sans redirection |
 | Statut du site | Proposition fermée aux moteurs de recherche |
 
 ## Vie privée
