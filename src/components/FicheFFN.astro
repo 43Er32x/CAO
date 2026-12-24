@@ -1,0 +1,27 @@
+---
+/** Relier un profil inscrit à sa fiche FFN : proposition du même nom, ou numéro de licence à saisir / corriger */
+import { propositionFiche, cleDuMembre } from "../lib/identite.mjs";
+const { membre } = Astro.props;
+const p = propositionFiche(membre) as any;
+const inconnu = cleDuMembre(membre).startsWith("m");
+---
+{!inconnu ? null : p ? (
+  <form method="post" class="carte ffn">
+    <input type="hidden" name="action" value="fiche" /><input type="hidden" name="membre" value={membre.id} />
+    <p>{membre.licence ? <>⚠️ La licence <b>{membre.licence}</b> n'est pas la sienne. On a trouvé cette fiche FFN : </> : <>🏊 On a trouvé une fiche FFN : </>}<b>{p.nom}</b>, {p.annee}, licence <b>{p.iuf}</b>. C'est bien {membre.prenom} ?</p>
+    <div><button class="bouton bouton--soleil" type="submit">Oui, c'est sa fiche</button> <button class="bouton bouton--contour" type="submit" name="non" value="1">Non</button></div>
+  </form>
+) : (
+  <details class="carte ffn" open={!!membre.licence}>
+    <summary>{membre.licence ? `⚠️ Licence ${membre.licence} inconnue au CAO` : `${membre.prenom} a déjà une licence FFN ?`}</summary>
+    {membre.licence ? <p>C'est normal si {membre.prenom} vient d'un autre club. Sinon, corrige le numéro : c'est lui qui relie l'inscription à sa fiche et à son compte.</p> : null}
+    <form method="post"><input type="hidden" name="action" value="licence" /><input type="hidden" name="membre" value={membre.id} />
+      <label>Numéro de licence (IUF)<input name="licence" inputmode="numeric" maxlength="12" required placeholder="ex. 1416433" autocomplete="off" /></label>
+      <button class="bouton bouton--contour" type="submit">Relier sa fiche</button></form>
+  </details>
+)}
+<style>
+  .ffn { margin: 0 0 1.2rem; display: grid; gap: .8rem; } .ffn p { margin: 0; } .ffn summary { cursor: pointer; font-weight: 700; } .ffn div { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .ffn form { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; margin-top: .8rem; } .ffn label { display: grid; gap: .3rem; font-weight: 700; }
+  .ffn input:not([type=hidden]) { font: inherit; padding: .7rem .9rem; border: 2px solid var(--trait-hex); border-radius: 4px; background: var(--surface); color: var(--texte); }
+</style>

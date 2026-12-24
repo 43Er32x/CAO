@@ -341,6 +341,18 @@ try {
   const mL2 = await profil("luc2", "Luc", "Sanscompte", "990012", "M", 2011); await adherer("luc2", mL2, gr3); t("même nageur, même groupe, autre compte : pas de double inscription", val("SELECT COUNT(*) FROM inscriptions WHERE compte_id = ?", id.luc2) === 0);
   await code("papa", "/inscription/" + val("SELECT reference FROM inscriptions WHERE membre_id = ?", mL), { corps: { action: "annuler" } }); t("inscription annulée : sorti du groupe tout de suite", cles() === "m" + mZ, cles());
 
+  // Licence mal tapée et nom / prénom inversés : le dossier propose la bonne fiche, le nageur retrouve son groupe
+  id.hector = ins("comptes", { email: "hector@example.com", prenom: "hector", hash: "x", email_verifie: 1 }); d.prepare("INSERT INTO sessions (jeton, compte_id, expire_le) VALUES (?, ?, datetime('now', '+1 day'))").run(h("s-hector"), id.hector);
+  ins("nageurs", { iuf: "990021", nom: "FAUTE Hector", annee: 2012, sexe: "M", club: "CA ORSAY", cao_debut: "2024-01-01", cao_fin: "2026-12-01", histo_le: "2099-01-01 00:00:00" }); ins("liaisons", { compte_id: id.hector, iuf: "990021", role: "nageur", statut: "valide" });
+  const mH = await profil("luc2", "FAUTE", "Hector", "991021", "M", 2012); await adherer("luc2", mH, gr3);
+  t("licence erronée : pas de lien automatique", !(await espace("hector")).includes("5h43"));
+  const dosH = "/inscription/" + val("SELECT reference FROM inscriptions WHERE membre_id = ?", mH);
+  t("licence erronée : bonne fiche proposée dans le dossier", (await (await appel("luc2", dosH)).text()).includes("990021"));
+  await code("famB", dosH, { corps: { action: "fiche" } }); await code("famB", "/inscription", { corps: { action: "fiche", membre: mH } }); t("un tiers ne relie pas le profil", val("SELECT licence FROM membres WHERE id = ?", mH) === "991021");
+  await code("luc2", dosH, { corps: { action: "fiche" } });
+  t("fiche confirmée : licence, nom et prénom corrigés", val("SELECT licence || prenom || nom FROM membres WHERE id = ?", mH) === "990021HectorFAUTE"); t("fiche confirmée : le nageur voit son groupe", (await espace("hector")).includes("5h43"));
+  t("payeur toujours à confirmer", val("SELECT statut FROM payeurs WHERE compte_id = ? AND iuf = '990021'", id.luc2) === "attente");
+
   t("aucune erreur 500 dans le journal du serveur", !/\[ERROR\]/.test(journal), journal.split("\n").filter((l) => /ERROR/.test(l))[0]);
   d.close();
 } catch (e) { echecs.push("exécution"); console.log("ARRÊT", e, journal.slice(-1500)); }

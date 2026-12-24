@@ -8,6 +8,7 @@
 import { db } from "./db.mjs";
 import "./inscriptions.mjs";
 import "./liaisons.mjs";
+import { tropDEssais } from "./auth.mjs";
 
 db.exec(`CREATE TABLE IF NOT EXISTS payeurs (
   id INTEGER PRIMARY KEY, compte_id INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, iuf TEXT NOT NULL,
@@ -30,8 +31,9 @@ export function ficheConcorde(m, nageur) {
 }
 /** Fiche FFN trouvée d'après l'état civil : même nom complet, même année (et même sexe si connu), un seul résultat */
 export function iufParNom(m) {
-  const cible = sansAccents(`${m.nom} ${m.prenom}`);
-  const c = db.prepare("SELECT iuf, nom, sexe FROM nageurs WHERE annee = ?").all(Number(String(m.naissance).slice(0, 4))).filter((n) => sansAccents(n.nom) === cible && (!n.sexe || n.sexe === m.sexe));
+  // Mots triés : nom et prénom inversés à la saisie, c'est la même personne
+  const tri = (s) => sansAccents(s).split(" ").sort().join(" "), cible = tri(`${m.nom} ${m.prenom}`);
+  const c = db.prepare("SELECT iuf, nom, sexe FROM nageurs WHERE annee = ?").all(Number(String(m.naissance).slice(0, 4))).filter((n) => tri(n.nom) === cible && (!n.sexe || n.sexe === m.sexe));
   return c.length === 1 ? c[0].iuf : null;
 }
 export const iufDuMembre = (m) => (m.licence && db.prepare("SELECT 1 FROM nageurs WHERE iuf = ?").get(m.licence) ? m.licence : iufParNom(m));
@@ -49,10 +51,41 @@ export const comptesConfirmes = (iuf) => db.prepare(`SELECT compte_id FROM liais
 /** Clé du nageur dans les groupes : son ID FFN dès qu'il est sûr, sinon m<id> (nouveau nageur, licence qui ne concorde pas, payeur refusé) */
 export function cleDuMembre(m) {
   let iuf = null;
-  if (m.licence) { if (ficheConcorde(m, db.prepare("SELECT nom, annee, sexe FROM nageurs WHERE iuf = ?").get(m.licence))) iuf = m.licence; }
-  // Sans licence saisie, une simple ressemblance ne compte que si le compte est déjà rattaché à cette fiche
+  if (m.licence && ficheConcorde(m, db.prepare("SELECT nom, annee, sexe FROM nageurs WHERE iuf = ?").get(m.licence))) iuf = m.licence;
+  // Sans licence reconnue, une simple ressemblance ne compte que si le compte est déjà rattaché à cette fiche
   else if (!m.sans_fiche) { const x = iufParNom(m); if (x && accesConfirme(m.compte_id, x)) iuf = x; }
   return iuf && payeurDe(m.compte_id, iuf)?.statut !== "refuse" ? iuf : `m${m.id}`;
+}
+/** Profil sans fiche reconnue (pas de licence, ou numéro erroné) : fiche FFN du même nom, à faire confirmer (jamais une fiche masquée) */
+export function propositionFiche(m) {
+  if (m.sans_fiche || !cleDuMembre(m).startsWith("m")) return null;
+  const iuf = iufParNom(m);
+  if (!iuf || payeurDe(m.compte_id, iuf)?.statut === "refuse") return null;
+  return db.prepare("SELECT iuf, nom, annee, sexe FROM nageurs WHERE iuf = ? AND masque = 0 AND etoile IS NULL").get(iuf) ?? null;
+}
+/** « Oui, c'est sa fiche » : licence, nom et prénom repris de la FFN ; « Non » : ne plus proposer */
+export function repondreProposition(m, oui) {
+  const f = propositionFiche(m);
+  if (!f) return;
+  if (!oui) { db.prepare("UPDATE membres SET sans_fiche = 1 WHERE id = ?").run(m.id); return; }
+  const w = String(f.nom).split(" "), nom = w.filter((x) => x === x.toUpperCase()).join(" "), prenom = w.filter((x) => x !== x.toUpperCase()).join(" ");
+  db.prepare("UPDATE membres SET licence = ?, nom = ?, prenom = ? WHERE id = ?").run(f.iuf, nom && prenom ? nom : m.nom, nom && prenom ? prenom : m.prenom, m.id);
+}
+/** Problème éventuel d'une licence saisie pour ce nageur (sans dire à qui elle appartient) */
+export function licenceRefusee(licence, m) {
+  if (licence.length < 5 || licence.length > 10) return "Le numéro de licence FFN (IUF) est un nombre de 5 à 10 chiffres. Laisse vide si tu ne l'as pas.";
+  const fiche = db.prepare("SELECT nom, annee, sexe FROM nageurs WHERE iuf = ?").get(licence);
+  return fiche && !ficheConcorde(m, fiche) ? "Cette licence ne correspond pas à ce nageur : vérifie le numéro, le nom, le prénom, le sexe et l'année de naissance." : "";
+}
+/** Réponse au formulaire FicheFFN.astro ; renvoie le message d'erreur, ou "" */
+export function relierFiche(compteId, membreId, f) {
+  const m = db.prepare("SELECT * FROM membres WHERE id = ? AND compte_id = ?").get(membreId, compteId);
+  if (!m || !cleDuMembre(m).startsWith("m")) return "Profil introuvable, ou déjà relié à sa fiche.";
+  if (f.get("action") === "fiche") { repondreProposition(m, !f.get("non")); return ""; }
+  if (tropDEssais(`licence:${compteId}`, 10)) return "Trop d'essais : réessaie dans un quart d'heure.";
+  const licence = String(f.get("licence") ?? "").replace(/\D/g, ""), ko = licenceRefusee(licence, m);
+  if (!ko) db.prepare("UPDATE membres SET licence = ?, sans_fiche = 0 WHERE id = ?").run(licence, m.id);
+  return ko;
 }
 /** Le payeur n'est pas lié à la fiche : rattachement à confirmer */
 export function declarerPayeur(compteId, iuf) {

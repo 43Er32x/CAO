@@ -6,8 +6,9 @@ import { db } from "../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../lib/auth.mjs";
 import { MODE_DEMO, STATUTS, euros, ageAu, naissanceFr, recalculerRemises } from "../../lib/inscriptions.mjs";
 import { creneauxDuGroupe, JOURS, heure } from "../../lib/creneaux.mjs";
-import { cleDuMembre, accesConfirme, payeurDe } from "../../lib/identite.mjs";
-import { notifierDossier, echeanceFr } from "../../lib/notifs-dossier.mjs";
+import FicheFFN from "../../components/FicheFFN.astro";
+import { cleDuMembre, accesConfirme, payeurDe, relierFiche } from "../../lib/identite.mjs";
+import { notifierDossier, placerInscrits, echeanceFr } from "../../lib/notifs-dossier.mjs";
 
 const compte = compteCourant(Astro.cookies);
 if (!compte) return Astro.redirect(`/compte?retour=${encodeURIComponent(Astro.url.pathname)}`);
@@ -28,6 +29,10 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   // Changer d'avis : payer en ligne plutôt qu'à la permanence
   if (action === "en-ligne" && i.statut === "a_payer") { db.prepare("UPDATE inscriptions SET paiement = NULL WHERE id = ?").run(i.id); }
   if (action === "annuler" && ["attente", "test", "a_payer"].includes(i.statut)) { db.prepare("UPDATE inscriptions SET statut = 'annulee' WHERE id = ?").run(i.id); recalculerRemises(compte.id, i.saison); message = "Inscription annulée."; await notifierDossier(i.id, "annulee", {}, { push: false }); }
+  if (action === "fiche" || action === "licence") {
+    message = relierFiche(compte.id, i.membre_id, f);
+    if (!message) { await placerInscrits(i.saison); const m = db.prepare("SELECT * FROM membres WHERE id = ?").get(i.membre_id) as any; message = f.get("non") ? "C'est noté." : cleDuMembre(m).startsWith("m") ? "Licence enregistrée. Elle n'est pas encore connue du club : le lien se fera dès que sa fiche existera." : "Fiche reliée ✓ Le nageur retrouve son groupe et ses horaires dans son propre compte."; }
+  }
   i = charger();
 }
 // Test de niveau : créneaux du groupe et entraîneurs qui valident
@@ -55,6 +60,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   <section class="section section--ecume">
     <div class="conteneur suite">
       <div>
+        {i.statut !== "annulee" ? <FicheFFN membre={membreI} /> : null}
         {i.statut !== "attente" && i.statut !== "annulee" ? (
           <ol class="parcours">{ETAPES.map(([e, ok]) => <li class={ok ? "ok" : ""}><span>{ok ? "✓" : ""}</span>{e}</li>)}</ol>
         ) : null}
