@@ -109,7 +109,8 @@ export function agendaDuCompte(compteId, { passees = false } = {}) {
   if (!iufs.length) return [];
   return db.prepare(`SELECT v.*, c.titre, c.lieu, c.adresse, c.debut, c.fin, c.bassin, c.rdv, c.infos, c.limite, c.annulee FROM convocations v JOIN compets_club c ON c.id = v.compet_id
     WHERE v.envoyee_le IS NOT NULL AND v.iuf IN (${iufs.map(() => "?").join(",")}) AND c.fin ${passees ? "<" : ">="} ? ORDER BY c.debut${passees ? " DESC LIMIT 10" : ""}`).all(...iufs, aujourdhui())
-    .map((v) => ({ ...v, nom: nomNageur(v.iuf) }));
+    // Le mot laissé à l'entraîneur ne se lit que par le compte qui l'a écrit
+    .map((v) => ({ ...v, nom: nomNageur(v.iuf), commentaire: v.repondu_par === compteId ? v.commentaire : null }));
 }
 export const aRepondre = (compteId) => agendaDuCompte(compteId).filter((v) => v.statut === "attente" && !v.annulee).length;
 export async function repondre(compteId, competId, iuf, statut, commentaire) {

@@ -3,7 +3,7 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import Abonnement from "../../components/Abonnement.astro";
 import MesMessages from "../../components/MesMessages.astro";
-import { repondreFamille, nonLusFamille } from "../../lib/messagerie.mjs";
+import { repondreFamille, contacterCoach, nonLusFamille } from "../../lib/messagerie.mjs";
 import { fetesDesactivees, reglerFetesCompte } from "../../lib/fetes.mjs";
 import MonAgenda from "../../components/MonAgenda.astro";
 import { repondre as repondreConvoc, creerJetonAgenda, aRepondre } from "../../lib/convocations.mjs";
@@ -63,6 +63,10 @@ if (Astro.request.method === "POST") {
     if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = "Trop de messages d'affilée : réessaie dans un quart d'heure.";
     else try { await repondreFamille(compte.id, idf, f.get("texte"), compte.prenom); return Astro.redirect(`/compte/nageurs?coach=${idf}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = e.message; }
   }
+  else if (action === "coach-contacter") {
+    if (tropDEssais(`msg-rep:${compte.id}`, 20)) msgErreur = "Trop de messages d'affilée : réessaie dans un quart d'heure.";
+    else try { const idf = await contacterCoach(compte.id, String(f.get("cible") ?? ""), f.get("texte"), compte.prenom); return Astro.redirect(`/compte/nageurs?coach=${idf}&envoye=1#messages`, 303); } catch (e: any) { msgErreur = e.message; }
+  }
   else if (action === "suivre") {
     const iuf = String(f.get("iuf") ?? "").replace(/\D/g, "");
     if (tropDEssais(`ffn:${compte.id}`, 20)) erreur = "Trop d'ajouts d'un coup, réessaie plus tard.";
@@ -89,7 +93,7 @@ if (Astro.request.method === "POST") {
     else if (action === "fiche-delier") { db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND iuf = ?").run(compte.id, l.iuf); message = "Ton compte n'est plus lié à cette fiche."; }
     else { const m = action === "fiche-masquer" ? 1 : 0; db.prepare("UPDATE nageurs SET masque = ? WHERE iuf = ?").run(m, l.iuf); message = m ? "Fiche masquée : elle n'apparaît plus sur le site (sauf pour toi et le club)." : "Ta fiche est de nouveau visible."; }
   } else if (action === "payeur-oui" || action === "payeur-non") {
-    try { await traiterPayeur(compte, f.get("id"), action === "payeur-oui"); message = action === "payeur-oui" ? "C'est noté : ce compte reçoit aussi tes convocations et tes messages." : "Ce compte n'a pas accès à tes convocations ni à tes messages."; } catch (e: any) { erreur = e.message; }
+    try { await traiterPayeur(compte, f.get("id"), action === "payeur-oui"); message = action === "payeur-oui" ? "C'est noté : ce compte reçoit aussi tes convocations et les messages de groupe. Tes discussions avec tes entraîneurs restent privées." : "Ce compte n'a pas accès à tes convocations."; } catch (e: any) { erreur = e.message; }
   } else if (action === "annuler-fiche") {
     db.prepare("DELETE FROM liaisons WHERE compte_id = ? AND statut = 'attente'").run(compte.id);
     message = "Demande annulée.";
@@ -224,11 +228,11 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
         <h2>Ma fiche nageur.</h2>
         {payeurs.map((p) => (
           <div class:list={["mf-payeur", { "mf-payeur--ok": p.statut === "valide" }]}>
-            {p.statut === "attente" ? <p><b>👋 Un autre compte t'a inscrit au CAO</b> : {p.prenom ? p.prenom + " · " : ""}{emailMasque(p.email)}. Est-ce bien un proche (parent, conjoint…) ? Si oui, il recevra aussi tes convocations et les messages de tes entraîneurs.</p>
-              : <p>👥 {p.prenom ? p.prenom + " · " : ""}{emailMasque(p.email)} gère ton inscription et reçoit aussi tes convocations et messages.</p>}
+            {p.statut === "attente" ? <p><b>👋 Un autre compte t'a inscrit au CAO</b> : {p.prenom ? p.prenom + " · " : ""}{emailMasque(p.email)}. Est-ce bien un proche (parent, conjoint…) ? Si oui, il recevra aussi tes convocations et les messages envoyés à tout ton groupe. Il ne lira jamais tes discussions avec tes entraîneurs.</p>
+              : <p>👥 {p.prenom ? p.prenom + " · " : ""}{emailMasque(p.email)} gère ton inscription et reçoit aussi tes convocations et les messages de groupe, pas tes discussions avec tes entraîneurs.</p>}
             <div>
               {p.statut === "attente" ? <form method="post"><input type="hidden" name="action" value="payeur-oui" /><input type="hidden" name="id" value={p.id} /><button class="bouton bouton--soleil" type="submit">Oui, c'est un proche</button></form> : null}
-              <form method="post" data-confirmer="Ce compte ne verra pas tes convocations ni tes messages. Continuer ?"><input type="hidden" name="action" value="payeur-non" /><input type="hidden" name="id" value={p.id} /><button class={p.statut === "attente" ? "bouton bouton--contour" : "lien-discret"} type="submit">{p.statut === "attente" ? "Non" : "Retirer l'accès"}</button></form>
+              <form method="post" data-confirmer="Ce compte ne recevra pas tes convocations ni les messages de ton groupe. Continuer ?"><input type="hidden" name="action" value="payeur-non" /><input type="hidden" name="id" value={p.id} /><button class={p.statut === "attente" ? "bouton bouton--contour" : "lien-discret"} type="submit">{p.statut === "attente" ? "Non" : "Retirer l'accès"}</button></form>
             </div>
           </div>
         ))}

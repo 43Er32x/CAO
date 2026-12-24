@@ -336,7 +336,8 @@ try {
   t("payeur non confirmé : messages du nageur invisibles", !(await lit()));
   for (const q of ["papa", "famB"]) await code(q, "/compte/nageurs", { corps: { action: "payeur-oui", id: pid("990011") } });
   for (const q of ["coachA", "coachB"]) await code(q, "/console/liaisons", { corps: { action: "payeur-oui", id: pid("990011") } }); t("ni le payeur, ni un tiers, ni un entraîneur ne confirment à la place du nageur", etatP("990011") === "attente");
-  await code("zoe", "/compte/nageurs", { corps: { action: "payeur-oui", id: pid("990011") } }); t("le nageur confirme son payeur", etatP("990011") === "valide" && (await lit()));
+  await code("zoe", "/compte/nageurs", { corps: { action: "payeur-oui", id: pid("990011") } }); t("le nageur confirme son payeur", etatP("990011") === "valide"); t("payeur confirmé : discussions du nageur toujours illisibles", !(await lit()));
+  t("nageur ajouté aux suivis du payeur", val("SELECT COUNT(*) FROM suivis WHERE compte_id = ? AND iuf = '990011'", id.papa) === 1);
   await code("zoe", "/compte/nageurs", { corps: { action: "payeur-non", id: pid("990011") } }); t("le nageur retire l'accès", etatP("990011") === "refuse" && !(await lit())); t("payeur refusé : le profil n'est plus sous l'ID FFN", cles() === "990012,m" + mZ, cles());
   await code("coachA", "/console/liaisons", { corps: { action: "payeur-oui", id: pid("990012") } }); t("entraîneur d'un autre groupe : refus", etatP("990012") === "attente");
   await code("coachB", "/console/liaisons", { corps: { action: "payeur-oui", id: pid("990012") } }); t("nageur sans compte : son entraîneur confirme", etatP("990012") === "valide");
@@ -364,8 +365,16 @@ try {
   await rep("hector", "oui"); let pc = await page("/console/competitions?id=" + cH); t("convocation : réponse du compte du nageur", pc.includes("Compte du nageur") && !pc.includes("Compte qui gère"));
   await rep("luc2", "non"); pc = await page("/console/competitions?id=" + cH); t("convocation : réponse du compte qui gère l'inscription", pc.includes("Compte qui gère l'inscription") && pc.includes("luc2") && !pc.includes("Compte du nageur"));
   t("autre entraîneur : nom du payeur masqué", !(await page("/console/competitions?id=" + cH, "coachA")).includes("luc2"));
-  for (const q of ["hector", "luc2"]) await code(q, "/compte/nageurs", { corps: { action: "coach-repondre", id: filH, texte: "REP-" + q } });
-  const pm = await page("/console/messagerie?fil=" + filH), apres = (x) => pm.slice(pm.lastIndexOf("REP-" + x)).slice(0, 400);
+  await code("hector", "/compte/nageurs", { corps: { action: "coach-repondre", id: filH, texte: "REP-hector" } }); await code("luc2", "/compte/nageurs", { corps: { action: "coach-repondre", id: filH, texte: "INTRUS" } });
+  t("payeur : n'écrit pas dans la conversation du nageur", val("SELECT COUNT(*) FROM coach_msgs WHERE texte = 'INTRUS'") === 0);
+  await code("luc2", "/compte/nageurs", { corps: { action: "coach-contacter", cible: "990021|" + id.coachB, texte: "REP-luc2" } }); await code("famB", "/compte/nageurs", { corps: { action: "coach-contacter", cible: "990021|" + id.coachB, texte: "INTRUS" } });
+  const filP = val("SELECT id FROM coach_fils WHERE iuf = '990021' AND compte_id = ?", id.luc2); t("payeur : contacte l'entraîneur dans sa propre conversation", !!filP && filP !== filH); t("un tiers ne contacte pas l'entraîneur", val("SELECT COUNT(*) FROM coach_msgs WHERE texte = 'INTRUS'") === 0);
+  await code("coachB", "/console/messagerie", { corps: { action: "repondre", fil: filP, cible: "f:" + filP, texte: "POUR-PAYEUR" } }); await code("coachB", "/console/messagerie", { corps: { action: "repondre", fil: filH, cible: "f:" + filH, texte: "POUR-NAGEUR" } });
+  await code("coachB", "/console/messagerie", { corps: { action: "envoyer", cible: "g:" + val("SELECT id FROM groupes_saison WHERE groupe_insc = ?", gr3), texte: "POUR-TOUS" } });
+  const voit = async (q) => { let s = ""; for (const x of [filH, filP]) s += await page("/compte/nageurs?coach=" + x, q); return ["POUR-NAGEUR", "POUR-PAYEUR", "POUR-TOUS"].filter((x) => s.includes(x)).join(); };
+  t("le nageur lit ses messages et ceux du groupe", (await voit("hector")) === "POUR-NAGEUR,POUR-TOUS", await voit("hector")); t("le payeur lit les siens et ceux du groupe", (await voit("luc2")) === "POUR-PAYEUR,POUR-TOUS", await voit("luc2"));
+  t("notification privée au seul destinataire", val("SELECT COUNT(*) FROM notifications WHERE compte_id = ? AND texte LIKE '%POUR-NAGEUR%'", id.luc2) === 0 && val("SELECT COUNT(*) FROM notifications WHERE compte_id = ? AND texte LIKE '%POUR-TOUS%'", id.luc2) === 1);
+  const pm = (await page("/console/messagerie?fil=" + filH)) + (await page("/console/messagerie?fil=" + filP)), apres = (x) => pm.slice(pm.lastIndexOf("REP-" + x)).slice(0, 400);
   t("messagerie : auteur de chaque réponse", apres("hector").includes("Compte du nageur") && apres("luc2").includes("Compte qui gère l'inscription"));
   t("console inscriptions : compte du nageur indiqué", (await page("/console/inscriptions", "admin")).includes("Compte du nageur : hector@example.com"));
   }

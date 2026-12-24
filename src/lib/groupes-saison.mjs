@@ -4,7 +4,7 @@
  */
 import { db } from "./db.mjs";
 import "./creneaux.mjs";
-import { cleDuMembre, declarerPayeur, accesConfirme } from "./identite.mjs";
+import { cleDuMembre, declarerPayeur, accesConfirme, suivreConversations } from "./identite.mjs";
 export { iufDuMembre } from "./identite.mjs";
 
 db.exec(`
@@ -58,6 +58,7 @@ export function synchroniserInscriptions(saison) {
   for (const l of lignes) {
     const gid = groupeDe.get(l.groupe_id), cle = cleDuMembre(l), ffn = !cle.startsWith("m");
     if (ffn) declarerPayeur(l.compte_id, cle);
+    suivreConversations(l, cle);
     // La clé a changé (fiche FFN reconnue depuis, ou payeur refusé) : la ligne suit
     for (const r of db.prepare("SELECT iuf FROM groupes_saison_membres WHERE groupe_id = ? AND membre_id = ? AND source = 'inscription' AND iuf <> ?").all(gid, l.membre_id, cle))
       if (!db.prepare("UPDATE OR IGNORE groupes_saison_membres SET iuf = ? WHERE groupe_id = ? AND iuf = ?").run(cle, gid, r.iuf).changes) retirer.run(gid, r.iuf);

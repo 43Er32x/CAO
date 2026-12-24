@@ -101,12 +101,12 @@ export const OUTILS_CONSOLE = [
     run(compte, a) {
       const fils = filsDuCoach(compte.id);
       if (a.nageur) {
-        const f = fils.find((x) => x.iuf === String(a.nageur).trim()); if (!f) throw new Error("Aucune conversation avec ce nageur dans ta messagerie.");
-        return `Conversation avec la famille de ${f.nom} (IUF ${f.iuf}) :\n` + msgsDuFil(f.id).slice(-60).map((m) => `[${quand(m.cree_le)}] ${m.auteur === "coach" ? "Toi" : texteAuteur(m.par)}${m.auteur === "famille" && !m.lu_le ? " · non lu" : ""} : ${extrait(m.texte, 1500)}`).join("\n");
+        const fs = fils.filter((x) => x.iuf === String(a.nageur).trim()); if (!fs.length) throw new Error("Aucune conversation avec ce nageur dans ta messagerie.");
+        return fs.map((f) => `Conversation privée à propos de ${f.nom} (IUF ${f.iuf}), avec : ${f.avec ? texteAuteur(f.avec) : "le compte du nageur"} :\n` + msgsDuFil(f.id).slice(-60).map((m) => `[${quand(m.cree_le)}] ${m.auteur === "coach" ? "Toi" : texteAuteur(m.par)}${m.auteur === "famille" && !m.lu_le ? " · non lu" : ""} : ${extrait(m.texte, 1500)}`).join("\n")).join("\n\n");
       }
       const l = fils.filter((f) => !a.non_lus || f.non_lus).sort((x, y) => (y.non_lus > 0) - (x.non_lus > 0));
       if (!l.length) return a.non_lus ? "Aucun message non lu." : "Aucune conversation.";
-      return l.slice(0, 80).map((f) => `- ${f.nom} (IUF ${f.iuf})${f.non_lus ? ` · ${f.non_lus} non lu(s)` : ""} · ${quand(f.dernier_le)} · « ${extrait(f.dernier, 120)} »`).join("\n");
+      return l.slice(0, 80).map((f) => `- ${f.nom} (IUF ${f.iuf})${f.avec ? ` · avec ${texteAuteur(f.avec)}` : ""}${f.non_lus ? ` · ${f.non_lus} non lu(s)` : ""} · ${quand(f.dernier_le)} · « ${extrait(f.dernier, 120)} »`).join("\n");
     } },
   { name: "fiches_a_valider", externe: true, role: "entraineur", description: "Demandes de liaison compte ↔ fiche nageur en attente de validation (nageur lui-même ou parent).", inputSchema: { type: "object", properties: {} },
     run() {

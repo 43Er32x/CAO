@@ -250,7 +250,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
               {nbInscr >= 1 ? <div class="remise"><dt>Réduction famille -10 %</dt><dd>-{euros(groupe.tarif - Math.round(groupe.tarif * 0.9))}</dd></div> : null}
               <div class="total"><dt>Total</dt><dd>{euros(Math.round(groupe.tarif * (nbInscr >= 1 ? 0.9 : 1)))}</dd></div>
             </dl>
-            <p class="recap__coach">{groupe.libres === 0 ? "" : <>👥 {membre.prenom} rejoint le groupe dès la validation{coachs.length ? <>, avec <b>{coachs.join(", ")}</b></> : ""}.</>}{membre.licence ? <> Licence FFN {membre.licence}.</> : null}{aConfirmer ? <> Tu paies pour un nageur dont la fiche n'est pas liée à ton compte : lui-même, ou le club, confirmera que tu peux recevoir ses convocations et messages.</> : null}</p>
+            <p class="recap__coach">{groupe.libres === 0 ? "" : <>👥 {membre.prenom} rejoint le groupe dès la validation{coachs.length ? <>, avec <b>{coachs.join(", ")}</b></> : ""}.</>}{membre.licence ? <> Licence FFN {membre.licence}.</> : null}{aConfirmer ? <> Tu paies pour un nageur dont la fiche n'est pas liée à ton compte : lui-même, ou le club, confirmera que tu peux recevoir ses convocations et les messages de son groupe.</> : null}</p>
             <p class="recap__statut">{groupe.libres === 0 ? "⏳ Groupe complet : tu passes en liste d'attente, sans rien payer." : groupe.test_requis ? "🏊 Un test de niveau valide la place ; le paiement vient après." : "✅ Place réservée 7 jours pour le paiement."}</p>
             <button class="bouton bouton--soleil" type="submit">{groupe.libres === 0 ? "Rejoindre la liste d'attente" : "Valider l'inscription"}</button>
             <a class="recap__retour" href={lien({ membre: membre.id })}>← Changer de groupe</a>

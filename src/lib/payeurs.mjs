@@ -31,6 +31,6 @@ export async function traiterPayeur(compte, id, oui) {
   if (!oui) return;
   try {
     const { envoyer } = await import("./notifs.mjs");
-    await envoyer({ cle: `payeur-ok-${p.id}-${Date.now()}`, theme: "agenda", titre: `✅ ${nomNageur(p.iuf)} : accès confirmé`, texte: "Tu reçois maintenant ses convocations et les messages de ses entraîneurs.", lien: "/compte/nageurs#agenda", abonnes: db.prepare("SELECT * FROM abonnements WHERE compte_id = ?").all(p.compte_id), compte_id: p.compte_id });
+    await envoyer({ cle: `payeur-ok-${p.id}-${Date.now()}`, theme: "agenda", titre: `✅ ${nomNageur(p.iuf)} : accès confirmé`, texte: "Tu reçois maintenant ses convocations et les messages de son groupe. Tu peux aussi écrire à son entraîneur.", lien: "/compte/nageurs#agenda", abonnes: db.prepare("SELECT * FROM abonnements WHERE compte_id = ?").all(p.compte_id), compte_id: p.compte_id });
   } catch (e) { console.error("notification payeur", e); }
 }

@@ -5,7 +5,7 @@ import Console from "../../layouts/Console.astro";
 import { compteCourant, estAdmin, origineValide, tropDEssais } from "../../lib/auth.mjs";
 import { estEntraineur } from "../../lib/liaisons.mjs";
 import AuteurReponse from "../../components/AuteurReponse.astro";
-import { auteurPour, groupesJoignables, nageursJoignables, listesDuCoach, membresListe, enregistrerListe, supprimerListe, envoyerCoach, filsDuCoach, filCoach, msgsDuFil, marquerLuCoach, nomNageur, comptesDuNageur, signatureCoach } from "../../lib/messagerie.mjs";
+import { auteurPour, groupesJoignables, nageursJoignables, listesDuCoach, membresListe, enregistrerListe, supprimerListe, envoyerCoach, filsDuCoach, filCoach, msgsDuFil, marquerLuCoach, nomNageur, comptesDuFil, signatureCoach } from "../../lib/messagerie.mjs";
 
 const compte = compteCourant(Astro.cookies) as any;
 if (!compte) return Astro.redirect("/compte?retour=/console/messagerie");
@@ -47,7 +47,8 @@ if (filId && !fil) vue = "nouveau";
 const msgs = fil ? (msgsDuFil(fil.id) as any[]) : [];
 if (fil) marquerLuCoach(fil.id);
 const nomFil = fil ? nomNageur(fil.iuf) : "";
-const destFil = fil ? (comptesDuNageur(fil.iuf) as number[]).map((c) => auteurPour(c, fil.iuf)) : [];
+const avecFil = fil?.compte_id ? (auteurPour(fil.compte_id, fil.iuf) as any) : null;
+const destFil = fil ? (comptesDuFil(fil) as number[]).map((c) => auteurPour(c, fil.iuf)) : [];
 const edit = vue === "listes" && editId ? listes.find((l) => l.id === editId) : null;
 const membresEdit = new Set(edit ? membresListe(edit.id) : []);
 const parGroupe = groupes.map((g) => ({ ...g, nageurs: nageurs.filter((n) => n.groupes.includes(g.nom)) }));
@@ -59,7 +60,7 @@ const signature = signatureCoach(compte);
   <section class="section">
     <div class="conteneur">
       <h1>Messagerie.</h1>
-      <p class="intro">Écris à un nageur ou à tout un groupe. Le nageur et ses parents (comptes liés à sa fiche ou qui l'ont inscrit) reçoivent une notification et lisent le message dans <b>Mon espace → Messages</b>. Les réponses n'arrivent qu'à toi.</p>
+      <p class="intro">Écris à un nageur, au compte qui gère son inscription, ou à tout un groupe. Chaque conversation est à deux : le compte qui a payé ne lit pas tes échanges avec le nageur, et inversement. Seuls les messages de groupe arrivent aux deux.</p>
       {info ? <p class="msg ok" role="status">{info}</p> : null}
       {erreur ? <p class="msg ko" role="alert">{erreur}</p> : null}
       {groupes.length === 0 ? <p class="msg ko">Aucun groupe de la saison ne t'est attribué : demande à un responsable de t'indiquer comme entraîneur d'un groupe (Entraîneurs &amp; effectifs).</p> : null}
@@ -74,6 +75,7 @@ const signature = signatureCoach(compte);
             <ul>{fils.map((x) => (
               <li><a href={`?fil=${x.id}`} aria-current={fil?.id === x.id ? "page" : undefined} class:list={{ relance: x.non_lus > 0 }}>
                 <span class="l1"><b>{x.nom}</b><time>{quand(x.dernier_le)}</time></span>
+                {x.avec ? <span class="l3">{x.avec.ico} avec {x.avec.nom || x.avec.libelle}</span> : null}
                 <span class="l3">{x.non_lus ? <em class="nl">{x.non_lus} nouveau{x.non_lus > 1 ? "x" : ""}</em> : null}{x.par ? <b title={x.par.libelle}>{x.par.ico} </b> : null}{String(x.dernier ?? "").slice(0, 90)}</span>
               </a></li>
             ))}</ul>
@@ -85,7 +87,7 @@ const signature = signatureCoach(compte);
             <div class="echange__tete">
               <a class="retour" href="/console/messagerie">← Liste</a>
               <h2>{nomFil}</h2>
-              <p class="qui">{/^m\d+$/.test(fil.iuf) ? <span>Inscrit sans fiche FFN</span> : <a href={`/nageurs/${fil.iuf}`}>🏊 Fiche du nageur</a>}<span>· {destFil.length ? "tes messages arrivent à :" : "⚠️ aucun compte lié : il ne voit pas encore les messages"}</span>{destFil.map((d) => <AuteurReponse par={d} />)}</p>
+              <p class="qui">{/^m\d+$/.test(fil.iuf) ? <span>Inscrit sans fiche FFN</span> : <a href={`/nageurs/${fil.iuf}`}>🏊 Fiche du nageur</a>}<span>· {destFil.length ? "conversation privée avec :" : fil.compte_id ? "⚠️ ce compte n'a plus accès à ce nageur" : "⚠️ aucun compte lié : il ne voit pas encore les messages"}</span>{destFil.map((d) => <AuteurReponse par={d} />)}</p>
             </div>
             <ol class="bulles">
               {msgs.map((m) => (
@@ -97,8 +99,8 @@ const signature = signatureCoach(compte);
               ))}
             </ol>
             <form method="post" class="repondre">
-              <input type="hidden" name="action" value="repondre" /><input type="hidden" name="fil" value={fil.id} /><input type="hidden" name="cible" value={`n:${fil.iuf}`} />
-              <textarea name="texte" rows="4" required maxlength="5000" placeholder={`Écrire à ${nomFil}…`} id="rep-texte"></textarea>
+              <input type="hidden" name="action" value="repondre" /><input type="hidden" name="fil" value={fil.id} /><input type="hidden" name="cible" value={`f:${fil.id}`} />
+              <textarea name="texte" rows="4" required maxlength="5000" placeholder={avecFil ? `Écrire à ${avecFil.nom || "ce compte"}, qui gère l'inscription de ${nomFil}…` : `Écrire à ${nomFil}…`} id="rep-texte"></textarea>
               <div class="repondre__pied"><small>Signé « {signature} » · Ctrl+Entrée pour envoyer</small><button class="bouton bouton--soleil" type="submit">Envoyer</button></div>
             </form>
           </div>
@@ -147,9 +149,10 @@ const signature = signatureCoach(compte);
                   {groupes.length ? <optgroup label={admin ? "Groupes de la saison" : "Mes groupes"}>{groupes.map((g) => <option value={`g:${g.id}`} selected={cibleChoisie === `g:${g.id}`} data-nb={g.nb}>📢 {g.nom} ({g.nb}){g.entraineur && admin ? ` · ${g.entraineur}` : ""}</option>)}</optgroup> : null}
                   {listes.length ? <optgroup label="Mes listes">{listes.map((l) => <option value={`l:${l.id}`} selected={cibleChoisie === `l:${l.id}`} data-nb={l.nb}>📋 {l.nom} ({l.nb})</option>)}</optgroup> : null}
                   {nageurs.length ? <optgroup label="Un nageur">{nageurs.map((n) => <option value={`n:${n.iuf}`} selected={cibleChoisie === `n:${n.iuf}`}>👤 {n.nom} · {n.groupes.join(", ")}{n.comptes ? "" : " (sans compte)"}</option>)}</optgroup> : null}
+                  {nageurs.some((n) => n.gestion.length) ? <optgroup label="Compte qui gère l'inscription">{nageurs.flatMap((n) => n.gestion.map((g: any) => <option value={`p:${n.iuf}:${g.id}`} selected={cibleChoisie === `p:${n.iuf}:${g.id}`}>💳 {g.nom} · pour {n.nom}</option>))}</optgroup> : null}
                 </select>
               </label>
-              <p class="aide" data-aide hidden>📢 Envoi groupé : chacun le reçoit dans sa conversation avec toi, et les réponses restent privées.</p>
+              <p class="aide" data-aide hidden>📢 Envoi groupé : chaque nageur, et le compte qui gère son inscription, le reçoit dans sa propre conversation avec toi. Les réponses restent privées.</p>
               <label class="ch">Message<textarea name="texte" rows="7" required maxlength="5000" id="rep-texte" placeholder="Ex. : Rappel : entraînement décalé à 18 h 30 mercredi, pensez au bonnet du club.">{brouillon}</textarea></label>
               <div class="repondre__pied"><small>Signé « {signature} »</small><button class="bouton bouton--soleil" type="submit">📨 Envoyer</button></div>
             </form>

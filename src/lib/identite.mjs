@@ -16,6 +16,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS payeurs (
   cree_le TEXT NOT NULL DEFAULT (datetime('now')), prevenu_le TEXT, traite_le TEXT, traite_par TEXT, UNIQUE (compte_id, iuf)
 );
 CREATE INDEX IF NOT EXISTS payeurs_iuf ON payeurs (iuf, statut);`);
+try { db.exec("ALTER TABLE payeurs ADD COLUMN suivi_le TEXT"); } catch {}
 // « Ce n'est pas lui » : ne plus proposer de fiche FFN pour ce membre
 try { db.exec("ALTER TABLE membres ADD COLUMN sans_fiche INTEGER NOT NULL DEFAULT 0"); } catch {}
 
@@ -47,11 +48,17 @@ const lie = (compteId, iuf) => !!db.prepare("SELECT 1 FROM liaisons WHERE compte
 export const payeurDe = (compteId, iuf) => db.prepare("SELECT * FROM payeurs WHERE compte_id = ? AND iuf = ?").get(compteId, iuf) ?? null;
 /** Compte de confiance pour ce nageur : fiche liée, ou payeur confirmé */
 export const accesConfirme = (compteId, iuf) => lie(compteId, iuf) || payeurDe(compteId, iuf)?.statut === "valide";
-/** Fiches FFN dont le compte reçoit messages et convocations */
+/** Fiches FFN dont le compte reçoit les convocations et les messages de groupe */
 export const iufsConfirmes = (compteId) => db.prepare(`SELECT iuf FROM liaisons WHERE compte_id = ?1 AND statut = 'valide'
   UNION SELECT iuf FROM payeurs WHERE compte_id = ?1 AND statut = 'valide'`).all(compteId).map((r) => r.iuf);
 export const comptesConfirmes = (iuf) => db.prepare(`SELECT compte_id FROM liaisons WHERE iuf = ?1 AND statut = 'valide'
   UNION SELECT compte_id FROM payeurs WHERE iuf = ?1 AND statut = 'valide'`).all(iuf).map((r) => r.compte_id);
+
+/** Compte du nageur : celui qui est lié à sa fiche (ou qui a créé son profil, tant qu'il n'a pas de fiche) */
+export const comptesFiche = (iuf) => (/^m\d+$/.test(iuf) ? db.prepare("SELECT compte_id FROM membres WHERE id = ?").all(Number(iuf.slice(1)))
+  : db.prepare("SELECT compte_id FROM liaisons WHERE iuf = ? AND statut = 'valide'").all(iuf)).map((r) => r.compte_id);
+/** Comptes confirmés qui gèrent son inscription, sans être le sien */
+export const comptesGestion = (iuf) => { const siens = new Set(comptesFiche(iuf)); return /^m\d+$/.test(iuf) ? [] : comptesConfirmes(iuf).filter((c) => !siens.has(c)); };
 
 /** Clé du nageur dans les groupes : sa licence FFN (IUF), et elle seule ; sinon m<id> (pas de licence, licence inconnue du club, payeur refusé) */
 export function cleDuMembre(m) {
@@ -85,7 +92,19 @@ export function relierFiche(compteId, membreId, f) {
 }
 /** Le payeur n'est pas lié à la fiche : rattachement à confirmer */
 export function declarerPayeur(compteId, iuf) {
-  if (!lie(compteId, iuf)) db.prepare("INSERT OR IGNORE INTO payeurs (compte_id, iuf) VALUES (?, ?)").run(compteId, iuf);
+  if (lie(compteId, iuf)) return;
+  db.prepare("INSERT OR IGNORE INTO payeurs (compte_id, iuf) VALUES (?, ?)").run(compteId, iuf);
+  // Son nageur est ajouté à « Mes nageurs », une seule fois : s'il le retire, il ne revient pas
+  const p = payeurDe(compteId, iuf);
+  if (p.suivi_le || p.statut === "refuse" || !db.prepare("SELECT 1 FROM nageurs WHERE iuf = ? AND masque = 0").get(iuf)) return;
+  db.prepare("INSERT OR IGNORE INTO suivis (compte_id, iuf) VALUES (?, ?)").run(compteId, iuf);
+  db.prepare("UPDATE payeurs SET suivi_le = datetime('now') WHERE id = ?").run(p.id);
+}
+/** La clé du nageur a changé (fiche reconnue, ou payeur refusé) : la conversation du compte qui l'a inscrit reste la sienne, et à lui seul */
+export function suivreConversations(m, cle) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'coach_fils'").get()) return;
+  if (cle.startsWith("m")) { if (m.licence) db.prepare("UPDATE OR IGNORE coach_fils SET iuf = ?, compte_id = NULL WHERE iuf = ? AND compte_id = ?").run(cle, m.licence, m.compte_id); }
+  else db.prepare("UPDATE OR IGNORE coach_fils SET iuf = ?, compte_id = ? WHERE iuf = ? AND compte_id IS NULL").run(cle, lie(m.compte_id, cle) ? null : m.compte_id, `m${m.id}`);
 }
 /** Prévient le nageur qui a son propre compte qu'un autre compte l'a inscrit (une seule fois) */
 export async function prevenirNageurs() {

@@ -1,16 +1,17 @@
 ---
 /** Mes échanges avec le club, intégrés à l'onglet « Messages » de Mon espace (?msg=ID ouvre une conversation). */
 import { echangesDuCompte, message, fil, marquerLu } from "../lib/contact.mjs";
-import { filsDeFamille, msgsDuFil, marquerLuFamille } from "../lib/messagerie.mjs";
+import { filsDeFamille, msgsDuFil, marquerLuFamille, entraineursAContacter } from "../lib/messagerie.mjs";
 import { langueDe, traducteur } from "../lib/i18n";
 interface Props { compteId: number; id: number; coach?: number; info?: string; erreur?: string }
 const { compteId, id, coach = 0, info = "", erreur = "" } = Astro.props;
-// Conversations avec les entraîneurs (un fil par entraîneur et par nageur de la famille)
+// Conversations avec les entraîneurs (toujours à deux : le compte qui a payé ne lit pas celles du nageur)
 const filsCoach = filsDeFamille(compteId) as any[];
 const filC = coach ? filsCoach.find((f) => f.id === coach) ?? null : null;
 const msgsC = filC ? (msgsDuFil(filC.id) as any[]) : [];
 if (filC) marquerLuFamille(filC.id);
-const plusieursNageurs = new Set(filsCoach.map((f) => f.iuf)).size > 1;
+const plusieursNageurs = new Set(filsCoach.map((f) => f.iuf)).size > 1 || filsCoach.some((f) => f.compte_id);
+const { contacts, sansCompte } = entraineursAContacter(compteId) as any;
 const t = traducteur(langueDe(Astro));
 const echanges = echangesDuCompte(compteId) as any[];
 const m = id ? (message(id) as any) : null;
@@ -24,6 +25,19 @@ const ouvertQuelconque = !!(ouvert || filC);
 ---
 <div class:list={["msgs__grille", { "msgs__grille--fil": ouvertQuelconque }]} data-msgs={ouvert ? String(ouvert.id) : filC ? "c" + filC.id : ""}>
   <aside class="liste">
+    {contacts.length ? (
+      <details class="ecrire" open={!!erreur && !ouvertQuelconque}>
+        <summary>🏊 {t("Écrire à un entraîneur", "Write to a coach")}</summary>
+        <form method="post">
+          <input type="hidden" name="action" value="coach-contacter" />
+          <select name="cible" required aria-label={t("Entraîneur", "Coach")}>{contacts.map((c: any) => <option value={c.cle}>{c.entraineur} · {t("pour", "for")} {c.nageur} ({c.groupe})</option>)}</select>
+          <textarea name="texte" rows="4" maxlength="5000" required aria-label={t("Ton message", "Your message")} placeholder={t("Ton message…", "Your message…")}></textarea>
+          <small class="prive">{t("Conversation privée, entre toi et l'entraîneur.", "Private conversation between you and the coach.")}</small>
+          <button class="bouton bouton--soleil" type="submit">{t("Envoyer", "Send")}</button>
+        </form>
+        {erreur && !ouvertQuelconque ? <p class="erreur" role="alert">{erreur}</p> : null}
+      </details>
+    ) : sansCompte ? <p class="vide">{t("Ton entraîneur ne reçoit pas encore de messages ici : écris au club, qui lui transmettra.", "Your coach can't receive messages here yet: write to the club, who will pass it on.")}</p> : null}
     {filsCoach.length ? (
       <>
         <h3 class="liste__titre">🏊 {t("Mes entraîneurs", "My coaches")}</h3>
@@ -106,6 +120,8 @@ const ouvertQuelconque = !!(ouvert || filC);
   .fil__pour { margin: -.7rem 0 1rem; color: var(--doux); font-size: .88rem; }
   .prive { font-weight: 400; color: var(--doux); }
   .nouveau { justify-content: center; }
+  .ecrire { background: var(--surface); border: 1px solid var(--trait); padding: .75rem .9rem; } .ecrire summary { cursor: pointer; font-weight: 800; }
+  .ecrire form { display: grid; gap: .6rem; margin-top: .8rem; } .ecrire select, .ecrire textarea { font: inherit; width: 100%; box-sizing: border-box; min-width: 0; padding: .6rem .7rem; background: var(--fond, #06080c); color: var(--texte); border: 1px solid var(--trait); color-scheme: dark; }
   .liste ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
   .liste a:not(.bouton) { display: grid; gap: .2rem; padding: .75rem .9rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--trait); color: var(--texte); text-decoration: none; }
   .liste a[aria-current] { border-left-color: var(--soleil); background: var(--surface-2); }
