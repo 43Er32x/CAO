@@ -1,10 +1,11 @@
 ---
 /** Onglets de la console boutique : commandes & stock / tableau de bord des ventes */
-interface Props { actif: "commandes" | "articles" | "ventes" }
+interface Props { actif: "commandes" | "precommandes" | "articles" | "ventes" }
 const { actif } = Astro.props;
 ---
 <nav class="ob" aria-label="Boutique">
   <a href="/console/boutique" aria-current={actif === "commandes" ? "page" : undefined}>🧾 Commandes</a>
+  <a href="/console/boutique/precommandes" aria-current={actif === "precommandes" ? "page" : undefined}>🕒 Précommandes</a>
   <a href="/console/boutique/articles" aria-current={actif === "articles" ? "page" : undefined}>📦 Articles & stock</a>
   <a href="/console/boutique/ventes" aria-current={actif === "ventes" ? "page" : undefined}>📊 Ventes</a>
 </nav>

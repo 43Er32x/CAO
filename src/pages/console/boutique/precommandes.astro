@@ -1,0 +1,79 @@
+---
+/** Console boutique · précommandes : qui a précommandé quoi, ce qu'il reste à recevoir, export CSV. */
+export const prerender = false;
+import Console from "../../../layouts/Console.astro";
+import OngletsBoutique from "../../../components/OngletsBoutique.astro";
+import { compteCourant, estAdmin } from "../../../lib/auth.mjs";
+import { euros } from "../../../lib/boutique.mjs";
+import { FILTRES, filtresDe, precommandes, articlesPrecommandes, aRecevoir, statutCourt } from "../../../lib/precommandes.mjs";
+
+const compte = compteCourant(Astro.cookies);
+if (!compte) return Astro.redirect("/compte?retour=/console/boutique/precommandes");
+if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const f = filtresDe(Astro.url) as { article: number; statut: string };
+const lignes = precommandes(f as any) as any[], articles = articlesPrecommandes() as any[], recevoir = aRecevoir(f.article) as any[];
+const quantite = lignes.reduce((s, l) => s + l.quantite, 0), total = lignes.reduce((s, l) => s + l.quantite * l.prix, 0);
+const jour = (d: string) => new Date(d.replace(" ", "T") + "Z").toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
+const requete = new URLSearchParams({ ...(f.article ? { article: String(f.article) } : {}), statut: f.statut }).toString();
+---
+<Console titre="Précommandes" actif="boutique">
+  <section class="console">
+    <div class="conteneur">
+      <h1>Boutique</h1>
+      <OngletsBoutique actif="precommandes" />
+      <form method="get" class="filtre">
+        <label>Article<select name="article" data-auto><option value="">Tous les articles</option>{articles.map((a) => <option value={a.id} selected={f.article === a.id}>{a.nom}{a.precommande ? "" : " (précommande terminée)"}</option>)}</select></label>
+        <label>Statut<select name="statut" data-auto>{Object.entries(FILTRES).map(([k, l]) => <option value={k} selected={f.statut === k}>{l}</option>)}</select></label>
+        <noscript><button class="bouton bouton--contour" type="submit">Filtrer</button></noscript>
+        <a class="bouton bouton--soleil" href={`/console/boutique/precommandes.csv?${requete}`} download>⬇ Exporter (CSV)</a>
+      </form>
+
+      {recevoir.length ? (
+        <>
+          <h2>À recevoir</h2>
+          <div class="tableau"><table>
+            <thead><tr><th>Article</th><th>Taille / couleur</th><th>Payées</th><th>À régler</th><th>En main</th><th>Reste à recevoir</th></tr></thead>
+            <tbody>{recevoir.map((x) => <tr><td>{x.nom}</td><td>{x.taille || "—"}</td><td class="chrono">{x.payees}</td><td class="chrono">{x.a_regler}</td><td class="chrono">{x.enMain}</td><td class="chrono"><b class={x.manque ? "manque" : "bon"}>{x.manque}</b></td></tr>)}</tbody>
+          </table></div>
+          <p class="aide">Commandes en cours uniquement. Le reste à recevoir compte aussi les commandes pas encore réglées. Quand le stock arrive, saisis-le dans <a href="/console/boutique/articles">📦 Articles & stock</a> : les commandes payées passent en « prête » et chacun est prévenu.</p>
+        </>
+      ) : null}
+
+      <h2>Précommandes <small>{lignes.length} ligne{lignes.length > 1 ? "s" : ""} · {quantite} article{quantite > 1 ? "s" : ""} · {euros(total)}</small></h2>
+      <div class="tableau"><table>
+        <thead><tr><th>Référence</th><th>Date</th><th>Nageur / compte</th><th>Article</th><th>Taille / couleur</th><th>Qté</th><th>Total</th><th>Statut</th></tr></thead>
+        <tbody>{lignes.length ? lignes.map((l) => (
+          <tr>
+            <td class="chrono"><a href={`/console/boutique?ref=${encodeURIComponent(l.reference)}`}>{l.reference}</a></td><td>{jour(l.cree_le)}</td>
+            <td>{l.nageur ? <>{l.nageur}<br /><small>{l.email}</small></> : l.email}</td><td>{l.article}</td><td>{l.taille ?? "—"}</td>
+            <td class="chrono">{l.quantite}</td><td class="chrono">{euros(l.prix * l.quantite)}</td><td><span class={`st st--${l.statut}`}>{statutCourt(l.statut)}</span></td>
+          </tr>
+        )) : <tr><td colspan="8">Aucune précommande avec ces filtres.</td></tr>}</tbody>
+      </table></div>
+      {!articles.length ? <p class="aide">Pour ouvrir une précommande : <a href="/console/boutique/articles">📦 Articles & stock</a> → « Gérer le stock » → « 🕒 Précommande ».</p> : null}
+    </div>
+  </section>
+</Console>
+<script>
+  document.querySelectorAll<HTMLSelectElement>("[data-auto]").forEach((s) => s.addEventListener("change", () => s.form?.requestSubmit()));
+</script>
+<style>
+  .console { padding: 8.5rem 0 5rem; }
+  .console h1 { font-size: clamp(2.6rem, 5vw, 4rem); margin: .3rem 0 1rem; }
+  .console h2 { font-size: 1.5rem; margin: 1.8rem 0 .7rem; } .console h2 small { font: 600 .85rem var(--chrono); color: var(--doux); margin-left: .4rem; }
+  .filtre { display: flex; flex-wrap: wrap; gap: .8rem 1rem; align-items: end; }
+  .filtre label { display: grid; gap: .3rem; font-size: .8rem; font-weight: 700; color: var(--doux); min-width: 0; }
+  .filtre select { font: inherit; font-size: .95rem; padding: .55rem .7rem; max-width: 100%; background: var(--surface); color: var(--texte); border: 1px solid var(--trait); }
+  .filtre .bouton { margin-left: auto; }
+  .aide { color: var(--doux); font-size: .88rem; } .aide a, td a { color: var(--lagon); }
+  .tableau { overflow-x: auto; border: 1px solid var(--trait); }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  th, td { padding: .6rem .7rem; border-bottom: 1px solid var(--trait); text-align: left; vertical-align: top; }
+  th { font-family: var(--chrono); font-size: .7rem; text-transform: uppercase; color: var(--doux); background: var(--surface); }
+  td small { color: var(--doux); }
+  .manque { color: #f4c430; } .bon { color: #3ddc84; }
+  .st { font-family: var(--chrono); font-size: .72rem; font-weight: 700; text-transform: uppercase; padding: .2rem .45rem; background: var(--surface-2); white-space: nowrap; }
+  .st--payee { background: #f4c430; color: #06080c; } .st--prete { background: var(--soleil); color: #06080c; } .st--retiree { background: var(--lagon); color: #06080c; } .st--annulee { background: var(--corail); color: #fff; }
+  @media (max-width: 640px) { .filtre label, .filtre .bouton { width: 100%; margin: 0; justify-content: center; } }
+</style>

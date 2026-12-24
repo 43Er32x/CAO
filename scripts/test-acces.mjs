@@ -26,7 +26,7 @@ const mcp = async (cle, corps, { url = false } = {}) => { const r = await fetch(
 const outils = async (cle, o) => ((await mcp(cle, { jsonrpc: "2.0", id: 1, method: "tools/list" }, o)).json?.result?.tools ?? []).map((x) => x.name);
 const outil = async (cle, name, args = {}) => { const r = (await mcp(cle, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })).json; return r?.error ? "REFUS " + r.error.message : r.result.content[0].text; };
 
-const CONSOLE_ADMIN = ["inscriptions", "messages", "creneaux", "entraineurs", "actus", "acces", "securite", "theme", "notifications", "boutique", "boutique/articles", "boutique/ventes", "export.csv"];
+const CONSOLE_ADMIN = ["inscriptions", "messages", "creneaux", "entraineurs", "actus", "acces", "securite", "theme", "notifications", "boutique", "boutique/articles", "boutique/ventes", "boutique/precommandes", "boutique/precommandes.csv", "export.csv"];
 const CONSOLE_COACH = ["", "tests", "competitions", "messagerie", "liaisons", "assistant"];
 try {
   for (let k = 0; k < 50 && !journal.includes("listening"); k++) await new Promise((r) => setTimeout(r, 100));
@@ -245,6 +245,10 @@ try {
   await code("coachB", "/boutique/commande/" + rB, { corps: { action: "payer", mode: "permanence" } }); await code("coachB", "/boutique/commande/" + rB);
   const qrB = "/console/boutique/retrait/" + rB + "?t=" + val("SELECT jeton FROM commandes WHERE reference = ?", rB); const enc = await (await appel("admin", qrB, { corps: { action: "encaisser" } })).text();
   t("précommande encaissée au comptoir sans remise", statut(rB) === "payee" && enc.includes("précommande confirmée"), statut(rB));
+  const csv = async (qui, q = "") => (await appel(qui, "/console/boutique/precommandes.csv" + q)).text();
+  t("export des précommandes", (await csv("admin")).includes(rA) && (await csv("admin")).includes(rB)); t("export filtré par article", (await csv("admin", "?article=" + bon)).includes(rA) && !(await csv("admin", "?article=" + prod)).includes(rA));
+  t("export filtré par statut", !(await csv("admin", "?statut=retiree")).includes(rA)); t("export refusé à une famille et à un entraîneur", !(await csv("famA")).includes(rA) && !(await csv("coachB")).includes(rA));
+  t("onglet précommandes", (await (await appel("admin", "/console/boutique/precommandes?article=" + bon)).text()).includes(rA));
   await majStock({ precommande: "1", q_Noir: "10" }); t("stock arrivé : première précommande prête, la suivante attend", statut(rA) === "prete" && statut(rB) === "payee", statut(rA) + " " + statut(rB));
   t("précommande prête : client prévenu", val("SELECT COUNT(*) FROM notifications WHERE compte_id = ? AND titre LIKE '%' || ? || '%prête%'", id.coachA, rA) === 1);
   await majStock({ precommande: "1", q_Noir: "12" }); t("complément arrivé : seconde précommande prête", statut(rB) === "prete", statut(rB));
