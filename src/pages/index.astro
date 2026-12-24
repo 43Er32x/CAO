@@ -19,9 +19,10 @@ const DISCIPLINES = langue === "en"
 const q1 = (sql: string, ...a: unknown[]) => (db.prepare(sql).get(...a) as any)?.n ?? 0;
 // Même période que la page Nageurs et le classement des clubs de la FFN : l'année civile
 const annee = anneeNageurs();
+const inscrits = competiteurs(annee); // natation course et Maîtres
 const debutAnnee = `${annee}-01-01`;
 const stats = {
-  nageurs: competiteurs(annee).course.size,
+  nageurs: inscrits.course.size + inscrits.maitres.size,
   compets: q1("SELECT COUNT(*) n FROM competitions WHERE date >= ?", debutAnnee),
   courses: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ?", debutAnnee),
   podiums: q1("SELECT COUNT(*) n FROM courses c JOIN competitions k ON k.idcpt = c.idcpt WHERE k.date >= ? AND c.place <= 3", debutAnnee),
