@@ -209,6 +209,15 @@ try {
   let bloque = false; for (let k = 0; k < 20 && !bloque; k++) bloque = (await mcp(K.coachB, lot(20))).statut === 429; t("MCP les lots comptent dans la limite", bloque);
   d.prepare("DELETE FROM entraineurs WHERE id=?").run(ent.coachA); t("MCP rôle retiré : effet immédiat", !(await outils(K.coachA)).includes("mes_groupes"));
   t("journal MCP rempli", val("SELECT COUNT(*) FROM mcp_journal") > 5);
+  // ——— Boutique : article décliné en couleurs ———
+  const bon = ins("produits", { nom: "Bonnet couleurs", categorie: "equipement", prix: 1200, tailles: '["Noir","Rose"]', suivi_stock: 1 });
+  ins("stocks", { produit_id: bon, taille: "Rose", quantite: 1 });
+  const commander = async (taille) => { const r = await appel("famB", "/boutique/commander", { corps: { panier: JSON.stringify([{ id: bon, taille, quantite: 1 }]) } }); await r.arrayBuffer(); return decodeURIComponent((r.headers.get("location") ?? "").replaceAll("+", " ")); };
+  t("bonnet sans couleur refusé", (await commander("")).includes("Choisis une couleur"), await commander(""));
+  t("bonnet couleur épuisée refusé", (await commander("Noir")).includes("épuisé"));
+  await commander("Rose"); t("bonnet rose commandé", val("SELECT taille FROM lignes_commande WHERE produit_id = ?", bon) === "Rose");
+  t("pastilles de couleur affichées", (await (await appel(null, "/boutique")).text()).includes('data-teinte="Rose"'));
+
   // ——— Nouveau compte : bienvenue d'abord, rien d'antérieur à son arrivée ———
   ins("notifications", { cle: "avant-arrivee", theme: "club", titre: "ANCIENNE ACTU", envoyee_le: new Date(Date.now() - 3600_000).toISOString().slice(0, 19).replace("T", " ") });
   await code(null, "/compte?mode=creer", { corps: { mode: "creer", email: "nouvelle@example.com", mdp: "motdepasse-tres-long", accord: "1" }, entetes: { "cf-connecting-ip": "10.8.0.1" } });

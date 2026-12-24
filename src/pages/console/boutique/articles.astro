@@ -6,7 +6,7 @@ import VisuelProduit from "../../../components/VisuelProduit.astro";
 import OngletsBoutique from "../../../components/OngletsBoutique.astro";
 import { db } from "../../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../../lib/auth.mjs";
-import { CATEGORIES, euros, importerBoutiqueComiti, etatStock, fixerStock, supprimerStock, allouer } from "../../../lib/boutique.mjs";
+import { CATEGORIES, euros, importerBoutiqueComiti, etatStock, fixerStock, supprimerStock, allouer, motVariante } from "../../../lib/boutique.mjs";
 import { notifierCommande, annoncerArticle } from "../../../lib/notifs-boutique.mjs";
 
 const compte = compteCourant(Astro.cookies);
@@ -32,7 +32,7 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
       if (suivi) for (const e of etatStock(p)) { const v = f.get(`q_${e.taille}`); if (v !== null && String(v).trim() !== "") n += fixerStock(id, e.taille, v, compte.id, String(f.get("motif") ?? "inventaire") || "inventaire") ? 1 : 0; }
       const prets = allouer();
       for (const x of prets) await notifierCommande(x, "prete");
-      message = suivi ? `Stock de « ${p.nom} » enregistré (${n} taille${n > 1 ? "s" : ""} modifiée${n > 1 ? "s" : ""}).` : `« ${p.nom} » : stock non suivi (illimité).`;
+      message = suivi ? `Stock de « ${p.nom} » enregistré (${n} quantité${n > 1 ? "s" : ""} modifiée${n > 1 ? "s" : ""}).` : `« ${p.nom} » : stock non suivi (illimité).`;
       if (prets.length) message += ` ${prets.length} commande(s) passée(s) en prête, clients notifiés.`;
       const dispoApres = etatStock({ ...p, suivi_stock: suivi }).reduce((s, e) => s + e.dispo, 0);
       if (suivi && p.actif && p.suivi_stock && dispoAvant === 0 && dispoApres > 0) { await annoncerArticle(id, "stock"); message += " Retour en stock annoncé."; }
@@ -103,8 +103,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
             <label>Catégorie<select name="categorie">{Object.entries(CATEGORIES).map(([c, l]) => <option value={c}>{l}</option>)}</select></label>
             <label>Prix (€)<input name="prix" inputmode="decimal" required placeholder="12,00" /></label>
             <label class="l4">Description<textarea name="description" rows="2" placeholder="Matière, usage…"></textarea></label>
-            <label class="l2">Tailles <small>séparées par des virgules, vide = taille unique</small><input name="tailles" placeholder="XS, S, M, L, XL" /></label>
-            <label>Stock initial <small>par taille, vide = illimité</small><input name="stock" type="number" min="0" placeholder="illimité" /></label>
+            <label class="l2">Tailles ou couleurs <small>séparées par des virgules, vide = modèle unique</small><input name="tailles" placeholder="XS, S, M ou noir, blanc, bleu" /></label>
+            <label>Stock initial <small>par taille ou couleur, vide = illimité</small><input name="stock" type="number" min="0" placeholder="illimité" /></label>
             <label>Photo <small>adresse d'image</small><input name="visuel" placeholder="https://…" /></label>
           </div>
           <div class="formu__pied">
@@ -140,7 +140,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                 <label class="case"><input type="checkbox" name="suivi" checked={!!p.suivi_stock} /> Suivre le stock de cet article <small>(sinon quantité illimitée)</small></label>
                 {p.suivi_stock ? (
                   <div class="stk__grille">
-                    <span class="stk__h">Taille</span><span class="stk__h">En main</span><span class="stk__h">Réservé</span><span class="stk__h">Dispo</span>
+                    <span class="stk__h">{p.tailles && motVariante(JSON.parse(p.tailles)) === "couleur" ? "Couleur" : "Taille"}</span><span class="stk__h">En main</span><span class="stk__h">Réservé</span><span class="stk__h">Dispo</span>
                     {p.etat.map((e: any) => (
                       <>
                         <span class="stk__t">{e.taille || "unique"}</span>
@@ -150,7 +150,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                       </>
                     ))}
                   </div>
-                ) : <p class="aide">Coche la case puis enregistre pour saisir les quantités par taille.</p>}
+                ) : <p class="aide">Coche la case puis enregistre pour saisir les quantités par taille ou couleur.</p>}
                 <div class="stk__pied">
                   {p.suivi_stock ? <label>Motif<select name="motif"><option value="réassort">Réassort (livraison)</option><option value="inventaire">Inventaire (comptage)</option><option value="casse / perte">Casse / perte</option></select></label> : null}
                   <button class="bouton bouton--soleil" type="submit">Enregistrer le stock</button>
@@ -167,7 +167,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
                   <label>Catégorie<select name="categorie">{Object.entries(CATEGORIES).map(([c, l]) => <option value={c} selected={p.categorie === c}>{l}</option>)}</select></label>
                   <label>Prix (€)<input name="prix" inputmode="decimal" value={(p.prix / 100).toFixed(2)} /></label>
                   <label class="l4">Description<textarea name="description" rows="2">{p.description}</textarea></label>
-                  <label class="l2">Tailles<input name="tailles" value={p.tailles ? JSON.parse(p.tailles).join(", ") : ""} placeholder="vide = taille unique" /></label>
+                  <label class="l2">Tailles ou couleurs<input name="tailles" value={p.tailles ? JSON.parse(p.tailles).join(", ") : ""} placeholder="vide = modèle unique" /></label>
                   <label class="l2">Nouvelle photo <small>adresse d'image, vide = inchangée</small><input name="visuel" placeholder="https://…" /></label>
                 </div>
                 <div class="formu__pied">
@@ -197,7 +197,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
         </form>
         {mouvements.length ? (
           <div class="tableau"><table>
-            <thead><tr><th>Date</th><th>Article</th><th>Taille</th><th>Mouvement</th><th>Motif</th><th>Par</th></tr></thead>
+            <thead><tr><th>Date</th><th>Article</th><th>Taille / couleur</th><th>Mouvement</th><th>Motif</th><th>Par</th></tr></thead>
             <tbody>{mouvements.map((m) => <tr><td>{new Date(m.cree_le + "Z").toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" })}</td><td>{m.nom}</td><td>{m.taille || "—"}</td><td class:list={["chrono", m.delta > 0 ? "vert" : "rouge"]}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td><td>{m.motif}{m.reference ? <> · <a href={`/console/boutique?ref=${encodeURIComponent(m.reference)}`} title="Voir la commande">{m.reference}</a></> : ""}</td><td>{m.auteur ?? (m.compte_id ? `compte n° ${m.compte_id}` : "—")}</td></tr>)}</tbody>
           </table></div>
         ) : <p class="aide">Aucun mouvement pour l'instant. Le stock baisse à la remise (scan du QR code ou code à 6 chiffres).</p>}

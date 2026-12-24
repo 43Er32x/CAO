@@ -5,7 +5,7 @@ import { CLUB } from "../../../data/club";
 import { db } from "../../../lib/db.mjs";
 import { compteCourant, origineValide } from "../../../lib/auth.mjs";
 import { MODE_DEMO } from "../../../lib/inscriptions.mjs";
-import { STATUTS_COMMANDE, euros, annulerCommande, jetonRetrait, codeRetrait } from "../../../lib/boutique.mjs";
+import { motVariante, STATUTS_COMMANDE, euros, annulerCommande, jetonRetrait, codeRetrait } from "../../../lib/boutique.mjs";
 import { SITE } from "../../../lib/auth.mjs";
 import { notifierCommande, echeanceFr } from "../../../lib/notifs-boutique.mjs";
 
@@ -43,7 +43,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
       <p class="cmd__statut"><span class={`pastille pastille--${c.statut}`}>{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</span>{c.paiement ? <small> · {c.paiement === "permanence" ? "règlement au retrait" : c.paiement}</small> : null}</p>
       <table class="cmd__lignes">
         <tbody>
-          {lignes.map((l) => <tr><td><b>{l.nom}</b>{l.taille ? <small> · taille {l.taille}</small> : null}</td><td class="chrono">× {l.quantite}</td><td class="chrono">{euros(l.prix * l.quantite)}</td></tr>)}
+          {lignes.map((l) => <tr><td><b>{l.nom}</b>{l.taille ? <small> · {motVariante(l.taille)} {l.taille}</small> : null}</td><td class="chrono">× {l.quantite}</td><td class="chrono">{euros(l.prix * l.quantite)}</td></tr>)}
         </tbody>
         <tfoot><tr><td>Total</td><td></td><td class="chrono">{euros(c.total)}</td></tr></tfoot>
       </table>

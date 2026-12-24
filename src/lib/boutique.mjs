@@ -42,6 +42,15 @@ for (const sql of ["ALTER TABLE produits ADD COLUMN publie_le INTEGER", "ALTER T
   }
 }
 const ct = (t) => t ?? "";
+// Un article se décline en tailles ou en couleurs (même colonne « tailles ») : des noms tous connus ci-dessous = des couleurs
+export const COULEURS = {
+  noir: { fond: "#06080c", encre: "#d4ff1e", en: "Black" }, blanc: { fond: "#ffffff", encre: "#06080c", en: "White" }, bleu: { fond: "#1557e0", encre: "#ffffff", en: "Blue" },
+  rose: { fond: "#ff5fa8", encre: "#06080c", en: "Pink" }, jaune: { fond: "#ffd91a", encre: "#06080c", en: "Yellow" }, orange: { fond: "#ff7a1a", encre: "#06080c", en: "Orange" },
+  rouge: { fond: "#e0202f", encre: "#ffffff", en: "Red" }, vert: { fond: "#17a34a", encre: "#ffffff", en: "Green" }, violet: { fond: "#7c3aed", encre: "#ffffff", en: "Purple" }, gris: { fond: "#8a94a6", encre: "#06080c", en: "Grey" },
+};
+export const couleurDe = (t) => { const k = String(t ?? "").trim().toLowerCase(); return Object.hasOwn(COULEURS, k) ? COULEURS[k] : null; };
+/** « couleur » ou « taille » : le mot juste pour une variante (nom seul) ou un article (sa liste) */
+export const motVariante = (v) => { const l = Array.isArray(v) ? v : [v]; return l.length && l.every((x) => couleurDe(x)) ? "couleur" : "taille"; };
 // Journal des mouvements : qui (prénom + e-mail figés au moment du mouvement) et quel article (nom figé), pour qu'il survive à la suppression d'un compte ou d'un article
 const auteurDe = (compteId) => { const c = compteId ? db.prepare("SELECT prenom, email FROM comptes WHERE id = ?").get(compteId) : null; return c ? `${c.prenom} <${c.email}>` : null; };
 const nomArticle = (pid) => db.prepare("SELECT nom FROM produits WHERE id = ?").get(pid)?.nom ?? null;
@@ -172,7 +181,7 @@ export function creerCommande(compteId, panier) {
     if (!p) continue;
     const tailles = p.tailles ? JSON.parse(p.tailles) : null;
     const taille = tailles ? (tailles.includes(l.taille) ? l.taille : null) : null;
-    if (tailles && !taille) throw new Error(`Choisis une taille pour « ${p.nom} ».`);
+    if (tailles && !taille) throw new Error(`Choisis une ${motVariante(tailles)} pour « ${p.nom} ».`);
     const k = `${p.id}|${taille ?? ""}`; demande.set(k, (demande.get(k) ?? 0) + q);
     const dispo = disponible(p, taille);
     if (dispo < demande.get(k)) throw new Error(dispo > 0 ? `Plus que ${dispo} « ${p.nom}${taille ? ` (${taille})` : ""} » disponible${dispo > 1 ? "s" : ""}.` : `« ${p.nom}${taille ? ` (${taille})` : ""} » est épuisé.`);

@@ -8,7 +8,7 @@ export const prerender = false;
 import Console from "../../../../layouts/Console.astro";
 import { db } from "../../../../lib/db.mjs";
 import { compteCourant, estAdmin, origineValide } from "../../../../lib/auth.mjs";
-import { STATUTS_COMMANDE, euros, remettre } from "../../../../lib/boutique.mjs";
+import { motVariante, STATUTS_COMMANDE, euros, remettre } from "../../../../lib/boutique.mjs";
 import { notifierCommande } from "../../../../lib/notifs-boutique.mjs";
 import { liaisonsDuCompte } from "../../../../lib/liaisons.mjs";
 
@@ -56,7 +56,7 @@ const quand = (d: string) => new Date(d + "Z").toLocaleString("fr-FR", { dateSty
           {c.statut === "annulee" ? <p class="r r--ko">⛔ Commande annulée : ne rien remettre.</p> : null}
           {c.statut === "payee" ? <p class="r r--ko">⏳ Payée mais en attente de stock : un article manque, la commande n'est pas encore prête.</p> : null}
           <p class="client">{fiche ? <a href={`/nageurs/${fiche.iuf}`}>🏊 {fiche.nom}</a> : c.email} · {euros(c.total)} · <span class="pastille">{STATUTS_COMMANDE[c.statut as keyof typeof STATUTS_COMMANDE]}</span></p>
-          <ul class="articles">{lignes.map((l) => <li><b>{l.quantite} ×</b> {l.nom}{l.taille ? <span> · taille {l.taille}</span> : null}</li>)}</ul>
+          <ul class="articles">{lignes.map((l) => <li><b>{l.quantite} ×</b> {l.nom}{l.taille ? <span> · {motVariante(l.taille)} {l.taille}</span> : null}</li>)}</ul>
           {c.statut === "prete" ? (
             <form method="post" class="encaisser">
               <input type="hidden" name="action" value="remettre" />

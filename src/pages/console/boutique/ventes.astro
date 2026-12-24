@@ -86,8 +86,8 @@ const STATUTS: Record<string, string> = { payee: "en attente de stock", prete: "
         </article>
 
         <article class="carte">
-          <h2>Tailles les plus vendues</h2>
-          {tailles.length ? <ol class="hbar">{tailles.map((x) => <li><span class="hbar__nom">{x.taille}</span><span class="hbar__val">{x.q}</span><i style={`width:${(x.q / maxT) * 100}%`}></i></li>)}</ol> : <p class="vide">Pas encore de vente d'article à taille.</p>}
+          <h2>Tailles et couleurs les plus vendues</h2>
+          {tailles.length ? <ol class="hbar">{tailles.map((x) => <li><span class="hbar__nom">{x.taille}</span><span class="hbar__val">{x.q}</span><i style={`width:${(x.q / maxT) * 100}%`}></i></li>)}</ol> : <p class="vide">Pas encore de vente d'article à taille ou à couleur.</p>}
         </article>
 
         <article class="carte">
