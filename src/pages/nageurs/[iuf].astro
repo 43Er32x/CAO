@@ -238,7 +238,7 @@ const placeCls = (p: number) => `place place--${[1, 2, 3].includes(p) ? p : "x"}
 const etoileDefaut = n.sexe === "F" ? "961314" : "1376245";
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
-<Base titre={`${prenom} ${nomDeFamille(n.nom)}`} description={derniere ? `${derniere.titre} · CA Orsay Natation` : t(`${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation : records personnels, courses et qualifications.`, `${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation: personal bests, races and qualifications.`)} image={derniere ? `/nageurs/${n.iuf}/visuel.png?format=apercu&v=${versionVisuel}` : undefined}>
+<Base titre={`${prenom} ${nomDeFamille(n.nom)}`} description={derniere ? `${derniere.titre} · CA Orsay Natation` : t(`${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation : records personnels, courses et qualifications.`, `${prenom} ${nomDeFamille(n.nom)}, CA Orsay Natation: personal bests, races and qualifications.`)} image={derniere ? `/nageurs/${n.iuf}/visuel.png?v=${versionVisuel}` : undefined}>
   <section class={`profil grain profil--${n.sexe ?? "x"}`}>
     <div class="profil__fond" aria-hidden="true"></div>
     <div class="conteneur profil__grille">

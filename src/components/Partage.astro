@@ -51,11 +51,11 @@ const t = traducteur(langueDe(Astro));
 <style>
   .partage { display: grid; grid-template-columns: minmax(0, 340px) 1fr; gap: 2rem; align-items: center; }
   .partage--compact { display: block; }
-  .partage__visuel { width: 100%; height: auto; box-shadow: 0 30px 80px -30px #000; border: 1px solid var(--trait); }
+  .partage__visuel { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; box-shadow: 0 30px 80px -30px #000; border: 1px solid var(--trait); }
   .partage__actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
   .partage__insta { display: inline-grid; place-items: center; width: 3.1rem; height: 3.1rem; padding: 0; border: 0; border-radius: 14px; cursor: pointer; color: #fff;
     background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%); box-shadow: 0 6px 18px -6px rgba(214, 36, 159, .6); transition: transform .2s, filter .2s; }
   .partage__insta:hover { transform: translateY(-2px) scale(1.04); filter: brightness(1.08); }
   .partage__aide { grid-column: 2; color: var(--doux); font-size: .85rem; margin: 0; }
-  @media (max-width: 760px) { .partage { grid-template-columns: 1fr; } .partage__aide { grid-column: 1; } }
+  @media (max-width: 760px) { .partage { grid-template-columns: minmax(0, 1fr); } .partage__aide { grid-column: 1; } }
 </style>

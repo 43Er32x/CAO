@@ -1,4 +1,4 @@
-/** Visuels de résultats à partager (PNG) : format carré Instagram 1080×1080 et format aperçu de lien 1200×630. */
+/** Visuels de résultats à partager (PNG) : carrés, 1080×1080, pour Instagram comme pour l'aperçu des liens. */
 import sharp from "sharp";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -77,27 +77,6 @@ export function svgPortrait(r) {
   <text x="172" y="${H - 54}" font-family="${F}" font-weight="900" font-style="italic" font-size="48" fill="#fff">CAO NATATION</text>
   <text x="172" y="${H - 22}" font-family="${F}" font-weight="600" font-size="24" fill="${GRIS}">CA Orsay · Structure FFN 514</text>
   <text x="${W - 70}" y="${H - 48}" text-anchor="end" font-family="${F}" font-weight="700" font-size="26" fill="${JAUNE}">${r.nageurs.length} NAGEURS · ${r.courses.length} COURSES</text>
-</svg>`;
-}
-
-export function svgApercu(r) {
-  const W = 1200, H = 630;
-  const titre = lignes(r.titre.toUpperCase(), 20, 3);
-  const tTitre = titre.map((l, i) => `<text x="60" y="${200 + i * 96}" font-family="${F}" font-weight="900" font-style="italic" font-size="${l.length > 20 ? Math.floor((104 * 20) / l.length) : 104}" fill="${i === titre.length - 1 ? JAUNE : "#fff"}">${x(l)}</text>`).join("");
-  const yS = 200 + (titre.length - 1) * 96 + 64;
-  const m = r.medailles;
-  const cases = [[1, m.o], [2, m.a], [3, m.b]].filter((c) => c[1] > 0);
-  const med = cases.map(([p, n], i) => losange(60 + i * 140, yS + 40, 124, 96, MED[p][0]) + `<text x="${122 + i * 140}" y="${yS + 113}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="70" fill="${MED[p][1]}">${n}</text>`).join("") +
-    (r.records.length ? losange(60 + cases.length * 140, yS + 40, 220, 96, CYAN) + `<text x="${170 + cases.length * 140}" y="${yS + 100}" text-anchor="middle" font-family="${F}" font-weight="900" font-style="italic" font-size="52" fill="${NOIR}">${r.records.length} RP</text>` : "");
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <rect width="${W}" height="${H}" fill="${NOIR}"/>${couloirs(W, H)}
-  <rect width="${W}" height="12" fill="${JAUNE}"/>
-  <text x="60" y="90" font-family="${F}" font-weight="700" font-size="28" letter-spacing="5" fill="${CYAN}">▶ RÉSULTATS FFN · ${x(dateFr(r.date).toUpperCase())}</text>
-  ${tTitre}
-  <text x="60" y="${yS}" font-family="${F}" font-weight="600" font-size="32" fill="${GRIS}">${x(lignes(r.competition, 60, 1)[0])}</text>
-  ${med}
-  ${logo ? `<image x="${W - 150}" y="${H - 150}" width="96" height="96" href="${logo}" xlink:href="${logo}"/>` : ""}
-  <text x="${W - 170}" y="${H - 90}" text-anchor="end" font-family="${F}" font-weight="900" font-style="italic" font-size="44" fill="#fff">CAO NATATION</text>
 </svg>`;
 }
 
@@ -206,12 +185,12 @@ export async function visuelNageurPng(iuf, format = "portrait") {
 }
 
 const cache = new Map();
-export async function visuelPng(idcpt, format = "portrait") {
+export async function visuelPng(idcpt) {
   const r = resultatCompetition(idcpt);
   if (!r) return null;
-  const cle = `${idcpt}|${format}|${r.courses.length}|${r.records.length}|${r.podiums.length}`;
+  const cle = `${idcpt}|${r.courses.length}|${r.records.length}|${r.podiums.length}`;
   if (cache.has(cle)) return cache.get(cle);
-  const png = await sharp(Buffer.from(format === "apercu" ? svgApercu(r) : svgPortrait(r))).png({ compressionLevel: 9 }).toBuffer();
+  const png = await sharp(Buffer.from(svgPortrait(r))).png({ compressionLevel: 9 }).toBuffer();
   if (cache.size > 200) cache.clear();
   cache.set(cle, png);
   return png;

@@ -61,7 +61,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
     <meta property="og:title" content={titre ?? titreComplet} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={new URL(Astro.url.pathname, Astro.site).href} />
-    {image ? <><meta property="og:image" content={new URL(image, Astro.site).href} /><meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" /><meta name="twitter:card" content="summary_large_image" /></> : null}
+    {image ? <><meta property="og:image" content={new URL(image, Astro.site).href} />{image.includes("/visuel.png") ? <><meta property="og:image:width" content="1080" /><meta property="og:image:height" content="1080" /><meta name="twitter:card" content="summary" /></> : <meta name="twitter:card" content="summary_large_image" />}</> : null}
     <style is:global>@view-transition { navigation: auto; }</style>
       <script is:inline>if (/(?:^|; )cao_connecte=/.test(document.cookie)) document.documentElement.classList.add("connecte");</script>
     <script is:inline>
