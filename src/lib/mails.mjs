@@ -71,7 +71,7 @@ export const nageursSuivisParMail = () => db.prepare(`SELECT DISTINCT x.iuf FROM
 function photoArticle(lien) {
   const id = /^\/boutique#p-(\d+)$/.exec(lien ?? "")?.[1];
   if (!id) return null;
-  try { const u = JSON.parse(db.prepare("SELECT photos FROM produits WHERE id = ?").get(Number(id))?.photos || "[]").find((v) => /^\/boutique\/image\/[0-9a-f]{24}\.webp$/.test(v)); return u ? u.replace(/\.webp$/, ".jpg") : null; } catch { return null; }
+  try { const u = JSON.parse(db.prepare("SELECT photos FROM produits WHERE id = ?").get(Number(id))?.photos || "[]").find((v) => /^\/boutique\/image\/[0-9a-f]{24}\.webp$/.test(v)); return u ? u.replace(/\.webp$/, ".jpg?v=2") : null; } catch { return null; }
 }
 
 /** Appelé pour chaque notification du site : prépare les e-mails de ceux qui les ont demandés. Ne lève jamais. */

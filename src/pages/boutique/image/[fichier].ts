@@ -13,7 +13,7 @@ export const GET: APIRoute = async ({ params }) => {
     let corps: Buffer = webp;
     if (jpeg) {
       const deja = jpegs.get(f);
-      corps = deja ?? await (await import("sharp")).default(webp).resize({ width: 1072, height: 1072, fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg({ quality: 82 }).toBuffer();
+      corps = deja ?? await (await import("sharp")).default(webp).resize({ width: 1072, height: 1072, fit: "inside", withoutEnlargement: true }).flatten({ background: "#1a2230" /* photo détourée : même fond que sur la boutique */ }).jpeg({ quality: 82 }).toBuffer();
       if (!deja) { if (jpegs.size >= 20) jpegs.delete(jpegs.keys().next().value!); jpegs.set(f, corps); }
     }
     return new Response(new Uint8Array(corps), { headers: { "Content-Type": jpeg ? "image/jpeg" : "image/webp", "Cache-Control": "public, max-age=31536000, immutable" } });
