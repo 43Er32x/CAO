@@ -220,6 +220,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `scripts/configurer-mail.mjs` | Branche l'envoi d'e-mails du site : demande la boîte et son mot de passe (jamais affiché), envoie un e-mail d'essai, et seulement s'il part, enregistre dans /etc/cao/sso.env puis relance le site. Usage : sudo /opt/node-24/bin/node scripts/configurer-mail.mjs |
 | `scripts/deployer.sh` | Construit, teste et met en ligne. Au moindre échec, rien n'est publié. |
 | `scripts/generer-doc.mjs` | Génère docs/reference-technique.md depuis le code : fichiers, pages, tables, variables, outils MCP, dépendances. S'arrête en erreur si une brique n'est pas décrite ou si un lien de la documentation est cassé (lancé par deployer.sh). Description d'un fichier : son commentaire d'en-tête, sinon la liste DESC ci-dessous. |
+| `scripts/mise-a-jour.html` | Page d'attente servie par nginx quand le site est arrêté, le temps d'une mise en ligne. Elle se recharge seule. |
 | `scripts/relire-classements.mjs` | Rattrapage du Classement National des Clubs, saison par saison depuis 2010-2011 (5 s entre deux requêtes, relançable). |
 | `scripts/relire-competitions.mjs` | Relit les résultats du club pour toutes les compétitions connues (rattrapage : records personnels, bassin). 2,5 s entre deux requêtes. |
 | `scripts/relire-relais.mjs` | Rattrapage pour les compétitions déjà connues (les plus récentes d'abord), 2,5 s entre deux requêtes, relançable : relais (composition, temps de chaque relayeur) et disqualifications / forfaits / abandons. |

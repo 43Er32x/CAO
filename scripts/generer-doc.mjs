@@ -13,6 +13,7 @@ const fichiers = (d) => readdirSync(join(R, d), { recursive: true, withFileTypes
 const manques = [];
 
 const DESC = {
+  "scripts/mise-a-jour.html": "Page d'attente servie par nginx quand le site est arrêté, le temps d'une mise en ligne. Elle se recharge seule.",
   "scripts/deployer.sh": "Construit, teste et met en ligne. Au moindre échec, rien n'est publié.",
   "src/middleware.ts": "Contrôles appliqués à chaque requête : adresses bloquées, limite des fiches nageurs, accès à la console, langue, cache.",
   "src/components/CarteActivite.astro": "Carte d'une activité du club.",

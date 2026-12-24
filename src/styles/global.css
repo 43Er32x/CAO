@@ -96,6 +96,9 @@ p { margin: 0 0 1em; }
 /* Apparitions au défilement */
 [data-reveler] { opacity: 0; transform: translateY(40px); transition: opacity .9s ease, transform 1s var(--ressort); transition-delay: calc(var(--i, 0) * 90ms); }
 [data-reveler].vu { opacity: 1; transform: none; }
+/* Titre en haut de page : lisible dès l'affichage, seul le glissement est animé */
+.tete [data-reveler] { opacity: 1; transform: translateY(16px); transition-duration: .5s; }
+.tete [data-reveler].vu { transform: none; }
 .retour-onglet [data-reveler] { opacity: 1; transform: none; transition: none; }
 
 /* Grain photographique */

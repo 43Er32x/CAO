@@ -61,7 +61,7 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
   <button type="button" class="appli-barre__menu" data-boutique aria-expanded="false" aria-controls="appli-feuille"><Fragment set:html={ico("menu")} /><span>Menu</span></button>
 </nav>
 <div class="appli-voile" data-fermer hidden></div>
-<section id="appli-feuille" class="appli-feuille" aria-label="Menu" aria-hidden="true">
+<section id="appli-feuille" class="appli-feuille" aria-label="Menu" aria-hidden="true" inert>
   <div class="appli-feuille__poignee" data-fermer aria-hidden="true"></div>
   <div class="appli-feuille__tete">
     <strong>Menu</strong>
@@ -86,6 +86,9 @@ const ico = (k: string) => `<svg viewBox="0 0 24 24" width="24" height="24" aria
   const bouton = document.querySelector<HTMLButtonElement>(".appli-barre__menu")!;
   const ouvrir = (o: boolean) => {
     feuille.classList.toggle("ouverte", o); feuille.setAttribute("aria-hidden", String(!o));
+    // Fermé, le menu n'est plus atteignable au clavier ni au lecteur d'écran ; le focus revient au bouton
+    if (!o && feuille.contains(document.activeElement)) bouton.focus();
+    feuille.inert = !o;
     bouton.setAttribute("aria-expanded", String(o)); document.documentElement.classList.toggle("feuille-ouverte", o);
     if (o) { voile.hidden = false; requestAnimationFrame(() => voile.classList.add("vu")); }
     else { voile.classList.remove("vu"); setTimeout(() => { if (!feuille.classList.contains("ouverte")) voile.hidden = true; }, 300); }

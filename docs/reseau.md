@@ -103,7 +103,7 @@ curl -sI -H 'Host: cao.getyourunicorn.com' http://127.0.0.1:3020/
 |---|---|
 | Erreur 1033 ou 530 | Tunnel arrêté : vérifier `cloudflared` |
 | Erreur 502 de Cloudflare | Tunnel actif, mais nginx ne répond pas sur 3020 |
-| Erreur 502 de nginx | Le site (3021) est arrêté |
+| « Le site se met à jour » (503) | Le site (3021) est arrêté. Normal quelques secondes à chaque mise en ligne ; sinon, voir `journalctl -u cao-site` |
 | Erreur 404 vide | Nom absent des règles `ingress` |
 | Erreur 413 | Envoi trop gros (limites ci-dessous) |
 
