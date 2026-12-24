@@ -316,6 +316,8 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
   <Infobulle />
     <div id="fin-page" aria-hidden="true"></div>
       <script is:inline>
+      // Page affichée après l'envoi d'un formulaire : la recharger ne doit jamais renvoyer le formulaire (message en double, stock ressaisi…)
+      try { history.replaceState(history.state, "", location.href); } catch (e) {}
       // Pages privées (inscription, Mon espace, console) : rechargées au retour sur l'appli ou l'onglet,
       // pour ne jamais afficher un état périmé (ex. une inscription faite depuis un autre appareil)
       (function () {

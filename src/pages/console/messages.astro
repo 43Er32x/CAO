@@ -11,21 +11,24 @@ import { liaisonsDuCompte } from "../../lib/liaisons.mjs";
 const compte = compteCourant(Astro.cookies) as any;
 if (!compte) return Astro.redirect("/compte?retour=/console/messages");
 if (!estAdmin(compte)) return new Response("Réservé aux responsables du club.", { status: 403 });
-let info = "", erreur = "";
+const INFOS: Record<string, string> = { repondu: "Réponse envoyée.", ferme: "Boîte de contact fermée : le message s'affiche sur la page Contact.", ouvert: "Boîte de contact rouverte.", traite: "Échange classé comme traité.", rouvert: "Échange remis à traiter.", supprime: "Échange supprimé." };
+let info = INFOS[Astro.url.searchParams.get("ok") ?? ""] ?? "", erreur = "", fait = "";
 const vue = Astro.url.searchParams.get("vue") === "traites" ? "traites" : "a-traiter";
 let id = Number(Astro.url.searchParams.get("id")) || 0;
 if (Astro.request.method === "POST" && origineValide(Astro.request)) {
   const f = await Astro.request.formData();
   const a = String(f.get("action")); id = Number(f.get("id")) || id;
   if (a === "repondre" && id) {
-    try { await repondreClub(id, compte, f.get("texte"), { traiter: !!f.get("traiter") }); info = "Réponse envoyée."; }
+    try { await repondreClub(id, compte, f.get("texte"), { traiter: !!f.get("traiter") }); fait = "repondu"; }
     catch (e) { erreur = (e as Error).message; }
   }
-  if (a === "fermer-contact") { try { fermerContact(f.get("reprise"), f.get("motif"), compte.email); info = "Boîte de contact fermée : le message s'affiche sur la page Contact."; } catch (e) { erreur = (e as Error).message; } }
-  if (a === "rouvrir-contact") { rouvrirContact(); info = "Boîte de contact rouverte."; }
-  if (a === "traiter" && id) { db.prepare("UPDATE messages_contact SET traite_le = datetime('now'), traite_par = ? WHERE id = ?").run(compte.email, id); info = "Échange classé comme traité."; }
-  if (a === "rouvrir" && id) { db.prepare("UPDATE messages_contact SET traite_le = NULL, traite_par = NULL WHERE id = ?").run(id); info = "Échange remis à traiter."; }
-  if (a === "supprimer" && id) { db.prepare("DELETE FROM messages_contact WHERE id = ?").run(id); info = "Échange supprimé."; id = 0; }
+  if (a === "fermer-contact") { try { fermerContact(f.get("reprise"), f.get("motif"), compte.email); fait = "ferme"; } catch (e) { erreur = (e as Error).message; } }
+  if (a === "rouvrir-contact") { rouvrirContact(); fait = "ouvert"; }
+  if (a === "traiter" && id) { db.prepare("UPDATE messages_contact SET traite_le = datetime('now'), traite_par = ? WHERE id = ?").run(compte.email, id); fait = "traite"; }
+  if (a === "rouvrir" && id) { db.prepare("UPDATE messages_contact SET traite_le = NULL, traite_par = NULL WHERE id = ?").run(id); fait = "rouvert"; }
+  if (a === "supprimer" && id) { db.prepare("DELETE FROM messages_contact WHERE id = ?").run(id); fait = "supprime"; id = 0; }
+  // Toujours rediriger : recharger la page ne doit jamais renvoyer une réponse
+  if (fait) return Astro.redirect("/console/messages?" + new URLSearchParams({ ...(vue === "traites" ? { vue } : {}), ...(id ? { id: String(id) } : {}), ok: fait }), 303);
 }
 const msgs = db.prepare(`SELECT m.*, COALESCE(m.dernier_le, m.cree_le) activite, (SELECT COUNT(*) FROM reponses_contact r WHERE r.message_id = m.id) nb,
   (SELECT auteur FROM reponses_contact r WHERE r.message_id = m.id ORDER BY r.id DESC LIMIT 1) dernier_auteur

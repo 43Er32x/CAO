@@ -7,6 +7,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS messages_contact (
 export const SUJETS = ["Inscriptions", "Questions administratives", "Jardin aquatique", "École de natation", "Natation course", "Natation artistique", "Natation loisir", "Aquaform", "Water-polo", "Devenir officiel", "Partenariat", "Don", "Le site / mon compte", "Autre"];
 export const emailValide = (e) => /^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(e) && e.length <= 160;
 export function enregistrerMessage({ nom, email, sujet, message, compteId }) {
+  // Formulaire renvoyé (double clic, page rechargée) : le message déjà reçu n'est pas enregistré deux fois
+  const deja = db.prepare("SELECT id FROM messages_contact WHERE email = ? AND sujet = ? AND message = ? AND compte_id IS ? AND cree_le > datetime('now', '-10 minutes')").get(email, sujet, message, compteId ?? null);
+  if (deja) return deja.id;
   return db.prepare("INSERT INTO messages_contact (nom, email, sujet, message, compte_id) VALUES (?, ?, ?, ?, ?)").run(nom || null, email, sujet, message, compteId ?? null).lastInsertRowid;
 }
 export const messagesNonTraites = () => db.prepare("SELECT COUNT(*) n FROM messages_contact WHERE traite_le IS NULL").get().n;
@@ -27,11 +30,15 @@ export const echangesDuCompte = (compteId) => db.prepare(`SELECT m.*, COALESCE(m
 export const nonLusDuCompte = (compteId) => db.prepare("SELECT COUNT(*) n FROM reponses_contact r JOIN messages_contact m ON m.id = r.message_id WHERE m.compte_id = ? AND r.auteur = 'club' AND r.lu_le IS NULL").get(compteId).n;
 export const marquerLu = (messageId) => db.prepare("UPDATE reponses_contact SET lu_le = datetime('now') WHERE message_id = ? AND auteur = 'club' AND lu_le IS NULL").run(Number(messageId));
 
+/** Même texte du même auteur dans le même échange depuis moins de 10 minutes : formulaire renvoyé, pas une nouvelle réponse */
+const reponseDeja = (messageId, auteur, texte) => db.prepare("SELECT id FROM reponses_contact WHERE message_id = ? AND auteur = ? AND texte = ? AND cree_le > datetime('now', '-10 minutes')").get(messageId, auteur, texte)?.id;
 /** Réponse du club : enregistrée, notifiée au compte (push + centre de notifications) ; traiter = classer le message */
 export async function repondreClub(messageId, admin, texte, { traiter = true } = {}) {
   const m = message(messageId);
   const t = String(texte ?? "").trim().slice(0, 5000);
   if (!m || !t) throw new Error("Réponse vide.");
+  const deja = reponseDeja(m.id, "club", t);
+  if (deja) return deja;
   const signature = admin.prenom ? `${admin.prenom}, CAO Natation` : "L'équipe du CAO Natation";
   const rid = db.prepare("INSERT INTO reponses_contact (message_id, auteur, compte_id, signature, texte) VALUES (?, 'club', ?, ?, ?)").run(m.id, admin.id, signature, t).lastInsertRowid;
   db.prepare(`UPDATE messages_contact SET dernier_le = datetime('now')${traiter ? ", traite_le = datetime('now'), traite_par = ?" : ""} WHERE id = ?`).run(...(traiter ? [admin.email, m.id] : [m.id]));
@@ -50,6 +57,7 @@ export function repondreMembre(messageId, compteId, texte) {
   const t = String(texte ?? "").trim().slice(0, 5000);
   if (!m || m.compte_id !== compteId) throw new Error("Échange introuvable.");
   if (!t) throw new Error("Écris ta réponse.");
+  if (reponseDeja(m.id, "membre", t)) return;
   db.prepare("INSERT INTO reponses_contact (message_id, auteur, compte_id, texte) VALUES (?, 'membre', ?, ?)").run(m.id, compteId, t);
   db.prepare("UPDATE messages_contact SET dernier_le = datetime('now'), traite_le = NULL, traite_par = NULL WHERE id = ?").run(m.id);
 }

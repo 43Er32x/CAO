@@ -264,6 +264,14 @@ try {
   d.prepare("UPDATE commandes SET statut = 'annulee' WHERE reference IN (?, ?)").run(rC, rD);
   await majStock({ suivi: "1", q_Noir: "12" }); t("précommande coupée", val("SELECT precommande FROM produits WHERE id = ?", bon) === 0); t("précommande coupée : stock promis, vente refusée", !(await cmdPre("coachA", 1)));
 
+  // ——— Messages : jamais en double ———
+  const rep = () => appel("admin", "/console/messages?id=" + msg, { corps: { action: "repondre", id: msg, texte: "Réponse unique du club", traiter: "1" } });
+  const rep1 = await rep(); await rep1.arrayBuffer(); await (await rep()).arrayBuffer();
+  t("réponse du club : redirection après envoi", rep1.status === 303, rep1.status); t("réponse du club renvoyée : pas de doublon", val("SELECT COUNT(*) FROM reponses_contact WHERE texte = 'Réponse unique du club'") === 1);
+  t("réponse du club renvoyée : une seule notification", val("SELECT COUNT(*) FROM notifications WHERE texte = 'Réponse unique du club'") === 1);
+  for (let i = 0; i < 2; i++) await code("famA", "/compte/nageurs", { corps: { action: "msg-repondre", id: msg, texte: "Merci beaucoup" } }); t("réponse de la famille : pas de doublon", val("SELECT COUNT(*) FROM reponses_contact WHERE texte = 'Merci beaucoup'") === 1);
+  for (let i = 0; i < 2; i++) await code(null, "/contact", { corps: { email: "double@example.com", sujet: "Autre", message: "Un message envoyé deux fois" }, entetes: { "cf-connecting-ip": "10.8.0.7" } }); t("formulaire de contact : pas de doublon", val("SELECT COUNT(*) FROM messages_contact WHERE email = 'double@example.com'") === 1);
+
   // ——— Une photo par couleur ———
   await envoyerArticle("admin", { action: "photo-couleur", photo: ph2, couleur: "Rose" }); t("photo associée à une couleur", (await (await appel(null, "/boutique")).text()).includes('data-couleur="Rose"'));
   await envoyerArticle("admin", { action: "photo-couleur", photo: ph2, couleur: "Turquoise" }); t("couleur inconnue refusée", JSON.parse(val("SELECT photos_couleurs FROM produits WHERE id = ?", bon))[ph2] === "Rose");

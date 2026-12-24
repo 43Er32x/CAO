@@ -27,7 +27,16 @@ CREATE TABLE IF NOT EXISTS listes_diffusion_membres (
 `);
 
 const fiche = (compte) => (compte?.email ? db.prepare("SELECT * FROM entraineurs WHERE email = ? COLLATE NOCASE").get(compte.email) : null);
-export const signatureCoach = (compte) => `${fiche(compte)?.nom || compte.prenom || "Ton entraîneur"} · entraîneur`;
+/** Signature nominative : fiche d'entraîneur, sinon la fiche nageur du titulaire du compte (jamais celle d'un enfant), sinon le club */
+export function signatureCoach(compte) {
+  const f = fiche(compte);
+  if (f?.nom) return `${f.nom} · entraîneur`;
+  const l = compte?.id ? db.prepare("SELECT iuf FROM liaisons WHERE compte_id = ? AND statut = 'valide' AND role = 'nageur' ORDER BY rowid LIMIT 1").get(compte.id) : null;
+  const nom = compte?.prenom || (l ? nomNageur(l.iuf) : "");
+  return nom && nom !== "Nageur" ? `${nom} · CAO Natation` : "CAO Natation";
+}
+/** Anciens messages signés « Ton entraîneur » : signature nominative à l'affichage */
+const signer = (signature, compteId) => (String(signature ?? "").startsWith("Ton entraîneur") ? signatureCoach(db.prepare("SELECT * FROM comptes WHERE id = ?").get(compteId)) : signature);
 
 /** Groupes de la saison que le compte peut joindre : tous pour un responsable, les siens pour un entraîneur */
 export function groupesJoignables(compte) {
@@ -100,6 +109,9 @@ export function resoudreCible(compte, cible) {
   throw new Error("Choisis un destinataire.");
 }
 
+/** Double clic : le même texte du même auteur, dernier message du fil depuis moins d'une minute, n'est pas renvoyé */
+const dejaEnvoye = (filId, auteur, compteId, texte) => { const d = db.prepare("SELECT auteur, compte_id, texte, cree_le > datetime('now', '-1 minute') recent FROM coach_msgs WHERE fil_id = ? ORDER BY id DESC LIMIT 1").get(filId); return !!d?.recent && d.auteur === auteur && d.compte_id === compteId && d.texte === texte; };
+
 async function notifier(comptes, { cle, titre, texte, lien }) {
   try {
     const { envoyer } = await import("./notifs.mjs");
@@ -118,6 +130,7 @@ export async function envoyerCoach(compte, cible, texte) {
   for (const iuf of iufs) {
     db.prepare("INSERT OR IGNORE INTO coach_fils (coach_id, iuf) VALUES (?, ?)").run(compte.id, iuf);
     const fil = db.prepare("SELECT id FROM coach_fils WHERE coach_id = ? AND iuf = ?").get(compte.id, iuf);
+    if (dejaEnvoye(fil.id, "coach", compte.id, t)) { if (comptesDuNageur(iuf).length) joints++; else sansCompte.push(nomNageur(iuf)); continue; }
     const mid = db.prepare("INSERT INTO coach_msgs (fil_id, auteur, compte_id, signature, texte, diffusion) VALUES (?, 'coach', ?, ?, ?, ?)").run(fil.id, compte.id, signature, t, diffusion).lastInsertRowid;
     db.prepare("UPDATE coach_fils SET dernier_le = datetime('now') WHERE id = ?").run(fil.id);
     const comptes = comptesDuNageur(iuf);
@@ -131,7 +144,7 @@ export async function envoyerCoach(compte, cible, texte) {
 export const filsDuCoach = (coachId) => db.prepare(`SELECT f.*, (SELECT texte FROM coach_msgs m WHERE m.fil_id = f.id ORDER BY id DESC LIMIT 1) dernier,
   (SELECT COUNT(*) FROM coach_msgs m WHERE m.fil_id = f.id AND m.auteur = 'famille' AND m.lu_le IS NULL) non_lus FROM coach_fils f WHERE coach_id = ? ORDER BY dernier_le DESC LIMIT 300`).all(coachId).map((f) => ({ ...f, nom: nomNageur(f.iuf) }));
 export const nonLusCoach = (coachId) => db.prepare("SELECT COUNT(*) n FROM coach_msgs m JOIN coach_fils f ON f.id = m.fil_id WHERE f.coach_id = ? AND m.auteur = 'famille' AND m.lu_le IS NULL").get(coachId).n;
-export const msgsDuFil = (filId) => db.prepare("SELECT * FROM coach_msgs WHERE fil_id = ? ORDER BY id").all(Number(filId));
+export const msgsDuFil = (filId) => db.prepare("SELECT * FROM coach_msgs WHERE fil_id = ? ORDER BY id").all(Number(filId)).map((m) => (m.auteur === "coach" ? { ...m, signature: signer(m.signature, m.compte_id) } : m));
 export const filCoach = (coachId, filId) => db.prepare("SELECT * FROM coach_fils WHERE id = ? AND coach_id = ?").get(Number(filId), coachId) ?? null;
 export const marquerLuCoach = (filId) => db.prepare("UPDATE coach_msgs SET lu_le = datetime('now') WHERE fil_id = ? AND auteur = 'famille' AND lu_le IS NULL").run(Number(filId));
 
@@ -146,7 +159,7 @@ export function filsDeFamille(compteId) {
   return db.prepare(`SELECT f.*, (SELECT signature FROM coach_msgs m WHERE m.fil_id = f.id AND auteur = 'coach' ORDER BY id DESC LIMIT 1) signature,
     (SELECT texte FROM coach_msgs m WHERE m.fil_id = f.id ORDER BY id DESC LIMIT 1) dernier,
     (SELECT COUNT(*) FROM coach_msgs m WHERE m.fil_id = f.id AND m.auteur = 'coach' AND m.lu_le IS NULL) non_lus
-    FROM coach_fils f WHERE f.iuf IN (${iufs.map(() => "?").join(",")}) ORDER BY dernier_le DESC`).all(...iufs).map((f) => ({ ...f, nom: nomNageur(f.iuf) }));
+    FROM coach_fils f WHERE f.iuf IN (${iufs.map(() => "?").join(",")}) ORDER BY dernier_le DESC`).all(...iufs).map((f) => ({ ...f, signature: signer(f.signature, f.coach_id), nom: nomNageur(f.iuf) }));
 }
 export const filDeFamille = (compteId, filId) => filsDeFamille(compteId).find((f) => f.id === Number(filId)) ?? null;
 export const nonLusFamille = (compteId) => filsDeFamille(compteId).reduce((s, f) => s + f.non_lus, 0);
@@ -156,6 +169,7 @@ export async function repondreFamille(compteId, filId, texte, prenom) {
   if (!f) throw new Error("Conversation introuvable.");
   const t = String(texte ?? "").trim().slice(0, 5000);
   if (!t) throw new Error("Écris ta réponse.");
+  if (dejaEnvoye(f.id, "famille", compteId, t)) return;
   const mid = db.prepare("INSERT INTO coach_msgs (fil_id, auteur, compte_id, signature, texte) VALUES (?, 'famille', ?, ?, ?)").run(f.id, compteId, prenom || null, t).lastInsertRowid;
   db.prepare("UPDATE coach_fils SET dernier_le = datetime('now') WHERE id = ?").run(f.id);
   await notifier([f.coach_id], { cle: `coachrep-${mid}`, titre: `💬 ${f.nom} t'a répondu`, texte: t, lien: `/console/messagerie?fil=${f.id}` });
