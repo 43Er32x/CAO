@@ -98,6 +98,16 @@ try {
   t("nouvel objectif public d'office", (await fiche(null)).includes("30.22"));
   d.exec("UPDATE nageurs SET masque = 1 WHERE iuf = '990001'"); t("fiche masquée : objectif caché aussi", (await code(null, "/nageurs/990001")) === 404);
 
+  // ——— Horaires d'entraînement dans l'agenda : groupes de la saison du compte seulement ———
+  await code("famA", "/compte/nageurs");
+  const cren = ins("creneaux", { groupe_id: gr2, jour: 2, debut: "05:41", fin: "06:52", bassin: "Bassin 25 m" }), voit = async (q) => (await (await appel(q, "/compte/nageurs")).text()).includes("5h41");
+  d.prepare("UPDATE groupes_saison SET groupe_insc = ? WHERE id = ?").run(gr2, gA);
+  t("horaires du groupe où le club a placé le nageur", await voit("famA")); t("horaires de A invisibles pour la famille B", !(await voit("famB")));
+  const attente = ins("liaisons", { compte_id: id.famB, iuf: "990001", role: "parent", statut: "attente" }); t("liaison en attente : pas d'horaires", !(await voit("famB"))); d.prepare("DELETE FROM liaisons WHERE id = ?").run(attente);
+  d.prepare("UPDATE groupes_saison SET saison = 2020 WHERE id = ?").run(gA); t("horaires du groupe d'inscription", await voit("famA"));
+  d.prepare("UPDATE inscriptions SET statut = 'annulee' WHERE id = ?").run(iPay); t("inscription annulée et ancien groupe : pas d'horaires", !(await voit("famA")));
+  d.prepare("UPDATE inscriptions SET statut = 'a_payer' WHERE id = ?").run(iPay); d.prepare("UPDATE groupes_saison SET saison = ?, groupe_insc = NULL WHERE id = ?").run(saison, gA); d.prepare("DELETE FROM creneaux WHERE id = ?").run(cren);
+
   // ——— Prix et origine ———
   await code("famB", "/boutique/commander", { corps: { panier: JSON.stringify([{ id: prod, quantite: 1, prix: 1 }]), total: 1 } }); t("prix du panier ignoré", val("SELECT total FROM commandes WHERE compte_id=?", id.famB) === 1200, val("SELECT total FROM commandes WHERE compte_id=?", id.famB));
   const mB = ins("membres", { compte_id: id.famB, prenom: "Bilal", nom: "AUTREB", naissance: "2014", sexe: "M" });

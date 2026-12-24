@@ -1,12 +1,21 @@
 ---
-/** Mon espace → Agenda : convocations aux compétitions (réponse présent/absent), qualifications FFN, abonnement iCal. */
+/** Mon espace → Agenda : horaires d'entraînement des groupes de la saison, convocations aux compétitions (réponse présent/absent), qualifications FFN, abonnement iCal. */
 import { agendaDuCompte, qualifsDuCompte, jetonAgenda } from "../lib/convocations.mjs";
+import { entrainementsDuCompte } from "../lib/entrainements.mjs";
+import { JOURS, heure } from "../lib/creneaux.mjs";
+import { vacancesEnCours } from "../data/vacances";
 interface Props { compteId: number; focus?: number; info?: string; erreur?: string }
 const { compteId, focus = 0, info = "", erreur = "" } = Astro.props;
 const vs = agendaDuCompte(compteId) as any[];
 const passees = agendaDuCompte(compteId, { passees: true }) as any[];
 const qualifs = (await qualifsDuCompte(compteId)) as any[];
 const jeton = jetonAgenda(compteId);
+const groupes = entrainementsDuCompte(compteId) as any[];
+const plusieursN = new Set(groupes.map((g) => g.cle)).size > 1;
+const auj = new Date(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }) + "T12:00:00").getDay();
+const vac = vacancesEnCours();
+// Une convocation sans réponse passe avant les horaires
+const aRepondre = vs.some((v) => v.statut === "attente" && !v.annulee);
 const base = (Astro.site?.href ?? Astro.url.origin + "/").replace(/\/$/, "");
 const ics = base + "/compte/agenda.ics?k=" + jeton;
 const webcal = ics.replace(/^https?:/, "webcal:");
@@ -20,7 +29,7 @@ const limiteTxt = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("f
 const carte = (v: any) => "convoc-" + v.compet_id + "-" + v.iuf;
 const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(v.adresse || v.lieu || "");
 ---
-<div class="ag">
+<div class:list={["ag", { "ag--horaires": groupes.length && !aRepondre }]}>
   {info ? <p class="ag__ok" role="status">{info}</p> : null}
   {erreur ? <p class="ag__ko" role="alert">{erreur}</p> : null}
   {vs.length === 0 && qualifs.length === 0 ? <p class="vide">Aucune compétition à venir pour l'instant. Quand un entraîneur te convoque, la convocation arrive ici (avec une notification) et tu confirmes ta présence en un clic.</p> : null}
@@ -61,6 +70,26 @@ const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + en
       </li>
     ))}
   </ol>
+  {groupes.length ? (
+    <section class="ag__ent" id="entrainements">
+      <h3>🏊 {plusieursN ? "Entraînements" : "Mes entraînements"}</h3>
+      {groupes.map((g) => (
+        <div class="ag__grp">
+          <p class="ag__sur">{plusieursN ? g.nom + " · " : ""}{[...new Map(g.groupe.split(" · ").map((x: string) => [x.toLowerCase(), x])).values()].join(" · ")}</p>
+          {g.creneaux.length ? (
+            <ul>{g.creneaux.map((c: any) => (
+              <li class:list={[{ auj: !vac && c.jour === auj }]}>
+                <b>{JOURS[c.jour]}{!vac && c.jour === auj ? <em>aujourd'hui</em> : null}</b>
+                <span class="ag__h">{heure(c.debut)} – {heure(c.fin)}</span>
+                <small>{[c.bassin, c.entraineur, c.note].filter(Boolean).join(" · ")}</small>
+              </li>
+            ))}</ul>
+          ) : <p class="ag__meta">{g.texte ? "🕒 " + g.texte : "Horaires pas encore renseignés : demande à ton entraîneur."}</p>}
+        </div>
+      ))}
+      <p class="ag__note">{vac ? "🏖 " + vac.nom[0] + " jusqu'au " + jourL(new Date(Date.parse(vac.reprise + "T12:00:00Z") - 86400000).toISOString().slice(0, 10)) + " : les horaires peuvent changer, vérifie auprès de ton entraîneur." : "Horaires habituels de la saison. Pendant les vacances scolaires, ils peuvent changer."}</p>
+    </section>
+  ) : null}
   <div class="ag__abo">
     <h3 id="lien-agenda">📆 Dans mon agenda</h3>
     <p>Abonne ton agenda : les convocations (sauf celles où tu es absent) s'y ajoutent et se mettent à jour toutes seules.</p>
@@ -94,6 +123,17 @@ const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + en
   .ag__ok { background: rgba(61, 220, 132, .12); border-left: 4px solid #3ddc84; padding: .6rem .9rem; margin: 0; }
   .ag__ko { background: rgba(255, 42, 61, .12); border-left: 4px solid var(--corail); padding: .6rem .9rem; margin: 0; }
   .vide { color: var(--doux); }
+  .ag--horaires .ag__ent { order: -1; } .ag--horaires .ag__ok, .ag--horaires .ag__ko { order: -2; }
+  .ag__ent { padding: 1rem 1.1rem; background: var(--surface-2, var(--surface)); border: 1px solid var(--trait); border-left: 5px solid var(--ocean, #00e0ff); display: grid; gap: .9rem; }
+  .ag__ent h3 { margin: 0; font-size: 1.25rem; }
+  .ag__grp { display: grid; gap: .3rem; }
+  .ag__grp ul { list-style: none; margin: 0; padding: 0; }
+  .ag__grp li { display: grid; grid-template-columns: 11rem 9rem 1fr; gap: .2rem 1rem; align-items: baseline; padding: .55rem .6rem; border-top: 1px solid var(--trait); }
+  .ag__grp li.auj { background: rgba(212, 255, 30, .08); }
+  .ag__grp em { margin-left: .5rem; font: 700 .65rem var(--chrono); text-transform: uppercase; color: var(--soleil); }
+  .ag__h { font: 700 .95rem var(--chrono); color: var(--texte); white-space: nowrap; }
+  .ag__grp small { color: var(--doux); font-size: .85rem; }
+  .ag__note { margin: 0; color: var(--doux); font-size: .85rem; }
   .ag__liste { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
   .ag__c { display: grid; grid-template-columns: 4.2rem 1fr; gap: 1rem; padding: 1rem 1.1rem; background: var(--surface-2, var(--surface)); border: 1px solid var(--trait); border-left: 5px solid var(--soleil); }
   .ag__c--oui { border-left-color: #3ddc84; } .ag__c--non { border-left-color: var(--corail); opacity: .8; } .ag__c--annulee { border-left-color: var(--doux); opacity: .6; } .ag__c--qualif { border-left-color: var(--ocean, #00e0ff); }
@@ -116,5 +156,6 @@ const plan = (v: any) => "https://www.google.com/maps/search/?api=1&query=" + en
   .ag__abo-b { display: flex; gap: .5rem; flex-wrap: wrap; }
   .ag__lien { background: none; border: 0; padding: 0; color: var(--doux); text-decoration: underline; font: inherit; font-size: .8rem; cursor: pointer; }
   .ag__passees summary { cursor: pointer; font-weight: 700; } .ag__passees ul { color: var(--doux); padding-left: 1.2rem; }
+  @media (max-width: 700px) { .ag__grp li { grid-template-columns: 1fr auto; } .ag__grp small { grid-column: 1 / -1; } }
   @media (max-width: 560px) { .ag__c { grid-template-columns: 1fr; } .ag__date { justify-items: start; grid-auto-flow: column; gap: .4rem; align-items: baseline; } .ag__date b { font-size: 1.5rem; } }
 </style>
