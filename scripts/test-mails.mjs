@@ -23,6 +23,12 @@ M.reglerMails(b, ["boutique"], "direct"); await annoncerArticle(avec); await ann
 t("nouvel article : photo de couverture en JPEG, rien si pas de photo", v.length === 2 && v[0].corps.includes(`https://cao.getyourunicorn.com/boutique/image/${ph}.jpg`) && !v[1].corps.includes("/boutique/image/")); }
 { const n = M.newsletter({ id: b, mail_themes: "boutique" }, "2020-01-01"); t("newsletter : vignette de l'article", n.html.split(`${ph}.jpg`).length === 2); }
 M.reglerMails(b, ["resultats", "suivis", "club", "messages"], "direct");
+db.exec("CREATE TABLE IF NOT EXISTS actus_club (id INTEGER PRIMARY KEY, date TEXT, titre TEXT, texte TEXT DEFAULT '', images TEXT DEFAULT '[]', publie INTEGER DEFAULT 1, cree_le TEXT)");
+{ const { annoncerActu, actuAnnoncee } = await import("../src/lib/notifs-actus.mjs"), neuve = (titre, le) => db.prepare("INSERT INTO actus_club (id, titre, images, cree_le) VALUES (5, ?, '[\"5-0123456789ab.webp\"]', ?)").run(titre, le);
+db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien, envoyee_le) VALUES ('actu-club-5', 'club', 'Vieille', '', '/actualites/club/5', '2026-01-01 00:00:00')").run();
+neuve("Inscriptions", "2026-12-24 12:15:20"); const un = await annoncerActu(5), deux = await annoncerActu(5); await M.viderFile(); const v = lus();
+t("actu du club : annoncée même si une ancienne actu avait le même numéro, une seule fois", un?.mails === 2 && deux === null && !!actuAnnoncee(5));
+t("actu du club : image de couverture dans l'e-mail", v.length === 2 && v[0].corps.includes("/actualites/image/5-0123456789ab.jpg")); }
 t("désabonnement en un clic dans l'en-tête", /List-Unsubscribe: <https:\/\/[^>]+t=club/.test(l[0].tete) && l[0].tete.includes("One-Click"));
 await N.envoyer({ theme: "suivis", titre: "Record de Zoé", iuf: "1", abonnes: [] }); await M.viderFile();
 t("nageur suivi : seulement ses suiveurs", lus().map((x) => x.a).join() === "a@ex.fr");

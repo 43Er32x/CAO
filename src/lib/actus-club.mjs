@@ -51,7 +51,9 @@ export function enregistrerActu({ id = null, date, titre, texte = "", titre_en =
   lien = lien && /^(https?:\/\/|\/)/.test(lien) ? String(lien).slice(0, 500) : null;
   const vals = [date, titre, texte, titre_en?.trim() || null, texte_en?.trim() || null, lien, publie ? 1 : 0, epingle ? 1 : 0];
   if (id) { db.prepare("UPDATE actus_club SET date = ?, titre = ?, texte = ?, titre_en = ?, texte_en = ?, lien = ?, publie = ?, epingle = ?, maj_le = datetime('now') WHERE id = ?").run(...vals, Number(id)); return Number(id); }
-  return Number(db.prepare("INSERT INTO actus_club (date, titre, texte, titre_en, texte_en, lien, publie, epingle, auteur_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(...vals, auteur_id).lastInsertRowid);
+  // Le numéro d'une actu supprimée n'est jamais redonné : ses anciens liens mèneraient à une autre actu
+  const suivant = Math.max(db.prepare("SELECT MAX(id) n FROM actus_club").get().n ?? 0, Number(db.prepare("SELECT valeur FROM reglages WHERE cle = 'actus_club_max'").get()?.valeur ?? 0)) + 1;
+  return Number(db.prepare("INSERT INTO actus_club (id, date, titre, texte, titre_en, texte_en, lien, publie, epingle, auteur_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(suivant, ...vals, auteur_id).lastInsertRowid);
 }
 
 /** Ajoute des images (Buffer) à une actu, converties en WebP */
@@ -91,6 +93,7 @@ export function supprimerActu(id) {
   const a = db.prepare("SELECT images FROM actus_club WHERE id = ?").get(Number(id));
   if (!a) return;
   for (const nom of JSON.parse(a.images || "[]")) try { rmSync(join(DOSSIER_ACTUS, nom)); } catch {}
+  db.prepare("INSERT INTO reglages (cle, valeur) VALUES ('actus_club_max', ?) ON CONFLICT(cle) DO UPDATE SET valeur = MAX(CAST(valeur AS INTEGER), CAST(excluded.valeur AS INTEGER))").run(String(Number(id)));
   db.prepare("DELETE FROM actus_club WHERE id = ?").run(Number(id));
 }
 export const imageValide = nomValide;

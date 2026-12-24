@@ -4,7 +4,7 @@ export const prerender = false;
 import Console from "../../layouts/Console.astro";
 import { compteCourant, estAdmin, origineValide } from "../../lib/auth.mjs";
 import { toutesActusClub, actuClub, enregistrerActu, ajouterImages, retirerImage, couverture, supprimerActu } from "../../lib/actus-club.mjs";
-import { envoyer } from "../../lib/notifs.mjs";
+import { annoncerActu, actuAnnoncee } from "../../lib/notifs-actus.mjs";
 import { ACTIVITES } from "../../data/club";
 // Suggestions du champ « Lien » : pages du site
 const LIENS = [
@@ -35,19 +35,20 @@ if (Astro.request.method === "POST" && origineValide(Astro.request)) {
         const a = actuClub(id) as any;
         if (!a.publie) message += " Pas de notification : l'actu est en brouillon.";
         else {
-          const r = await envoyer({ cle: `actu-club-${id}`, theme: "club", titre: a.titre.slice(0, 90), texte: a.texte.replace(/\s+/g, " ").slice(0, 200), lien: a.lien });
-          message += r ? ` Notification envoyée à ${r.reussis} appareil(s) sur ${r.destinataires}.` : " Notification déjà envoyée pour cette actu.";
+          const r = await annoncerActu(id);
+          message += r ? ` 🔔 Annoncée : ${r.reussis} appareil(s) sur ${r.destinataires}, ${r.mails} e-mail(s) immédiat(s). Elle sera aussi dans la newsletter du lundi.` : " Notification déjà envoyée pour cette actu.";
         }
-      }
+      } else if (!actuAnnoncee(id)) message += " Les abonnés n'ont pas été prévenus : coche 🔔 et enregistre pour l'annoncer.";
     } else if (action === "retirer-image") { retirerImage(Number(s("id")), s("image")); id = Number(s("id")); message = "Image retirée."; }
     else if (action === "couverture") { couverture(Number(s("id")), s("image")); id = Number(s("id")); message = "Image mise en couverture."; }
     else if (action === "supprimer") { supprimerActu(Number(s("id"))); id = null; message = "Actualité supprimée."; }
-    else if (action === "publier") { const a = actuClub(s("id")) as any; enregistrerActu({ ...a.brut, publie: a.publie ? 0 : 1 }); message = a.publie ? "Actu passée en brouillon." : "Actu publiée."; }
+    else if (action === "publier") { const a = actuClub(s("id")) as any; enregistrerActu({ ...a.brut, publie: a.publie ? 0 : 1 }); message = a.publie ? "Actu passée en brouillon." : `Actu publiée.${actuAnnoncee(a.id) ? "" : " Pour prévenir les abonnés : ouvre-la, coche 🔔 et enregistre."}`; }
   } catch (e: any) { erreur = e.message; }
 }
 const liste = toutesActusClub() as any[];
 const courante = id ? (actuClub(id) as any) : null;
 const edition = !!courante || nouvelle;
+const annoncee = courante ? actuAnnoncee(courante.id) : null;
 const a = courante?.brut ?? { date: new Date().toISOString().slice(0, 10), titre: "", texte: "", publie: 1, epingle: 0, images: "[]" };
 const fmt = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 const img = (n: string) => `/actualites/image/${n}`;
@@ -80,7 +81,8 @@ const img = (n: string) => `/actualites/image/${n}`;
             <div class="cases">
               <label class="case"><input type="checkbox" name="publie" value="1" checked={!!a.publie} /> Publiée (sinon brouillon)</label>
               <label class="case"><input type="checkbox" name="epingle" value="1" checked={!!a.epingle} /> 📌 Épinglée en tête</label>
-              <label class="case"><input type="checkbox" name="notifier" value="1" /> 🔔 Notifier les abonnés « Vie du club »</label>
+              {annoncee ? <p class="aide">🔔 Annoncée aux abonnés le {new Date(annoncee.replace(" ", "T") + "Z").toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" })}</p>
+                : <label class="case"><input type="checkbox" name="notifier" value="1" checked={!courante} /> 🔔 Prévenir les abonnés « Vie du club » (application et e-mail)</label>}
             </div>
             <div class="actions"><button class="bouton bouton--soleil" type="submit">Enregistrer</button>{courante ? <a class="bouton bouton--contour" href={courante.lien} target="_blank">Voir sur le site ↗</a> : null}</div>
           </form>
