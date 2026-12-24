@@ -4,7 +4,7 @@ import Base from "../../layouts/Base.astro";
 import Tete from "../../components/Tete.astro";
 import VisuelProduit from "../../components/VisuelProduit.astro";
 import { db } from "../../lib/db.mjs";
-import { CATEGORIES, euros, etatStock, STATUTS_COMMANDE, couleurDe, motVariante } from "../../lib/boutique.mjs";
+import { CATEGORIES, euros, etatStock, STATUTS_COMMANDE, couleurDe, motVariante, photosDe } from "../../lib/boutique.mjs";
 import { compteCourant } from "../../lib/auth.mjs";
 import { echeanceCommande } from "../../lib/notifs-boutique.mjs";
 import { MODE_DEMO } from "../../lib/inscriptions.mjs";
@@ -80,7 +80,7 @@ Astro.response.headers.set("Cache-Control", moi ? "private, no-store" : "public,
           const epuise = p.epuise;
           return (
             <article class="produit" id={`p-${p.id}`} data-cat={p.categorie} data-id={p.id} data-nom={p.nom} data-prix={p.prix}>
-              <VisuelProduit visuel={p.visuel} nom={p.nom} />
+              <VisuelProduit visuel={p.visuel} photos={photosDe(p)} nom={p.nom} />
               {p.source === "exemple" ? <span class="produit__ex">{t("Exemple", "Sample")}</span> : p.publie_le && Date.now() - p.publie_le < 14 * 864e5 ? <span class="produit__ex produit__neuf">{t("Nouveau", "New")}</span> : null}
               <div class="produit__corps">
                 <span class="produit__cat">{nomCategorie(p.categorie)}</span>

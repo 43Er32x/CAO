@@ -218,6 +218,21 @@ try {
   await commander("Rose"); t("bonnet rose commandé", val("SELECT taille FROM lignes_commande WHERE produit_id = ?", bon) === "Rose");
   t("pastilles de couleur affichées", (await (await appel(null, "/boutique")).text()).includes('data-teinte="Rose"'));
 
+  // ——— Photos d'un article : fichiers envoyés uniquement, jamais une adresse ———
+  const envoyerArticle = async (qui, champs, ...fichiers) => { const f = new FormData(); for (const [k, v] of Object.entries({ action: "produit", id: bon, nom: "Bonnet couleurs", categorie: "equipement", prix: "12", tailles: "Noir, Rose", actif: "1", ...champs })) f.set(k, String(v)); for (const x of fichiers) f.append("photos", new Blob([x], { type: "image/png" }), "photo.png");
+    const r = await fetch(B + "/console/boutique/articles", { method: "POST", redirect: "manual", body: f, headers: { "user-agent": "Mozilla/5.0 test", "cf-connecting-ip": "10.0.0.6", origin: B, cookie: "cao_session=s-" + qui } }); return { statut: r.status, html: await r.text() }; };
+  const photos = () => JSON.parse(val("SELECT photos FROM produits WHERE id = ?", bon) ?? "[]"), png = await (await import("sharp")).default({ create: { width: 40, height: 40, channels: 3, background: "#ff5fa8" } }).png().toBuffer();
+  await envoyerArticle("admin", { visuel: "https://exemple.com/x.png", photos: "https://exemple.com/x.png" }); t("article : adresse d'image ignorée", !photos().length && val("SELECT visuel FROM produits WHERE id = ?", bon) === null);
+  const svg = await envoyerArticle("admin", { nom: "MODIFIE" }, png, '<svg xmlns="http://www.w3.org/2000/svg"/>'); t("article : faux fichier image refusé, rien d'enregistré", svg.html.includes("pas une photo lisible") && !photos().length && val("SELECT nom FROM produits WHERE id = ?", bon) === "Bonnet couleurs");
+  await envoyerArticle("famA", {}, png); t("article : une famille ne peut pas envoyer de photo", !photos().length);
+  await envoyerArticle("admin", {}, png, png); const [ph1, ph2] = photos(); const im = await appel(null, String(ph1)); await im.arrayBuffer(); t("article : plusieurs photos envoyées et servies", photos().length === 2 && /^\/boutique\/image\/[0-9a-f]{24}\.webp$/.test(ph1) && im.status === 200 && im.headers.get("content-type") === "image/webp", photos().join());
+  await envoyerArticle("admin", {}); t("article : photos gardées si aucun fichier", photos().length === 2);
+  t("article : 6 photos au plus", (await envoyerArticle("admin", {}, png, png, png, png, png)).html.includes("6 photos maximum") && photos().length === 2);
+  await envoyerArticle("admin", { action: "photo-couverture", photo: ph2 }); t("article : couverture changée", photos()[0] === ph2);
+  t("boutique : galerie affichée", (await (await appel(null, "/boutique")).text()).includes(ph1));
+  await envoyerArticle("famA", { action: "photo-retirer", photo: ph1 }); t("article : une famille ne retire pas de photo", photos().length === 2);
+  await envoyerArticle("admin", { action: "photo-retirer", photo: ph1 }); t("article : photo retirée et effacée", photos().join() === ph2 && (await code(null, ph1)) === 404);
+
   // ——— Nouveau compte : bienvenue d'abord, rien d'antérieur à son arrivée ———
   ins("notifications", { cle: "avant-arrivee", theme: "club", titre: "ANCIENNE ACTU", envoyee_le: new Date(Date.now() - 3600_000).toISOString().slice(0, 19).replace("T", " ") });
   await code(null, "/compte?mode=creer", { corps: { mode: "creer", email: "nouvelle@example.com", mdp: "motdepasse-tres-long", accord: "1" }, entetes: { "cf-connecting-ip": "10.8.0.1" } });

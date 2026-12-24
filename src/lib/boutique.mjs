@@ -1,5 +1,7 @@
 /** Boutique du club : produits, commandes (retrait à la permanence), paiement (démo par défaut, comme les inscriptions). */
 import { randomBytes } from "node:crypto";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { db } from "./db.mjs";
 
 db.exec(`
@@ -28,7 +30,7 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS stocks (produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', quantite INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (produit_id, taille));
 CREATE TABLE IF NOT EXISTS mouvements_stock (id INTEGER PRIMARY KEY, produit_id INTEGER NOT NULL, taille TEXT NOT NULL DEFAULT '', delta INTEGER NOT NULL, motif TEXT, commande_id INTEGER, compte_id INTEGER, cree_le TEXT NOT NULL DEFAULT (datetime('now')));
 `);
-for (const sql of ["ALTER TABLE produits ADD COLUMN publie_le INTEGER", "ALTER TABLE comptes ADD COLUMN boutique_vu INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER", "ALTER TABLE mouvements_stock ADD COLUMN article TEXT", "ALTER TABLE mouvements_stock ADD COLUMN auteur TEXT"]) { try { db.exec(sql); } catch {} }
+for (const sql of ["ALTER TABLE produits ADD COLUMN photos TEXT", "ALTER TABLE produits ADD COLUMN publie_le INTEGER", "ALTER TABLE comptes ADD COLUMN boutique_vu INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN code_retrait TEXT", "ALTER TABLE produits ADD COLUMN suivi_stock INTEGER NOT NULL DEFAULT 0", "ALTER TABLE commandes ADD COLUMN jeton TEXT", "ALTER TABLE commandes ADD COLUMN retire_le TEXT", "ALTER TABLE commandes ADD COLUMN retire_par INTEGER", "ALTER TABLE mouvements_stock ADD COLUMN article TEXT", "ALTER TABLE mouvements_stock ADD COLUMN auteur TEXT"]) { try { db.exec(sql); } catch {} }
 {
   // Reprise de l'ancien stock (une colonne par article, décrémentée à la commande) : physique = ancien stock + commandes en cours
   db.exec("CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT)");
@@ -216,6 +218,45 @@ export function marquerPayee(id, paiement) {
   return { evt: prets.includes(Number(id)) ? "payee_prete" : "payee", autres: prets.filter((x) => x !== Number(id)) };
 }
 
+// ——— Photos des articles : uniquement des fichiers envoyés depuis la console, jamais une adresse externe ———
+export const DOSSIER_PRODUITS = join(dirname(process.env.CAO_DB ?? "/srv/cao/data/cao.db"), "produits");
+export const imageProduitValide = (n) => /^[0-9a-f]{24}\.webp$/.test(n);
+export const IMAGE_MAX_MO = 8, PHOTOS_MAX = 6;
+/** Photos d'un article (la première est la couverture) ; vide : le dessin « visuel » est affiché */
+export const photosDe = (p) => { try { return JSON.parse(p?.photos || "[]").filter((u) => imageProduitValide(String(u).replace("/boutique/image/", ""))); } catch { return []; } };
+/** Vérifie et réencode une photo envoyée (JPEG, PNG, WebP), sans ses métadonnées */
+async function preparerImage(fichier) {
+  if (fichier.size > IMAGE_MAX_MO * 1024 * 1024) throw new Error(`Photo trop lourde (${IMAGE_MAX_MO} Mo maximum).`);
+  const sharp = (await import("sharp")).default, illisible = "Ce fichier n'est pas une photo lisible (JPEG, PNG ou WebP).";
+  const buf = Buffer.from(await fichier.arrayBuffer());
+  // Format lu dans les premiers octets, pas dans le nom ni le type annoncé (un SVG déguisé n'atteint pas le décodeur)
+  const jpeg = buf.subarray(0, 3).toString("hex") === "ffd8ff", png = buf.subarray(0, 8).toString("hex") === "89504e470d0a1a0a", webp = buf.toString("latin1", 0, 4) === "RIFF" && buf.toString("latin1", 8, 12) === "WEBP";
+  if (!jpeg && !png && !webp) throw new Error(illisible);
+  const sortie = await sharp(buf, { limitInputPixels: 50_000_000 }).rotate().resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true }).webp({ quality: 84 }).toBuffer().catch(() => { throw new Error(illisible); });
+  return sortie;
+}
+/** Enregistre les photos envoyées et renvoie leurs adresses sur le site. Tout est vérifié avant la première écriture. */
+export async function enregistrerImagesProduit(fichiers, dejaLa = 0) {
+  const envoyes = fichiers.filter((x) => x && typeof x === "object" && x.size > 0);
+  if (dejaLa + envoyes.length > PHOTOS_MAX) throw new Error(`${PHOTOS_MAX} photos maximum par article${dejaLa ? ` (il en a déjà ${dejaLa})` : ""}.`);
+  const pretes = [];
+  for (const x of envoyes) pretes.push(await preparerImage(x));
+  if (pretes.length) mkdirSync(DOSSIER_PRODUITS, { recursive: true });
+  return pretes.map((s) => { const nom = `${randomBytes(12).toString("hex")}.webp`; writeFileSync(join(DOSSIER_PRODUITS, nom), s); return `/boutique/image/${nom}`; });
+}
+const ecrirePhotos = (id, l) => db.prepare("UPDATE produits SET photos = ? WHERE id = ?").run(l.length ? JSON.stringify(l) : null, id);
+const photosArticle = (id) => photosDe(db.prepare("SELECT photos FROM produits WHERE id = ?").get(id));
+export const ajouterPhotos = (id, urls) => { if (urls.length) ecrirePhotos(id, [...photosArticle(id), ...urls]); };
+export function retirerPhoto(id, url) {
+  const l = photosArticle(id);
+  if (!l.includes(url)) return false;
+  ecrirePhotos(id, l.filter((u) => u !== url));
+  rmSync(join(DOSSIER_PRODUITS, url.replace("/boutique/image/", "")), { force: true });
+  return true;
+}
+export function photoCouverture(id, url) { const l = photosArticle(id); if (!l.includes(url)) return false; ecrirePhotos(id, [url, ...l.filter((u) => u !== url)]); return true; }
+export const effacerPhotos = (id) => { for (const u of photosArticle(id)) retirerPhoto(id, u); };
+
 /** Articles de la section natation publiés sur la boutique Comiti (les autres sections du CAO sont ignorées). */
 export async function importerBoutiqueComiti() {
   const r = await fetch("https://cao.comiti-sport.fr/activites/shop", { headers: { "user-agent": "CAO-Natation-2027/1.0" }, signal: AbortSignal.timeout(30_000) });
@@ -232,9 +273,8 @@ export async function importerBoutiqueComiti() {
     if (!/natation/i.test(section)) { autres++; continue; }
     const nom = /Neuf \| ([^|]+) \| ([\d.,]+)€/.exec(t);
     if (!nom) continue;
-    const img = new RegExp(`/uploads/offer/${id}/[^"']+`).exec(html)?.[0];
-    db.prepare(`INSERT INTO produits (nom, categorie, prix, visuel, source, ref_comiti) VALUES (?, 'textile', ?, ?, 'comiti', ?)
-      ON CONFLICT(ref_comiti) DO UPDATE SET nom = excluded.nom, prix = excluded.prix, visuel = excluded.visuel`).run(nom[1].trim(), Math.round(Number(nom[2].replace(",", ".")) * 100), img ? "https://cao.comiti-sport.fr" + img : null, id);
+    db.prepare(`INSERT INTO produits (nom, categorie, prix, source, ref_comiti) VALUES (?, 'textile', ?, 'comiti', ?)
+      ON CONFLICT(ref_comiti) DO UPDATE SET nom = excluded.nom, prix = excluded.prix`).run(nom[1].trim(), Math.round(Number(nom[2].replace(",", ".")) * 100), id);
     n++;
   }
   return { natation: n, autres };
