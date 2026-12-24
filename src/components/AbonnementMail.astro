@@ -1,0 +1,61 @@
+---
+/** Choix des e-mails du compte : newsletter (sur demande) et suivi personnel. Enregistré par /compte/nageurs (action mail-prefs). */
+import { MAIL_NEWSLETTER, MAIL_PERSO, preferencesMail } from "../lib/mails.mjs";
+import { langueDe, traducteur } from "../lib/i18n";
+interface Props { compteId: number; email: string }
+const { compteId, email } = Astro.props;
+const t = traducteur(langueDe(Astro));
+const p = preferencesMail(compteId);
+const EMOJI: Record<string, string> = { resultats: "🏊", records: "🏆", suivis: "⭐", club: "📣", boutique: "🛍", agenda: "📋", messages: "💬", admin: "📝", commandes: "📦", objectifs: "🎯" };
+const EN: Record<string, string> = { resultats: "CAO results", records: "CAO club records", suivis: "My followed swimmers", club: "Club life", boutique: "Club shop", agenda: "Competitions and call-ups", messages: "My messages", admin: "My registrations", commandes: "My orders", objectifs: "My goals" };
+const coche = (k: string) => p.themes.includes(k);
+---
+<section class="am" id="emails">
+  <div class="am__icone" aria-hidden="true">✉️</div>
+  <div class="am__corps">
+    <h3 class="am__titre">{t("Reçois aussi tout par e-mail", "Get it all by e-mail too")}</h3>
+    {!p.verifie ? (
+      <p class="am__texte">{t("Vérifie d'abord ton adresse", "Verify your address first")} <b>{email}</b> : <a href="#compte">{t("Mon espace → Compte", "My account → Account")}</a>.</p>
+    ) : (
+      <form method="post">
+        <input type="hidden" name="action" value="mail-prefs" />
+        <p class="am__texte">{t("Envoyé à", "Sent to")} <b>{email}</b></p>
+        <fieldset>
+          <legend>{t("Newsletter du club", "Club newsletter")}</legend>
+          <div class="am__cases">{Object.entries(MAIL_NEWSLETTER).map(([k, l]) => <label><input type="checkbox" name="theme" value={k} checked={coche(k)} data-news /> {EMOJI[k]} {t(l, EN[k])}</label>)}</div>
+          <div class="am__rythme">
+            <label><input type="radio" name="rythme" value="hebdo" checked={p.rythme === "hebdo"} /><span><b>{t("Un résumé par semaine", "One weekly summary")}</b><small>{t("Le lundi à partir de 18 h, seulement s'il y a du nouveau", "Mondays from 6 pm, only when there's news")}</small></span></label>
+            <label><input type="radio" name="rythme" value="direct" checked={p.rythme === "direct"} /><span><b>{t("Dès que ça arrive", "As it happens")}</b><small>{t("Un e-mail par nouveauté", "One e-mail per update")}</small></span></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>{t("Mon suivi personnel", "My personal updates")}</legend>
+          <div class="am__cases">
+            {Object.entries(MAIL_PERSO).map(([k, l]) => <label><input type="checkbox" name="theme" value={k} checked={coche(k)} /> {EMOJI[k]} {t(l, EN[k])}</label>)}
+            <label class="am__fixe"><input type="checkbox" checked disabled /> 🛡 {t("Sécurité du compte (toujours)", "Account security (always)")}</label>
+          </div>
+        </fieldset>
+        <button class="bouton bouton--soleil" type="submit">{t("Enregistrer mes e-mails", "Save my e-mail choices")}</button>
+        <p class="am__aide">{t("Chaque e-mail contient un lien pour se désabonner.", "Every e-mail includes an unsubscribe link.")}</p>
+      </form>
+    )}
+  </div>
+</section>
+<style>
+  .am { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.2rem 1.4rem; margin-top: 1.4rem; padding: 1.5rem 1.6rem; background: linear-gradient(135deg, rgba(212, 255, 30, .06), rgba(0, 224, 255, .05)); border: 1px solid var(--trait); border-left: 4px solid var(--soleil); }
+  .am__icone { font-size: 2.2rem; line-height: 1; padding-top: .2rem; }
+  .am__titre { font-size: clamp(1.3rem, 2.6vw, 1.8rem); margin: 0 0 .4rem; }
+  .am__texte { color: var(--doux); margin: 0 0 1rem; overflow-wrap: anywhere; } .am__texte b { color: var(--texte); } .am__texte a { color: var(--lagon); }
+  .am fieldset { border: 0; padding: 0; margin: 0 0 1.4rem; min-width: 0; }
+  .am legend { padding: 0; margin: 0 0 .7rem; font: 700 .78rem var(--chrono); letter-spacing: .08em; text-transform: uppercase; color: var(--lagon); }
+  .am__cases { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; }
+  .am__cases label { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; cursor: pointer; }
+  .am input[type="checkbox"], .am input[type="radio"] { width: 1.1rem; height: 1.1rem; accent-color: var(--soleil); flex: none; }
+  .am__cases .am__fixe { opacity: .6; cursor: default; }
+  .am__rythme { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-top: 1rem; max-width: 40rem; }
+  .am__rythme label { display: flex; gap: .7rem; align-items: flex-start; padding: .8rem .9rem; border: 1px solid var(--trait); background: rgba(255, 255, 255, .03); cursor: pointer; }
+  .am__rythme label:has(input:checked) { border-color: var(--soleil); background: rgba(212, 255, 30, .07); }
+  .am__rythme span { display: grid; gap: .15rem; } .am__rythme small { color: var(--doux); line-height: 1.4; }
+  .am__aide { margin: .8rem 0 0; font-size: .85rem; color: var(--doux); }
+  @media (max-width: 640px) { .am { grid-template-columns: minmax(0, 1fr); padding: 1.2rem 1.1rem; gap: .6rem; } .am__icone { font-size: 1.8rem; } .am__cases { display: grid; } .am__rythme { grid-template-columns: minmax(0, 1fr); } .am .bouton { width: 100%; justify-content: center; } }
+</style>

@@ -6,6 +6,7 @@
  */
 import { db } from "./db.mjs";
 import { envoyer, tempsLisible, epreuveRecord, recordsActuels } from "./notifs.mjs";
+import { nageursSuivisParMail } from "./mails.mjs";
 import { saisonDe, estJackpot, estPilePoil, retourDe } from "./chronos.mjs";
 
 db.exec("CREATE TABLE IF NOT EXISTS badges_notifies (iuf TEXT NOT NULL, cle TEXT NOT NULL, vu_le TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (iuf, cle))");
@@ -17,6 +18,7 @@ function abonnesParNageur() {
     WHERE (',' || a.themes || ',') LIKE '%,suivis,%'`).all();
   const m = new Map();
   for (const l of lignes) { const { iuf, ...a } = l; (m.get(iuf) ?? m.set(iuf, []).get(iuf)).push(a); }
+  for (const iuf of nageursSuivisParMail()) if (!m.has(iuf)) m.set(iuf, []); // suivis par e-mail seulement
   return m;
 }
 

@@ -4,6 +4,7 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import { etapeCourante, fermerEtape, ouvrirSession, deverrouiller, verifierCodeMail, etapeMail, facteurs, origineValide, tropDEssais, ipDe, compteCourant } from "../../lib/auth.mjs";
 import { envoyerMail } from "../../lib/mail.mjs";
+import { mailCodeConnexion } from "../../lib/mail-modele.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 
 if (compteCourant(Astro.cookies)) return Astro.redirect("/compte/nageurs");
@@ -19,7 +20,7 @@ if (Astro.request.method === "POST") {
     if (tropDEssais(`mail-renvoi:${etape.compte_id}`, 3)) erreur = "Trop d'envois. Réessaie dans un quart d'heure.";
     else {
       const code = etapeMail(Astro.cookies, etape.compte_id, etape.retour);
-      info = (await envoyerMail({ a: etape.email, sujet: "Ton code de connexion CAO Natation", texte: texteMail(code) })) ? "Nouveau code envoyé." : "L'e-mail n'a pas pu partir. Réessaie dans un instant.";
+      info = (await envoyerMail({ a: etape.email, ...mailCodeConnexion(code) })) ? "Nouveau code envoyé." : "L'e-mail n'a pas pu partir. Réessaie dans un instant.";
     }
   } else if (tropDEssais(`mail-code:${etape.compte_id}`, 8)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
   else if (verifierCodeMail(Astro.cookies, f.get("code"))) {
@@ -31,18 +32,6 @@ if (Astro.request.method === "POST") {
     erreur = etapeCourante(Astro.cookies) ? "Code incorrect." : "Trop d'erreurs : recommence la connexion avec un autre code de secours.";
     (await import("../../lib/journal-auth.mjs")).noter("mail", { compteId: etape.compte_id, ip: ipDe(Astro.request, Astro.clientAddress) });
   }
-}
-function texteMail(code: string) {
-  return `Bonjour,
-
-Un code de secours vient d'être utilisé pour se connecter à ton compte CAO Natation.
-Pour terminer la connexion, saisis ce code (valable 10 minutes) :
-
-    ${code}
-
-Si ce n'est pas toi : ne communique ce code à personne. Ton code de secours a déjà été utilisé : connecte-toi dès que possible et régénère tes codes dans Mon espace → Compte → Sécurité.
-
-CAO Natation`;
 }
 ---
 <Base titre="Confirmation par e-mail">

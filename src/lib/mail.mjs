@@ -11,14 +11,24 @@ import { randomBytes } from "node:crypto";
 export const mailDisponible = () => !!(process.env.CAO_SMTP_URL || process.env.CAO_MAIL_FICHIER);
 
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64");
-const enTete = (s) => /^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`;
+/** Objet non ASCII : morceaux encodés de 75 caractères au plus (RFC 2047), sans couper un caractère */
+const enTete = (s) => {
+  if (/^[\x20-\x7e]*$/.test(s) && s.length < 180) return s;
+  const bouts = [""];
+  for (const c of String(s).replace(/[\r\n]+/g, " ")) { if (Buffer.byteLength(bouts.at(-1) + c) > 42) bouts.push(""); bouts[bouts.length - 1] += c; }
+  return bouts.map((b) => `=?UTF-8?B?${b64(b)}?=`).join("\r\n ");
+};
+const partie = (type, contenu) => [`Content-Type: ${type}; charset=utf-8`, "Content-Transfer-Encoding: base64", "", b64(contenu).replace(/.{76}/g, "$&\r\n")].join("\r\n");
 
-function message({ de, a, sujet, texte }) {
-  const corps = b64(texte).replace(/.{76}/g, "$&\r\n");
+function message({ de, a, sujet, texte, html, desabo }) {
+  const sep = "cao-" + randomBytes(12).toString("hex");
+  const corps = html ? [`Content-Type: multipart/alternative; boundary="${sep}"`, "", `--${sep}`, partie("text/plain", texte), `--${sep}`, partie("text/html", html), `--${sep}--`].join("\r\n") : partie("text/plain", texte);
   return [
     `From: ${de}`, `To: ${a}`, `Subject: ${enTete(sujet)}`,
-    `Date: ${new Date().toUTCString()}`, `Message-ID: <${randomBytes(12).toString("hex")}@cao-natation>`,
-    "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: base64", "", corps,
+    `Date: ${new Date().toUTCString()}`, `Message-ID: <${randomBytes(12).toString("hex")}@getyourunicorn.com>`,
+    // Bouton « Se désabonner » des messageries (un seul clic)
+    ...(desabo ? [`List-Unsubscribe: <${desabo}>`, "List-Unsubscribe-Post: List-Unsubscribe=One-Click"] : []),
+    "Auto-Submitted: auto-generated", "MIME-Version: 1.0", corps,
   ].join("\r\n");
 }
 
@@ -46,9 +56,9 @@ async function dialogue(sock, l, cmd, attendu) {
   return rep;
 }
 
-export async function envoyerMail({ a, sujet, texte }) {
+export async function envoyerMail({ a, sujet, texte, html = null, desabo = null }) {
   const de = process.env.CAO_MAIL_FROM || "CAO Natation <no-reply@cao.getyourunicorn.com>";
-  const brut = message({ de, a, sujet, texte });
+  const brut = message({ de, a, sujet, texte, html, desabo });
   if (process.env.CAO_MAIL_FICHIER) { appendFileSync(process.env.CAO_MAIL_FICHIER, brut + "\r\n.\r\n"); return true; }
   if (!process.env.CAO_SMTP_URL) return false;
   const u = new URL(process.env.CAO_SMTP_URL);

@@ -12,6 +12,9 @@ import { payeursDuNageur, traiterPayeur, emailMasque } from "../../lib/payeurs.m
 import { db, enregistrerFiche } from "../../lib/db.mjs";
 import { compteCourant, origineValide, tropDEssais, ipDe, fermerSession, facteurs, confirmationRequise, authentificationRequise, codeVerifEmail, confirmerEmail, verifierTotp, utiliserCodeSecours } from "../../lib/auth.mjs";
 import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
+import { mailCodeVerification } from "../../lib/mail-modele.mjs";
+import { mailBienvenue, reglerMails } from "../../lib/mails.mjs";
+import AbonnementMail from "../../components/AbonnementMail.astro";
 import { rechercher, fiche, CLUB_FFN } from "../../lib/ffn.mjs";
 import { liaisonsDuCompte, qrDemande, demanderMaFiche, profilDe, majProfil, urlStrava, pseudoInstagram, bioPropre, ageDe, appliquerPreapprobations } from "../../lib/liaisons.mjs";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
@@ -131,13 +134,16 @@ if (Astro.request.method === "POST") {
     if (authentificationRequise(Astro.cookies, compte.id)) return Astro.redirect("/compte/securite?jetons=1#jetons", 303);
     supprimerJeton(compte.id, f.get("id"));
     message = "Clé révoquée : l'assistant IA qui l'utilisait n'a plus accès.";
+  } else if (action === "mail-prefs") {
+    if (!(compte as any).email_verifie) erreur = "Vérifie d'abord ton adresse e-mail.";
+    else { reglerMails(compte.id, f.getAll("theme"), f.get("rythme")); message = "Tes choix d'e-mails sont enregistrés ✓"; }
   } else if (action === "verif-envoyer") {
     if (tropDEssais(`verif-mail:${compte.id}`, 3)) erreur = "Trop d'envois. Réessaie dans un quart d'heure.";
     else if (!mailDisponible()) erreur = "L'envoi d'e-mails n'est pas encore disponible sur le site : relie plutôt ton compte Google ou Apple (Sécurité).";
-    else { const code = codeVerifEmail(compte.id); message = (await envoyerMail({ a: compte.email, sujet: "Vérifie ton adresse e-mail · CAO Natation", texte: `Bonjour,\n\nTon code de vérification CAO Natation (valable 30 minutes) :\n\n    ${code}\n\nSaisis-le dans Mon espace → Compte.\n\nCAO Natation` })) ? "Code envoyé : regarde ta boîte mail." : "L'e-mail n'a pas pu partir, réessaie."; }
+    else { const code = codeVerifEmail(compte.id); message = (await envoyerMail({ a: compte.email, ...mailCodeVerification(code) })) ? "Code envoyé : regarde ta boîte mail." : "L'e-mail n'a pas pu partir, réessaie."; }
   } else if (action === "verif-code") {
     if (tropDEssais(`verif-code:${compte.id}`, 6)) erreur = "Trop d'essais. Réessaie dans un quart d'heure.";
-    else if (confirmerEmail(compte.id, f.get("code"))) { message = "Adresse e-mail vérifiée ✓"; (compte as any).email_verifie = 1; }
+    else if (confirmerEmail(compte.id, f.get("code"))) { message = "Adresse e-mail vérifiée ✓"; (compte as any).email_verifie = 1; mailBienvenue(compte.id); }
     else erreur = "Code incorrect ou expiré.";
   } else if (action === "supprimer-compte") {
     // Action irréversible : second facteur exigé (passkey juste avant, code d'appli ou code de secours)
@@ -375,6 +381,7 @@ const msgNonLus = (await import("../../lib/contact.mjs")).nonLusDuCompte((compte
       <div class="reglages panneau" data-panneau="notifications">
         <h2>Mes notifications.</h2>
         <Abonnement compact />
+        <AbonnementMail compteId={compte.id} email={compte.email} />
       </div>
       <div class="panneau ia" data-panneau="assistant">
         <h2>Mon assistant IA.</h2>

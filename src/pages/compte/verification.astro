@@ -6,6 +6,7 @@ import Tete from "../../components/Tete.astro";
 import { etapeCourante, terminerEtape, facteurs, verifierTotp, utiliserCodeSecours, deverrouiller, etapeMail, origineValide, tropDEssais, ipDe, retourSur, compteCourant } from "../../lib/auth.mjs";
 import { alerteSecurite } from "../../lib/notifs-securite.mjs";
 import { envoyerMail, mailDisponible } from "../../lib/mail.mjs";
+import { mailCodeConnexion } from "../../lib/mail-modele.mjs";
 import { noter } from "../../lib/journal-auth.mjs";
 
 if (compteCourant(Astro.cookies)) return Astro.redirect("/compte/nageurs");
@@ -24,7 +25,7 @@ if (Astro.request.method === "POST") {
   else if (type === "secours" && mailDisponible() && utiliserCodeSecours(etape.compte_id, code)) {
     // Code de secours : confirmation supplémentaire par e-mail
     const c6 = etapeMail(Astro.cookies, etape.compte_id, "/compte/securite?secours=1");
-    await envoyerMail({ a: etape.email, sujet: "Ton code de connexion CAO Natation", texte: `Bonjour,\n\nUn code de secours vient d'être utilisé pour se connecter à ton compte CAO Natation.\nPour terminer la connexion, saisis ce code (valable 10 minutes) :\n\n    ${c6}\n\nSi ce n'est pas toi : ne communique ce code à personne, connecte-toi dès que possible et régénère tes codes de secours dans Mon espace → Compte → Sécurité.\n\nCAO Natation` });
+    await envoyerMail({ a: etape.email, ...mailCodeConnexion(c6) });
     return Astro.redirect("/compte/confirmation", 303);
   }
   else if (type === "totp" ? verifierTotp(etape.compte_id, code) : utiliserCodeSecours(etape.compte_id, code)) {

@@ -5,6 +5,7 @@
 import webpush from "web-push";
 import { db } from "./db.mjs";
 import { actusAuto } from "./actus.mjs";
+import { planifierMails, mailBienvenue } from "./mails.mjs";
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
@@ -99,8 +100,9 @@ export async function envoyer({ cle = null, theme, titre, texte = "", lien = "/a
       if (e?.statusCode === 404 || e?.statusCode === 410) db.prepare("DELETE FROM abonnements WHERE id = ?").run(s.id);
     }
   }));
-  db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien, destinataires, reussis, iuf, compte_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(cle, theme, titre, texte, lien, subs.length, reussis, iuf, compte_id);
-  return { destinataires: subs.length, reussis };
+  const id = Number(db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien, destinataires, reussis, iuf, compte_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(cle, theme, titre, texte, lien, subs.length, reussis, iuf, compte_id).lastInsertRowid);
+  const mails = planifierMails({ cle, id, theme, titre, texte, lien, iuf, compte_id });
+  return { destinataires: subs.length, reussis, mails };
 }
 
 /** Notification courte d'une compétition : lieu et bilan en titre, podiums et plus beau record en quelques lignes */
@@ -259,6 +261,7 @@ export function souhaiterBienvenue(compteId) {
   try {
     db.prepare("INSERT INTO notifications (cle, theme, titre, texte, lien, compte_id) VALUES (?, 'bienvenue', ?, ?, '/compte/nageurs', ?)")
       .run(`bienvenue-${compteId}-${Date.now()}`, "Bienvenue, merci de nous faire confiance !", "Ton compte CAO Natation est créé. Les nouveautés du club et tes messages arriveront ici.", compteId);
+    mailBienvenue(compteId); // si l'adresse est déjà vérifiée (Google) ; sinon, à la vérification
   } catch (e) { console.error("bienvenue", e); }
 }
 

@@ -6,6 +6,7 @@ import Tete from "../components/Tete.astro";
 import Abonnement from "../components/Abonnement.astro";
 import { compteCourant } from "../lib/auth.mjs";
 import { centreNotifications, THEMES as THEMES_ABO, THEMES_SYSTEME, notifVu, marquerVu } from "../lib/notifs.mjs";
+import { preferencesMail } from "../lib/mails.mjs";
 const THEMES = { ...THEMES_ABO, ...THEMES_SYSTEME };
 import { langueDe, traducteur } from "../lib/i18n";
 const langue = langueDe(Astro);
@@ -24,6 +25,7 @@ const quand = (d: string) => {
   if (h < 48) return t("hier", "yesterday");
   return new Date(d.replace(" ", "T") + "Z").toLocaleDateString(langue === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long" });
 };
+const parMail = compte ? preferencesMail(compte.id) : null;
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 <Base titre={t("Notifications", "Notifications")}>
@@ -31,6 +33,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
   <section class="section section--ecume centre">
     <div class="conteneur">
       <Abonnement invite />
+      {parMail && !parMail.choisi ? <a class="centre__mail" href={parMail.verifie ? "/compte/nageurs#notifications" : "/compte/nageurs#compte"}><span aria-hidden="true">✉️</span><span><b>{t("Reçois la newsletter du CAO", "Get the CAO newsletter")}</b><small>{parMail.verifie ? t("Résultats, records, vie du club : un résumé par semaine ou dès que ça arrive.", "Results, records, club life: a weekly summary or as it happens.") : t("Vérifie d'abord ton adresse e-mail, puis choisis ce que tu veux recevoir.", "Verify your e-mail address first, then choose what you want.")}</small></span><i aria-hidden="true">→</i></a> : null}
       <div class="centre__barre">
         <p class="centre__themes">{themes.map((k: string) => <span>{EMOJI[k] ?? "🔔"} {t((THEMES as any)[k] ?? k, THEMES_EN[k] ?? k)}</span>)}</p>
         <div class="centre__liens">
@@ -68,6 +71,8 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 </script>
 <style>
   .centre { padding-top: 2rem; }
+  .centre__mail { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1rem; align-items: center; margin-bottom: 1.6rem; padding: 1rem 1.2rem; background: var(--surface); border: 1px solid var(--trait); border-left: 4px solid var(--soleil); color: var(--texte); text-decoration: none; }
+  .centre__mail:hover { border-color: var(--soleil); } .centre__mail > span:first-child { font-size: 1.6rem; } .centre__mail b { display: block; color: var(--fort); } .centre__mail small { color: var(--doux); font-size: .9rem; } .centre__mail i { color: var(--soleil); font-style: normal; font-weight: 800; }
   .centre__barre { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.4rem; }
   .centre__themes { display: flex; gap: .4rem; flex-wrap: wrap; margin: 0; }
   .centre__themes span { font-size: .8rem; font-weight: 700; padding: .3rem .7rem; background: var(--surface); border: 1px solid var(--trait); border-radius: 99px; }

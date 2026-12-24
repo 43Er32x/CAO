@@ -7,6 +7,8 @@ import { reseau, estBloquee } from "./lib/journal-auth.mjs";
 // Charge dès le démarrage la vérification des échéances de paiement (toutes les 10 min)
 import "./lib/notifs-dossier.mjs";
 import "./lib/notifs-boutique.mjs";
+import { demarrerMails } from "./lib/mails.mjs";
+demarrerMails();
 
 /**
  * Version anglaise : /en/... rend la même page avec Astro.locals.langue = "en" (réécriture interne),

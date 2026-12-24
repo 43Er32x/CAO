@@ -408,6 +408,10 @@ try {
   t("visite guidée : étapes selon le rôle", vN.includes("cao-guide-console-v1-" + id.nova) && !vN.includes("Donner un accès") && vA.includes("Donner un accès"));
   }
 
+  // ——— E-mails : newsletter, notifications, désabonnement ———
+  for (const [nom, ok] of JSON.parse(execFileSync(process.execPath, ["scripts/test-mails.mjs"], { cwd: racine, env: { PATH: process.env.PATH } }).toString().trim().split("\n").at(-1))) t("e-mails · " + nom, ok);
+  t("désabonnement : lien non signé refusé", (await fetch(B + "/desabonnement?c=1&t=club&s=faux", { method: "POST" })).status === 400);
+
   // ——— Aucune fenêtre du navigateur : confirmations et messages de formulaire passent par le site ———
   { const natives = /(^|[^\w.$-])(?:(?:window|globalThis|self)\.)?(?:alert|confirm|prompt)\s*\(|reportValidity\s*\(|["']beforeunload["']/m;
     const fautifs = ["src", "public"].flatMap((d) => readdirSync(join(racine, d), { recursive: true }).map((f) => join(d, String(f)))).filter((f) => /\.(astro|m?[jt]s|html)$/.test(f) && natives.test(readFileSync(join(racine, f), "utf8")));

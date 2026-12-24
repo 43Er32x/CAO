@@ -1,0 +1,29 @@
+---
+/**
+ * Désabonnement depuis un e-mail, sans connexion (lien signé). L'ouverture du lien ne désabonne pas : les messageries
+ * l'ouvrent parfois toutes seules. Le bouton, ou le « Se désabonner » de la messagerie (POST en un clic), le fait.
+ */
+export const prerender = false;
+import Base from "../layouts/Base.astro";
+import Tete from "../components/Tete.astro";
+import { lireDesabo, desabonnerMail } from "../lib/mails.mjs";
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const d = lireDesabo(Astro.url.searchParams);
+let fait = false;
+if (d && Astro.request.method === "POST") { desabonnerMail(d); fait = true; }
+if (!d) Astro.response.status = 400;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+---
+<Base titre={t("Désabonnement", "Unsubscribe")}>
+  <Tete surtitre={t("Mes e-mails", "My e-mails")} titre={fait ? t("C'est <em>noté.</em>", "All <em>done.</em>") : t("Se <em>désabonner ?</em>", "<em>Unsubscribe?</em>")} />
+  <section class="section section--ecume"><div class="conteneur des">
+    {!d ? <p>{t("Ce lien n'est pas valable. Connecte-toi pour choisir tes e-mails.", "This link isn't valid. Sign in to choose your e-mails.")}</p>
+      : fait ? <p><b>{d.libelle}</b> : {t("tu ne recevras plus ces e-mails.", "you won't get these e-mails any more.")}</p>
+      : <><p>{t("Tu ne recevras plus ces e-mails :", "You'll stop getting these e-mails:")} <b>{d.libelle}</b>.</p><form method="post"><button class="bouton bouton--soleil" type="submit">{t("Me désabonner", "Unsubscribe me")}</button></form></>}
+    <p><a href="/compte/nageurs#notifications">{t("Choisir tous mes e-mails →", "Choose all my e-mails →")}</a></p>
+  </div></section>
+</Base>
+<style>.des { display: grid; gap: 1.2rem; justify-items: start; } .des p { margin: 0; font-size: 1.1rem; } .des a { color: var(--lagon); }</style>
