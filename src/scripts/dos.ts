@@ -1,5 +1,5 @@
 /**
- * Simulateurs de la page « Le dos » : nageur articulé (profil, dessus, face), relais entre les bras, perte de vitesse entre deux appuis, axe d'entrée des mains, repères vidéo.
+ * Simulateurs de la page « Le dos » : nageur articulé (profil, dessus, face), relais entre les bras, perte de vitesse entre deux appuis.
  * Repères : x vers l'avant, y sur le côté, z vers le haut, en mètres ; surface de l'eau à z = 0. Un cycle = deux mouvements de bras.
  * Durées de référence (cycle de 1,80 s) : entrée 0, début de traction 0,30, fin de poussée 1,00, sortie 1,20, bras à la verticale 1,50. L'autre bras a un demi-cycle d'écart.
  */
@@ -199,27 +199,6 @@ function majGlisse() {
 }
 ["g-v", "g-t", "g-q", "c-masse"].forEach((i) => $("#" + i).addEventListener("input", majGlisse));
 
-const lire = (id: string) => { const s = $<HTMLInputElement>("#" + id).value.trim().replace(",", "."); return s === "" || !Number.isFinite(Number(s)) ? null : Number(s); };
-const signe = (x: number, d: number) => { const s = nb(Math.abs(x), d); return (Number(Math.abs(x).toFixed(d)) === 0 ? "" : x > 0 ? "+" : "−") + s; };
-/* ——— Axe d'entrée : échelle = largeur de paume (cm / pixels), + vers l'extérieur, − vers la tête ——— */
-function majAxe() {
-  const cm = lire("x-cm"), pix = lire("x-px"), ok = cm !== null && pix !== null && cm > 0 && pix > 0;
-  for (const c of ["d", "g"]) {
-    const x = [1, 2, 3].map((i) => lire("x-" + c + i)).filter((y): y is number => y !== null), moy = x.reduce((a, b) => a + b, 0) / x.length, o = ok && x.length ? (moy * cm!) / pix! : null;
-    ecrire("xo-" + c, o === null ? "–" : signe(o, 1) + " cm"); const seuil = (cm ?? 8) / 2;
-    ecrire("xv-" + c, o === null ? tr("À compléter", "To fill in") : o < -seuil * 2 ? tr("Nettement vers la tête : vise plus large.", "Clearly towards the head: aim wider.") : o < -seuil / 2 ? tr("Un peu vers la tête.", "Slightly towards the head.") : o <= seuil ? tr("Près de l'axe.", "Close to the line.") : tr("À l'extérieur : surveille ta distance par cycle.", "Outside the line: watch your distance per cycle."));
-  }
-}
-$$("[data-axe]").forEach((e) => e.addEventListener("input", majAxe));
-/* ——— Relais des bras : délai = (début de traction d'un bras − fin de poussée de l'autre) / images par seconde ——— */
-function majRelais() {
-  const fps = lire("vf"), ok = fps !== null && fps >= 10, x = (id: string) => (ok ? lire(id) : null), e = (a: string, b: string) => { const p = x(a), q = x(b); return p === null || q === null ? null : (q - p) / fps!; };
-  const g = e("v-fd", "v-tg"), d = e("v-fg", "v-td"), cy = e("v-e1", "v-e2"), demi = e("v-e1", "v-eg"), S = (y: number | null) => (y === null ? "–" : signe(y, 2) + " s");
-  ecrire("vo-g", S(g)); ecrire("vo-d", S(d)); ecrire("vo-c", cy !== null && cy > 0 ? nb(cy, 2) + " s, " + nb(60 / cy, 1) + " cycles/min" : "–"); ecrire("vo-m", cy !== null && cy > 0 && demi !== null ? nb((demi / cy) * 100) + tr(" % du cycle", "% of the cycle") : "–");
-  ecrire("vd", g === null || d === null ? tr("Remplis les deux côtés pour les comparer.", "Fill in both sides to compare them.") : Math.abs(g - d) <= 2.5 / fps! ? tr("Les deux relais se ressemblent, à la précision de la vidéo.", "Both handovers match, within video precision.") : tr("Le relais vers le bras ", "The handover to the ") + (g > d ? tr("gauche", "left") : tr("droit", "right")) + tr(" est plus long. Regarde si une main s'attarde à la cuisse ou si l'autre tarde à prendre appui, sur trois cycles.", " arm takes longer. Over three cycles, see whether one hand lingers at the thigh or the other is slow to catch."));
-}
-$$("[data-relais]").forEach((e) => e.addEventListener("input", majRelais));
-
 /* ——— Boucle ——— */
 const vus = new Set<Element>(), obs = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? vus.add(e.target) : vus.delete(e.target)))); obs.observe($("#ecrans")); obs.observe($("#c-face"));
 let avant = performance.now();
@@ -229,4 +208,4 @@ function boucle(now: number) {
   requestAnimationFrame(boucle);
 }
 const tout = () => { maj(); majGlisse(); };
-jouer(joue); tout(); majAxe(); majRelais(); addEventListener("resize", tout); document.fonts?.ready.then(tout); requestAnimationFrame(boucle);
+jouer(joue); tout(); addEventListener("resize", tout); document.fonts?.ready.then(tout); requestAnimationFrame(boucle);

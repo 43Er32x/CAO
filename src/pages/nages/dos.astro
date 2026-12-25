@@ -8,6 +8,8 @@ import TestBassin from "../../components/TestBassin.astro";
 import SeuilCadence from "../../components/SeuilCadence.astro";
 import Niveau from "../../components/Niveau.astro";
 import Essentiel from "../../components/Essentiel.astro";
+import MesureAxe from "../../components/MesureAxe.astro";
+import RelaisBras from "../../components/RelaisBras.astro";
 import NavNages from "../../components/NavNages.astro";
 import { langueDe, traducteur } from "../../lib/i18n";
 const t = traducteur(langueDe(Astro));
@@ -181,21 +183,8 @@ const SOURCES = [
   <section class="section section--ecume expert" id="entree">
     <div class="conteneur">
       <h2>{t("Où entrent tes mains ?", "Where do your hands enter?")}</h2>
-      <p class="intro">{t("Filme-toi du dessus. À chaque entrée, trace une ligne parallèle au couloir par le centre de l'épaule et mesure l'écart avec le milieu de la main. Mets + vers l'extérieur, − vers la tête.", "Film yourself from above. At each entry, draw a line parallel to the lane through the centre of the shoulder and measure the gap to the middle of the hand. Use + for outwards, − for towards the head.")}</p>
-      <div class="bloc">
-        <div class="champs">
-          <label>{t("Largeur de ta paume (cm)", "Width of your palm (cm)")}<input type="text" id="x-cm" data-axe value="8" inputmode="decimal" maxlength="5" /></label>
-          <label>{t("La même paume sur l'image (pixels)", "The same palm on the image (pixels)")}<input type="text" id="x-px" data-axe value="40" inputmode="decimal" maxlength="5" /></label>
-        </div>
-        <div class="defile"><table class="saisie">
-          <thead><tr><th scope="col">{t("Écart en pixels", "Gap in pixels")}</th><th scope="col">{t("Entrée 1", "Entry 1")}</th><th scope="col">{t("Entrée 2", "Entry 2")}</th><th scope="col">{t("Entrée 3", "Entry 3")}</th><th scope="col">{t("Moyenne", "Average")}</th><th scope="col">{t("Lecture", "Reading")}</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">{t("Main droite", "Right hand")}</th><td><input type="text" inputmode="text" maxlength="5" id="x-d1" data-axe value="-15" aria-label={t("Main droite, entrée 1, en pixels", "Right hand, entry 1, in pixels")} /></td><td><input type="text" inputmode="text" maxlength="5" id="x-d2" data-axe value="-12" aria-label={t("Main droite, entrée 2, en pixels", "Right hand, entry 2, in pixels")} /></td><td><input type="text" inputmode="text" maxlength="5" id="x-d3" data-axe value="-18" aria-label={t("Main droite, entrée 3, en pixels", "Right hand, entry 3, in pixels")} /></td><td class="chrono" id="xo-d">–</td><td class="nom" id="xv-d"></td></tr>
-            <tr><th scope="row">{t("Main gauche", "Left hand")}</th><td><input type="text" inputmode="text" maxlength="5" id="x-g1" data-axe value="2" aria-label={t("Main gauche, entrée 1, en pixels", "Left hand, entry 1, in pixels")} /></td><td><input type="text" inputmode="text" maxlength="5" id="x-g2" data-axe value="-4" aria-label={t("Main gauche, entrée 2, en pixels", "Left hand, entry 2, in pixels")} /></td><td><input type="text" inputmode="text" maxlength="5" id="x-g3" data-axe value="5" aria-label={t("Main gauche, entrée 3, en pixels", "Left hand, entry 3, in pixels")} /></td><td class="chrono" id="xo-g">–</td><td class="nom" id="xv-g"></td></tr>
-          </tbody>
-        </table></div>
-        <p class="note">{t("Valeurs d'exemple. Le calcul est approximatif : le roulis, la profondeur et l'angle de la caméra faussent les distances. Garde le même cadrage pour comparer. Les seuils de lecture sont des repères de cette page, pas une norme.", "Example values. The result is approximate: roll, depth and camera angle distort distances. Keep the same framing to compare. The reading thresholds are this page's own guide, not a standard.")}</p>
-      </div>
+      <p class="intro">{t("Filme-toi du dessus. À chaque entrée, trace une ligne parallèle au couloir par le centre de l'épaule et mesure l'écart avec le milieu de la main. Mets + vers l'extérieur, − vers la tête, donc vers le milieu du corps.", "Film yourself from above. At each entry, draw a line parallel to the lane through the centre of the shoulder and measure the gap to the middle of the hand. Use + for outwards, − for towards the head.")}</p>
+      <MesureAxe droite={[-15, -12, -18]} gauche={[2, -4, 5]} />
       <p class="large" style="margin-top:1.4rem">{t("Une main très à l'extérieur n'est pas idéale non plus : le trajet utile vers les pieds peut raccourcir. L'axe de l'épaule est un point de départ, à tester plus bas.", "A hand very far out is not ideal either: its useful path towards the feet may get shorter. The shoulder line is a starting point, to be tested below.")}</p>
     </div>
   </section>
@@ -231,27 +220,7 @@ const SOURCES = [
       </div>
       <h3>{t("Mesure ton relais en vidéo", "Measure your handover on video")}</h3>
       <p class="large">{t("Filme sous l'eau, de profil, à 60 images par seconde, avec l'accord du bassin. Note l'image où une main cesse de reculer et celle où l'autre commence. Les valeurs affichées sont un exemple.", "Film under water, from the side, at 60 frames per second, with the pool's permission. Note the frame where one hand stops moving back and the one where the other starts. The values shown are an example.")}</p>
-      <div class="bloc">
-        <div class="champs">
-          <label>{t("Images par seconde", "Frames per second")}<input type="number" id="vf" data-relais min="10" max="240" value="60" inputmode="numeric" /></label>
-          <label>{t("Entrée droite (image)", "Right entry (frame)")}<input type="number" id="v-e1" data-relais value="0" inputmode="numeric" /></label>
-          <label>{t("Entrée gauche (image)", "Left entry (frame)")}<input type="number" id="v-eg" data-relais value="54" inputmode="numeric" /></label>
-          <label>{t("Entrée droite suivante (image)", "Next right entry (frame)")}<input type="number" id="v-e2" data-relais value="108" inputmode="numeric" /></label>
-        </div>
-        <div class="defile"><table class="saisie">
-          <thead><tr><th scope="col">{t("Une main finit", "One hand finishes")}</th><th scope="col">Image</th><th scope="col">{t("L'autre commence", "The other starts")}</th><th scope="col">Image</th><th scope="col">{t("Délai", "Gap")}</th></tr></thead>
-          <tbody>
-            <tr><td class="nom">{t("Fin de la poussée droite", "End of the right push")}</td><td><input type="number" id="v-fd" data-relais value="60" inputmode="numeric" aria-label={"Image, " + t("Fin de la poussée droite", "End of the right push")} /></td><td class="nom">{t("Début de la traction gauche", "Start of the left pull")}</td><td><input type="number" id="v-tg" data-relais value="72" inputmode="numeric" aria-label={"Image, " + t("Début de la traction gauche", "Start of the left pull")} /></td><td class="chrono" id="vo-g">–</td></tr>
-            <tr><td class="nom">{t("Fin de la poussée gauche", "End of the left push")}</td><td><input type="number" id="v-fg" data-relais value="114" inputmode="numeric" aria-label={"Image, " + t("Fin de la poussée gauche", "End of the left push")} /></td><td class="nom">{t("Début de la traction droite", "Start of the right pull")}</td><td><input type="number" id="v-td" data-relais value="126" inputmode="numeric" aria-label={"Image, " + t("Début de la traction droite", "Start of the right pull")} /></td><td class="chrono" id="vo-d">–</td></tr>
-          </tbody>
-        </table></div>
-        <dl class="mesures">
-          <div><dt>{t("Cycle", "Cycle")}</dt><dd id="vo-c"></dd></div>
-          <div><dt>{t("L'entrée gauche arrive à", "The left entry comes at")}</dt><dd id="vo-m"></dd></div>
-        </dl>
-        <p class="verdict" id="vd" aria-live="polite"></p>
-        <p class="note">{t("La vidéo montre le trajet de la main, pas la force de l'appui.", "Video shows the path of the hand, not the force of the catch.")}</p>
-      </div>
+      <RelaisBras entrees={[0, 54, 108]} poussees={[60, 114]} tractions={[72, 126]} />
     </div>
   </section>
 

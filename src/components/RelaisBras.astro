@@ -1,0 +1,29 @@
+---
+/** Relais entre les bras (dos, crawl) : délai entre deux appuis lu sur une vidéo. Calculs : src/scripts/relais.ts. */
+import { langueDe, traducteur } from "../lib/i18n";
+interface Props { entrees: number[]; poussees: number[]; tractions: number[] }
+const t = traducteur(langueDe(Astro));
+const { entrees, poussees, tractions } = Astro.props;
+---
+<div class="bloc">
+  <div class="champs">
+    <label>{t("Images par seconde", "Frames per second")}<input type="number" id="vf" data-relais min="10" max="240" value="60" inputmode="numeric" /></label>
+    <label>{t("Entrée droite (image)", "Right entry (frame)")}<input type="number" id="v-e1" data-relais value={entrees[0]} inputmode="numeric" /></label>
+    <label>{t("Entrée gauche (image)", "Left entry (frame)")}<input type="number" id="v-eg" data-relais value={entrees[1]} inputmode="numeric" /></label>
+    <label>{t("Entrée droite suivante (image)", "Next right entry (frame)")}<input type="number" id="v-e2" data-relais value={entrees[2]} inputmode="numeric" /></label>
+  </div>
+  <div class="defile"><table class="saisie">
+    <thead><tr><th scope="col">{t("Une main finit", "One hand finishes")}</th><th scope="col">Image</th><th scope="col">{t("L'autre commence", "The other starts")}</th><th scope="col">Image</th><th scope="col">{t("Délai", "Gap")}</th></tr></thead>
+    <tbody>
+      <tr><td class="nom">{t("Fin de la poussée droite", "End of the right push")}</td><td><input type="number" id="v-fd" data-relais value={poussees[0]} inputmode="numeric" aria-label={"Image, " + t("Fin de la poussée droite", "End of the right push")} /></td><td class="nom">{t("Début de la traction gauche", "Start of the left pull")}</td><td><input type="number" id="v-tg" data-relais value={tractions[0]} inputmode="numeric" aria-label={"Image, " + t("Début de la traction gauche", "Start of the left pull")} /></td><td class="chrono" id="vo-g">–</td></tr>
+      <tr><td class="nom">{t("Fin de la poussée gauche", "End of the left push")}</td><td><input type="number" id="v-fg" data-relais value={poussees[1]} inputmode="numeric" aria-label={"Image, " + t("Fin de la poussée gauche", "End of the left push")} /></td><td class="nom">{t("Début de la traction droite", "Start of the right pull")}</td><td><input type="number" id="v-td" data-relais value={tractions[1]} inputmode="numeric" aria-label={"Image, " + t("Début de la traction droite", "Start of the right pull")} /></td><td class="chrono" id="vo-d">–</td></tr>
+    </tbody>
+  </table></div>
+  <dl class="mesures">
+    <div><dt>{t("Cycle", "Cycle")}</dt><dd id="vo-c"></dd></div>
+    <div><dt>{t("L'entrée gauche arrive à", "The left entry comes at")}</dt><dd id="vo-m"></dd></div>
+  </dl>
+  <p class="verdict" id="vd" aria-live="polite"></p>
+  <p class="note">{t("La vidéo montre le trajet de la main, pas la force de l'appui.", "Video shows the path of the hand, not the force of the catch.")}</p>
+</div>
+<script>import "../scripts/relais";</script>

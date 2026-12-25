@@ -181,6 +181,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/Infobulle.astro` | Infobulles soignées pour les badges : remplace l'infobulle native (title) par une bulle stylée, avec jauge de rareté. |
 | `src/components/LabelFFN.astro` | Label fédéral FFN obtenu par le club (niveau Bronze). Rendu maison aux couleurs du site, sans reprendre le visuel officiel. |
 | `src/components/MesMessages.astro` | Mes échanges avec le club, intégrés à l'onglet « Messages » de Mon espace (?msg=ID ouvre une conversation). |
+| `src/components/MesureAxe.astro` | Axe d'entrée des mains (dos, crawl) : écarts mesurés sur une vidéo, convertis en centimètres. Calculs : src/scripts/mesure-axe.ts. |
 | `src/components/MonAgenda.astro` | Mon espace → Agenda : horaires d'entraînement des groupes de la saison, convocations aux compétitions (réponse présent/absent), qualifications FFN, abonnement iCal. |
 | `src/components/NavNages.astro` | Passage d'une nage à l'autre, en haut des pages /nages. |
 | `src/components/Niveau.astro` | Choix entre la version simple (par défaut) et la version complète des pages /nages. Le contenu avancé porte la classe « expert ». Logique : src/scripts/niveau.ts. |
@@ -188,6 +189,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/OngletsBoutique.astro` | Onglets de la console boutique : commandes & stock / tableau de bord des ventes |
 | `src/components/Partage.astro` | Partage d'un résultat : réseaux, lien, et visuel (téléchargeable ou partagé directement depuis un téléphone). |
 | `src/components/Progression.astro` | Progression d'un nageur depuis son tout premier chrono FFN : une courbe par épreuve et bassin, au choix, sur 1 an, 5 ans ou depuis le début. Points = toutes les courses ; ligne = record personnel à date. |
+| `src/components/RelaisBras.astro` | Relais entre les bras (dos, crawl) : délai entre deux appuis lu sur une vidéo. Calculs : src/scripts/relais.ts. |
 | `src/components/SeuilCadence.astro` | Section « Accélérer les bras suffit-il ? » : deux essais cadence × distance par cycle. Calculs : src/scripts/cadence.ts. |
 | `src/components/TestBassin.astro` | Test à faire au bassin : trois variantes, neuf essais, médianes et verdict, version imprimable. Calculs : src/scripts/test-bassin.ts. |
 | `src/components/Tete.astro` | En-tête de page : surtitre, titre et introduction. |
@@ -219,12 +221,14 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/scripts/cadence.ts` | Seuil de cadence (papillon, dos) : quelle distance par cycle garder pour aller plus vite en tournant plus vite. |
 | `src/scripts/courbe.ts` | Petit traceur de courbes de chronos en SVG (plus haut = plus rapide), partagé par la progression et le comparateur. |
 | `src/scripts/crawl.ts` | Simulateurs de la page « Le crawl » : nageur articulé (profil et face), vitesse dans le cycle, résistance de l'eau, course fréquence × amplitude. Repères : x vers l'avant, y vers le haut, en mètres, épaule à l'origine. Un cycle = un coup de bras droit + un coup de bras gauche. Modèle pédagogique : gestes dessinés à partir de positions clés, vitesse calculée par m·dv/dt = propulsion − K·v². |
-| `src/scripts/dos.ts` | Simulateurs de la page « Le dos » : nageur articulé (profil, dessus, face), relais entre les bras, perte de vitesse entre deux appuis, axe d'entrée des mains, repères vidéo. Repères : x vers l'avant, y sur le côté, z vers le haut, en mètres ; surface de l'eau à z = 0. Un cycle = deux mouvements de bras. Durées de référence (cycle de 1,80 s) : entrée 0, début de traction 0,30, fin de poussée 1,00, sortie 1,20, bras à… |
+| `src/scripts/dos.ts` | Simulateurs de la page « Le dos » : nageur articulé (profil, dessus, face), relais entre les bras, perte de vitesse entre deux appuis. Repères : x vers l'avant, y sur le côté, z vers le haut, en mètres ; surface de l'eau à z = 0. Un cycle = deux mouvements de bras. Durées de référence (cycle de 1,80 s) : entrée 0, début de traction 0,30, fin de poussée 1,00, sortie 1,20, bras à la verticale 1,50. L'autre bras a un… |
+| `src/scripts/mesure-axe.ts` | Axe d'entrée des mains, lu sur une vidéo du dessus (dos, crawl). |
 | `src/scripts/nage.ts` | Outils communs aux simulateurs de nage (crawl et brasse) : textes FR / EN, toiles, interpolation des gestes, dessin du corps et de l'eau, boutons à choix. |
 | `src/scripts/nages.ts` | Accueil des 4 nages : vitesse à puissance utile égale, v = (P / K)^(1/3), avec la traînée estimée de chaque nage (Gatta et al., 2015). |
 | `src/scripts/niveau.ts` | Version simple ou complète des pages /nages. Le choix reste sur l'appareil ; un lien direct vers une partie avancée ouvre la version complète. |
 | `src/scripts/papillon.ts` | Simulateurs de la page « Le papillon » : nageur articulé (profil et dessus), deux battements par cycle, variations de vitesse, repères vidéo. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres ; surface de l'eau à z = 0. Le geste est dessiné à partir de positions clés. Durées de référence (cycle de 1,50 s) : entrée 0, appui 0,30, traction 0,45, poussée 0,75, sortie 1,10. Battements vers le bas :… |
 | `src/scripts/passkey.ts` | Passkeys côté navigateur : dialogue avec /api/passkey. |
+| `src/scripts/relais.ts` | Relais entre les deux bras, lu sur une vidéo de profil (dos, crawl). |
 | `src/scripts/test-bassin.ts` | Test à trois variantes au bassin (brasse, papillon) : neuf passages, médianes, verdict. La saisie reste sur l'appareil. |
 
 ## Middleware

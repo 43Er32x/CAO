@@ -1,0 +1,24 @@
+---
+/** Axe d'entrée des mains (dos, crawl) : écarts mesurés sur une vidéo, convertis en centimètres. Calculs : src/scripts/mesure-axe.ts. */
+import { langueDe, traducteur } from "../lib/i18n";
+interface Props { droite: number[]; gauche: number[]; epaules?: number }
+const t = traducteur(langueDe(Astro));
+const { droite, gauche, epaules } = Astro.props;
+---
+<div class="bloc">
+  <div class="champs">
+    <label>{t("Largeur de ta paume (cm)", "Width of your palm (cm)")}<input type="text" id="x-cm" data-axe value="8" inputmode="decimal" maxlength="5" /></label>
+    <label>{t("La même paume sur l'image (pixels)", "The same palm on the image (pixels)")}<input type="text" id="x-px" data-axe value="40" inputmode="decimal" maxlength="5" /></label>
+    {epaules ? <label>{t("Distance entre tes épaules (cm)", "Distance between your shoulders (cm)")}<input type="text" id="x-ep" data-axe value={epaules} inputmode="decimal" maxlength="5" /></label> : null}
+  </div>
+  <div class="defile"><table class="saisie">
+    <thead><tr><th scope="col">{t("Écart en pixels", "Gap in pixels")}</th><th scope="col">{t("Entrée 1", "Entry 1")}</th><th scope="col">{t("Entrée 2", "Entry 2")}</th><th scope="col">{t("Entrée 3", "Entry 3")}</th><th scope="col">{t("Moyenne", "Average")}</th><th scope="col">{t("Lecture", "Reading")}</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">{t("Main droite", "Right hand")}</th><td><input type="text" inputmode="text" maxlength="5" id="x-d1" data-axe value={droite[0]} aria-label={t("Main droite, entrée 1, en pixels", "Right hand, entry 1, in pixels")} /></td><td><input type="text" inputmode="text" maxlength="5" id="x-d2" data-axe value={droite[1]} aria-label={t("Main droite, entrée 2, en pixels", "Right hand, entry 2, in pixels")} /></td><td><input type="text" inputmode="text" maxlength="5" id="x-d3" data-axe value={droite[2]} aria-label={t("Main droite, entrée 3, en pixels", "Right hand, entry 3, in pixels")} /></td><td class="chrono" id="xo-d">–</td><td class="nom" id="xv-d"></td></tr>
+      <tr><th scope="row">{t("Main gauche", "Left hand")}</th><td><input type="text" inputmode="text" maxlength="5" id="x-g1" data-axe value={gauche[0]} aria-label={t("Main gauche, entrée 1, en pixels", "Left hand, entry 1, in pixels")} /></td><td><input type="text" inputmode="text" maxlength="5" id="x-g2" data-axe value={gauche[1]} aria-label={t("Main gauche, entrée 2, en pixels", "Left hand, entry 2, in pixels")} /></td><td><input type="text" inputmode="text" maxlength="5" id="x-g3" data-axe value={gauche[2]} aria-label={t("Main gauche, entrée 3, en pixels", "Left hand, entry 3, in pixels")} /></td><td class="chrono" id="xo-g">–</td><td class="nom" id="xv-g"></td></tr>
+    </tbody>
+  </table></div>
+  {epaules ? <p class="verdict" id="xo-l" aria-live="polite"></p> : null}
+  <p class="note">{t("Valeurs d'exemple. Le calcul est approximatif : le roulis, la profondeur et l'angle de la caméra faussent les distances. Garde le même cadrage pour comparer. Les seuils de lecture sont des repères de cette page, pas une norme.", "Example values. The result is approximate: roll, depth and camera angle distort distances. Keep the same framing to compare. The reading thresholds are this page's own guide, not a standard.")}</p>
+</div>
+<script>import "../scripts/mesure-axe";</script>

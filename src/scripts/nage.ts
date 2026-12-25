@@ -74,3 +74,7 @@ export function zone(v: Vue, p: Pt, r: number) {
   g.fillStyle = "rgba(255,138,0,.28)"; g.beginPath(); g.arc(x, y, r * v.e, 0, TAU); g.fill();
   g.strokeStyle = "rgba(6,8,12,.55)"; g.lineWidth = 5; g.stroke(); g.strokeStyle = ORANGE; g.lineWidth = 3; g.stroke(); g.restore();
 }
+/** Nombre saisi (virgule acceptée), ou null si le champ est vide ou illisible */
+export const lire = (id: string) => { const s = $<HTMLInputElement>("#" + id).value.trim().replace(",", "."); return s === "" || !Number.isFinite(Number(s)) ? null : Number(s); };
+/** Nombre avec son signe, « + » compris */
+export const signe = (x: number, d: number) => { const s = nb(Math.abs(x), d); return (Number(Math.abs(x).toFixed(d)) === 0 ? "" : x > 0 ? "+" : "−") + s; };

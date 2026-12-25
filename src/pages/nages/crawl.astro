@@ -6,6 +6,10 @@ import "../../styles/technique.css";
 import Tete from "../../components/Tete.astro";
 import Niveau from "../../components/Niveau.astro";
 import Essentiel from "../../components/Essentiel.astro";
+import TestBassin from "../../components/TestBassin.astro";
+import SeuilCadence from "../../components/SeuilCadence.astro";
+import MesureAxe from "../../components/MesureAxe.astro";
+import RelaisBras from "../../components/RelaisBras.astro";
 import NavNages from "../../components/NavNages.astro";
 import { langueDe, traducteur } from "../../lib/i18n";
 const t = traducteur(langueDe(Astro));
@@ -37,12 +41,37 @@ const SEANCES = [
   { n: t("Je fais des compétitions", "I compete"), m: 2400, l: t("600 m échauffement varié|8 × 50 m éducatifs, un thème par 100 m|12 × 50 m : fréquence + 2 cycles/min tous les 3|6 × 100 m à allure 400 m, SWOLF stable|200 m souple", "600 m mixed warm-up|8 × 50 m drills, one theme per 100 m|12 × 50 m: stroke rate + 2 cycles/min every 3|6 × 100 m at 400 m pace, steady SWOLF|200 m easy") },
 ];
 const ESSENTIEL = [
-  { n: t("Allonge-toi", "Get long"), q: t("Regarde le fond, tête dans l'axe. Plus tu es à plat, moins l'eau te freine.", "Look at the bottom, head in line. The flatter you are, the less the water holds you back."), i: 0 },
+  { n: t("Allonge-toi", "Get long"), q: t("Regarde le fond, tête dans l'axe. Chaque main entre devant son épaule, jamais devant le nez.", "Look at the bottom, head in line. Each hand enters in front of its shoulder, never in front of the nose."), i: 0 },
   { n: t("Attrape l'eau", "Catch the water"), q: t("Coude haut, doigts vers le fond. Tu prends appui avec la main et l'avant-bras.", "High elbow, fingers down. You catch with the hand and the forearm."), i: 1 },
   { n: t("Pousse loin", "Push far back"), q: t("Accélère la main jusqu'à la cuisse. C'est là que tu avances le plus.", "Speed the hand up to your thigh. This is where you move the most."), i: 3 },
   { n: t("Respire sur le côté", "Breathe to the side"), q: t("Tourne la tête avec le corps, sans la relever. Souffle dans l'eau entre deux inspirations.", "Turn your head with your body, without lifting it. Breathe out in the water between breaths.") },
 ];
+const BATTEMENTS = [
+  ["0,00 s", t("Droite", "Right"), t("Gauche", "Left"), t("Gauche", "Left")], ["0,27 s", "–", "–", t("Droit", "Right")], ["0,53 s", "–", "–", t("Gauche", "Left")],
+  ["0,80 s", t("Gauche", "Left"), t("Droit", "Right"), t("Droit", "Right")], ["1,07 s", "–", "–", t("Gauche", "Left")], ["1,33 s", "–", "–", t("Droit", "Right")],
+];
+const ORDRE = [t("H", "U"), t("A", "I"), t("E", "W"), t("A", "I"), t("E", "W"), t("H", "U"), t("E", "W"), t("H", "U"), t("A", "I")];
+const CONSIGNES = [{ id: "entree", n: t("Largeur d'entrée des mains", "Hand entry width"), c: t("H : ta nage habituelle. A : vise la ligne de l'épaule. E : une demi-paume plus large de chaque côté.", "U: your usual stroke. I: aim for the shoulder line. W: half a palm wider on each side.") }];
+const ETAPES = [
+  t("150 m faciles pour t'échauffer.", "150 m easy to warm up."),
+  t("9 × 25 m dans l'ordre du tableau, effort modéré, 30 à 45 s de repos. Même poussée au mur, mêmes battements, même respiration.", "9 × 25 m in the order of the table, moderate effort, 30 to 45 s rest. Same push-off, same kick, same breathing."),
+  t("Une personne au bord, ou la vidéo, chronomètre le passage de la tête de 5 à 20 m, en surface.", "Someone on deck, or the video, times your head from 5 to 20 m, at the surface."),
+  t("Mesure 3 cycles : de la 1re à la 4e entrée de la même main.", "Time 3 cycles: from the 1st to the 4th entry of the same hand."),
+  t("Dans la dernière colonne, note les écarts de tes mains si tu filmes, et si le geste change quand tu respires.", "In the last column, note your hand gaps if you film, and whether the stroke changes when you breathe."),
+  t("75 m faciles pour finir. Arrête le geste s'il fait mal.", "75 m easy to finish. Stop the movement if it hurts."),
+];
 const SOURCES = [
+  { u: "https://sponet.de/sponet/Record/4008781", n: t("Seifert, Chollet et Bardy, 2004", "Seifert, Chollet and Bardy, 2004"), d: t("14 nageurs de haut niveau, de l'allure 3000 m à la vitesse maximale : comment le relais entre les bras évolue avec la vitesse.", "14 elite swimmers, from 3000 m pace to top speed: how the handover between arms changes with speed.") },
+  { u: "https://hal-normandie-univ.archives-ouvertes.fr/hal-02360342", n: t("Seifert et al., 2008", "Seifert and colleagues, 2008"), d: t("11 nageurs experts à l'allure du 100 m : la façon de respirer change la symétrie des bras.", "11 expert swimmers at 100 m pace: the breathing pattern changes arm symmetry.") },
+  { u: "https://www.informahealthcare.com/doi/full/10.1080/14763141.2024.2303361", n: t("Kadi et al., 2025", "Kadi and colleagues, 2025"), d: t("7 nageurs : à vitesse égale, les mains forcent moins et le tronc est moins incliné avec six battements qu'en bras seuls. L'écart grandit à faible allure.", "7 swimmers: at equal speed, the hands work less and the trunk is less tilted with a six-beat kick than with arms only. The gap grows at low speed.") },
+  { u: "https://link.springer.com/article/10.1007/s00421-009-1007-8", n: t("Zamparo et al., 2009", "Zamparo and colleagues, 2009"), d: t("Inclinaison du tronc, surface face à l'eau et résistance.", "Trunk incline, frontal area and drag.") },
+  { u: "https://cris.unibo.it/handle/11585/523239", n: t("Gatta et al., 2015", "Gatta and colleagues, 2015"), d: t("Surface frontale dans les quatre nages, d'où l'estimation de 30 × v² pour le crawl.", "Frontal area in the four strokes, giving the estimate of 30 × v² for front crawl.") },
+  { u: "https://lida.sport-iat.de/twm/Record/4016813?lng=en", n: t("Minetti et al., 2009", "Minetti and colleagues, 2009"), d: t("Calcul sur une main isolée : doigts écartés d'environ 12°, comme au repos, 8,8 % de résistance en plus. Aucun nageur mesuré.", "Calculation on a single hand: fingers about 12° apart, as at rest, 8.8% more drag. No swimmer was measured.") },
+  { u: "https://www.usms.org/fitness-and-training/guides/freestyle/pull", n: "U.S. Masters Swimming", d: t("Mouvement de bras.", "The pull.") },
+  { u: "https://www.usms.org/fitness-and-training/guides/freestyle/kick", n: "U.S. Masters Swimming", d: t("Battements à deux, quatre et six temps.", "Two, four and six-beat kicks.") },
+  { u: "https://www.usms.org/fitness-and-training/guides/freestyle/breathing", n: "U.S. Masters Swimming", d: t("Respiration.", "Breathing.") },
+  { u: "https://swimming.org/justswim/improving-your-breathing-in-front-crawl/", n: "Swim England", d: t("Mieux respirer en crawl.", "Breathing better in front crawl.") },
+  { u: "https://swimming.org/justswim/tips-for-getting-front-crawl-right", n: "Swim England", d: t("Alignement, chevilles et respiration.", "Alignment, ankles and breathing.") },
   { u: "https://coachsci.sdsu.edu/swim/hydros/toussai5.htm", n: "Toussaint", d: t("Résistance active mesurée au système MAD : K moyen d'environ 30 chez les nageurs de haut niveau, 24 chez les nageuses.", "Active drag measured with the MAD system: mean K of about 30 for top male swimmers, 24 for top female swimmers.") },
   { u: "https://www.researchgate.net/profile/Anita-Beelen/publication/19940149_Propelling_efficiency_of_front_crawl_swimming/links/546da0f50cf26e95bc3cbddc/Propelling-efficiency-of-front-crawl-swimming.pdf", n: t("Toussaint et al., 1988", "Toussaint and colleagues, 1988"), d: t("Rendement propulsif de 46 à 77 % chez quatre nageurs de haut niveau.", "Propelling efficiency of 46 to 77% in four top swimmers.") },
   { u: "https://thieme-connect.de/products/ejournals/html/10.1055/s-2000-8855", n: t("Chollet et al., 2000", "Chollet and colleagues, 2000"), d: t("Indice de coordination : de −9,4 % (allure 800 m, groupe le moins rapide) à +2,5 % (allure 50 m, groupe le plus rapide).", "Index of coordination: from −9.4% (800 m pace, slowest group) to +2.5% (50 m pace, fastest group).") },
@@ -57,7 +86,7 @@ const SOURCES = [
   <div class="technique">
   <Tete surtitre={t("Technique", "Technique")} titre={t("Le crawl,<br/><em>décortiqué.</em>", "Front crawl,<br/><em>taken apart.</em>")} intro={t("Casse la technique d'un nageur virtuel, répare-la, et regarde ce que l'eau en pense.", "Break a virtual swimmer's technique, fix it, and see what the water thinks.")}>
     <nav class="sommaire expert" aria-label={t("Sur cette page", "On this page")}>
-      <a href="#labo">{t("Simulateur", "Simulator")}</a><a href="#phases">{t("Le bras", "The arm")}</a><a href="#coordination">{t("Coordination", "Coordination")}</a><a href="#eau">{t("L'eau", "Water")}</a><a href="#course">{t("La course", "The race")}</a><a href="#exercices">{t("Exercices", "Drills")}</a>
+      <a href="#labo">{t("Simulateur", "Simulator")}</a><a href="#phases">{t("Le bras", "The arm")}</a><a href="#coordination">{t("Coordination", "Coordination")}</a><a href="#entree">{t("L'entrée des mains", "Hand entry")}</a><a href="#cadence">{t("La cadence", "Stroke rate")}</a><a href="#eau">{t("L'eau", "Water")}</a><a href="#course">{t("La course", "The race")}</a><a href="#battements">{t("Les battements", "The kick")}</a><a href="#test">{t("Test au bassin", "Pool test")}</a><a href="#exercices">{t("Exercices", "Drills")}</a>
     </nav>
     <NavNages actuelle="crawl" />
     <Niveau />
@@ -110,6 +139,7 @@ const SOURCES = [
               <label class="curseur"><span>{t("Longueur de l'avant-bras", "Forearm length")} <output id="cv-avb"></output></span><input type="range" id="c-avb" min="17" max="34" step="1" value="27" /></label>
               <label class="curseur"><span>{t("Surface de la main", "Hand area")} <output id="cv-main"></output></span><input type="range" id="c-main" min="70" max="210" step="1" value="150" /></label>
               <label class="curseur"><span>{t("Angle du coude en traction", "Elbow angle in the pull")} <output id="cv-coude"></output></span><input type="range" id="c-coude" min="80" max="180" step="5" value="110" /><small>{t("180° : bras tendu. L'épaule force davantage.", "180°: straight arm. The shoulder works harder.")}</small></label>
+              <label class="curseur"><span>{t("Entrée des mains", "Hand entry")} <output id="cv-ent"></output></span><input type="range" id="c-ent" min="-25" max="20" step="1" value="0" /><small>{t("0 : devant l'épaule. En négatif, vers le nez : regarde la vue de face.", "0: in front of the shoulder. Negative, towards the nose: watch the front view.")}</small></label>
               <div class="ligne"><span id="l-doigts">{t("Doigts", "Fingers")}</span><span class="choix" role="group" aria-labelledby="l-doigts"><button type="button" class="pastille" data-doigts="1" aria-pressed="false">{t("Serrés", "Closed")}</button><button type="button" class="pastille" data-doigts="1.05" aria-pressed="true">{t("Un peu écartés", "Slightly apart")}</button></span></div>
             </div>
             <div><h4>{t("Position et jambes", "Position and legs")}</h4>
@@ -130,14 +160,14 @@ const SOURCES = [
             <div><dt>{t("Distance par cycle ÷ envergure", "Distance per cycle ÷ arm span")}</dt><dd id="co-a"></dd></div>
           </dl>
           <div class="choix"><button type="button" class="pastille" id="b-repere">{t("Garder ce réglage comme repère", "Save this setting to compare")}</button><button type="button" class="pastille" id="b-remise">{t("Remettre le corps à zéro", "Reset the body")}</button></div>
-          <p class="note">{t("Estimations à lire en comparaison, pas comme une mesure. Le roulis change l'image, pas la puissance : aucune formule simple ne le relie à la vitesse. Tes réglages restent dans cette page et disparaissent quand tu la fermes.", "Estimates to be read as comparisons, not measurements. Roll changes the picture, not the power: no simple formula links it to speed. Your settings stay on this page and disappear when you close it.")}</p>
+          <p class="note">{t("Estimations à lire en comparaison, pas comme une mesure. Le roulis et l'entrée des mains changent l'image, pas la puissance : aucune formule simple ne les relie à la vitesse. Tes réglages restent dans cette page et disparaissent quand tu la fermes.", "Estimates to be read as comparisons, not measurements. Roll and hand entry change the picture, not the power: no simple formula links them to speed. Your settings stay on this page and disappear when you close it.")}</p>
         </div>
       </div>
     </div>
   </section>
 
   <Essentiel points={ESSENTIEL} exercices={[EDUCATIFS[0], EDUCATIFS[1], EDUCATIFS[4]]}
-    plus={t("Réglages du nageur, coordination des bras, résistance de l'eau, course virtuelle, séances et sources.", "Swimmer settings, arm coordination, water resistance, virtual race, sessions and sources.")} />
+    plus={t("Réglages du nageur, entrée des mains, cadence, résistance de l'eau, course virtuelle, test au bassin à imprimer, séances et sources.", "Swimmer settings, hand entry, stroke rate, water resistance, virtual race, printable pool test, sessions and sources.")} />
 
   <section class="section section--ecume expert" id="phases">
     <div class="conteneur">
@@ -174,8 +204,32 @@ const SOURCES = [
       </div>
       <p class="note">{t("Ne vise pas zéro à tout prix. Dans une étude de 2014 sur neuf nageurs de crawl à allure modérée, la coordination choisie spontanément était la moins coûteuse.", "Do not chase zero at all costs. In a 2014 study of nine front crawl swimmers at moderate pace, the coordination they chose naturally cost the least energy.")}</p>
       <p class="note">{t("Essaie : baisse la fréquence à 25 et l'indice à −15 %, puis remonte-les. La courbe bleue s'aplatit et le pic de propulsion baisse, à vitesse moyenne égale.", "Try it: drop the rate to 25 and the index to −15%, then bring them back up. The blue curve flattens and peak propulsion falls, at the same average speed.")}</p>
+      <h3>{t("Mesure ton relais en vidéo", "Measure your handover on video")}</h3>
+      <p class="large">{t("Filme sous l'eau, de profil, à 60 images par seconde, avec l'accord du bassin. Compare trois cycles avec inspiration et trois sans : si le délai grandit quand tu respires, tu tournes peut-être la tête trop tard. Les valeurs affichées sont un exemple.", "Film under water, from the side, at 60 frames per second, with the pool's permission. Compare three cycles with a breath and three without: if the gap grows when you breathe, you may be turning your head too late. The values shown are an example.")}</p>
+      <RelaisBras entrees={[0, 48, 96]} poussees={[60, 108]} tractions={[66, 114]} />
     </div>
   </section>
+
+  <section class="section section--ecume expert" id="entree">
+    <div class="conteneur">
+      <h2>{t("Où entrent tes mains ?", "Where do your hands enter?")}</h2>
+      <p class="intro">{t("Chaque main vise la ligne de son épaule. Le moment piège : quand tu respires, la main avant part vers le nez.", "Each hand aims for the line of its shoulder. The tricky moment: when you breathe, the front hand drifts towards the nose.")}</p>
+      <div class="grille grille--3 trois">
+        <div><h3>{t("Croisée", "Crossed")}</h3><p>{t("La main rejoint l'axe de la tête. Elle doit repartir vers l'extérieur avant de tirer.", "The hand reaches the line of the head. It has to move back out before pulling.")}</p></div>
+        <div><h3>{t("Dans l'axe", "In line")}</h3><p>{t("Commence ici. Doigts en premier, paume vers le fond, et l'allonge continue sous l'eau.", "Start here. Fingers first, palm down, and the reach continues under water.")}</p></div>
+        <div><h3>{t("Très large", "Very wide")}</h3><p>{t("Si tu sens surtout une pression sur le côté, rapproche un peu l'entrée.", "If you mostly feel pressure to the side, bring the entry in a little.")}</p></div>
+      </div>
+      <h3 class="titre-seances">{t("Mesure la largeur en vidéo", "Measure the width on video")}</h3>
+      <p class="large">{t("Filme du dessus, caméra fixe. Trace une ligne parallèle au couloir par le centre de chaque épaule et mesure l'écart avec le milieu de la main. Mets + vers l'extérieur, − vers le nez. Refais la mesure sur les cycles où tu respires.", "Film from above with a fixed camera. Draw a line parallel to the lane through the centre of each shoulder and measure the gap to the middle of the hand. Use + for outwards, − for towards the nose. Measure again on the cycles where you breathe.")}</p>
+      <MesureAxe droite={[-15, -13, -17]} gauche={[-5, -4, -6]} epaules={40} />
+    </div>
+  </section>
+
+  <SeuilCadence depart={[37.5, 200, 40, 195]} exemples={[["37.5,200,40,195", t("B plus rapide", "B faster")], ["37.5,200,40,180", t("B moins rapide", "B slower")]]}>
+    <p><strong>{t("Attention au comptage :", "Mind the count:")}</strong> {t("un cycle, c'est deux entrées de main. 37,5 cycles par minute font 75 entrées.", "one cycle is two hand entries. 37.5 cycles per minute make 75 entries.")}</p>
+    <p><strong>{t("Pour le 100 m :", "For the 100 m:")}</strong> {t("monte la cadence sur 25 m et chronomètre les 15 m du milieu. Si tu ralentis, regarde si tu écourtes la poussée.", "raise the rate over 25 m and time the middle 15 m. If you slow down, check whether you are cutting the push short.")}</p>
+    <p><strong>{t("Pour le 200 m :", "For the 200 m:")}</strong> {t("remesure en fin de série et choisis une cadence que tu tiens sans perdre l'axe des mains.", "measure again at the end of the set and pick a rate you can hold without losing your hand line.")}</p>
+  </SeuilCadence>
 
   <section class="section section--ecume expert" id="eau">
     <div class="conteneur">
@@ -195,6 +249,22 @@ const SOURCES = [
           <div><dt>{t("Puissance mécanique", "Mechanical power")}</dt><dd id="ro-p"></dd><dd class="petit" id="ro-perdu"></dd></div>
           <div><dt>{t("1 s de mieux aux 100 m, par la force", "1 s faster over 100 m, by power")}</dt><dd id="ro-gain"></dd><dd class="petit">{t("de puissance", "power")}</dd></div>
           <div><dt>{t("Ou, à puissance égale, par la glisse", "Or, at equal power, by streamlining")}</dt><dd id="ro-gaink"></dd><dd class="petit">{t("de résistance", "drag")}</dd></div>
+        </dl>
+      </div>
+      <h3 class="titre-seances">{t("Et si ta position se dégrade ?", "What if your position gets worse?")}</h3>
+      <p class="large">{t("Quand les jambes s'enfoncent, l'eau rencontre plus de surface. Fais varier la résistance pour voir l'effet, à partir de la vitesse et du coefficient K réglés au-dessus.", "When the legs sink, the water meets more surface. Vary the resistance to see the effect, starting from the speed and drag factor K set above.")}</p>
+      <div class="deux">
+        <div>
+          <label class="curseur"><span>{t("Résistance", "Resistance")} <output id="rv-d"></output></span><input type="range" id="r-d" min="-20" max="20" step="1" value="10" /></label>
+          <p class="verdict" id="rd-verdict" aria-live="polite"></p>
+          <p class="note">{t("Ces écarts servent à tester le calcul : rien ne permet ici de les attribuer à ta tête ou à tes pieds. Ce sont des watts contre l'eau, pas des calories.", "These changes are there to test the calculation: nothing here lets you pin them on your head or feet. These are watts against the water, not calories.")}</p>
+        </div>
+        <dl class="mesures">
+          <div><dt>{t("Force, à vitesse égale", "Force, at equal speed")}</dt><dd id="rd-f"></dd></div>
+          <div><dt>{t("Puissance, à vitesse égale", "Power, at equal speed")}</dt><dd id="rd-p"></dd></div>
+          <div><dt>{t("Par kilo de nageur", "Per kilo of swimmer")}</dt><dd id="rd-m"></dd></div>
+          <div><dt>{t("Vitesse, à puissance égale", "Speed, at equal power")}</dt><dd id="rd-v"></dd></div>
+          <div><dt>{t("100 m, à puissance égale", "100 m, at equal power")}</dt><dd id="rd-t"></dd></div>
         </dl>
       </div>
     </div>
@@ -235,6 +305,8 @@ const SOURCES = [
         <h2>{t("Respirer sans casser la nage.", "Breathe without breaking the stroke.")}</h2>
         <p>{t("Souffle sous l'eau, en continu, par la bouche et le nez. Si tu gardes l'air, tu devras souffler et inspirer pendant le court instant où la bouche est dehors.", "Breathe out under water, steadily, through mouth and nose. If you hold the air, you have to breathe out and in during the short moment your mouth is clear.")}</p>
         <p>{t("La tête ne se lève pas : elle tourne avec les épaules, au moment où le bras du même côté finit de pousser. Une lunette reste dans l'eau.", "The head does not lift: it turns with the shoulders, as the arm on the same side finishes its push. One goggle stays in the water.")}</p>
+        <p>{t("Surveille la main avant : pendant que tu inspires, elle s'allonge devant son épaule. Si elle plonge ou part devant le nez, tourne le visage plus près de la surface.", "Watch the front hand: while you breathe in, it reaches in front of its shoulder. If it dives or drifts in front of your nose, turn your face closer to the surface.")}</p>
+        <p>{t("À 75 entrées de main par minute, tu inspires 37 à 38 fois en respirant tous les 2, et 25 fois tous les 3.", "At 75 hand entries per minute, you breathe in 37 to 38 times when breathing every 2, and 25 times every 3.")}</p>
       </div>
       <dl class="rythmes">
         <dt>{t("Tous les 2", "Every 2")}</dt><dd>{t("Toujours du même côté, avec le plus d'air. Change de côté à chaque longueur pour travailler les deux.", "Always on the same side, with the most air. Switch sides every length to train both.")}</dd>
@@ -243,6 +315,32 @@ const SOURCES = [
       </dl>
     </div>
   </section>
+
+  <section class="section expert" id="battements">
+    <div class="conteneur">
+      <h2>{t("Deux ou six battements ?", "Two kicks or six?")}</h2>
+      <p class="intro">{t("Quand une main entre, le pied opposé descend. À six battements, tu ajoutes deux petites descentes entre les deux principales.", "When one hand enters, the opposite foot goes down. With six kicks, you add two small downbeats between the two main ones.")}</p>
+      <div class="deux">
+        <div class="defile"><table class="compare">
+          <thead><tr><th scope="col">{t("Instant", "Time")}</th><th scope="col">{t("Main qui entre", "Hand entering")}</th><th scope="col">{t("2 temps : pied qui descend", "2-beat: foot going down")}</th><th scope="col">{t("6 temps : pied qui descend", "6-beat: foot going down")}</th></tr></thead>
+          <tbody>{BATTEMENTS.map(([a, ...x]) => <tr><th scope="row" class="chrono">{t(a, a.replace(",", "."))}</th>{x.map((y) => <td>{y}</td>)}</tr>)}</tbody>
+        </table></div>
+        <div>
+          <p>{t("Exemple pour un cycle de 1,60 s, soit 37,5 cycles par minute : 75 battements par minute à deux temps, 225 à six temps.", "Example for a 1.60 s cycle, or 37.5 cycles per minute: 75 kicks per minute with a 2-beat, 225 with a 6-beat.")}</p>
+          <p>{t("Essaie deux temps pour ménager tes jambes sur la durée, six pour accélérer. Garde celui qui stabilise ton bassin sans t'épuiser.", "Try two to spare your legs over distance, six to speed up. Keep the one that steadies your hips without wearing you out.")}</p>
+          <span class="choix"><button type="button" class="pastille" data-voir-temps="2">{t("Voir à 2 temps", "See the 2-beat")}</button><button type="button" class="pastille" data-voir-temps="6">{t("Voir à 6 temps", "See the 6-beat")}</button></span>
+        </div>
+      </div>
+      <div class="grille grille--3 trois">
+        <div><h3>{t("La cuisse lance", "The thigh starts")}</h3><p>{t("Le mouvement part de la hanche. Le genou plie un peu, la cheville reste souple.", "The movement starts at the hip. The knee bends a little, the ankle stays loose.")}</p></div>
+        <div><h3>{t("Le pied termine", "The foot finishes")}</h3><p>{t("Le genou se déplie et le dessus du pied appuie sur l'eau. L'autre jambe remonte presque tendue.", "The knee straightens and the top of the foot presses on the water. The other leg rises almost straight.")}</p></div>
+        <div><h3>{t("Le ciseau", "The scissor")}</h3><p>{t("Tes pieds s'écartent d'un coup quand tu inspires ? Vérifie d'abord si ta main avant croise ou si ta tête se soulève.", "Do your feet split apart when you breathe in? First check whether your front hand crosses or your head lifts.")}</p></div>
+      </div>
+    </div>
+  </section>
+
+  <TestBassin cle="cao-crawl-test" distance={15} ordre={ORDRE} consignes={CONSIGNES} etapes={ETAPES}
+    intro={t("Teste trois largeurs d'entrée des mains, sur 450 m en tout. Ne change rien d'autre.", "Test three hand entry widths, over 450 m in total. Change nothing else.")} />
 
   <section class="section expert" id="exercices">
     <div class="conteneur">

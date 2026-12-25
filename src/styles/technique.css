@@ -85,6 +85,11 @@
   .saisie td:last-child input { min-width: 11rem; font-family: var(--corps); }
   .saisie td:nth-child(-n+4) { width: 17%; }
 }
+/* Tableaux de comparaison */
+.technique {
+  .compare td, .compare th { vertical-align: top; padding: .8rem 1.2rem .8rem 0; min-width: 9.5rem; } .compare tbody th { min-width: 7rem; white-space: normal; font-weight: 700; color: #fff; }
+  .compare thead th { color: #fff; font-size: 1.05rem; font-weight: 700; }
+}
 /* Version simple par défaut : le contenu avancé (.expert) n'apparaît que dans la version complète */
 .technique:not([data-niveau="expert"]) {
   .expert, .fiches dt:nth-of-type(3), .fiches dd:nth-of-type(3) { display: none; }

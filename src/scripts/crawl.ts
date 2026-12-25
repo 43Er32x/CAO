@@ -5,7 +5,7 @@
  */
 import { tr, nb, val, ecrire, chrono, calme, RAD, SOLEIL, preparer, courbe, mod, vers, px, membre, rond, fleche, eau, PEAU, choix, poser, TAU, LAGON, CORAIL, DOUX, PEAU_LOIN, MAILLOT, BONNET, $, $$, zone, type Pt, type Vue } from "./nage";
 /* ——— Morphologie et position : valeurs par défaut = nageur de référence (K = 27) ——— */
-const DEFAUT = { taille: 180, masse: 75, env: 184, epaules: 40, avb: 27, main: 150, doigts: 1.05, coude: 110, roue: 42, rouh: 25, chev: 60, batt: 40, incl: 2.5, fat: 0 };
+const DEFAUT = { taille: 180, masse: 75, env: 184, epaules: 40, avb: 27, main: 150, doigts: 1.05, coude: 110, roue: 42, rouh: 25, chev: 60, batt: 40, incl: 2.5, fat: 0, ent: 0 };
 type Corps = typeof DEFAUT;
 let corps: Corps = { ...DEFAUT };
 /** Surface vue de face, en m² : tronc (masse / taille), corps incliné, pieds trop profonds. Ordres de grandeur. */
@@ -84,7 +84,7 @@ function posture(T: number) {
   const unBras = (tau: number, cote: number) => {
     const p = geste(tau, idc), pli = 1 + ((m.coude - 110) / 70) * .8 * Math.max(0, Math.sin(Math.PI * Math.max(0, Math.min(1, (p - .3) / .45)))), ep: Pt = [0, -(m.epaules / 100) * .45 * Math.sin(roulis * RAD) * cote];
     const co = vers(ep, mel("hum", p), haut * Math.min(1, mel("lh", p) * pli)), po = vers(co, mel("av", p), avb * mel("la", p)), ma = vers(po, mel("av", p) + (p > PRISE && p < SORTIE ? 0 : -4), lm * mel("la", p));
-    const croise = defaut === "croise" ? -.3 * Math.max(0, 1 - Math.min(p, 1 - p) / .33) : 0;
+    const croise = ((defaut === "croise" ? -.3 : 0) + m.ent / 100) * Math.max(0, 1 - Math.min(p, 1 - p) / .33);
     const tendu = p > .3 && p < .75 ? Math.max(0, (m.coude - 110) / 70) * Math.sin((Math.PI * (p - .3)) / .45) : 0, latM = LAT_MAIN(p) + croise;
     return { p, tau, ep, co, po, ma, pousse: p > PRISE && p < SORTIE, latC: (LAT_COUDE(p) + croise * .4) * (1 - tendu) + (latM / 2) * tendu, latM };
   };
@@ -224,7 +224,7 @@ function majLabo() {
 }
 
 /* ——— Mon corps : résistance, appui, puissance ——— */
-const REGLES: [keyof Corps, string, number][] = [["taille", " cm", 0], ["masse", " kg", 0], ["env", " cm", 0], ["epaules", " cm", 0], ["avb", " cm", 0], ["main", " cm²", 0], ["coude", "°", 0], ["roue", "°", 0], ["rouh", "°", 0], ["chev", "°", 0], ["batt", " cm", 0], ["incl", "°", 1], ["fat", " %", 0]];
+const REGLES: [keyof Corps, string, number][] = [["taille", " cm", 0], ["masse", " kg", 0], ["env", " cm", 0], ["epaules", " cm", 0], ["avb", " cm", 0], ["main", " cm²", 0], ["coude", "°", 0], ["roue", "°", 0], ["rouh", "°", 0], ["chev", "°", 0], ["batt", " cm", 0], ["incl", "°", 1], ["fat", " %", 0], ["ent", " cm", 0]];
 /** Bilan à la vitesse v. L'appui est traité comme une pale : F = ½·ρ·Cd·S·u², u = recul de la main dans l'eau ; rendement = v / (v + u) */
 function bilan(m: Corps, v: number, idc: number, temps: number, defaut: string) {
   const K = coefK(m, defaut), F = K * v * v, parBras = (F * (1 - partJambes(m, temps))) / (2 * (.5 + idc));
@@ -295,6 +295,14 @@ function majEau() {
   for (const [p, c] of [[utile, LAGON], [tot, SOLEIL]] as [number, string][]) { g.fillStyle = c; g.beginPath(); g.arc(X(v), Y(p), 6, 0, TAU); g.fill(); }
 }
 ["r-vit", "r-k", "r-rend"].forEach((i) => $("#" + i).addEventListener("input", majEau));
+/* Résistance en plus ou en moins : ce que cela change à vitesse égale, puis à puissance égale (vitesse × (K / K')^(1/3)) */
+function majResistance() {
+  const v = val("r-vit") / 100, k = val("r-k"), d = val("r-d") / 100, m = val("c-masse"), k2 = k * (1 + d), v2 = v / Math.cbrt(1 + d), e = 100 / v2 - 100 / v, s = (x: number) => (x > 0 ? "+ " : x < 0 ? "− " : "") + nb(Math.abs(x) * 100) + " %";
+  ecrire("rv-d", s(d)); ecrire("rd-f", nb(k * v * v, 1) + " N → " + nb(k2 * v * v, 1) + " N"); ecrire("rd-p", nb(k * v ** 3, 1) + " W → " + nb(k2 * v ** 3, 1) + " W"); ecrire("rd-m", nb((k2 * v ** 3) / m, 2) + " W/kg"); ecrire("rd-v", nb(v, 2) + " → " + nb(v2, 2) + " m/s"); ecrire("rd-t", chrono(100 / v) + " → " + chrono(100 / v2));
+  ecrire("rd-verdict", Math.abs(e) < .05 ? tr("Bouge le curseur pour voir ce que coûte une position moins bonne.", "Move the slider to see what a worse position costs.") : tr("À puissance égale, ", "At equal power, ") + nb(Math.abs(e), 1) + (e > 0 ? tr(" s de plus aux 100 m.", " s slower over 100 m.") : tr(" s de moins aux 100 m.", " s faster over 100 m.")));
+}
+["r-vit", "r-k", "r-d", "c-masse"].forEach((i) => $("#" + i).addEventListener("input", majResistance));
+$$<HTMLButtonElement>("[data-voir-temps]").forEach((b) => b.addEventListener("click", () => { $("[data-temps='" + b.dataset.voirTemps + "']").click(); jouer(true); allerLabo(); }));
 
 /* ——— Course : fréquence × amplitude ——— */
 const course = { dist: 100, t: 0, joue: false };
@@ -359,6 +367,6 @@ function boucle(now: number) {
   }
   requestAnimationFrame(boucle);
 }
-const tout = () => { majLabo(); majEau(); majCourse(); majMesures(); };
+const tout = () => { majLabo(); majEau(); majResistance(); majCourse(); majMesures(); };
 jouer(etat.joue); tout(); addEventListener("resize", tout); document.fonts?.ready.then(tout);
 requestAnimationFrame(boucle);
