@@ -13,6 +13,7 @@ Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. P
 | Adresse | Fichier | Rôle |
 |---|---|---|
 | `/404` | `src/pages/404.astro` | Page introuvable. |
+| `/a-sec` | `src/pages/a-sec.astro` | À sec : tout ce qu'un nageur peut faire hors de l'eau. Exercices animés, séance sur mesure, respiration et apnée au sol, semaine type et études. |
 | `/activites/<slug>` | `src/pages/activites/[slug].astro` | Détail d'une activité. |
 | `/activites` | `src/pages/activites/index.astro` | Liste des activités. |
 | `/actualites` | `src/pages/actualites.astro` | Actualités : vie du club et résultats. |
@@ -221,6 +222,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 
 | Fichier | Rôle |
 |---|---|
+| `src/scripts/a-sec.ts` | Page « À sec » : mannequin qui montre chaque exercice, séance composée selon l'âge, le matériel et le temps, minuteur de respiration. |
 | `src/scripts/brasse.ts` | Simulateurs de la page « La brasse » : nageur articulé (profil et dessus), vitesse dans le cycle, durée de glisse à puissance égale, coulée. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés. Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras ouverts). |
 | `src/scripts/cadence.ts` | Seuil de cadence (papillon, dos) : quelle distance par cycle garder pour aller plus vite en tournant plus vite. |
 | `src/scripts/corps.ts` | Silhouette de profil commune aux simulateurs de coulée et de virage : articulations en mètres, dessin du plus loin au plus proche. |

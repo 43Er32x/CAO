@@ -93,9 +93,9 @@ function pied(v: Vue, ch: Pt, or: Pt, coul: string, sens: number, k: number): Pi
 
 const L_BUSTE: Larg = [[0, .075, .085], [.18, .112, .118], [.5, .118, .13], [.9, .1, .11], [1.35, .092, .1], [1.75, .12, .1], [2, .118, .092]];
 /** Buste de profil, épaule → milieu du dos → bassin : poitrine, creux des reins, fessier, maillot */
-export function buste(v: Vue, ep: Pt, mi: Pt, ha: Pt, o: { sens?: number; k?: number } = {}) {
-  const { sens = 1, k = 1 } = o, l = Math.hypot(ep[0] - ha[0], ep[1] - ha[1]) || 1, a: Pt = [ep[0] + ((ep[0] - ha[0]) / l) * .035, ep[1] + ((ep[1] - ha[1]) / l) * .035], P = [a, mi, ha];
-  const b = tube(v, P, L_BUSTE, PEAU, { sens, k }), c = b.c, g = v.g, d: Pt = [(a[0] - ha[0]) / l, (a[1] - ha[1]) / l], t = entre(a, ha, .72), n: Pt = [-d[1], d[0]]; peindre(v, [b]);
+export function buste(v: Vue, ep: Pt, mi: Pt, ha: Pt, o: { sens?: number; k?: number; coul?: string } = {}) {
+  const { sens = 1, k = 1, coul = PEAU } = o, l = Math.hypot(ep[0] - ha[0], ep[1] - ha[1]) || 1, a: Pt = [ep[0] + ((ep[0] - ha[0]) / l) * .035, ep[1] + ((ep[1] - ha[1]) / l) * .035], P = [a, mi, ha];
+  const b = tube(v, P, L_BUSTE, coul, { sens, k }), c = b.c, g = v.g, d: Pt = [(a[0] - ha[0]) / l, (a[1] - ha[1]) / l], t = entre(a, ha, .72), n: Pt = [-d[1], d[0]]; peindre(v, [b]);
   g.save(); g.clip(c); const q = (x: number, y: number) => px(v, [t[0] + d[0] * x + n[0] * y, t[1] + d[1] * x + n[1] * y]);
   g.fillStyle = TISSU; g.beginPath(); g.moveTo(...q(0, .2)); g.quadraticCurveTo(...q(-.02, 0), ...q(0, -.2)); g.lineTo(...q(-.5, -.2)); g.lineTo(...q(-.5, .2)); g.fill();
   g.strokeStyle = LAGON; g.lineWidth = .013 * v.e; g.beginPath(); g.moveTo(...q(0, .2)); g.quadraticCurveTo(...q(-.02, 0), ...q(0, -.2)); g.stroke();
