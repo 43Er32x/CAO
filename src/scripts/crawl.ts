@@ -3,7 +3,7 @@
  * Repères : x vers l'avant, y vers le haut, en mètres, épaule à l'origine. Un cycle = un coup de bras droit + un coup de bras gauche.
  * Modèle pédagogique : gestes dessinés à partir de positions clés, vitesse calculée par m·dv/dt = propulsion − K·v².
  */
-import { tr, nb, val, ecrire, chrono, calme, RAD, SOLEIL, preparer, courbe, mod, vers, px, membre, rond, fleche, eau, PEAU, choix, poser, TAU, LAGON, CORAIL, DOUX, PEAU_LOIN, MAILLOT, BONNET, $, $$, type Pt, type Vue } from "./nage";
+import { tr, nb, val, ecrire, chrono, calme, RAD, SOLEIL, preparer, courbe, mod, vers, px, membre, rond, fleche, eau, PEAU, choix, poser, TAU, LAGON, CORAIL, DOUX, PEAU_LOIN, MAILLOT, BONNET, $, $$, zone, type Pt, type Vue } from "./nage";
 /* ——— Morphologie et position : valeurs par défaut = nageur de référence (K = 27) ——— */
 const DEFAUT = { taille: 180, masse: 75, env: 184, epaules: 40, avb: 27, main: 150, doigts: 1.05, coude: 110, roue: 42, rouh: 25, chev: 60, batt: 40, incl: 2.5, fat: 0 };
 type Corps = typeof DEFAUT;
@@ -138,6 +138,11 @@ function dessinerProfil() {
   surface();
   // Force de la main sur l'eau, vers l'arrière
   for (const b of [S.G, S.D]) { const f = force(b.tau, etat.idc); if (f > .06) fleche(v, b.ma, [b.ma[0] - f * .24, b.ma[1]], CORAIL); }
+  const d = etat.defaut;
+  if (d === "tete") { zone(v, te, .17); zone(v, S.hanche, .17); }
+  if (d === "coude") for (const b of [S.G, S.D]) if (b.p > .15 && b.p < .62) zone(v, b.co, .11);
+  if (d === "genoux") { zone(v, S.JG.ge, .12); zone(v, S.JD.ge, .12); }
+  if (d === "plat") zone(v, S.D.ep, .16);
   if (haut) { g.strokeStyle = CORAIL; g.setLineDash([5, 5]); g.lineWidth = 1.5; const [ax, ay] = px(v, [0, -.02]), [bx, by] = px(v, S.JD.ch); g.beginPath(); g.moveTo(ax, ay); g.lineTo(px(v, [S.JD.ch[0], 0])[0], ay); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]); }
 }
 
@@ -151,8 +156,12 @@ function dessinerFace() {
   const [cx, cy] = px(v, [0, -.02]), le = corps.epaules / 200;
   const [bx, by] = px(v, [0, S.hanche[1] * .8 - .03]); g.fillStyle = MAILLOT; g.beginPath(); g.ellipse(bx, by, .175 * e, .12 * e, -S.bassin * RAD, 0, TAU); g.fill();
   g.fillStyle = PEAU; g.beginPath(); g.ellipse(cx, cy, (le + .015) * e, .125 * e, -r, 0, TAU); g.fill();
+  const zones: [Pt, number][] = [], d = etat.defaut;
   const bras = (b: typeof S.D, k: number) => {
     const c = b.pousse ? SOLEIL : PEAU, ep: Pt = [k * (le - .01) * Math.cos(r), (le - .01) * Math.sin(r) * k], co: Pt = [ep[0] + k * b.latC, ep[1] + b.co[1] - b.ep[1]], ma: Pt = [ep[0] + k * b.latM, ep[1] + b.ma[1] - b.ep[1]];
+    if (d === "croise" && (b.p > .9 || b.p < .35)) zones.push([ma, .12]);
+    if (d === "coude" && b.p > .15 && b.p < .62) zones.push([co, .11]);
+    if (d === "plat") zones.push([ep, .12]);
     membre(v, ep, co, .055, .042, c); membre(v, co, ma, .042, .026, c); rond(v, ma, .036 * (1 + Math.max(0, b.ma[0]) * .5), .036 * (1 + Math.max(0, b.ma[0]) * .5), 0, c);
   };
   const loin = S.D.ma[0] < S.G.ma[0];
@@ -166,6 +175,9 @@ function dessinerFace() {
   }
   loin ? bras(S.G, 1) : bras(S.D, -1);
   surface();
+  if (d === "tete") zones.push([te, .17]);
+  if (d === "tete" || d === "genoux") zones.push([[-.09, S.JD.ge[1]], .11], [[.09, S.JG.ge[1]], .11]);
+  zones.forEach(([p, r]) => zone(v, p, r));
   g.fillStyle = "#cfe0f5"; g.font = "700 11px JetBrains Mono Variable, monospace"; g.textAlign = "left"; g.fillText(tr("Épaules ", "Shoulders ") + nb(Math.abs(S.roulis)) + "° · " + tr("bassin ", "hips ") + nb(Math.abs(S.bassin)) + "°", 10, h - 12);
 }
 

@@ -3,7 +3,7 @@
  * Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés.
  * Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras ouverts).
  */
-import { $, $$, tr, nb, val, ecrire, chrono, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, type Pt, type Vue } from "./nage";
+import { $, $$, tr, nb, val, ecrire, chrono, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue } from "./nage";
 
 /* ——— Gestes : bras (0 allongé → 1 allongé), jambes (0 allongées → 1 jointes) ——— */
 type P3 = [number, number, number];
@@ -107,6 +107,11 @@ function dessinerProfil() {
   const haut = S.be > 14; rond(v, [te[0] + (haut ? .1 : .06), te[1] - (haut ? .012 : .06)], .028, .019, incl, MAILLOT); if (haut) rond(v, [te[0] + .085, te[1] - .062], .02, .015, 0, "#7a1f2b");
   if (te[1] < .02) { g.fillStyle = "rgba(220,250,255,.65)"; for (let i = 0; i < 6; i++) { const q = mod(avance * 1.6 + i / 6), [x, y] = px(v, [te[0] - q * .4, te[1] - .13 + q * .08]); g.beginPath(); g.arc(x, y, 1.5 + (i % 3), 0, TAU); g.fill(); } }
   pres.bras(); surface();
+  const d = r.defaut, pied: P3 = [(S.ch[0] + S.or[0]) / 2, 0, (S.ch[2] + S.or[2]) / 2];
+  if (d === "genoux") zone(v, J3(S.ge), .14);
+  if (d === "pieds" || d === "temps") zone(v, J3(pied), .14);
+  if (d === "bras" || d === "temps") zone(v, B3(S.ma), .12);
+  if (d === "buste") { zone(v, mi, .19); zone(v, S.ha, .13); }
   if (S.fb > .1) { const p = B3(S.ma); fleche(v, p, [p[0] - S.fb * .22, p[1]], CORAIL); }
   if (S.fj > .1) { const p = J3(S.ch); fleche(v, p, [p[0] - S.fj * .28, p[1]], CORAIL); }
 }
@@ -125,6 +130,10 @@ function dessinerDessus() {
   const [ax, ay] = px(v, [S.ep[0] + .05, l]), [bx] = px(v, [S.ha[0] - .06, 0]); g.fillStyle = PEAU; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, h / 2 - .13 * e, bx, h / 2 - .15 * e); g.lineTo(bx, h / 2 + .15 * e); g.quadraticCurveTo((ax + bx) / 2, h / 2 + .13 * e, ax, h - ay); g.closePath(); g.fill();
   rond(v, [S.ep[0] + .02, 0], .07, l, 0, PEAU); rond(v, [S.ha[0], 0], .1, .165, 0, MAILLOT); rond(v, [S.ep[0] + .22 * Math.cos(S.be * RAD), 0], .125, .09, 0, BONNET);
   for (const s of [1, -1]) {
+    const d = r.defaut;
+    if (d === "genoux") zone(v, [S.ha[0] + S.ge[0], s * S.ge[1]], .12);
+    if (d === "pieds" || d === "temps") zone(v, [S.ha[0] + (S.ch[0] + S.or[0]) / 2, (s * (S.ch[1] + S.or[1])) / 2], .13);
+    if (d === "bras" || d === "temps") zone(v, [S.ep[0] + S.ma[0], s * S.ma[1]], .11);
     if (S.fb > .1) { const p: Pt = [S.ep[0] + S.ma[0], s * S.ma[1]]; fleche(v, p, [p[0] - S.fb * .2, p[1]], CORAIL); }
     if (S.fj > .1) { const p: Pt = [S.ha[0] + S.ch[0], s * S.ch[1]]; fleche(v, p, [p[0] - S.fj * .26, p[1]], CORAIL); }
   }

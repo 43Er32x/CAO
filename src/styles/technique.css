@@ -35,7 +35,7 @@
   input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--soleil); background: transparent; cursor: pointer; }
   .ligne { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; margin-top: .7rem; }
   .fiches { margin-top: 1.2rem; min-height: 15rem; }
-  .fiches dl { margin: 0; } .fiches dt { font-weight: 700; color: #fff; } .fiches dd { margin: 0 0 .8rem; }
+  .fiches dl { margin: 0; } .fiches dt.ou { color: #ff9d2e; } .fiches dt.ou::before { content: ""; display: inline-block; width: .8em; height: .8em; margin-right: .45em; border: 2px solid #ff8a00; background: rgba(255,138,0,.28); border-radius: 50%; vertical-align: -.05em; } .fiches dt { font-weight: 700; color: #fff; } .fiches dd { margin: 0 0 .8rem; }
   .phases { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1.8rem 1.4rem; }
   .phases li { display: flex; flex-direction: column; border-top: 2px solid var(--trait-hex); padding-top: 1rem; font-size: .96rem; line-height: 1.55; }
   .phases li.actif { border-top-color: var(--soleil); }

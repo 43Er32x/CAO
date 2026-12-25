@@ -67,3 +67,10 @@ export function choix(nom: string, agir: (v: string) => void) {
   bs.forEach((b) => b.addEventListener("click", () => { bs.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); agir(b.getAttribute("data-" + nom)!); }));
 }
 export const poser = (id: string, v: number) => { const e = $<HTMLInputElement>("#" + id); e.value = String(Math.round(Math.max(Number(e.min), Math.min(Number(e.max), v)))); };
+/** Zone à observer quand un défaut est montré : cercle orange, posé par-dessus le nageur */
+export const ORANGE = "#ff8a00";
+export function zone(v: Vue, p: Pt, r: number) {
+  const [x, y] = px(v, p), g = v.g; g.save();
+  g.fillStyle = "rgba(255,138,0,.28)"; g.beginPath(); g.arc(x, y, r * v.e, 0, TAU); g.fill();
+  g.strokeStyle = "rgba(6,8,12,.55)"; g.lineWidth = 5; g.stroke(); g.strokeStyle = ORANGE; g.lineWidth = 3; g.stroke(); g.restore();
+}
