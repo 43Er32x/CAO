@@ -1,0 +1,289 @@
+---
+/** À sec : tout ce qu'un nageur peut faire hors de l'eau. Exercices animés, séance sur mesure, respiration et apnée au sol, semaine type et études. */
+export const prerender = false;
+import Base from "../layouts/Base.astro";
+import "../styles/technique.css";
+import Tete from "../components/Tete.astro";
+import Niveau from "../components/Niveau.astro";
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+/** mat : 0 sans matériel, 1 élastique, 2 salle. min : âge minimum. n : nom, q : utilité dans l'eau, f : comment faire, e : erreur, d : plus dur */
+const EXOS: { id: string; fam: string; mat: number; min?: number; n: string; q: string; f: string; e: string; d: string }[] = [
+  { id: "squat", fam: "jambes", mat: 0, n: t("Squat", "Squat"), q: t("Pousser fort au plot et au mur.", "Pushing hard off the block and the wall."), f: t("Pieds largeur d'épaules. Descends les fesses vers l'arrière, puis pousse le sol.", "Feet shoulder-width apart. Sit back and down, then push the floor away."), e: t("Les genoux rentrent l'un vers l'autre, ou les talons se lèvent.", "Knees cave in, or heels lift."), d: t("Tiens un poids contre la poitrine, puis passe à la barre en salle.", "Hold a weight against your chest, then move to a barbell in the gym.") },
+  { id: "fente", fam: "jambes", mat: 0, n: t("Fente arrière", "Reverse lunge"), q: t("Une jambe après l'autre : utile au départ avec un pied derrière.", "One leg at a time: useful for a start with one foot back."), f: t("Recule un pied, descends le genou arrière près du sol, remonte en poussant sur le pied avant.", "Step one foot back, lower the back knee close to the floor, push up through the front foot."), e: t("Le buste s'écroule vers l'avant.", "The chest collapses forward."), d: t("Tiens une charge dans chaque main.", "Hold a weight in each hand.") },
+  { id: "pont", fam: "jambes", mat: 0, n: t("Pont", "Glute bridge"), q: t("Des hanches hautes et des fessiers qui tiennent la ligne.", "High hips and glutes that hold your line."), f: t("Sur le dos, pieds au sol. Serre les fessiers et monte jusqu'à aligner épaules, hanches et genoux.", "On your back, feet flat. Squeeze your glutes and lift until shoulders, hips and knees line up."), e: t("Tu creuses le bas du dos pour monter plus haut.", "You arch your lower back to go higher."), d: t("Une seule jambe au sol.", "One leg only.") },
+  { id: "charniere", fam: "jambes", mat: 2, min: 15, n: t("Charnière de hanches", "Hip hinge"), q: t("L'arrière des cuisses et le dos, pour pousser au départ.", "Hamstrings and back, to drive the start."), f: t("Genoux à peine pliés, recule les fesses, dos plat, la charge glisse le long des jambes.", "Knees barely bent, push your hips back, flat back, the weight slides along your legs."), e: t("Le dos s'arrondit.", "The back rounds."), d: t("Augmente la charge, sans perdre le dos plat.", "Add weight without losing the flat back.") },
+  { id: "mollets", fam: "jambes", mat: 0, n: t("Montées sur pointes", "Calf raises"), q: t("Finir la poussée au mur jusqu'au bout des pieds.", "Finishing the wall push through the toes."), f: t("Monte haut sur les orteils, marque un temps, redescends lentement.", "Rise high on your toes, pause, come down slowly."), e: t("Tu rebondis sans contrôler la descente.", "You bounce without controlling the way down."), d: t("Une jambe à la fois.", "One leg at a time.") },
+  { id: "saut", fam: "explosif", mat: 0, n: t("Saut en flèche", "Streamline jump"), q: t("La poussée au plot et au mur, déjà en position de coulée.", "The push off the block and the wall, already in your underwater position."), f: t("Petit squat, saute bras en flèche, reçois-toi souple et sans bruit. En baskets, sur un sol sec, jamais au bord du bassin.", "Small squat, jump with arms in a streamline, land soft and quiet. In trainers, on a dry floor, never on the pool deck."), e: t("Les genoux rentrent à la réception.", "Knees cave in on landing."), d: t("Repose-toi vraiment entre les séries, et cherche plus haut.", "Take real rests between sets, and aim higher.") },
+  { id: "longueur", fam: "explosif", mat: 0, n: t("Saut en longueur", "Standing long jump"), q: t("Pousser vers l'avant, comme au plot.", "Pushing forward, like off the block."), f: t("Lance les bras, pousse loin devant, tiens la réception deux secondes.", "Swing your arms, push far forward, hold the landing for two seconds."), e: t("Les genoux rentrent à la réception.", "Knees cave in on landing."), d: t("Deux sauts enchaînés.", "Two jumps in a row.") },
+  { id: "lancer", fam: "explosif", mat: 2, min: 15, n: t("Lancer au sol", "Ball slam"), q: t("Tirer vite avec les bras et le ventre ensemble.", "Pulling fast with arms and trunk together."), f: t("Balle au-dessus de la tête, frappe le sol devant tes pieds, dos ferme. Prends une balle qui ne rebondit pas.", "Ball overhead, slam it in front of your feet, firm back. Use a ball that does not bounce."), e: t("Seuls les bras travaillent.", "Only the arms work."), d: t("Va plus vite avant de prendre plus lourd.", "Go faster before going heavier.") },
+  { id: "tractions", fam: "haut", mat: 2, n: t("Tractions", "Pull-ups"), q: t("La force pour tirer ton corps vers l'avant.", "The strength to pull your body forward."), f: t("Suspends-toi, baisse les épaules, tire les coudes vers les côtes. Une bande sous les pieds t'aide au début.", "Hang, set your shoulders down, pull your elbows to your ribs. A band under your feet helps at first."), e: t("Les épaules remontent aux oreilles.", "Shoulders creep up to your ears."), d: t("Descends en quatre secondes, puis ajoute du poids.", "Lower for four seconds, then add weight.") },
+  { id: "tirage", fam: "haut", mat: 1, n: t("Tirage bras tendus", "Straight-arm pulldown"), q: t("La poussée du bras jusqu'à la cuisse.", "The arm push all the way to the thigh."), f: t("Élastique accroché en haut. Bras presque tendus, amène les mains aux cuisses sans bouger le buste.", "Band anchored high. Arms almost straight, bring your hands to your thighs without moving your trunk."), e: t("Le buste se balance.", "The trunk rocks."), d: t("Recule d'un pas pour tendre l'élastique.", "Step back to stretch the band.") },
+  { id: "coude", fam: "haut", mat: 1, n: t("Traction coude haut", "High-elbow pull"), q: t("L'appui du crawl : l'avant-bras se place avant de tirer.", "The front crawl catch: the forearm sets before the pull."), f: t("Penché, bras devant. Plie d'abord le coude en le gardant haut, puis tire vers l'arrière.", "Bent over, arms in front. Bend the elbow first, keeping it high, then pull back."), e: t("Le coude recule avant la main.", "The elbow moves back before the hand."), d: t("Marque deux secondes, avant-bras vertical.", "Hold for two seconds with a vertical forearm.") },
+  { id: "pompes", fam: "haut", mat: 0, n: t("Pompes", "Push-ups"), q: t("L'équilibre avec tous les muscles qui tirent dans l'eau.", "Balances all the pulling muscles used in the water."), f: t("Corps droit, coudes à 45° du buste. Trop dur ? Mains sur un banc.", "Straight body, elbows at 45° to your trunk. Too hard? Put your hands on a bench."), e: t("Le bassin tombe.", "The hips sag."), d: t("Pose les pieds sur un banc.", "Put your feet on a bench.") },
+  { id: "rowing", fam: "haut", mat: 2, min: 15, n: t("Tirage buste penché", "Bent-over row"), q: t("L'arrière des épaules et le haut du dos.", "The back of the shoulders and the upper back."), f: t("Dos plat, tire le coude vers la hanche, serre l'omoplate, redescends lentement.", "Flat back, pull your elbow to your hip, squeeze the shoulder blade, lower slowly."), e: t("Tu tires avec un à-coup du dos.", "You jerk with your back."), d: t("Arrête-toi une seconde en haut.", "Pause for one second at the top.") },
+  { id: "planche", fam: "gainage", mat: 0, n: t("Planche", "Plank"), q: t("Un corps qui reste droit quand un bras part devant.", "A body that stays straight as one arm reaches."), f: t("Sur les avant-bras, fessiers et ventre serrés. Quand c'est facile, tends un bras devant sans tourner le bassin.", "On your forearms, glutes and belly tight. When it is easy, reach one arm forward without turning your hips."), e: t("Le bas du dos se creuse.", "The lower back sags."), d: t("Tends plus longtemps un bras devant.", "Reach each arm for longer.") },
+  { id: "creux", fam: "gainage", mat: 0, n: t("Flèche sur le dos", "Hollow hold"), q: t("La position des coulées, tenue par le ventre.", "The underwater position, held by your belly."), f: t("Bas du dos collé au sol. Décolle les épaules et les jambes, bras contre les oreilles. Trop dur ? Plie les genoux.", "Lower back pressed to the floor. Lift shoulders and legs, arms by your ears. Too hard? Bend your knees."), e: t("Le bas du dos se décolle du sol.", "The lower back comes off the floor."), d: t("Descends les jambes plus près du sol.", "Lower your legs closer to the floor.") },
+  { id: "laterale", fam: "gainage", mat: 0, n: t("Planche latérale", "Side plank"), q: t("Un corps qui tourne d'un bloc avec le roulis.", "A body that rolls as one piece."), f: t("Sur un avant-bras, bassin haut, corps droit. Trop dur ? Plie les genoux.", "On one forearm, hips high, body straight. Too hard? Bend your knees."), e: t("Le bassin tombe.", "The hips drop."), d: t("Lève le bras du dessus vers le plafond.", "Raise your top arm to the ceiling.") },
+  { id: "battements", fam: "gainage", mat: 0, min: 12, n: t("Coulée au sol", "Floor underwater kick"), q: t("Tenir la flèche pendant que les jambes travaillent.", "Holding your streamline while the legs work."), f: t("Sur le dos, bras en flèche, bas du dos collé au sol. Petits battements rapides 8 à 10 s, puis 30 s de respiration calme. Commence en respirant normalement.", "On your back, arms in a streamline, lower back on the floor. Small fast kicks for 8 to 10 s, then 30 s of calm breathing. Start by breathing normally."), e: t("Tu forces pour ne pas respirer : respire dès que tu en as besoin.", "You force yourself not to breathe: breathe as soon as you need to."), d: t("Dès 12 ans et avec quelqu'un à côté : bloque le souffle pendant les 8 secondes, pas plus.", "From age 12 and with someone next to you: hold your breath for the 8 seconds, no more.") },
+  { id: "insecte", fam: "gainage", mat: 0, n: t("Bras et jambe opposés", "Dead bug"), q: t("Bouger bras et jambes sans perdre la ligne.", "Moving arms and legs without losing your line."), f: t("Sur le dos, tends un bras et la jambe opposée en soufflant. Le bas du dos reste au sol.", "On your back, extend one arm and the opposite leg as you breathe out. The lower back stays down."), e: t("Tu vas trop vite.", "You go too fast."), d: t("Tiens trois secondes en position longue.", "Hold the long position for three seconds.") },
+  { id: "chien", fam: "gainage", mat: 0, n: t("Équilibre à quatre pattes", "Bird dog"), q: t("Allonger le bras devant et la jambe derrière, comme en crawl.", "Reaching forward and stretching a leg back, as in front crawl."), f: t("À quatre pattes, tends un bras et la jambe opposée. Garde le bassin à plat.", "On all fours, extend one arm and the opposite leg. Keep your hips level."), e: t("Le bassin tourne.", "The hips rotate."), d: t("Ramène coude et genou sous toi entre deux.", "Bring elbow and knee together under you between reps.") },
+  { id: "rotation", fam: "epaules", mat: 1, n: t("Rotation externe", "External rotation"), q: t("Les petits muscles qui centrent l'épaule.", "The small muscles that keep the shoulder centred."), f: t("Coude à angle droit, collé au flanc. Ouvre l'avant-bras vers l'extérieur, reviens lentement.", "Elbow at a right angle, against your side. Open your forearm outwards, come back slowly."), e: t("Le coude décolle du corps : l'élastique est trop dur.", "The elbow leaves your side: the band is too strong."), d: t("Ralentis le retour à trois secondes.", "Take three seconds on the way back.") },
+  { id: "visage", fam: "epaules", mat: 1, n: t("Tirage vers le visage", "Face pull"), q: t("Ouvrir les épaules que la nage enroule vers l'avant.", "Opens shoulders that swimming rounds forward."), f: t("Tire les mains vers le visage, coudes ouverts, et serre les omoplates.", "Pull your hands to your face, elbows wide, and squeeze your shoulder blades."), e: t("La tête avance vers l'élastique.", "The head moves towards the band."), d: t("Tiens deux secondes à la fin.", "Hold for two seconds at the end.") },
+  { id: "ecarte", fam: "epaules", mat: 1, n: t("Écarté à l'élastique", "Band pull-apart"), q: t("L'arrière des épaules, que la nage travaille moins.", "The back of the shoulders, which swimming works less."), f: t("Bras tendus devant, écarte l'élastique jusqu'à la poitrine en serrant les omoplates.", "Arms straight in front, pull the band apart to your chest and squeeze your shoulder blades."), e: t("Les épaules montent ou le dos se cambre.", "Shoulders rise or the back arches."), d: t("Prends l'élastique plus court.", "Hold the band shorter.") },
+  { id: "y", fam: "epaules", mat: 0, n: t("Y au sol", "Floor Y raise"), q: t("Le bas des omoplates, pour un bras qui passe bien au-dessus de l'eau.", "The lower shoulder blades, for a clean arm recovery."), f: t("Sur le ventre, bras en Y, pouces vers le haut. Décolle les bras, pas le menton.", "Face down, arms in a Y, thumbs up. Lift your arms, not your chin."), e: t("Les épaules montent vers les oreilles.", "Shoulders move towards your ears."), d: t("Petites bouteilles d'eau dans les mains.", "Hold small water bottles.") },
+  { id: "omoplates", fam: "epaules", mat: 0, n: t("Pompe d'omoplates", "Shoulder blade push-up"), q: t("Le muscle qui plaque l'omoplate contre les côtes.", "The muscle that holds the shoulder blade on the ribs."), f: t("En appui, bras tendus. Laisse descendre la poitrine entre les épaules, puis repousse le sol.", "In a push-up position, arms straight. Let your chest sink between your shoulders, then push the floor away."), e: t("Les coudes se plient.", "The elbows bend."), d: t("Trop dur ? À genoux ou contre un mur.", "Too hard? On your knees or against a wall.") },
+  { id: "fleche", fam: "souplesse", mat: 0, n: t("Flèche au mur", "Wall streamline"), q: t("Des bras derrière les oreilles, sans cambrer.", "Arms behind your ears without arching."), f: t("Dos au mur, côtes basses. Monte les bras, mains superposées, et respire calmement.", "Back to the wall, ribs down. Raise your arms, hands stacked, and breathe calmly."), e: t("Le bas du dos se décolle pour gagner de l'amplitude.", "The lower back leaves the wall to gain range."), d: t("Assis contre le mur, jambes tendues.", "Sit against the wall, legs straight.") },
+  { id: "chevilles", fam: "souplesse", mat: 0, n: t("Chevilles", "Ankles"), q: t("Des pieds qui s'allongent dans le battement et l'ondulation.", "Feet that lengthen in flutter and dolphin kicks."), f: t("Assis sur les talons, cous-de-pied au sol. Penche-toi un peu en arrière, sans douleur au genou.", "Sit on your heels, tops of the feet down. Lean back slightly, with no knee pain."), e: t("Tu forces ou les pieds partent sur le côté.", "You force it or the feet slide out."), d: t("Trop fort ? Mets une serviette sous les chevilles.", "Too strong? Put a towel under your ankles.") },
+  { id: "pointe", fam: "jambes", mat: 1, n: t("Pointe vers toi", "Band toe pull"), q: t("La force de cheville va avec la vitesse d'ondulation.", "Ankle strength goes with dolphin kick speed."), f: t("Assis, élastique autour de l'avant-pied. Ramène la pointe vers toi, puis tourne-la vers l'intérieur.", "Seated, band around the front of your foot. Pull your toes towards you, then turn them inwards."), e: t("Tout le genou bouge au lieu de la cheville.", "The whole knee moves instead of the ankle."), d: t("Trois secondes pour revenir.", "Take three seconds to come back.") },
+  { id: "hanche", fam: "souplesse", mat: 0, n: t("Avant de la hanche", "Hip flexors"), q: t("Une jambe qui passe derrière sans creuser le dos.", "A leg that extends behind you without arching the back."), f: t("Un genou au sol, serre le fessier de ce côté et avance le bassin.", "One knee down, squeeze that side's glute and move your hips forward."), e: t("Tu cambres au lieu d'avancer.", "You arch instead of moving forward."), d: t("Lève le bras du côté du genou au sol.", "Raise the arm on the kneeling side.") },
+  { id: "pectoraux", fam: "souplesse", mat: 0, n: t("Pectoraux au mur", "Chest stretch"), q: t("Relâcher l'avant de l'épaule.", "Releases the front of the shoulder."), f: t("Main sur un cadre de porte, avance un pied jusqu'à sentir la poitrine s'étirer.", "Hand on a door frame, step forward until you feel your chest stretch."), e: t("Tu sens un pincement dans l'épaule : baisse la main.", "You feel a pinch in the shoulder: lower your hand."), d: t("Expire longuement pour relâcher.", "Breathe out slowly to relax.") },
+  { id: "chat", fam: "souplesse", mat: 0, n: t("Dos rond, dos creux", "Cat-cow"), q: t("Un dos qui ondule.", "A back that can undulate."), f: t("À quatre pattes, arrondis tout le dos en soufflant, puis creuse-le doucement en inspirant.", "On all fours, round your whole back as you breathe out, then gently arch it as you breathe in."), e: t("Seule la tête bouge.", "Only the head moves."), d: t("Déroule vertèbre par vertèbre.", "Move one vertebra at a time.") },
+];
+const FAMILLES = [["tout", t("Tout", "All")], ["haut", t("Bras et dos", "Arms and back")], ["jambes", t("Jambes", "Legs")], ["explosif", t("Explosif", "Explosive")], ["gainage", t("Gainage", "Core")], ["epaules", t("Épaules", "Shoulders")], ["souplesse", t("Souplesse", "Mobility")]];
+const MATERIEL = [["tout", t("Tout", "All")], ["0", t("Sans matériel", "No equipment")], ["1", t("Avec un élastique", "With a band")]];
+const REGLES = [
+  { n: t("Le geste d'abord", "Movement first"), q: t("Apprends chaque exercice léger et lent. La charge vient après.", "Learn each exercise light and slow. Weight comes later.") },
+  { n: t("Deux fois par semaine", "Twice a week"), q: t("Trois au plus, et jamais deux jours de suite. Des séances courtes et régulières suffisent.", "Three at most, never two days in a row. Short, regular sessions are enough.") },
+  { n: t("Garde de la marge", "Keep something in reserve"), q: t("Arrête deux répétitions avant de tricher. Souffle pendant l'effort.", "Stop two reps before you start cheating. Breathe out on the effort.") },
+  { n: t("La douleur dit stop", "Pain means stop"), q: t("Un muscle qui chauffe, oui. Une douleur vive ou dans l'articulation, non : arrête et parles-en.", "A burning muscle is fine. Sharp or joint pain is not: stop and tell someone.") },
+];
+const CHOIX = [
+  { c: "age", l: t("Ton âge", "Your age"), o: [["8", t("8 à 11 ans", "8 to 11")], ["12", t("12 à 14 ans", "12 to 14")], ["15", t("15 à 17 ans", "15 to 17")], ["18", t("Adulte", "Adult")]], d: "15" },
+  { c: "but", l: t("Ton but", "Your goal"), o: [["general", t("Être complet", "All-round")], ["vite", t("Départs et sprint", "Starts and sprint")], ["epaules", t("Protéger mes épaules", "Look after my shoulders")], ["souple", t("Gagner en souplesse", "Get more mobile")]], d: "general" },
+  { c: "equip", l: t("Ton matériel", "Your equipment"), o: [["0", t("Rien", "None")], ["1", t("Un élastique", "A band")], ["2", t("Une salle", "A gym")]], d: "0" },
+  { c: "duree", l: t("Ton temps", "Your time"), o: [["15", "15 min"], ["30", "30 min"], ["45", "45 min"]], d: "30" },
+];
+const GENRES = [["debut", t("Je débute", "Beginner")], ["regulier", t("Je nage régulièrement", "Regular swimmer")], ["compet", t("Je fais des compétitions", "Competitive swimmer")], ["mesure", t("Sur mesure", "Made to measure")]];
+const RESSENTI = [["facile", t("Facile", "Easy")], ["bien", t("Bien", "Good")], ["dur", t("Dur", "Hard")], ["mal", t("J'ai eu mal", "It hurt")]];
+const SOUFFLES = [
+  { id: "calme", n: t("Se calmer", "Calm down"), x: t("Inspire 4 secondes, souffle 6 secondes, pendant 3 minutes. Avant une course ou pour s'endormir.", "Breathe in for 4 seconds, out for 6, for 3 minutes. Before a race or to fall asleep.") },
+  { id: "long", n: t("Souffle long", "Long breath out"), x: t("Inspire 4 secondes par le nez, souffle 8 secondes lèvres pincées, comme sous l'eau en crawl. Dix fois.", "Breathe in for 4 seconds through your nose, out for 8 through pursed lips, as underwater in front crawl. Ten times.") },
+  { id: "apnee", n: t("Apnée douce", "Gentle breath-hold"), x: t("Cinq blocages courts, chacun après une respiration normale et calme.", "Five short holds, each after normal, calm breathing.") },
+];
+const SANS_MINUTEUR = [
+  { b: t("2 min", "2 min"), n: t("Par le ventre", "Belly breathing"), c: t("Allongé, une main sur le ventre : elle monte quand tu inspires par le nez, elle redescend quand tu souffles.", "Lying down, one hand on your belly: it rises as you breathe in through your nose and falls as you breathe out.") },
+  { b: t("5 fois", "5 times"), n: t("Le verre à bulles", "Bubble glass"), c: t("Souffle dans une paille plongée dans un verre d'eau : des bulles petites et régulières, sans forcer. Parfait pour les plus jeunes.", "Blow through a straw into a glass of water: small, steady bubbles, without forcing. Great for younger swimmers.") },
+  { b: t("3 à 5 min", "3 to 5 min"), n: t("La marche rythmée", "Rhythm walk"), c: t("Inspire sur 2 pas, souffle sur 6, puis 8, puis 10. Sans jamais bloquer.", "Breathe in for 2 steps, out for 6, then 8, then 10. Never hold your breath.") },
+];
+const JAMAIS = [
+  t("Assis ou allongé, jamais debout. Jamais dans l'eau, ni dans le bain, ni en conduisant.", "Sitting or lying down, never standing. Never in the water, in the bath or while driving."),
+  t("Avec quelqu'un à côté qui sait ce que tu fais. Avant 18 ans, avec un adulte ; avant 15 ans, avec ton entraîneur.", "With someone next to you who knows what you are doing. Under 18, with an adult; under 15, with your coach."),
+  t("Pas de respirations rapides avant : deux respirations calmes, puis tu bloques. Respirer vite retarde l'envie de respirer, pas le manque d'oxygène.", "No fast breathing beforehand: two calm breaths, then hold. Breathing fast delays the urge to breathe, not the lack of oxygen."),
+  t("Jamais au maximum, jamais de record, pas de pince-nez, pas de blocage poumons vides.", "Never to your maximum, no records, no nose clip, no holds on empty lungs."),
+  t("Respire dès que l'envie devient forte. Tête qui tourne, fourmillements ou vue trouble : c'est fini pour aujourd'hui.", "Breathe as soon as the urge gets strong. Dizziness, tingling or blurred vision: you are done for today."),
+  t("Demande d'abord à un médecin en cas de grossesse, d'épilepsie, de malaise passé, ou de problème de cœur, de tension ou de poumons.", "Ask a doctor first if you are pregnant, have epilepsy, have fainted before, or have a heart, blood pressure or lung condition."),
+];
+const COURSE = [
+  { b: "3 min", n: t("Réchauffe", "Warm up"), c: t("Marche vive ou petits sauts, puis enfile une veste chaude.", "Brisk walk or small hops, then put on a warm jacket.") },
+  { b: "4 min", n: t("Réveille", "Wake up"), c: t("Cercles de bras, 10 tirages légers à l'élastique, 8 squats, 5 bras et jambe opposés par côté.", "Arm circles, 10 light band pulls, 8 squats, 5 dead bugs per side.") },
+  { b: "1 min", n: t("Allume", "Switch on"), c: t("Trois sauts vifs avec une vraie pause entre chaque. Puis deux respirations lentes.", "Three sharp jumps with a real pause between each. Then two slow breaths.") },
+];
+const CYCLE = [
+  [t("Semaines 1 à 4", "Weeks 1 to 4"), t("Apprendre", "Learn"), t("2 ou 3 séries de 10 à 12, charge légère, gestes lents.", "2 or 3 sets of 10 to 12, light weight, slow movements.")],
+  [t("Semaines 5 à 8", "Weeks 5 to 8"), t("Devenir fort", "Get strong"), t("3 séries de 6 à 8, charge plus lourde, 2 minutes de repos.", "3 sets of 6 to 8, heavier weight, 2 minutes of rest.")],
+  [t("Semaines 9 à 11", "Weeks 9 to 11"), t("Devenir vif", "Get fast"), t("Garde 2 exercices lourds, ajoute sauts et lancers, 3 à 5 répétitions rapides.", "Keep 2 heavy exercises, add jumps and throws, 3 to 5 fast reps.")],
+  [t("Semaine 12", "Week 12"), t("Alléger", "Ease off"), t("Moitié moins de séries, même vivacité. Rien de nouveau la semaine d'une compétition.", "Half the sets, same sharpness. Nothing new in competition week.")],
+];
+const AUTRES = [
+  { n: t("Vélo ou elliptique", "Bike or elliptical"), c: t("Pour garder du souffle quand l'épaule doit se reposer.", "Keeps your fitness up when a shoulder needs rest.") },
+  { n: t("Rameur", "Rowing machine"), c: t("Jambes, dos et souffle ensemble. Commence par 5 à 10 minutes faciles.", "Legs, back and breathing together. Start with 5 to 10 easy minutes.") },
+  { n: t("Course ou corde à sauter", "Running or skipping"), c: t("Des chocs que la natation n'offre pas. Augmente petit à petit.", "Impact you never get from swimming. Build up slowly.") },
+  { n: t("Regarder et imaginer", "Watch and imagine"), c: t("Filme-toi, puis refais ta course dans ta tête, du plot au mur.", "Film yourself, then replay your race in your head, from block to wall.") },
+  { n: t("Dormir et manger", "Sleep and eat"), c: t("Les muscles progressent entre les séances, pas pendant.", "Muscles improve between sessions, not during them.") },
+  { n: t("Appareil pour inspirer", "Breathing trainer"), c: t("Il renforce les muscles qui inspirent. L'effet sur le chrono reste discuté : en option, avec ton entraîneur.", "It strengthens the muscles you breathe in with. The effect on race times is still debated: optional, with your coach.") },
+];
+const PREUVES = [
+  { n: t("Se renforcer aide-t-il ?", "Does strength work help?"), x: t("Une synthèse de 27 études voit des progrès avec toutes les méthodes, sans qu'une seule se détache. Une autre conseille peu de volume et des efforts rapides et intenses.", "A review of 27 studies sees progress with every method, and no clear winner. Another recommends low volume with fast, forceful efforts."), s: [["Fone, 2022", "10.1186/s40798-022-00410-5"], ["Crowley, 2017", "10.1007/s40279-017-0730-2"]] },
+  { n: t("Force et sprint", "Strength and sprint"), x: t("Chez 27 nageurs universitaires, six semaines de charges lourdes ou de sauts, deux fois par semaine, ont fait mieux que des charges légères au départ sur 15 m et au 50 m.", "In 27 university swimmers, six weeks of heavy weights or jumps, twice a week, beat light weights for the 15 m start and the 50 m."), s: [["Yang, 2025", "10.52082/jssm.2025.128"]] },
+  { n: t("Gainage", "Core"), x: t("Chez 20 jeunes de niveau national, douze semaines à trois séances ont donné environ 2 % de mieux au 50 m. Les groupes n'étaient pas tirés au sort.", "In 20 national-level juniors, twelve weeks of three sessions gave about 2% better 50 m times. The groups were not randomised."), s: [["Weston, 2015", "10.1123/ijspp.2013-0488"]] },
+  { n: t("Sauts", "Jumps"), x: t("Une synthèse trouve un effet sur le départ, mais pas assez de preuves pour le virage. Vers 13 ans, huit semaines de sauts ont fait gagner 0,59 s sur les 5,5 premiers mètres, contre 0,21 s sans. Vers 14 ans, six semaines ont amélioré le 50 et le 400 m, pas les battements seuls.", "A review finds an effect on the start, but not enough evidence for the turn. At about 13, eight weeks of jumps gained 0.59 s over the first 5.5 metres, against 0.21 s without. At about 14, six weeks improved the 50 and 400 m, but not kicking alone."), s: [["Yu Kwok, 2021", "10.52082/jssm.2021.564"], ["Bishop, 2009", "10.1519/JSC.0b013e3181b866d0"], ["Potdevin, 2011", "10.1519/JSC.0b013e3181fef720"]] },
+  { n: t("Épaules", "Shoulders"), x: t("Renforcer les rotateurs externes et l'arrière des omoplates, et étirer les pectoraux pendant 6 à 8 semaines, peut réduire les douleurs. Seize semaines d'élastique ont rendu les rotateurs externes de jeunes nageurs plus forts et mieux équilibrés ; les blessures n'étaient pas mesurées. Aucun facteur de risque n'a de preuve forte.", "Strengthening the external rotators and shoulder blade muscles, and stretching the chest for 6 to 8 weeks, can reduce pain. Sixteen weeks of band work made young swimmers' external rotators stronger and better balanced; injuries were not measured. No risk factor has strong evidence."), s: [["Yoma, 2022", "10.1123/jsr.2021-0403"], ["Batalha, 2015", "10.1080/17461391.2015.1051132"], ["McKenzie, 2023", "10.1111/sms.14454"]] },
+  { n: t("Chevilles", "Ankles"), x: t("Chevilles bloquées par une bande : ondulation plus lente, 1,13 au lieu de 1,20 m/s. Les assouplir davantage n'a rien changé de net. La force de certains muscles de la cheville, elle, allait avec la vitesse.", "Ankles restricted with tape: slower dolphin kick, 1.13 instead of 1.20 m/s. Stretching them further made no clear difference. The strength of some ankle muscles did go with speed."), s: [["Kuhn, 2022", "10.3389/fspor.2022.948034"], ["Willems, 2014", "10.1016/j.humov.2014.05.004"]] },
+  { n: t("Avant la course", "Before the race"), x: t("Une veste chauffante et des exercices à sec pendant l'attente : 0,8 % de mieux au 100 m chez 25 nageurs d'élite. L'étude teste les deux ensemble.", "A heated jacket plus dry-land exercises while waiting: 0.8% better over 100 m in 25 elite swimmers. The study tested both together."), s: [["McGowan, 2017", "10.1080/02640414.2016.1223329"]] },
+  { n: t("Jeunes", "Young swimmers"), x: t("Les organismes spécialisés acceptent la musculation chez l'enfant quand elle est adaptée et encadrée.", "Specialist bodies support strength training for children when it is suitable and supervised."), s: [["Faigenbaum, 2009", "10.1519/JSC.0b013e31819df407"], ["Lloyd, 2014", "10.1136/bjsports-2013-092952"]] },
+  { n: t("Apnée", "Breath-holding"), x: t("L'apnée nagée, sous surveillance, donne des résultats trop faibles pour conclure sur le chrono. Trois mois d'apnée chez quatre nageurs n'ont pas amélioré leur 50 m. À sec, deux semaines allongent l'apnée de 44 s, mais l'oxygène du sang descend alors jusqu'à 72 % : d'où nos plafonds.", "Supervised breath-hold swimming gives results too weak to settle the effect on times. Three months of breath-hold training in four swimmers did not improve their 50 m. On land, two weeks lengthen holds by 44 s, but blood oxygen then drops to 72%: hence our limits."), s: [["Mulder, 2022", "10.23736/S0022-4707.21.12549-6"], ["Lemaître, 2009", "10.1519/JSC.0b013e3181b073a8"], ["Engan, 2013", "10.1111/j.1600-0838.2011.01391.x"]] },
+  { n: t("Danger de l'apnée", "Breath-hold danger"), x: t("Respirer trop vite avant de bloquer fait descendre l'oxygène plus bas. Un plongeur seul chez lui a perdu connaissance à sec, avec un pince-nez, après ce type de respiration.", "Breathing too fast before a hold makes oxygen drop lower. A diver training alone on land passed out, wearing a nose clip, after breathing that way."), s: [["Pernett, 2023", "10.1007/s00421-023-05202-7"], ["Valdivia-Valdivia, 2021", "10.28920/dhm51.2.210-215"]] },
+  { n: t("Muscles de l'inspiration", "Breathing muscles"), x: t("Ils se renforcent avec un appareil. Un essai sur 16 nageurs de club trouve 1,7 % de mieux au 100 m. Une synthèse de 14 études ne voit pas de gain net du 50 au 200 m, mais un gain possible en endurance.", "They get stronger with a device. One trial in 16 club swimmers found 1.7% better over 100 m. A review of 14 studies sees no clear gain from 50 to 200 m, but a possible gain in endurance."), s: [["Kilding, 2010", "10.1007/s00421-009-1228-x"], ["Chen, 2026", "10.3389/fphys.2026.1770925"]] },
+];
+---
+<Base titre={t("Préparation physique", "Dry-land training")} description={t("Musculation, gainage, épaules, souplesse et respiration : les exercices à sec utiles aux nageurs, montrés par un mannequin animé.", "Strength, core, shoulders, mobility and breathing: useful dry-land exercises for swimmers, shown by an animated figure.")}>
+  <div class="technique asec">
+  <Tete surtitre={t("Préparation physique", "Dry-land training")} titre={t("Progresser<br/><em>à sec.</em>", "Get better<br/><em>on dry land.</em>")} intro={t("Force, gainage, épaules, souplesse et souffle : tout ce que tu peux travailler hors de l'eau, et à quoi ça sert dedans.", "Strength, core, shoulders, mobility and breathing: everything you can work on out of the water, and what it does for you in it.")}>
+    <nav class="sommaire" aria-label={t("Sur cette page", "On this page")}><a href="#exercices">{t("Exercices", "Exercises")}</a><a href="#seance">{t("Ma séance", "My session")}</a><a href="#souffle">{t("Souffle et apnée", "Breathing")}</a><a href="#course">{t("Avant la course", "Before a race")}</a><a class="expert" href="#semaine">{t("Sur 12 semaines", "Over 12 weeks")}</a><a class="expert" href="#sources">{t("Les études", "The studies")}</a></nav>
+    <Niveau />
+  </Tete>
+
+  <section class="section" id="exercices">
+    <div class="conteneur">
+      <h2>{t("Les exercices.", "The exercises.")}</h2>
+      <p class="intro">{t("En jaune : la partie du corps qui travaille ou s'étire. Regarde le geste, puis touche « Voir l'erreur » pour repérer le piège, entouré en orange.", "Yellow: the body part that works or stretches. Watch the movement, then tap “Show the mistake” to spot the trap, circled in orange.")}</p>
+      <div class="filtres">
+        <div class="choix" role="group" aria-label={t("Partie du corps", "Body part")}>{FAMILLES.map(([id, n], i) => <button type="button" class="pastille" data-famille={id} aria-pressed={i ? "false" : "true"}>{n}</button>)}</div>
+        <div class="choix" role="group" aria-label={t("Matériel", "Equipment")}>{MATERIEL.map(([id, n], i) => <button type="button" class="pastille" data-materiel={id} aria-pressed={i ? "false" : "true"}>{n}</button>)}</div>
+      </div>
+      <div class="demo">
+        <div class="demo__image">
+          <canvas id="c-exo" role="img" aria-label={t("Démonstration de l'exercice choisi", "Demonstration of the selected exercise")}></canvas>
+          <div class="demo__boutons"><button type="button" class="pastille" id="b-erreur" aria-pressed="false">{t("Voir l'erreur", "Show the mistake")}</button><button type="button" class="pastille" id="b-exo">{t("Pause", "Pause")}</button></div>
+        </div>
+        <div class="demo__fiche" aria-live="polite">
+          <h3 id="nom-exo">{EXOS[0].n}</h3>
+          {EXOS.map((x, i) => <dl data-fiche={x.id} hidden={i > 0}><dt>{t("Dans l'eau", "In the water")}</dt><dd>{x.q}</dd><dt>{t("Comment faire", "How to do it")}</dt><dd>{x.f}</dd><dt class="faute">{t("À éviter", "Avoid")}</dt><dd>{x.e}</dd><dt>{t("Pour aller plus loin", "Next step")}</dt><dd>{x.d}</dd></dl>)}
+        </div>
+      </div>
+      <div class="choix liste" role="group" aria-label={t("Choisir un exercice", "Choose an exercise")}>{EXOS.map((x, i) => <button type="button" class="pastille" data-exo={x.id} data-fam={x.fam} data-mat={x.mat} data-min={x.min ?? 0} aria-pressed={i ? "false" : "true"}>{x.n}</button>)}</div>
+      <p class="note" id="aucun" hidden>{t("Aucun exercice avec ces deux choix.", "No exercise matches both choices.")}</p>
+    </div>
+  </section>
+
+  <section class="section section--ecume" id="regles">
+    <div class="conteneur">
+      <h2>{t("Quatre règles.", "Four rules.")}</h2>
+      <ol class="phases">{REGLES.map((r) => <li><h3>{r.n}</h3><p>{r.q}</p></li>)}</ol>
+    </div>
+  </section>
+
+  <section class="section" id="seance">
+    <div class="conteneur">
+      <h2>{t("Ta séance.", "Your session.")}</h2>
+      <div class="choix genres" role="group" aria-label={t("Choisir une séance", "Choose a session")}>{GENRES.map(([id, n], i) => <button type="button" class="pastille" data-genre={id} aria-pressed={i ? "false" : "true"}>{n}</button>)}</div>
+      <div class="questions" id="s-mesure" hidden>
+        {CHOIX.map((c) => <div class="question"><h3>{c.l}</h3><div class="choix" role="group" aria-label={c.l}>{c.o.map(([v, n]) => <button type="button" class="pastille" {...{ ["data-s-" + c.c]: v }} aria-pressed={v === c.d ? "true" : "false"}>{n}</button>)}</div></div>)}
+      </div>
+      <div class="chrono-seance" id="chrono" hidden>
+        <canvas id="c-chrono" role="img" aria-label={t("Exercice en cours", "Current exercise")}></canvas>
+        <div>
+          <p class="ch-etape" id="ch-etape"></p>
+          <div aria-live="polite"><h3 id="ch-titre"></h3><p id="ch-sous"></p></div>
+          <p class="ch-temps" id="ch-temps"></p>
+          <div class="choix"><button type="button" class="bouton bouton--soleil" id="ch-suite">{t("Passer", "Skip")}</button><button type="button" class="pastille" id="ch-pause">{t("Pause", "Pause")}</button><button type="button" class="pastille" id="ch-stop">{t("Arrêter", "Stop")}</button></div>
+          <label class="pret"><input type="checkbox" id="ch-son" checked /> <span>{t("Signal sonore", "Sound signal")}</span></label>
+        </div>
+      </div>
+      <div class="bloc fin" id="s-fin" hidden><p class="verdict" id="s-bravo"></p><p>{t("Comment c'était ?", "How was it?")}</p><div class="choix" role="group" aria-label={t("Ressenti", "How it felt")}>{RESSENTI.map(([id, n]) => <button type="button" class="pastille" data-ressenti={id}>{n}</button>)}</div></div>
+      <div class="deux">
+        <div class="bloc" id="fiche-papier">
+          <div class="fiche-tete"><h3 id="s-nom"></h3><p id="s-total" aria-live="polite"></p></div>
+          <ol class="s-liste" id="s-liste"></ol>
+          <p class="note" id="s-note"></p>
+          <div class="choix sans-papier"><button type="button" class="bouton bouton--soleil" id="s-lancer">{t("Lancer le chrono", "Start the timer")} <span class="fleche">→</span></button><button type="button" class="pastille" id="s-papier">{t("Imprimer", "Print")}</button></div>
+          <table class="papier"><thead><tr><th>{t("Date", "Date")}</th><th>{t("Séries faites", "Sets done")}</th><th>{t("Ressenti", "How it felt")}</th></tr></thead><tbody>{Array.from({ length: 8 }, () => <tr><td></td><td></td><td></td></tr>)}</tbody></table>
+        </div>
+        <div>
+          <h3>{t("Ton carnet", "Your log")}</h3>
+          <p id="carnet-vide">{t("Termine une séance avec le chrono : elle s'inscrit ici.", "Finish a session with the timer and it appears here.")}</p>
+          <p id="s-conseil" class="conseil" aria-live="polite"></p>
+          <div id="carnet" hidden><table><thead><tr><th scope="col">{t("Date", "Date")}</th><th scope="col">{t("Séance", "Session")}</th><th scope="col">{t("Durée", "Time")}</th><th scope="col">{t("Ressenti", "How it felt")}</th></tr></thead><tbody></tbody></table><button type="button" class="pastille" id="carnet-vider">{t("Effacer le carnet", "Erase the log")}</button></div>
+          <p class="petit">{t("Le carnet reste sur cet appareil. Rien n'est envoyé au club.", "The log stays on this device. Nothing is sent to the club.")}</p>
+        </div>
+      </div>
+      <p class="note">{t("Avant 15 ans : poids du corps et élastique léger, avec un adulte formé. Les dosages sont des repères généraux, pas un programme médical : ton entraîneur peut les adapter. Si une épaule, le dos ou un genou te fait déjà mal, vois d'abord un médecin ou un kiné.", "Under 15: body weight and a light band, with a trained adult. The amounts are general guides, not a medical programme: your coach can adjust them. If a shoulder, your back or a knee already hurts, see a doctor or physiotherapist first.")}</p>
+    </div>
+  </section>
+
+  <section class="section section--ecume" id="souffle">
+    <div class="conteneur">
+      <h2>{t("Le souffle et l'apnée.", "Breathing and breath-holding.")}</h2>
+      <p class="intro">{t("Une coulée ne dure que quelques secondes. Souvent, c'est l'envie de respirer qui te fait remonter trop tôt. Ici, tu apprends à rester calme, pas à tenir longtemps.", "An underwater phase only lasts a few seconds. Often it is the urge to breathe that brings you up too early. Here you learn to stay calm, not to hold for long.")}</p>
+      <div class="deux deux--souffle">
+        <div class="minuteur">
+          <div class="choix" role="group" aria-label={t("Exercice de respiration", "Breathing exercise")}>{SOUFFLES.map((s, i) => <button type="button" class="pastille" data-souffle={s.id} aria-pressed={i ? "false" : "true"}>{s.n}</button>)}</div>
+          {SOUFFLES.map((s, i) => <p class="dit" data-dit={s.id} hidden={i > 0}>{s.x}</p>)}
+          <div id="zone-apnee" hidden>
+            <p class="alerte"><strong>{t("Lis d'abord les règles en rouge.", "Read the rules in red first.")}</strong></p>
+            <div class="question"><h3>{t("Ton âge", "Your age")}</h3><div class="choix" role="group" aria-label={t("Ton âge", "Your age")}><button type="button" class="pastille" data-apnee-age="enfant" aria-pressed="false">{t("Moins de 12 ans", "Under 12")}</button><button type="button" class="pastille" data-apnee-age="ado" aria-pressed="false">{t("12 à 14 ans", "12 to 14")}</button><button type="button" class="pastille" data-apnee-age="grand" aria-pressed="false">{t("15 ans et plus", "15 and over")}</button></div></div>
+            <p id="apnee-non" hidden>{t("Pas d'apnée avant 12 ans. Fais plutôt le souffle long ou le verre à bulles.", "No breath-holding under 12. Do the long breath out or the bubble glass instead.")}</p>
+            <div id="apnee-oui" hidden>
+              <p id="apnee-coach" hidden>{t("À ton âge, seulement avec ton entraîneur.", "At your age, only with your coach.")}</p>
+              <label class="curseur"><span>{t("Durée du blocage", "Length of hold")} <output id="o-tenue">15 s</output></span><input type="range" id="r-tenue" min="5" max="20" step="5" value="15" /><small>{t("Prends la moitié de ce que tu tiens sans forcer. Le curseur s'arrête à 20 s avant 15 ans, à 40 s ensuite.", "Use half of what you can hold without forcing. The slider stops at 20 s under 15, and at 40 s after that.")}</small></label>
+              <label class="pret"><input type="checkbox" id="r-pret" /> <span>{t("Je suis au sec, assis ou allongé, et quelqu'un est à côté de moi.", "I am on dry land, sitting or lying down, and someone is next to me.")}</span></label>
+            </div>
+          </div>
+          <canvas id="c-souffle" role="img" aria-label={t("Cercle qui grandit à l'inspiration et rétrécit à l'expiration", "Circle that grows as you breathe in and shrinks as you breathe out")}></canvas>
+          <p class="sr" id="souffle-dit" aria-live="polite"></p>
+          <p id="souffle-fin"></p>
+          <button type="button" class="bouton bouton--soleil" id="b-souffle">{t("Démarrer", "Start")}</button>
+        </div>
+        <div class="bloc jamais">
+          <h3>{t("L'apnée peut tuer.", "Breath-holding can kill.")}</h3>
+          <p>{t("On peut perdre connaissance sans l'avoir senti venir.", "You can pass out without any warning.")}</p>
+          <ul>{JAMAIS.map((x) => <li>{x}</li>)}</ul>
+          <p>{t("Pour aller plus loin, passe par un club d'apnée avec un encadrant. Dans l'eau, voir aussi", "To go further, join a freediving club with an instructor. For the water, see also")} <a href="/nages/coulees">{t("les coulées", "underwater phases")}</a>.</p>
+        </div>
+      </div>
+      <h3 class="titre-suite">{t("Sans minuteur", "No timer needed")}</h3>
+      <div class="grille grille--3 trois">{SANS_MINUTEUR.map((e) => <div><span class="puce">{e.b}</span><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
+      <p class="note">{t("Et pour lier souffle et position :", "And to link breathing and position:")} <button type="button" class="pastille" data-voir="battements">{t("Voir la coulée au sol", "Watch the floor underwater kick")}</button></p>
+    </div>
+  </section>
+
+  <section class="section" id="course">
+    <div class="conteneur">
+      <h2>{t("Avant la course.", "Before a race.")}</h2>
+      <p class="intro">{t("Après l'échauffement dans l'eau, l'attente te refroidit. Ces 8 minutes te gardent prêt.", "After your pool warm-up, waiting cools you down. These 8 minutes keep you ready.")}</p>
+      <div class="grille grille--3 trois">{COURSE.map((e) => <div><span class="puce">{e.b}</span><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
+      <p class="note">{t("Essaie cette routine à l'entraînement avant de l'utiliser en compétition.", "Try this routine in training before using it at a meet.")}</p>
+      <div class="simple suite"><p>{t("Dans la version complète : un plan sur 12 semaines, d'autres activités utiles et les études.", "In the full version: a 12-week plan, other useful activities and the studies.")}</p><button type="button" class="bouton bouton--soleil" data-niveau-choix="expert" data-vers="semaine" aria-pressed="false">{t("Ouvrir la version complète", "Open the full version")} <span class="fleche">→</span></button></div>
+    </div>
+  </section>
+
+  <section class="section section--ecume expert" id="semaine">
+    <div class="conteneur">
+      <h2>{t("Sur 12 semaines.", "Over 12 weeks.")}</h2>
+      <table class="compare compare--pile"><thead><tr><th scope="col">{t("Quand", "When")}</th><th scope="col">{t("But", "Goal")}</th><th scope="col">{t("Comment", "How")}</th></tr></thead><tbody>{CYCLE.map(([a, b, c]) => <tr><th scope="row">{a}</th><td>{b}</td><td>{c}</td></tr>)}</tbody></table>
+      <p class="note">{t("Plan pour ados et adultes qui maîtrisent déjà les gestes. Avant 15 ans, reste sur la première ligne toute l'année, sans charge, avec des jeux et des sauts. Laisse un jour entre deux séances de force et évite la séance lourde juste avant un entraînement technique ou de vitesse.", "For teenagers and adults who already know the movements. Under 15, stay on the first row all year, without weights, with games and jumps. Leave a day between strength sessions and avoid heavy work right before technique or speed training.")}</p>
+    </div>
+  </section>
+
+  <section class="section expert" id="autres">
+    <div class="conteneur">
+      <h2>{t("Et aussi.", "And also.")}</h2>
+      <div class="grille grille--3 trois">{AUTRES.map((e) => <div><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
+    </div>
+  </section>
+
+  <section class="section section--ecume expert" id="sources">
+    <div class="conteneur">
+      <h2>{t("Ce que disent les études.", "What the studies say.")}</h2>
+      <p class="intro">{t("Souvent de petits groupes : ce sont des tendances, pas des promesses. Résumés lus sur PubMed.", "Often small groups: these are trends, not promises. Abstracts read on PubMed.")}</p>
+      <dl class="preuves">{PREUVES.map((p) => <div><dt>{p.n}</dt><dd>{p.x} {p.s.map(([n, d], i) => <>{i ? ", " : ""}<a href={"https://doi.org/" + d} target="_blank" rel="noopener">{n}</a></>)}</dd></div>)}</dl>
+      <p class="note">{t("Le choix des exercices, les dosages, les âges, les plafonds d'apnée, le plan et la routine d'avant-course sont des repères d'entraînement courants. Aucune étude ne les a testés tels quels.", "The choice of exercises, amounts, ages, breath-hold limits, plan and pre-race routine are common training guides. No study has tested them exactly as shown.")}</p>
+    </div>
+  </section>
+  </div>
+</Base>
+<script>import "../scripts/preparation"; import "../scripts/seance"; import "../scripts/souffle";</script>
+<style>
+  .filtres { display: grid; gap: .7rem; margin: 1.6rem 0 1.2rem; }
+  .demo { display: grid; grid-template-columns: 1.5fr 1fr; gap: 2rem; align-items: start; }
+  .demo__image { position: relative; min-width: 0; } .demo__image canvas { display: block; width: 100%; height: clamp(260px, 40vw, 440px); border-radius: var(--rayon); }
+  .demo__boutons { position: absolute; right: .7rem; top: .7rem; display: flex; gap: .4rem; } .demo__boutons [aria-pressed="true"] { background: #ff9d2e; border-color: #ff9d2e; color: #14100a; }
+  .demo__fiche { min-height: 24rem; } .demo__fiche h3 { font-size: 1.9rem; margin-bottom: .8rem; }
+  .demo__fiche dl { margin: 0; } .demo__fiche dt { font-weight: 700; color: #fff; } .demo__fiche dt.faute { color: #ff9d2e; } .demo__fiche dd { margin: 0 0 .9rem; }
+  .liste { margin-top: 1.4rem; }
+  .question { margin-bottom: 1.6rem; } .question h3 { margin-bottom: .6rem; }
+  .verdict { margin-top: 0 !important; }
+  .s-liste { list-style: none; margin: 0; padding: 0; }
+  .s-liste :global(li) { display: grid; grid-template-columns: 1fr auto; gap: .1rem 1rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid var(--trait); }
+  .s-liste :global(strong) { color: #fff; } .s-liste :global(span) { grid-column: 1; color: var(--doux); } .s-liste :global(button) { grid-column: 2; grid-row: 1 / 3; }
+  .minuteur .dit { margin: 1rem 0; } .minuteur canvas { display: block; width: 100%; height: 300px; margin: 1rem 0; } .minuteur .bouton:disabled { opacity: .4; cursor: not-allowed; }
+  .pret { display: flex; gap: .7rem; align-items: flex-start; cursor: pointer; } .pret input { width: 24px; height: 24px; flex: none; accent-color: var(--soleil); }
+  .jamais { border-color: var(--corail, #ff2a3d); } .jamais h3 { color: #ff6b78; } .jamais ul { padding-left: 1.2rem; } .jamais li { margin-bottom: .6rem; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .suite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin-top: 3rem; padding-top: 1.8rem; border-top: 1px solid var(--trait); } .suite p { margin: 0; max-width: 40rem; }
+  .preuves { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem 2.4rem; margin: 2rem 0 0; } .preuves dt { font-weight: 700; color: #fff; } .preuves dd { margin: .3rem 0 0; }
+  @media (max-width: 860px) { .demo__boutons { position: static; margin-top: .6rem; } .demo, .preuves { grid-template-columns: 1fr; } .demo { gap: 1.2rem; } .demo__fiche { min-height: 23rem; } .demo__image canvas { height: 62vw; min-height: 240px; } }
+  .genres { margin: 1.4rem 0 0; } .questions { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2rem; margin-top: 1.6rem; }
+  .fiche-tete { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem 1rem; } .fiche-tete h3 { font-size: 1.7rem; margin: 0; } .fiche-tete p { margin: 0; font-weight: 700; color: #fff; }
+  .chrono-seance { scroll-margin-top: 90px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 1.6rem; align-items: center; margin-top: 1.6rem; padding: 1.2rem; background: var(--surface); border: 2px solid var(--soleil); border-radius: var(--rayon); }
+  .chrono-seance[data-etat="repos"] { border-color: var(--lagon); } .chrono-seance canvas { display: block; width: 100%; height: clamp(200px, 30vw, 340px); border-radius: var(--rayon); } .chrono-seance > div { min-width: 0; } .chrono-seance:has(canvas[hidden]) { grid-template-columns: 1fr; }
+  .chrono-seance h3 { font-size: 2rem; margin: 0; } .ch-etape { color: var(--doux); margin: 0; } .ch-temps { font: 700 clamp(2rem, 6vw, 3.4rem) var(--chrono); color: #fff; margin: .6rem 0 1rem; line-height: 1.1; } .chrono-seance .pret { margin-top: 1rem; }
+  .fin { margin-top: 1.6rem; } .conseil { color: #ff9d2e; } .conseil:empty, #souffle-fin:empty { display: none; } #carnet .pastille { margin-top: 1rem; } .titre-suite { margin-top: 3rem; font-size: 1.7rem; } .papier { display: none; }
+  @media (max-width: 860px) { .questions, .chrono-seance { grid-template-columns: 1fr; } .deux--souffle .jamais { order: -1; } }
+  @media print {
+    @page { margin: 14mm; } :global(body:has(.asec)) { background: #fff; } :global(body:has(.asec) > :not(main)), :global(.asec > :not(#seance)) { display: none !important; }
+    #seance { padding: 0; } #seance .conteneur > :not(.deux), #seance .deux > :not(#fiche-papier), .sans-papier, .s-liste :global(button) { display: none !important; }
+    #seance .deux { display: block; margin: 0; } #fiche-papier { border: 0; padding: 0; background: #fff; } #fiche-papier, #fiche-papier :global(*) { color: #000 !important; box-shadow: none; } .s-liste :global(li) { display: flex; justify-content: space-between; padding: .3rem 0; border-color: #bbb; } #fiche-papier .note { margin: .8rem 0; max-width: none; } .papier { display: table; margin-top: 1rem; } .papier td { height: 2rem; border: 1px solid #888; } .papier th { border: 1px solid #888; padding: .3rem; }
+  }
+</style>
