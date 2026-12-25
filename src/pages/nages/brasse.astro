@@ -1,5 +1,5 @@
 ---
-/** La brasse expliquée : simulateur de nage, durée de glisse, coulée, défauts, exercices et test A / B / C à faire au bassin (saisie et version imprimable). */
+/** La brasse expliquée : simulateur de nage, analyse de ta vidéo, cadence, durée de glisse, coulée, défauts, exercices et test A / B / C à faire au bassin (saisie et version imprimable). */
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import "../../styles/technique.css";
@@ -8,6 +8,9 @@ import TestBassin from "../../components/TestBassin.astro";
 import Niveau from "../../components/Niveau.astro";
 import Essentiel from "../../components/Essentiel.astro";
 import Optimum from "../../components/Optimum.astro";
+import SeuilCadence from "../../components/SeuilCadence.astro";
+import VideoBrasse from "../../components/VideoBrasse.astro";
+import GlisseEnPlus from "../../components/GlisseEnPlus.astro";
 import NavNages from "../../components/NavNages.astro";
 import { langueDe, traducteur } from "../../lib/i18n";
 const t = traducteur(langueDe(Astro));
@@ -42,14 +45,14 @@ const ETAPES = [
   t("75 m souples pour finir.", "75 m easy to finish."),
 ];
 const CONSIGNES = [
-  { id: "glisse", n: t("Durée de glisse", "Glide duration"), c: t("A : ta nage habituelle. B : tu relances environ 0,10 s plus tôt. C : environ 0,10 s plus tard. Si ta glisse est déjà très brève, teste plutôt l'ouverture.", "A: your usual stroke. B: start the next stroke about 0.10 s earlier. C: about 0.10 s later. If your glide is already very short, test the opening instead.") },
-  { id: "ouverture", n: t("Ouverture des mains", "Hand opening"), c: t("A : ton ouverture habituelle. B : un peu plus étroite. C : un peu plus large.", "A: your usual opening. B: slightly narrower. C: slightly wider.") },
+  { id: "glisse", n: t("Durée de glisse", "Glide duration"), c: t("A : ta nage habituelle. B : tu relances environ 0,10 s plus tôt. C : environ 0,10 s plus tard, soit 6 images à 60 images par seconde. Si ta glisse est déjà très brève, teste plutôt l'ouverture.", "A: your usual stroke. B: start the next stroke about 0.10 s earlier. C: about 0.10 s later, which is 6 frames at 60 frames per second. If your glide is already very short, test the opening instead.") },
+  { id: "ouverture", n: t("Ouverture des mains", "Hand opening"), c: t("A : ton ouverture habituelle. B : 5 cm de moins au total, soit 2,5 cm par main. C : 5 cm de plus. Garde le même début d'appui. Arrête si les coudes passent derrière le buste ou si l'épaule tire.", "A: your usual opening. B: 5 cm less in total, or 2.5 cm per hand. C: 5 cm more. Keep the same start of the catch. Stop if your elbows go behind your chest or your shoulder pulls.") },
   { id: "genoux", n: t("Écart des genoux", "Knee width"), c: t("A : ton écart habituel. B : un peu plus serré. C : un peu plus large. Arrête la variante à la moindre douleur au genou.", "A: your usual width. B: slightly narrower. C: slightly wider. Stop the variant at the first sign of knee pain.") },
 ];
 const ESSENTIEL = [
   { n: t("Ouvre, puis ramène", "Open, then gather"), q: t("Mains un peu plus larges que les épaules, puis vite sous le menton. C'est là que tu inspires.", "Hands slightly wider than the shoulders, then quickly under the chin. This is when you breathe in."), i: 1 },
   { n: t("Talons aux fesses", "Heels to buttocks"), q: t("Lance les mains devant et monte les talons. Les genoux ne passent pas sous le ventre.", "Shoot the hands forward and bring the heels up. The knees do not go under the belly."), i: 2 },
-  { n: t("Pousse avec les pieds", "Push with your feet"), q: t("Pieds tournés vers l'extérieur, bras déjà devant. Pousse, puis serre les jambes.", "Feet turned out, arms already in front. Push, then squeeze the legs together."), i: 3 },
+  { n: t("Pousse avec les pieds", "Push with your feet"), q: t("Pieds tournés vers l'extérieur, bras déjà devant. Quand ils poussent, tes mains ont déjà dépassé ton visage.", "Feet turned out, arms already in front. When they push, your hands have already passed your face."), i: 3 },
   { n: t("Glisse un instant", "Glide for a moment"), q: t("Corps en flèche, tête entre les bras. Repars avant de t'arrêter.", "Body like an arrow, head between the arms. Start again before you stop."), i: 4 },
 ];
 const SOURCES = [
@@ -61,13 +64,14 @@ const SOURCES = [
   { u: "https://www.sponet.de/sponet/Record/4097263", n: t("Koga et al., 2026", "Koga and colleagues, 2026"), d: t("Pendant le resserrement des jambes, la vitesse du pied est liée à sa force propulsive (r = 0,89). Un lien, pas une preuve de cause.", "As the legs squeeze together, foot speed is linked to its propulsive force (r = 0.89). A link, not proof of cause.") },
   { u: "https://research.uaeu.ac.ae/en/publications/determination-of-the-drag-coefficient-during-the-first-and-second/", n: t("Vilas-Boas et al., 2010", "Vilas-Boas and colleagues, 2010"), d: t("Douze nageurs nationaux, six hommes et six femmes : coefficient de traînée de 0,458 bras devant et 0,664 bras le long du corps.", "Twelve national-level swimmers, six men and six women: drag coefficient of 0.458 with arms in front and 0.664 with arms by the sides.") },
   { u: "https://experts.mcmaster.ca/scholarly-works/852812", n: t("Vizsolyi et al., 1987", "Vizsolyi and colleagues, 1987"), d: t("Douleurs de genou chez 73 % des spécialistes de brasse étudiés, contre 48 % des autres nageurs.", "Knee pain in 73% of the breaststroke specialists studied, against 48% of other swimmers.") },
+  { u: "https://doi.org/10.1186/s40798-016-0051-2", n: t("Khodaee et al., 2016", "Khodaee and colleagues, 2016"), d: t("Revue médicale sur les nageurs, dont les douleurs de genou.", "Medical review on swimmers, including knee pain.") },
 ];
 ---
 <Base titre={t("La brasse expliquée", "Breaststroke explained")} description={t("Comprendre la brasse avec des simulations : glisse, ciseau, coordination, coulée, défauts, et un test à faire au bassin.", "Understand breaststroke with simulations: glide, kick, timing, pull-out, common faults, and a test to do at the pool.")}>
   <div class="technique brasse">
   <Tete surtitre="Technique" titre={t("La brasse,<br/><em>décortiquée.</em>", "Breaststroke,<br/><em>taken apart.</em>")} intro={t("La nage où l'on freine le plus à chaque cycle. Règle la glisse, corrige le ciseau, puis vérifie au bassin.", "The stroke that brakes the most in every cycle. Adjust the glide, fix the kick, then check it at the pool.")}>
     <nav class="sommaire expert" aria-label={t("Sur cette page", "On this page")}>
-      <a href="#labo">{t("Simulateur", "Simulator")}</a><a href="#phases">{t("Le cycle", "The cycle")}</a><a href="#glisse">{t("La glisse", "The glide")}</a><a href="#coulee">{t("La coulée", "The pull-out")}</a><a href="#exercices">{t("Exercices", "Drills")}</a><a href="#test">{t("Test au bassin", "Pool test")}</a>
+      <a href="#labo">{t("Simulateur", "Simulator")}</a><a href="#phases">{t("Le cycle", "The cycle")}</a><a href="#video">{t("Ta vidéo", "Your video")}</a><a href="#cadence">{t("La cadence", "Stroke rate")}</a><a href="#glisse">{t("La glisse", "The glide")}</a><a href="#coulee">{t("La coulée", "The pull-out")}</a><a href="#exercices">{t("Exercices", "Drills")}</a><a href="#test">{t("Test au bassin", "Pool test")}</a>
     </nav>
     <NavNages actuelle="brasse" />
     <Niveau />
@@ -134,7 +138,7 @@ const SOURCES = [
 
   <Essentiel points={ESSENTIEL} exercices={[EDUCATIFS[0], EDUCATIFS[1], EDUCATIFS[3]]}
     note={t("Arrête le ciseau si tes genoux font mal.", "Stop the kick if your knees hurt.")}
-    plus={t("Réglages du nageur, durée de glisse idéale, coulée, test au bassin à imprimer et sources.", "Swimmer settings, ideal glide time, pull-out, printable pool test and sources.")} />
+    plus={t("Réglages du nageur, analyse de ta vidéo, cadence, durée de glisse, coulée, test au bassin à imprimer et sources.", "Swimmer settings, analysis of your video, stroke rate, glide time, pull-out, printable pool test and sources.")} />
 
   <section class="section section--ecume expert" id="phases">
     <div class="conteneur">
@@ -145,8 +149,8 @@ const SOURCES = [
       </ol>
       <div class="deux">
         <div>
-          <canvas id="c-cycle" class="graphe" role="img" aria-label={t("Actions des bras et des jambes, et vitesse du nageur pendant un cycle", "Arm and leg actions, and swimmer speed over one cycle")}></canvas>
-          <p class="legende"><i style="background:var(--soleil)"></i>{t("Propulsion", "Propulsion")} <i style="background:#39424f"></i>{t("Mouvement", "Movement")} <i style="background:#24548f"></i>{t("Allongé", "Extended")} <i style="background:var(--lagon)"></i>{t("Vitesse", "Speed")}</p>
+          <canvas id="c-cycle" class="graphe" role="img" aria-label={t("Actions des bras, des jambes et du visage, et vitesse du nageur pendant un cycle", "Arm, leg and face actions, and swimmer speed over one cycle")}></canvas>
+          <p class="legende"><i style="background:var(--soleil)"></i>{t("Propulsion", "Propulsion")} <i style="background:#39424f"></i>{t("Mouvement", "Movement")} <i style="background:#24548f"></i>{t("Allongé ou visage dans l'eau", "Extended, or face in the water")} <i style="background:#fff"></i>{t("Inspiration", "Breathing in")} <i style="background:var(--lagon)"></i>{t("Vitesse", "Speed")}</p>
         </div>
         <dl class="mesures">
           <div><dt>{t("Cadence", "Stroke rate")}</dt><dd id="o-cad"></dd></div>
@@ -159,7 +163,15 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section expert" id="glisse">
+  <VideoBrasse />
+
+  <SeuilCadence depart={[30, 200, 33, 190]} exemples={[["30,200,33,190", t("Geste préservé", "Stroke kept")], ["30,200,33,175", t("Geste raccourci", "Stroke cut short")]]}>
+    <p><strong>{t("Un cycle :", "One cycle:")}</strong> {t("d'une ouverture des mains à la suivante. Compare tes essais à effort semblable.", "from one hand opening to the next. Compare your swims at similar effort.")}</p>
+    <p><strong>{t("100 m ou 200 m :", "100 m or 200 m:")}</strong> {t("les spécialistes tournent en général plus vite et glissent moins sur 100 m. Si tu nages les deux, cherche un réglage pour chaque allure.", "specialists generally turn over faster and glide less over 100 m. If you swim both, look for a setting at each pace.")}</p>
+    <p><strong>{t("Pour suivre tes progrès :", "To track progress:")}</strong> {t("divise ta distance par cycle par ta taille. 2,00 m pour un nageur de 1,80 m, c'est 1,11 fois sa taille.", "divide your distance per cycle by your height. 2.00 m for a 1.80 m swimmer is 1.11 times their height.")}</p>
+  </SeuilCadence>
+
+  <section class="section section--ecume expert" id="glisse">
     <div class="conteneur">
       <h2>{t("Combien de temps glisser ?", "How long should you glide?")}</h2>
       <p class="intro">{t("Trop court, tu passes ton temps à freiner. Trop long, tu ralentis et tu dois tout relancer d'un ciseau énorme. La courbe garde ta puissance constante et ne change que la glisse.", "Too short and you spend your time braking. Too long and you slow down and need a huge kick to get going again. The curve keeps your power constant and only changes the glide.")}</p>
@@ -174,6 +186,7 @@ const SOURCES = [
           <p class="note">{t("La position du sommet dépend de la surface de tes pieds et de l'énergie des gestes, deux hypothèses du modèle. Ta nage spontanée reste le meilleur point de départ.", "Where the peak sits depends on the size of your feet and the energy your movements cost, both assumed by the model. Your natural stroke is still the best starting point.")}</p>
         </div>
       </div>
+      <GlisseEnPlus />
     </div>
   </section>
 

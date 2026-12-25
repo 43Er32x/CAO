@@ -135,7 +135,8 @@ function dessinerCycle() {
   const bande = (y: number, nom: string, f: (p: ReturnType<typeof phases>) => string) => { g.fillStyle = "#cfe0f5"; g.textAlign = "left"; g.fillText(nom, 4, y + 8); for (let i = 0; i < 200; i++) { g.fillStyle = f(phases(r, (i / 200) * B.T)); g.fillRect(g0 + (i / 200) * l, y, l / 200 + 1, 16); } };
   bande(6, tr("Bras", "Arms"), ({ pb }) => (pb >= 1 ? "#24548f" : pb > .2 && pb < .66 ? SOLEIL : "#39424f"));
   bande(28, tr("Jambes", "Legs"), ({ pj }) => (pj === 0 ? "#24548f" : pj > .53 && pj < .95 ? SOLEIL : "#39424f"));
-  const h0 = 58, h1 = h - 10, max = Math.max(2, B.max * 1.05), y = (x: number) => h1 - (x / max) * (h1 - h0);
+  bande(50, tr("Visage", "Face"), ({ pb }) => (pb > .49 && pb < .69 ? "#fff" : "#24548f"));
+  const h0 = 80, h1 = h - 10, max = Math.max(2, B.max * 1.05), y = (x: number) => h1 - (x / max) * (h1 - h0);
   g.strokeStyle = "rgba(255,255,255,.18)"; g.setLineDash([4, 5]); g.beginPath(); g.moveTo(g0, y(B.moy)); g.lineTo(g0 + l, y(B.moy)); g.stroke(); g.setLineDash([]);
   g.fillStyle = DOUX; g.fillText(nb(B.moy, 2), 4, y(B.moy)); g.fillText("m/s", 4, y(B.moy) + 14); g.fillText("0", 4, y(0) - 4);
   g.strokeStyle = LAGON; g.lineWidth = 2.5; g.beginPath(); B.v.forEach((x, i) => { const X = g0 + (i / N) * l; i ? g.lineTo(X, y(x)) : g.moveTo(X, y(x)); }); g.stroke();
@@ -191,6 +192,12 @@ $$<HTMLButtonElement>("[data-allure]").forEach((b) => b.addEventListener("click"
 $$<HTMLButtonElement>("[data-voir-phase]").forEach((b) => b.addEventListener("click", () => {
   const n = Number(b.dataset.voirPhase), ts = Array.from({ length: 400 }, (_, i) => (i / 400) * B.T).filter((s) => phase(s) === n); if (!ts.length) return;
   jouer(false); t = ts[Math.floor(ts.length / 2)]; dessiner(); $("#ecrans").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "start" });
+}));
+
+/* Trois instants à vérifier en vidéo : début de la poussée, milieu du ciseau, pieds joints */
+$$("[data-voir-moment]").forEach((b) => b.addEventListener("click", () => {
+  const n = Number(b.dataset.voirMoment), ts = Array.from({ length: 800 }, (_, i) => (i / 800) * B.T), pj = (s: number) => phases(r, s).pj, pousse = ts.filter((s) => pj(s) > .53); if (!pousse.length) return;
+  const fin = ts.filter((s) => pj(s) > .97); jouer(false); t = n === 0 ? pousse[0] : n === 1 ? pousse.filter((s) => pj(s) < .85)[Math.floor(pousse.filter((s) => pj(s) < .85).length / 2)] : fin[fin.length - 1] ?? pousse[pousse.length - 1]; dessiner(); $("#ecrans").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "start" });
 }));
 
 /* ——— Réglage de référence : glisse, durée du mouvement et départ des jambes ——— */

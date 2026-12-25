@@ -1,0 +1,23 @@
+---
+/** « 0,20 s de glisse en plus, ça rapporte ? » (brasse) : ralentissement après le ciseau selon trois résistances. Calculs : src/scripts/video-brasse.ts. */
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+---
+<h3 class="titre-seances">{t("0,20 s de glisse en plus, ça rapporte ?", "Is 0.20 s of extra glide worth it?")}</h3>
+<p class="large">{t("Tant que tu glisses plus vite que ton allure moyenne, tu y gagnes. Dès que tu passes dessous, tu perds du temps.", "As long as you glide faster than your average pace, you gain. Once you drop below it, you lose time.")}</p>
+<div class="deux">
+  <div>
+    <canvas id="c-perte" class="graphe graphe--haut" role="img" aria-label={t("Vitesse pendant la glisse selon trois résistances, comparée à l'allure moyenne", "Speed during the glide for three drag levels, compared with average pace")}></canvas>
+    <p class="legende"><i style="background:var(--lagon)"></i>{t("Résistance choisie", "Chosen drag")} <i style="background:#5b6b80"></i>{t("Les deux autres", "The other two")} <i style="background:var(--soleil)"></i>{t("Les 0,20 s en plus", "The extra 0.20 s")}</p>
+  </div>
+  <div>
+    <label class="curseur"><span>{t("Vitesse à la fin du ciseau", "Speed at the end of the kick")} <output id="gv-v"></output></span><input type="range" id="g-v" min="90" max="180" step="5" value="130" /></label>
+    <label class="curseur"><span>{t("Ton allure moyenne", "Your average pace")} <output id="gv-m"></output></span><input type="range" id="g-m" min="60" max="150" step="5" value="100" /></label>
+    <label class="curseur"><span>{t("Ta glisse actuelle", "Your current glide")} <output id="gv-g"></output></span><input type="range" id="g-g" min="0" max="80" step="5" value="40" /></label>
+    <div class="choix" role="group" aria-label={t("Résistance de l'eau", "Water resistance")}><button type="button" class="pastille" data-frein="15" aria-pressed="false">{t("Très allongé", "Very streamlined")}</button><button type="button" class="pastille" data-frein="20" aria-pressed="true">{t("Moyen", "Average")}</button><button type="button" class="pastille" data-frein="30" aria-pressed="false">{t("Peu allongé", "Poorly streamlined")}</button></div>
+    <p class="verdict" id="go-verdict" aria-live="polite"></p>
+    <p id="go-detail"></p>
+    <p class="note">{t("Calcul avec le poids réglé dans le simulateur et une résistance supposée (15, 20 ou 30 kg/m), sans l'eau entraînée. Il oublie l'effort de la relance : prends la durée trouvée comme un maximum, pas comme un but.", "Calculated with the weight set in the simulator and an assumed drag (15, 20 or 30 kg/m), without the water carried along. It ignores the effort of getting going again: treat the time it gives as a maximum, not a target.")}</p>
+  </div>
+</div>
+<script>import "../scripts/video-brasse";</script>

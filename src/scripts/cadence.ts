@@ -1,5 +1,5 @@
 /**
- * Seuil de cadence (papillon, dos) : quelle distance par cycle garder pour aller plus vite en tournant plus vite.
+ * Seuil de cadence (papillon, dos, crawl, brasse) : quelle distance par cycle garder pour aller plus vite en tournant plus vite.
  */
 import { $, $$, tr, nb, val, ecrire, chrono, preparer, TAU, SOLEIL, LAGON, DOUX } from "./nage";
 const police = (g: CanvasRenderingContext2D) => { g.font = "700 11px JetBrains Mono Variable, monospace"; g.textBaseline = "middle"; };

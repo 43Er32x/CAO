@@ -90,7 +90,7 @@ Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. P
 | `/inscriptions` | `src/pages/inscriptions.astro` | Informations pratiques sur les inscriptions. |
 | `/mcp` | `src/pages/mcp/index.ts` | Point d'accès MCP unique : https://cao.getyourunicorn.com/mcp Authentification par clé API (créée dans Mon espace → Assistant IA) : - en-tête « Authorization: Bearer cao_… » (recommandé) ou « X-API-Key: cao_… » ; - à défaut, paramètre « ?cle=cao_… » pour les applis qui ne permettent pas d'ajouter un en-tête. |
 | `/mentions-legales` | `src/pages/mentions-legales.astro` | Mentions légales. |
-| `/nages/brasse` | `src/pages/nages/brasse.astro` | La brasse expliquée : simulateur de nage, durée de glisse, coulée, défauts, exercices et test A / B / C à faire au bassin (saisie et version imprimable). |
+| `/nages/brasse` | `src/pages/nages/brasse.astro` | La brasse expliquée : simulateur de nage, analyse de ta vidéo, cadence, durée de glisse, coulée, défauts, exercices et test A / B / C à faire au bassin (saisie et version imprimable). |
 | `/nages/coulees` | `src/pages/nages/coulees.astro` | Les coulées expliquées dans les quatre nages : simulateur du mur aux 15 m, profondeur, moment d'agir, règles par nage, exercices et sécurité. |
 | `/nages/crawl` | `src/pages/nages/crawl.astro` | Le crawl expliqué : simulateur de nage, phases, défauts, résistance de l'eau, course fréquence × amplitude, éducatifs et sources. |
 | `/nages/dos` | `src/pages/nages/dos.astro` | Le dos expliqué : simulateur aux deux bras alternés, six temps du cycle, axe d'entrée des mains, roulis, relais entre les bras, cadence et test au bassin. |
@@ -182,6 +182,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/Eau.astro` | Fond animé : lumière sous l'eau (caustiques) en WebGL, avec repli en dégradé CSS. De temps en temps, un nageur passe en coulée. |
 | `src/components/Essentiel.astro` | Version simple d'une nage : quatre points à retenir, trois exercices, puis l'accès à la version complète. |
 | `src/components/FicheFFN.astro` | Relier un profil inscrit à sa fiche FFN : proposition du même nom, ou numéro de licence à saisir / corriger |
+| `src/components/GlisseEnPlus.astro` | « 0,20 s de glisse en plus, ça rapporte ? » (brasse) : ralentissement après le ciseau selon trois résistances. Calculs : src/scripts/video-brasse.ts. |
 | `src/components/Guide.astro` | Moteur de visite guidée pas à pas (site et console) : bulle, projecteur sur l'élément, ouverture du menu sur téléphone. La page fournit la fenêtre d'accueil (dialog [data-guide-accueil]), les illustrations (template[data-illu]) et les étapes. |
 | `src/components/Infobulle.astro` | Infobulles soignées pour les badges : remplace l'infobulle native (title) par une bulle stylée, avec jauge de rareté. |
 | `src/components/LabelFFN.astro` | Label fédéral FFN obtenu par le club (niveau Bronze). Rendu maison aux couleurs du site, sans reprendre le visuel officiel. |
@@ -200,6 +201,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/TestBassin.astro` | Test à faire au bassin : trois variantes, neuf essais, médianes et verdict, version imprimable. Calculs : src/scripts/test-bassin.ts. |
 | `src/components/Tete.astro` | En-tête de page : surtitre, titre et introduction. |
 | `src/components/Validation.astro` | Champ manquant ou mal rempli : message du site à côté du champ, à la place de la bulle du navigateur. Rien à ajouter aux formulaires. Facultatif sur un champ : data-erreur="Message précis" (sinon le title est utilisé pour un format imposé). |
+| `src/components/VideoBrasse.astro` | Section « Ta vidéo » de la brasse : trois instants à vérifier, délai entre pieds joints et mains, ouverture des mains. Calculs : src/scripts/video-brasse.ts. |
 | `src/components/VisiteConsole.astro` | Visite guidée de la console, selon le rôle : proposée à la première visite, relançable depuis le menu (bouton [data-guide-ouvrir]) ou avec ?guide=1. |
 | `src/components/VisuelProduit.astro` | Illustrations vectorielles des articles d'exemple (ou photo envoyée par le club). |
 
@@ -224,7 +226,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | Fichier | Rôle |
 |---|---|
 | `src/scripts/brasse.ts` | Simulateurs de la page « La brasse » : nageur articulé (profil et dessus), vitesse dans le cycle, durée de glisse à puissance égale, coulée. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés. Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras ouverts). |
-| `src/scripts/cadence.ts` | Seuil de cadence (papillon, dos) : quelle distance par cycle garder pour aller plus vite en tournant plus vite. |
+| `src/scripts/cadence.ts` | Seuil de cadence (papillon, dos, crawl, brasse) : quelle distance par cycle garder pour aller plus vite en tournant plus vite. |
 | `src/scripts/corps.ts` | Silhouette de profil commune aux simulateurs de coulée et de virage : articulations en mètres, dessin du plus loin au plus proche. |
 | `src/scripts/coulees.ts` | Simulateur de la page « Les coulées » : de la poussée au mur (ou de l'entrée dans l'eau) jusqu'aux 15 m, dans les quatre nages. Modèle : M·dv/dt = −K·v² en glisse ; K dépend de la profondeur (Tor et al.) et de la position. Ondulations : 2,5·(Kréf·vk² − K·v²), vk baissant de 1,5 % par ondulation : l'ondulation devient alors utile sous 1,29 × vk, soit environ 2,1 m/s pour vk = 1,60 m/s, des nageurs nationaux (Lyttle… |
 | `src/scripts/courbe.ts` | Petit traceur de courbes de chronos en SVG (plus haut = plus rapide), partagé par la progression et le comparateur. |
@@ -244,6 +246,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/scripts/seance.ts` | Séances de la page « Préparation physique » : trois séances prêtes ou sur mesure, chrono qui enchaîne efforts et repos, carnet gardé sur l'appareil. |
 | `src/scripts/souffle.ts` | Minuteur de respiration et d'apnée douce de la page « Préparation physique ». Le blocage est plafonné selon l'âge et aucun temps n'est enregistré. |
 | `src/scripts/test-bassin.ts` | Test à trois variantes au bassin (brasse, papillon) : neuf passages, médianes, verdict. La saisie reste sur l'appareil. |
+| `src/scripts/video-brasse.ts` | Page « La brasse » : délai entre pieds joints et ouverture des mains, écart des mains lu sur une photo, et gain de 0,20 s de glisse en plus. |
 | `src/scripts/virages.ts` | Simulateur de la page « Les virages » : culbute de crawl, culbute de dos, virage à deux mains (papillon et brasse), de profil. Le mur est à x = 0, le nageur arrive de la gauche. Angles en degrés, 0 vers le mur, 90 vers le haut. Pendant l'appui, les pieds restent fixés au mur. Les gestes sont des positions clés dessinées à la main, pas des mesures. |
 
 ## Middleware

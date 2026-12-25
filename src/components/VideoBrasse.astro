@@ -1,0 +1,61 @@
+---
+/** Section « Ta vidéo » de la brasse : trois instants à vérifier, délai entre pieds joints et mains, ouverture des mains. Calculs : src/scripts/video-brasse.ts. */
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const INSTANTS = [
+  { m: "0", n: t("Les pieds commencent à pousser", "The feet start to push"), c: t("Les mains ont dépassé le visage et la tête revient dans l'axe.", "The hands have passed the face and the head is coming back in line.") },
+  { m: "1", n: t("Milieu du ciseau", "Middle of the kick"), c: t("Bras presque allongés, visage dans l'eau, regard vers le fond.", "Arms almost extended, face in the water, eyes on the bottom.") },
+  { m: "2", n: t("Les pieds se rejoignent", "The feet come together"), c: t("Pointes allongées. Les mains sont encore devant si tu marques une glisse.", "Toes pointed. The hands are still in front if you glide.") },
+];
+const DELAI = [[96, 120], [216, 239], [337, 362]], APPUI = [205, 198, 202], MAXI = [300, 296, 305];
+const cycle = t("cycle", "cycle");
+---
+<section class="section expert" id="video">
+  <div class="conteneur">
+    <h2>{t("Où sont tes mains quand tes pieds poussent ?", "Where are your hands when your feet push?")}</h2>
+    <p class="intro">{t("Filme trois cycles de profil, à allure régulière, puis regarde-les au ralenti. Demande d'abord l'accord du bassin et des personnes filmées.", "Film three cycles from the side at a steady pace, then watch them in slow motion. First ask the pool and anyone in the shot.")}</p>
+    <ol class="phases">
+      {INSTANTS.map((x) => <li><h3>{x.n}</h3><p>{x.c}</p><button type="button" class="pastille" data-voir-moment={x.m}>{t("Voir sur le simulateur", "See it in the simulator")}</button></li>)}
+    </ol>
+    <p class="large" style="margin-top:1.6rem">{t("Mains encore sous le menton quand les pieds poussent ? Lance-les plus tôt, sans ciseler plus fort, et sens si chaque ciseau te porte plus loin.", "Hands still under your chin when the feet push? Send them forward earlier, without kicking harder, and feel whether each kick carries you further.")}</p>
+
+    <h3 class="titre-seances">{t("Mesure ta glisse", "Measure your glide")}</h3>
+    <p class="large">{t("Note le numéro de l'image où les pieds finissent de se rejoindre, puis celui où les mains recommencent à s'écarter.", "Note the frame number where the feet finish coming together, then the one where the hands start to open again.")}</p>
+    <div class="bloc">
+      <div class="champs"><label>{t("Images par seconde", "Frames per second")}<input type="text" id="b-ips" data-video value="60" inputmode="decimal" maxlength="5" /></label></div>
+      <div class="defile"><table class="saisie">
+        <thead><tr><th scope="col">{t("Cycle", "Cycle")}</th><th scope="col">{t("Pieds joints (image)", "Feet together (frame)")}</th><th scope="col">{t("Mains qui s'ouvrent (image)", "Hands open (frame)")}</th><th scope="col">{t("Délai", "Delay")}</th></tr></thead>
+        <tbody>{DELAI.map(([p, m], i) => <tr><th scope="row">{i + 1}</th><td><input type="text" inputmode="numeric" maxlength="6" id={"b-p" + i} data-video value={p} aria-label={t("Pieds joints", "Feet together") + ", " + cycle + " " + (i + 1)} /></td><td><input type="text" inputmode="numeric" maxlength="6" id={"b-m" + i} data-video value={m} aria-label={t("Mains qui s'ouvrent", "Hands open") + ", " + cycle + " " + (i + 1)} /></td><td class="chrono" id={"bo-d" + i}>–</td></tr>)}</tbody>
+      </table></div>
+      <p class="verdict" id="bo-delai" aria-live="polite"></p>
+      <p id="bo-lecture"></p>
+      <p class="petit" id="bo-cycle"></p>
+      <p class="note">{t("Valeurs d'exemple. Ce délai dit quand tu relances, pas avec quelle force tu pousses.", "Example values. This delay tells you when you restart, not how hard you push.")}</p>
+    </div>
+
+    <h3 class="titre-seances">{t("Mesure l'ouverture de tes mains", "Measure your hand opening")}</h3>
+    <p class="large">{t("Deux instants à ne pas confondre, vus du dessus : le début de l'appui, quand les doigts basculent vers le fond, et l'ouverture maximale, un peu après. Mesure l'écart entre les centres des paumes.", "Two moments not to mix up, seen from above: the start of the catch, when the fingers tip down, and the widest opening, slightly later. Measure the gap between the centres of the palms.")}</p>
+    <div class="bloc">
+      <div class="champs">
+        <label>{t("Largeur de tes épaules (cm)", "Your shoulder width (cm)")}<input type="text" id="b-ecm" data-video value="40" inputmode="decimal" maxlength="5" /></label>
+        <label>{t("La même sur l'image (pixels)", "The same on the image (pixels)")}<input type="text" id="b-epx" data-video value="200" inputmode="decimal" maxlength="6" /></label>
+      </div>
+      <div class="defile"><table class="saisie">
+        <thead><tr><th scope="col">{t("Écart en pixels", "Gap in pixels")}</th>{[1, 2, 3].map((i) => <th scope="col">{t("Cycle", "Cycle")} {i}</th>)}<th scope="col">{t("Milieu", "Middle")}</th></tr></thead>
+        <tbody>
+          {([["a", t("Début de l'appui", "Start of the catch"), APPUI], ["o", t("Ouverture maximale", "Widest opening"), MAXI]] as [string, string, number[]][]).map(([k, n, v]) => <tr><th scope="row">{n}</th>{v.map((x, i) => <td><input type="text" inputmode="decimal" maxlength="6" id={"b-" + k + i} data-video value={x} aria-label={n + ", " + cycle + " " + (i + 1)} /></td>)}<td class="chrono" id={"bo-" + k}>–</td></tr>)}
+        </tbody>
+      </table></div>
+      <p class="verdict" id="bo-ouv" aria-live="polite"></p>
+      <p id="bo-essais"></p>
+      <p class="note">{t("Valeurs d'exemple. Des mains plus profondes que les épaules paraissent plus proches qu'elles ne le sont : garde la caméra fixe et compare surtout tes essais entre eux. Aucune des études citées ici ne donne une largeur idéale pour ton gabarit.", "Example values. Hands deeper than the shoulders look closer together than they are: keep the camera still and mainly compare your own swims. None of the studies cited here gives an ideal width for your build.")}</p>
+    </div>
+
+    <h3 class="titre-seances">{t("Et les jambes ?", "And the legs?")}</h3>
+    <dl class="rythmes large">
+      <dt>{t("De profil : les cuisses", "From the side: the thighs")}</dt><dd>{t("Un léger pli de hanche est normal. Si elles passent sous le ventre, rapproche les talons des fesses en gardant les genoux derrière le bassin.", "A slight bend at the hips is normal. If they go under your belly, bring the heels closer to the buttocks and keep the knees behind the hips.")}</dd>
+      <dt>{t("De dos : les deux pieds", "From behind: both feet")}</dt><dd>{t("Ils dessinent le même arc et se rejoignent en même temps. Les chevilles peuvent être plus écartées que les genoux. Ne force jamais cette rotation.", "They draw the same arc and meet at the same time. The ankles may be wider apart than the knees. Never force that rotation.")}</dd>
+    </dl>
+  </div>
+</section>
+<script>import "../scripts/video-brasse";</script>
