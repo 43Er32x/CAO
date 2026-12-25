@@ -31,7 +31,7 @@ const CONSOLE_COACH = ["", "tests", "competitions", "messagerie", "liaisons", "a
 try {
   for (let k = 0; k < 50 && !journal.includes("listening"); k++) await new Promise((r) => setTimeout(r, 100));
   // ——— Visiteur : base neuve, chaque page se charge (et crée ses tables) ———
-  for (const p of ["/", "/compte", "/boutique", "/inscriptions", "/inscription", "/contact", "/nageurs", "/competition", "/confidentialite", "/activites", "/calendrier", "/crawl", "/actualites"]) t("base neuve " + p, (await code(null, p)) === 200, await code(null, p));
+  for (const p of ["/", "/compte", "/boutique", "/inscriptions", "/inscription", "/contact", "/nageurs", "/competition", "/confidentialite", "/activites", "/calendrier", "/crawl", "/brasse", "/actualites"]) t("base neuve " + p, (await code(null, p)) === 200, await code(null, p));
   for (const p of [...CONSOLE_COACH, ...CONSOLE_ADMIN]) { const s = await code(null, "/console/" + p); t("visiteur /console/" + p + " refusé", s === 302 || s === 403, s); }
   for (const p of ["/compte/nageurs", "/compte/securite", "/compte/commandes", "/compte/inscriptions"]) { const s = await code(null, p); t("visiteur " + p + " redirigé", s === 302 || s === 301, s); }
   await mcp(null, {}); await code(null, "/api/panier");

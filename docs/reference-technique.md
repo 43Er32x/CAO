@@ -31,6 +31,7 @@ Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. P
 | `/boutique/commander` | `src/pages/boutique/commander.ts` | Transforme le panier en commande. |
 | `/boutique/image/<fichier>` | `src/pages/boutique/image/[fichier].ts` | Photos des articles de la boutique (envoyées depuis la console). En .jpg : la même image, pour les e-mails. |
 | `/boutique` | `src/pages/boutique/index.astro` | Boutique : articles et panier. |
+| `/brasse` | `src/pages/brasse.astro` | La brasse expliquée : simulateur de nage, durée de glisse, coulée, défauts, exercices et test A / B / C à faire au bassin (saisie et version imprimable). |
 | `/calendrier` | `src/pages/calendrier.astro` | Calendrier des compétitions. |
 | `/club` | `src/pages/club.astro` | Présentation du club. |
 | `/competition` | `src/pages/competition.astro` | Natation course : chiffres, classements et résultats du club. |
@@ -204,8 +205,10 @@ Les pages publiques existent aussi en anglais sous `/en`.
 
 | Fichier | Rôle |
 |---|---|
+| `src/scripts/brasse.ts` | Simulateurs de la page « La brasse » : nageur articulé (profil et dessus), vitesse dans le cycle, durée de glisse à puissance égale, coulée, test A / B / C au bassin. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés. Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé,… |
 | `src/scripts/courbe.ts` | Petit traceur de courbes de chronos en SVG (plus haut = plus rapide), partagé par la progression et le comparateur. |
 | `src/scripts/crawl.ts` | Simulateurs de la page « Le crawl » : nageur articulé (profil et face), vitesse dans le cycle, résistance de l'eau, course fréquence × amplitude. Repères : x vers l'avant, y vers le haut, en mètres, épaule à l'origine. Un cycle = un coup de bras droit + un coup de bras gauche. Modèle pédagogique : gestes dessinés à partir de positions clés, vitesse calculée par m·dv/dt = propulsion − K·v². |
+| `src/scripts/nage.ts` | Outils communs aux simulateurs de nage (crawl et brasse) : textes FR / EN, toiles, interpolation des gestes, dessin du corps et de l'eau, boutons à choix. |
 | `src/scripts/passkey.ts` | Passkeys côté navigateur : dialogue avec /api/passkey. |
 
 ## Middleware

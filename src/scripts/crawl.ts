@@ -3,17 +3,7 @@
  * Repères : x vers l'avant, y vers le haut, en mètres, épaule à l'origine. Un cycle = un coup de bras droit + un coup de bras gauche.
  * Modèle pédagogique : gestes dessinés à partir de positions clés, vitesse calculée par m·dv/dt = propulsion − K·v².
  */
-const EN = document.documentElement.lang === "en";
-const tr = (fr: string, en: string) => (EN ? en : fr);
-const nb = (n: number, d = 0) => n.toLocaleString(EN ? "en-GB" : "fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
-const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
-const $$ = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
-const val = (id: string) => Number($<HTMLInputElement>("#" + id).value);
-const ecrire = (id: string, s: string) => { const e = document.getElementById(id); if (e && e.textContent !== s) e.textContent = s; };
-const chrono = (s: number) => { const c = Math.round(s * 100), m = Math.floor(c / 6000), r = (c % 6000) / 100; return m ? m + ":" + (r < 10 ? "0" : "") + r.toFixed(2) : r.toFixed(2); };
-const calme = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const RAD = Math.PI / 180, TAU = Math.PI * 2;
-const SOLEIL = "#d4ff1e", LAGON = "#00e0ff", CORAIL = "#ff2a3d", DOUX = "#8c97ab";
+import { tr, nb, val, ecrire, chrono, calme, RAD, SOLEIL, preparer, courbe, mod, vers, px, membre, rond, fleche, eau, PEAU, choix, poser, TAU, LAGON, CORAIL, DOUX, PEAU_LOIN, MAILLOT, BONNET, $, $$, type Pt, type Vue } from "./nage";
 /* ——— Morphologie et position : valeurs par défaut = nageur de référence (K = 27) ——— */
 const DEFAUT = { taille: 180, masse: 75, env: 184, epaules: 40, avb: 27, main: 150, doigts: 1.05, coude: 110, roue: 42, rouh: 25, chev: 60, batt: 40, incl: 2.5, fat: 0 };
 type Corps = typeof DEFAUT;
@@ -23,26 +13,6 @@ const surfaceFace = (m: Corps, defaut = "") => .075 * ((m.masse / m.taille) / (7
 const coefK = (m: Corps, defaut = "") => (27 * surfaceFace(m, defaut)) / surfaceFace(DEFAUT);
 const chuteCoude = (m: Corps, defaut: string) => (defaut === "coude" ? 1 : (m.fat / 100) * .6);
 const longBras = (m: Corps) => (m.env - m.epaules) / 200;
-
-/** Toile nette sur tous les écrans : renvoie le contexte et la taille en pixels CSS */
-function preparer(c: HTMLCanvasElement) {
-  const d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
-  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
-  const g = c.getContext("2d")!; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
-  return { g, w, h };
-}
-
-/* ——— Interpolation monotone (PCHIP) : passe par les positions clés sans jamais dépasser ——— */
-function courbe(xs: number[], ys: number[]) {
-  const n = xs.length, d = xs.slice(1).map((x, i) => (ys[i + 1] - ys[i]) / (x - xs[i]));
-  const pente = (a: number, b: number) => (a * b <= 0 ? 0 : (2 * a * b) / (a + b));
-  const m = ys.map((_, i) => (i === 0 || i === n - 1 ? pente(d[n - 2], d[0]) : pente(d[i - 1], d[i])));
-  return (x: number) => {
-    let i = 0; while (i < n - 2 && x > xs[i + 1]) i++;
-    const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, u = 1 - t;
-    return ys[i] * (1 + 2 * t) * u * u + m[i] * h * t * u * u + ys[i + 1] * t * t * (3 - 2 * t) - m[i + 1] * h * t * t * u;
-  };
-}
 
 /* ——— Bras : positions clés du geste (0 = entrée de la main, .35 = appui pris, .72 = sortie) ——— */
 const P = [0, .1, .25, .35, .45, .55, .65, .72, .8, .88, .95, 1];
@@ -58,7 +28,6 @@ const LAT_COUDE = courbe(P, [.02, .02, .03, .1, .15, .16, .1, .03, .12, .2, .1, 
 const LAT_MAIN = courbe(P, [-.02, 0, 0, 0, -.07, -.12, -.06, .02, .08, .22, .08, -.02]);
 
 const etat = { T: 0, joue: !calme, vue: 1, idc: -.05, cad: 36, K: 27, vit: 1.4, temps: 6, souffle: 3, defaut: "" };
-const mod = (x: number, m = 1) => ((x % m) + m) % m;
 
 /** Temps réel du cycle → position dans le geste. Indice de coordination = part propulsive − 50 % ; retour aérien : 25 % du cycle */
 function geste(tau: number, idc: number) {
@@ -97,8 +66,6 @@ function calculer() {
 const vitesse = (T: number) => cycle.v[Math.floor(mod(T) * N) % N];
 
 /* ——— Posture complète à l'instant T ——— */
-type Pt = [number, number];
-const vers = (o: Pt, deg: number, l: number): Pt => [o[0] + Math.cos(deg * RAD) * l, o[1] - Math.sin(deg * RAD) * l];
 /** Tour de tête : > 0 à droite, < 0 à gauche */
 function respiration(T: number) {
   let r = 0; const j0 = Math.round((T - .26) / .5);
@@ -134,31 +101,6 @@ function posture(T: number) {
   return { D, G, roulis, bassin, pente, hanche, JD: uneJambe(0, 1), JG: uneJambe(Math.PI, -1), souffle: respiration(T) };
 }
 
-/* ——— Dessin ——— */
-const SURFACE = .07;
-type Vue = { g: CanvasRenderingContext2D; e: number; ox: number; oy: number };
-const px = (v: Vue, p: Pt): Pt => [v.ox + p[0] * v.e, v.oy - p[1] * v.e];
-/** Segment du corps, plus large à une extrémité qu'à l'autre */
-function membre(v: Vue, a: Pt, b: Pt, ra: number, rb: number, coul: string) {
-  const [ax, ay] = px(v, a), [bx, by] = px(v, b), g = v.g, an = Math.atan2(by - ay, bx - ax); ra *= v.e; rb *= v.e;
-  g.fillStyle = coul; g.beginPath(); g.arc(ax, ay, ra, an + Math.PI / 2, an - Math.PI / 2); g.arc(bx, by, rb, an - Math.PI / 2, an + Math.PI / 2); g.closePath(); g.fill();
-}
-function rond(v: Vue, p: Pt, rx: number, ry: number, rot: number, coul: string) { const [x, y] = px(v, p); v.g.fillStyle = coul; v.g.beginPath(); v.g.ellipse(x, y, rx * v.e, ry * v.e, rot, 0, TAU); v.g.fill(); }
-function fleche(v: Vue, a: Pt, b: Pt, coul: string) {
-  const [ax, ay] = px(v, a), [bx, by] = px(v, b), an = Math.atan2(by - ay, bx - ax), g = v.g;
-  if (Math.hypot(bx - ax, by - ay) < 6) return;
-  g.strokeStyle = g.fillStyle = coul; g.lineWidth = 3; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
-  g.beginPath(); g.moveTo(bx + Math.cos(an) * 9, by + Math.sin(an) * 9); g.lineTo(bx + Math.cos(an + 2.4) * 8, by + Math.sin(an + 2.4) * 8); g.lineTo(bx + Math.cos(an - 2.4) * 8, by + Math.sin(an - 2.4) * 8); g.fill();
-}
-function eau(v: Vue, w: number, h: number, avance: number) {
-  const g = v.g, y0 = v.oy - SURFACE * v.e, gr = g.createLinearGradient(0, y0, 0, h);
-  g.fillStyle = "#0a1424"; g.fillRect(0, 0, w, h);
-  gr.addColorStop(0, "#0d5fae"); gr.addColorStop(.35, "#0a3b7c"); gr.addColorStop(1, "#041632");
-  const onde = (x: number) => y0 + Math.sin(x / 38 + avance * 5) * 2.2 + Math.sin(x / 17 + avance * 8) * 1.1;
-  g.fillStyle = gr; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 6) g.lineTo(x, onde(x)); g.lineTo(w, h); g.fill();
-  return () => { g.strokeStyle = "rgba(124,240,255,.75)"; g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= w; x += 6) x ? g.lineTo(x, onde(x)) : g.moveTo(x, onde(x)); g.stroke(); };
-}
-const PEAU = "#f0c3a0", PEAU_LOIN = "#a87c68", MAILLOT = "#0b1020", BONNET = SOLEIL;
 let avance = 0; // distance parcourue, fait défiler le bassin
 
 function dessinerProfil() {
@@ -302,11 +244,6 @@ function jouer(oui: boolean) { etat.joue = oui; bJoue.textContent = oui ? tr("�
 bJoue.addEventListener("click", () => jouer(!etat.joue));
 curseur.addEventListener("input", () => { jouer(false); etat.T = Math.floor(etat.T) + Number(curseur.value) / 1000.001; dessinerLabo(); });
 ["s-idc", "s-cad", "s-vit"].forEach((i) => $("#" + i).addEventListener("input", majLabo));
-/** Groupe de boutons à choix unique */
-function choix(nom: string, agir: (v: string) => void) {
-  const bs = $$<HTMLButtonElement>("[data-" + nom + "]");
-  bs.forEach((b) => b.addEventListener("click", () => { bs.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); agir(b.getAttribute("data-" + nom)!); }));
-}
 choix("ralenti", (v) => { etat.vue = Number(v); });
 choix("temps", (v) => { etat.temps = Number(v); majLabo(); });
 choix("doigts", (v) => { corps.doigts = Number(v); majLabo(); });
@@ -384,7 +321,6 @@ choix("distance", (v) => { course.dist = Number(v); course.t = 0; course.joue = 
 $("#b-course").addEventListener("click", () => { course.t = 0; course.joue = true; if (calme) { course.t = 1e6; course.joue = false; dessinerCourse(); } });
 
 /* Mes chiffres : temps et coups de bras sur 25 m → amplitude, fréquence, SWOLF */
-const poser = (id: string, v: number) => { const e = $<HTMLInputElement>("#" + id); e.value = String(Math.round(Math.max(Number(e.min), Math.min(Number(e.max), v)))); };
 function mesures() {
   const t = val("m-temps"), c = val("m-coups"), k = val("m-coulee");
   if (!(t >= 8 && t <= 120 && c >= 4 && c <= 80 && k >= 0 && k <= 15)) return null;
