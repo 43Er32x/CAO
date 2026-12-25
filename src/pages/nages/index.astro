@@ -13,6 +13,11 @@ const NAGES = [
   { id: "brasse", n: t("Brasse", "Breaststroke"), p: t("Bras, puis jambes, puis glisse. La nage qui freine le plus, et la plus technique au ciseau.", "Arms, then legs, then glide. The stroke with the most braking, and the most technical kick.") },
   { id: "crawl", n: t("Crawl", "Front crawl"), p: t("Un bras relaie l'autre, sans temps mort. La plus rapide des quatre.", "One arm takes over from the other, with no gap. The fastest of the four.") },
 ];
+const COURSE = [
+  { id: "coulees", n: t("Les coulées", "Underwater phases"), p: t("Du mur aux 15 m, dans les quatre nages : quand glisser, quand onduler, quand sortir.", "From the wall to 15 m, in all four strokes: when to glide, when to kick, when to surface."), v: t("Ouvrir le simulateur", "Open the simulator") },
+  { id: "virages", n: t("La culbute et les virages", "Flip turns and open turns"), p: t("Crawl, dos, papillon et brasse : chaque virage au ralenti, étape par étape.", "Front crawl, backstroke, butterfly and breaststroke: every turn in slow motion, step by step."), v: t("Voir les virages", "See the turns") },
+  { id: "regles", n: t("Les règles de course", "Race rules"), p: t("Ce que dit le règlement FFN : départ, nages, arrivée, relais. Avec un quiz.", "What the French federation rules say: start, strokes, finish, relays. With a quiz."), v: t("Lire les règles", "Read the rules") },
+];
 const TABLE = [
   [t("Bras", "Arms"), t("Ensemble, retour au-dessus de l'eau", "Together, recovery over the water"), t("L'un après l'autre", "One after the other"), t("Ensemble, retour vers l'avant près de la surface", "Together, recovery forward near the surface"), t("L'un après l'autre", "One after the other")],
   [t("Jambes", "Legs"), t("Jointes, deux battements par cycle", "Together, two kicks per cycle"), t("Battements alternés", "Flutter kick"), t("Ciseau, pieds tournés vers l'extérieur", "Whip kick, feet turned out"), t("Battements alternés", "Flutter kick")],
@@ -33,7 +38,14 @@ const TABLE = [
     </div>
   </section>
 
-  <section class="section section--ecume expert" id="resistance">
+  <section class="section section--ecume" id="course">
+    <div class="conteneur">
+      <h2>{t("Et pour la course.", "And for racing.")}</h2>
+      <div class="grille grille--3 trois">{COURSE.map((x) => <a class="nage" href={"/nages/" + x.id}><h3>{x.n}</h3><p>{x.p}</p><span class="voir">{x.v} →</span></a>)}</div>
+    </div>
+  </section>
+
+  <section class="section expert" id="resistance">
     <div class="conteneur">
       <h2>{t("Quelle nage freine le moins ?", "Which stroke has the least drag?")}</h2>
       <p class="intro">{t("Chaque nage présente une surface différente à l'eau. Donne la même puissance utile aux quatre et compare.", "Each stroke shows the water a different surface. Give all four the same useful power and compare.")}</p>
@@ -51,7 +63,7 @@ const TABLE = [
     </div>
   </section>
 
-  <section class="section">
+  <section class="section section--ecume">
     <div class="conteneur">
       <h2>{t("Côte à côte.", "Side by side.")}</h2>
       <div class="defile"><table class="compare">

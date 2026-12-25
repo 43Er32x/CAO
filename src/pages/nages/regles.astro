@@ -1,0 +1,165 @@
+---
+/** Les règles de course expliquées : départ, quatre nages, virages, arrivées, 4 nages, relais, tenue et réclamations, avec un quiz. Source : règlement FFN / World Aquatics 2026. */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import "../../styles/technique.css";
+import Tete from "../../components/Tete.astro";
+import Niveau from "../../components/Niveau.astro";
+import NavNages from "../../components/NavNages.astro";
+import { langueDe, traducteur } from "../../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const NAGES = [
+  { n: t("Papillon", "Butterfly"), a: "8", oui: [t("Les deux bras ensemble, retour au-dessus de l'eau", "Both arms together, recovery over the water"), t("Ondulations sous l'eau jusqu'à 15 m", "Dolphin kicks under water up to 15 m"), t("Virage et arrivée à deux mains, en même temps, mains séparées", "Turn and finish with both hands, at the same time, not stacked")], non: [t("Pieds qui alternent", "Alternating feet"), t("Ciseau de brasse", "Breaststroke kick"), t("Toucher à une main", "One-hand touch")] },
+  { n: t("Dos", "Backstroke"), a: "6", oui: [t("Départ dans l'eau, mains aux poignées", "Start in the water, hands on the grips"), t("Roulis de moins de 90 degrés", "Roll of less than 90 degrees"), t("Au virage : passage sur le ventre, une traction, rotation sans pause", "At the turn: onto your front, one pull, flip without a pause")], non: [t("Quitter le mur sur le ventre", "Leaving the wall on your front"), t("Se laisser glisser sur le ventre avant de tourner", "Gliding on your front before turning"), t("Toucher l'arrivée sur le ventre", "Finishing on your front")] },
+  { n: t("Brasse", "Breaststroke"), a: "7", oui: [t("Un mouvement de bras, un mouvement de jambes, dans cet ordre", "One arm stroke, one leg kick, in that order"), t("La tête coupe la surface à chaque cycle", "The head breaks the surface every cycle"), t("Virage et arrivée à deux mains, en même temps, mains séparées", "Turn and finish with both hands, at the same time, not stacked")], non: [t("Deux ondulations dans la coulée", "Two dolphin kicks in the pull-out"), t("Mains au-delà des hanches, sauf à la première traction", "Hands past the hips, except on the first pull"), t("Ciseau asymétrique, avec un pied non tourné", "Uneven kick, with one foot not turned out")] },
+  { n: t("Nage libre", "Freestyle"), a: "5", oui: [t("N'importe quelle nage", "Any stroke"), t("Virage avec n'importe quelle partie du corps", "Turn with any part of the body"), t("Se mettre debout au fond pour se reposer, sans marcher", "Standing on the bottom to rest, without walking")], non: [t("Tête encore sous l'eau après 15 m", "Head still under water after 15 m"), t("Oublier de toucher le mur", "Missing the wall"), t("Tirer sur la ligne d'eau", "Pulling on the lane line")] },
+];
+const DEPART = [
+  { n: t("Coups de sifflet brefs", "Short whistles"), q: t("Tu enlèves tes vêtements, tu restes en maillot. C'est bientôt à toi.", "Take off your clothes, keep your swimsuit. It is almost your turn.") },
+  { n: t("Coup de sifflet long", "Long whistle"), q: t("Tu montes sur le plot. En dos et au relais 4 nages, tu entres dans l'eau ; un deuxième coup long t'appelle au mur.", "Step onto the block. In backstroke and the medley relay, get into the water; a second long whistle calls you to the wall.") },
+  { n: t("« À vos marques »", "“Take your marks”"), q: t("Tu prends ta position tout de suite, au moins un pied à l'avant du plot. Puis tu ne bouges plus.", "Take your position straight away, at least one foot at the front of the block. Then stay still.") },
+  { n: t("Signal", "Signal"), q: t("Tu pars. Partir avant le signal peut te disqualifier.", "Go. Starting before the signal can get you disqualified.") },
+];
+const QUIZ = [
+  { q: t("Papillon : au virage, tu touches avec une main, puis l'autre.", "Butterfly: at the turn, you touch with one hand, then the other."), ok: false, a: "8.5", r: t("Les deux mains doivent toucher en même temps.", "Both hands must touch at the same time.") },
+  { q: t("Crawl : au virage, seuls tes pieds touchent le mur.", "Front crawl: at the turn, only your feet touch the wall."), ok: true, a: "5.2", r: t("N'importe quelle partie du corps suffit.", "Any part of the body is enough.") },
+  { q: t("Brasse : ta tête sort de la coulée à 16 m.", "Breaststroke: your head surfaces at 16 m."), ok: true, a: "7.1", r: t("Aucun article ne fixe 15 m en brasse. C'est la deuxième traction qui compte.", "No rule sets 15 m in breaststroke. The second pull is what counts.") },
+  { q: t("Crawl : ta tête sort de la coulée à 16 m.", "Front crawl: your head surfaces at 16 m."), ok: false, a: "5.3", r: t("À 15 m, la tête doit avoir coupé la surface.", "By 15 m, the head must have broken the surface.") },
+  { q: t("Brasse : tu fais deux ondulations dans la coulée.", "Breaststroke: you do two dolphin kicks in the pull-out."), ok: false, a: "7.1", r: t("Une seule est autorisée, avant le premier ciseau.", "Only one is allowed, before the first breaststroke kick.") },
+  { q: t("Dos : tu passes sur le ventre, tu tires, puis tu glisses avant de tourner.", "Backstroke: you roll onto your front, pull, then glide before flipping."), ok: false, a: "6.4", r: t("La traction doit être immédiate et continue, pour lancer le virage.", "The pull must be immediate and continuous, to start the turn.") },
+  { q: t("Dos : tu te retournes pour toucher l'arrivée.", "Backstroke: you roll over to touch the finish."), ok: false, a: "6.5", r: t("Tu dois toucher le mur sur le dos.", "You must touch the wall on your back.") },
+  { q: t("Nage libre : épuisé, tu te mets debout au fond, sans marcher ni pousser.", "Freestyle: exhausted, you stand on the bottom, without walking or pushing."), ok: true, a: "10.2.3, 10.2.4", r: t("C'est permis en nage libre seulement. Tu ne peux pas pousser sur le fond.", "This is allowed in freestyle only. You may not push off the bottom.") },
+  { q: t("4 nages : tu fais du dos sur la partie nage libre.", "Medley: you swim backstroke on the freestyle leg."), ok: false, a: "5.1, 9.3", r: t("Au 4 nages, la nage libre exclut le dos, la brasse et le papillon.", "In the medley, freestyle excludes backstroke, breaststroke and butterfly.") },
+  { q: t("Relais : tes pieds quittent le plot juste avant que l'autre touche.", "Relay: your feet leave the block just before your teammate touches."), ok: false, a: "10.4.5", r: t("Tes pieds restent en contact avec le plot jusqu'au toucher. Toute l'équipe est disqualifiée.", "Your feet stay in contact with the block until the touch. The whole team is disqualified.") },
+  { q: t("Crawl : tu es entièrement sous l'eau dans les 5 derniers mètres avant l'arrivée.", "Front crawl: you are fully under water in the last 5 metres before the finish."), ok: true, a: "5.4", r: t("Permis juste avant l'arrivée, une fois que la tête a passé les 5 m.", "Allowed just before the finish, once your head has passed the 5 m mark.") },
+  { q: t("Papillon : tu termines avec un ciseau de brasse.", "Butterfly: you finish with a breaststroke kick."), ok: false, a: "8.4", r: t("Le mouvement de jambes de brasse n'est pas autorisé.", "The breaststroke kick is not allowed.") },
+];
+const TOUCHER = [
+  [t("Papillon", "Butterfly"), t("Deux mains, en même temps", "Both hands, at the same time"), t("Deux mains, en même temps", "Both hands, at the same time"), t("Oui, 15 m", "Yes, 15 m"), t("Oui", "Yes")],
+  [t("Dos", "Backstroke"), t("Une partie du corps", "Any part of the body"), t("Sur le dos", "On your back"), t("Oui, 15 m", "Yes, 15 m"), t("Oui", "Yes")],
+  [t("Brasse", "Breaststroke"), t("Deux mains, en même temps", "Both hands, at the same time"), t("Deux mains, en même temps", "Both hands, at the same time"), t("Une traction, une ondulation, un ciseau", "One pull, one dolphin kick, one breaststroke kick"), t("Non : la tête coupe la surface pendant le dernier cycle", "No: the head breaks the surface during the last cycle")],
+  [t("Nage libre", "Freestyle"), t("Une partie du corps", "Any part of the body"), t("Une partie du corps", "Any part of the body"), t("Oui, 15 m", "Yes, 15 m"), t("Oui", "Yes")],
+];
+const SOURCES = [
+  { n: t("Règlement Natation Course, édition FFN du 18 mai 2026", "FFN swimming rules, 18 May 2026 edition"), u: "https://www.ffnatation.fr/sites/default/files/2026-11/FFN-WA-SW-V_2026-02-18%20edffn%20260518.pdf", d: t("Version française du règlement World Aquatics du 18 février 2026.", "French version of the World Aquatics rules of 18 February 2026.") },
+  { n: t("Note aux officiels du 10 août 2026", "Note to officials, 10 August 2026"), u: "https://www.ffnatation.fr/sites/default/files/2026-11/20260810%20Note%20commentaire%20r%C3%A8glement.pdf", d: t("Précisions sur le départ, l'arrivée immergée, la brasse et le ruban adhésif.", "Details on the start, the submerged finish, breaststroke and tape.") },
+  { n: t("Natation Course 2027", "FFN swimming season 2027"), u: "https://www.ffnatation.fr/sites/default/files/fiches-pdf/%F0%9F%93%9827_PUBV1_261214_0.pdf", d: t("Règles propres à la FFN : faux départs, disqualifications, réclamations.", "FFN's own rules: false starts, disqualifications, protests.") },
+];
+---
+<Base titre={t("Les règles de course en natation", "Swimming race rules")} description={t("Les règles FFN des courses de natation expliquées simplement : départ, faux départ, quatre nages, virages, arrivée, relais, disqualification et quiz.", "French federation swimming race rules made simple: start, false start, four strokes, turns, finish, relays, disqualification and a quiz.")}>
+  <div class="technique">
+  <Tete surtitre={t("Règlement", "Rules")} titre={t("Les règles<br/><em>de course.</em>", "Race<br/><em>rules.</em>")} intro={t("Ce que les juges regardent, nage par nage. D'après le règlement publié par la FFN en 2026.", "What the judges look at, stroke by stroke. Based on the rules published by the French federation in 2026.")}>
+    <nav class="sommaire expert" aria-label={t("Sur cette page", "On this page")}><a href="#depart">{t("Le départ", "The start")}</a><a href="#nages">{t("Les nages", "The strokes")}</a><a href="#toucher">{t("Virages et arrivées", "Turns and finishes")}</a><a href="#medley">{t("4 nages et relais", "Medley and relays")}</a><a href="#tenue">{t("La tenue", "Kit")}</a><a href="#disqualifie">{t("Disqualifié ?", "Disqualified?")}</a><a href="#quiz">Quiz</a><a href="#sources">Sources</a></nav>
+    <NavNages actuelle="regles" />
+    <Niveau />
+  </Tete>
+
+  <section class="section" id="depart">
+    <div class="conteneur">
+      <h2>{t("Le départ.", "The start.")}</h2>
+      <ol class="phases">{DEPART.map((d) => <li><h3>{d.n}</h3><p>{d.q}</p></li>)}</ol>
+      <h3 class="titre-seances">{t("As-tu droit à un faux départ ?", "Are you allowed a false start?")}</h3>
+      <dl class="mesures droits">
+        <div><dt>{t("Course individuelle, 12 ans et plus", "Individual race, age 12 and over")}</dt><dd>{t("Non", "No")}</dd></div>
+        <div><dt>{t("Compétition U11", "U11 meet")}</dt><dd>{t("Oui, un", "Yes, one")}</dd></div>
+        <div><dt>{t("Compétition par équipes, interclubs par exemple", "Team meet, such as interclubs")}</dt><dd>{t("Oui, un", "Yes, one")}</dd></div>
+        <div><dt>{t("Relais pendant une compétition individuelle", "Relay during an individual meet")}</dt><dd>{t("Comme une course individuelle", "Same as an individual race")}</dd></div>
+      </dl>
+      <p class="note expert">{t("Le juge-arbitre disqualifie si la faute est vue par lui et par le starter. Avec un équipement vidéo, il tranche seul d'après les images. Si le signal a déjà été donné, la course continue et la disqualification tombe à la fin (articles 2.3.6 et 4.4).", "The referee disqualifies if both the referee and the starter saw the fault. With video equipment, the referee decides alone from the images. If the signal has already been given, the race goes on and the disqualification comes at the end (rules 2.3.6 and 4.4).")}</p>
+    </div>
+  </section>
+
+  <section class="section section--ecume" id="nages">
+    <div class="conteneur">
+      <h2>{t("Nage par nage.", "Stroke by stroke.")}</h2>
+      <div class="regles">{NAGES.map((x) => <div><h3>{x.n} <small class="expert">{t("article", "rule")} {x.a}</small></h3><ul class="oui">{x.oui.map((y) => <li>{y}</li>)}</ul><ul class="non">{x.non.map((y) => <li>{y}</li>)}</ul></div>)}</div>
+      <p class="legende" style="margin-top:2rem"><b class="signe signe--oui">✓</b> {t("Autorisé ou demandé", "Allowed or required")} <b class="signe signe--non" style="margin-left:.8rem">✗</b> {t("Interdit", "Not allowed")}</p>
+    </div>
+  </section>
+
+  <section class="section expert" id="toucher">
+    <div class="conteneur">
+      <h2>{t("Virages et arrivées.", "Turns and finishes.")}</h2>
+      <div class="defile"><table class="compare">
+        <thead><tr><td></td><th scope="col">{t("Toucher au virage", "Touch at the turn")}</th><th scope="col">{t("Toucher à l'arrivée", "Touch at the finish")}</th><th scope="col">{t("Sous l'eau après le mur", "Under water after the wall")}</th><th scope="col">{t("Immersion complète juste avant l'arrivée", "Fully under just before the finish")}</th></tr></thead>
+        <tbody>{TOUCHER.map(([l, ...x]) => <tr><th scope="row">{l}</th>{x.map((y) => <td>{y}</td>)}</tr>)}</tbody>
+      </table></div>
+      <p class="note">{t("L'immersion avant l'arrivée ne commence qu'une fois la tête passée sous la marque des 5 m. « Mains séparées » veut dire non empilées : les doigts peuvent se frôler.", "Going under before the finish is only allowed once the head has passed the 5 m mark. Hands must not be stacked, but the fingers may brush.")} <a href="/nages/virages">{t("Voir les virages animés", "See the animated turns")}</a></p>
+    </div>
+  </section>
+
+  <section class="section section--ecume expert" id="medley">
+    <div class="conteneur">
+      <h2>{t("4 nages et relais.", "Medley and relays.")}</h2>
+      <div class="deux deux--egal">
+        <div>
+          <h3>{t("4 nages individuel", "Individual medley")}</h3>
+          <p>{t("Papillon, dos, brasse, nage libre. Chaque nage couvre un quart de la distance et se termine selon sa propre règle.", "Butterfly, backstroke, breaststroke, freestyle. Each stroke covers a quarter of the distance and ends by its own rule.")}</p>
+          <p>{t("Sur la nage libre, tu peux quitter le mur sur le dos, mais aucun battement avant d'être revenu sur le ventre.", "On the freestyle leg you may leave the wall on your back, but no kick before you are on your front again.")}</p>
+        </div>
+        <div>
+          <h3>{t("Relais", "Relays")}</h3>
+          <p>{t("Quatre nageurs, chacun nage une seule fois. En mixte : deux hommes et deux femmes. L'ordre est donné avant la course.", "Four swimmers, each swims once. In mixed relays: two men and two women. The order is given before the race.")}</p>
+          <p>{t("Relais 4 nages : dos, brasse, papillon, nage libre. Les pieds restent en contact avec le plot jusqu'à ce que l'autre touche le mur.", "Medley relay: backstroke, breaststroke, butterfly, freestyle. Feet stay in contact with the block until the teammate touches the wall.")}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section expert" id="tenue">
+    <div class="conteneur">
+      <h2>{t("La tenue.", "Kit.")}</h2>
+      <div class="grille grille--3 trois">
+        <div><h3>{t("Autorisé", "Allowed")}</h3><p>{t("Des lunettes, un ou deux bonnets et un maillot. Hommes : du nombril au genou au plus. Femmes : une ou deux pièces, sans couvrir le cou ni dépasser les épaules ou le genou. Une montre qui enregistre, si elle ne t'envoie aucune information.", "Goggles, one or two caps and a swimsuit. Men: from navel to knee at most. Women: one or two pieces, not covering the neck or going past the shoulders or knees. A watch that records, if it sends you no information.")}</p></div>
+        <div><h3>{t("Interdit", "Not allowed")}</h3><p>{t("Tout ce qui aide à aller plus vite, à flotter ou à tenir plus longtemps : plaquettes, palmes, gants palmés, colle.", "Anything that adds speed, buoyancy or endurance: paddles, fins, webbed gloves, glue.")}</p></div>
+        <div><h3>{t("Ruban adhésif", "Tape")}</h3><p>{t("Permis pour protéger une blessure, sur un ou deux doigts ou orteils. Une note d'août 2026 l'étend à d'autres parties du corps.", "Allowed to protect an injury, on one or two fingers or toes. A note of August 2026 extends this to other parts of the body.")}</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--ecume expert" id="disqualifie">
+    <div class="conteneur">
+      <h2>{t("Disqualifié ?", "Disqualified?")}</h2>
+      <ol class="phases">
+        <li><h3>{t("Reste calme", "Stay calm")}</h3><p>{t("Finis ta course et sors de l'eau sans gêner les autres.", "Finish your race and leave the water without getting in anyone's way.")}</p></li>
+        <li><h3>{t("Préviens ton entraîneur", "Tell your coach")}</h3><p>{t("C'est le responsable de l'équipe qui demande des explications, au juge-arbitre et à personne d'autre.", "The team leader asks for an explanation, from the referee and nobody else.")}</p></li>
+        <li><h3>{t("30 minutes", "30 minutes")}</h3><p>{t("La réclamation se fait par écrit dans les 30 minutes après la course.", "A protest must be made in writing within 30 minutes of the race.")}</p></li>
+        <li><h3>{t("Dernier recours", "Last resort")}</h3><p>{t("Si le juge-arbitre refuse, le jury d'appel décide définitivement.", "If the referee rejects it, the appeal jury makes the final decision.")}</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section" id="quiz">
+    <div class="conteneur">
+      <h2>{t("Valable ou disqualifié ?", "Legal or disqualified?")}</h2>
+      <p class="intro">{t("Douze situations. Réponds, la règle s'affiche.", "Twelve situations. Answer, and the rule appears.")}</p>
+      <ol class="quiz">{QUIZ.map((x) => <li data-bonne={x.ok ? "1" : "0"}><p>{x.q}</p><div class="choix"><button type="button" class="pastille" data-reponse="1" aria-pressed="false">{t("Valable", "Legal")}</button><button type="button" class="pastille" data-reponse="0" aria-pressed="false">{t("Disqualifié", "Disqualified")}</button></div><p class="reponse" aria-live="polite"><span hidden><strong></strong> {x.r} <small>{t("Article", "Rule")} {x.a}</small></span></p></li>)}</ol>
+      <p class="verdict" id="q-score" aria-live="polite"></p>
+      <button type="button" class="pastille" id="q-encore" hidden>{t("Recommencer", "Start again")}</button>
+      <p class="note">{t("Ce résumé ne remplace pas le règlement : en compétition, c'est le texte officiel et le juge-arbitre qui décident.", "This summary does not replace the rules: at a meet, the official text and the referee decide.")} <a href={SOURCES[0].u} target="_blank" rel="noopener">{t("Lire le règlement officiel", "Read the official rules (in French)")}</a></p>
+    </div>
+  </section>
+
+  <section class="section section--ecume expert" id="sources">
+    <div class="conteneur">
+      <h2>{t("Les textes officiels.", "The official texts.")}</h2>
+      <p>{t("Vérifiés le 25 décembre 2026. La FFN applique le règlement World Aquatics, avec quelques règles à elle.", "Checked on 25 December 2026. The French federation applies the World Aquatics rules, with a few of its own.")}</p>
+      <ul class="sources">{SOURCES.map((s) => <li><a href={s.u} target="_blank" rel="noopener">{s.n}</a> {s.d}</li>)}</ul>
+    </div>
+  </section>
+  </div>
+</Base>
+<script>import "../../scripts/regles";</script>
+<style>
+  .droits { max-width: 46rem; } .droits dt { color: var(--texte); }
+  .regles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 2.4rem 2rem; margin-top: 2rem; }
+  .regles h3 small { font: 600 .85rem var(--corps); color: var(--doux); text-transform: none; letter-spacing: 0; }
+  .regles ul { list-style: none; padding: 0; margin: .8rem 0 0; } .regles li { position: relative; padding: .35rem 0 .35rem 1.7rem; line-height: 1.45; }
+  .regles li::before { position: absolute; left: 0; font-weight: 800; } .oui li::before { content: "✓"; color: var(--soleil); } .non li::before { content: "✗"; color: #ff6b78; }
+  .signe--oui { color: var(--soleil); } .signe--non { color: #ff6b78; }
+  .deux--egal { grid-template-columns: 1fr 1fr; } @media (max-width: 860px) { .deux--egal { grid-template-columns: 1fr; } }
+  .quiz { padding: 0; margin: 2rem 0 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 3rem; }
+  .quiz li { padding: 1.2rem 0; border-top: 1px solid var(--trait); } .quiz p { margin-bottom: .7rem; } .quiz li > p:first-child { color: #fff; font-weight: 600; }
+  .quiz .reponse { margin: .7rem 0 0; min-height: 1.5em; } .quiz small { color: var(--doux); white-space: nowrap; }
+  .quiz .juste strong { color: var(--soleil); } .quiz .faux strong { color: #ff6b78; }
+</style>

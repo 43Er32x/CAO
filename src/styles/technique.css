@@ -1,5 +1,6 @@
 /* Pages techniques (crawl, brasse) : simulateurs, réglages, graphiques. Tout est limité à .technique */
 .technique {
+  [hidden] { display: none !important; }
   .section { padding: clamp(3.5rem, 7vw, 6rem) 0; scroll-margin-top: 60px; }
   .section h2 { font-size: clamp(2.4rem, 5vw, 4.2rem); }
   .sommaire { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; margin-top: 1.6rem; }

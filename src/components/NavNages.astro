@@ -1,9 +1,9 @@
 ---
-/** Passage d'une nage à l'autre, en haut des pages /nages. */
+/** Passage d'une page à l'autre, en haut des pages /nages : les quatre nages, les coulées, les virages et les règles. */
 import { langueDe, traducteur } from "../lib/i18n";
 const t = traducteur(langueDe(Astro));
 const { actuelle } = Astro.props as { actuelle?: string };
-const NAGES = [["papillon", t("Papillon", "Butterfly")], ["dos", t("Dos", "Backstroke")], ["brasse", t("Brasse", "Breaststroke")], ["crawl", t("Crawl", "Front crawl")]];
+const NAGES = [["papillon", t("Papillon", "Butterfly")], ["dos", t("Dos", "Backstroke")], ["brasse", t("Brasse", "Breaststroke")], ["crawl", t("Crawl", "Front crawl")], ["coulees", t("Coulées", "Underwater")], ["virages", t("Virages", "Turns")], ["regles", t("Règles", "Rules")]];
 ---
 <nav class="nages" aria-label={t("Les quatre nages", "The four strokes")}>
   <a href="/nages">{t("Les 4 nages", "All 4 strokes")}</a>
