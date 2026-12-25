@@ -3,7 +3,8 @@
  * Repères : x vers l'avant, y sur le côté, z vers le haut, en mètres ; surface de l'eau à z = 0. Un cycle = deux mouvements de bras.
  * Durées de référence (cycle de 1,80 s) : entrée 0, début de traction 0,30, fin de poussée 1,00, sortie 1,20, bras à la verticale 1,50. L'autre bras a un demi-cycle d'écart.
  */
-import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, preparer, courbe, mod, px, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import * as M from "./mannequin";
 import { optimum, perdVitesse, proche, membresW, trajetMax, OBLIQUE, MARGE_TRAJET } from "./optimum";
 
 type P3 = [number, number, number];
@@ -94,13 +95,11 @@ function dessinerProfil() {
   const { g, w, h } = preparer($<HTMLCanvasElement>("#c-profil")), e = Math.min(w / 2.62, h / 1.56) / grand(), v: Vue = { g, e, ox: w / 2 - .12 * e, oy: h * .485 }, surface = eau({ ...v, oy: v.oy + .07 * e }, w, h, avance), S = pose(r, T), d = r.defaut, X = (q: P3): Pt => [q[0], q[2]];
   lignes(g, e, w, h - 12, 5);
   g.fillStyle = "rgba(190,240,255,.35)"; for (let i = 0; i < 16; i++) { g.beginPath(); g.arc(mod(i * 97.3 - avance * e, w), v.oy + (.12 + ((i * 37) % 55) / 100) * e, 1 + (i % 3) * .7, 0, TAU); g.fill(); }
-  const bras = (b: typeof S.A, loin: boolean) => { const c = pousseBras(b.p) > .05 ? (loin ? "#8fae1c" : SOLEIL) : loin ? PEAU_LOIN : PEAU; membre(v, X(b.ep), X(b.co), .056, .042, loin ? PEAU_LOIN : PEAU); membre(v, X(b.co), X(b.ma), .041, .017, c); };
-  const jambe = (j: typeof S.JA, loin: boolean) => { const c = poussePied(j.f) > .05 ? (loin ? "#8fae1c" : SOLEIL) : loin ? PEAU_LOIN : PEAU; membre(v, j.h0, j.ge, .083, .054, loin ? PEAU_LOIN : PEAU); membre(v, j.ge, j.ch, .054, .032, c); membre(v, j.ch, j.or, .032, .013, c); };
-  bras(S.B, true); jambe(S.JB, true); jambe(S.JA, false);
-  const mi: Pt = [S.ep[0] * .5, (S.ha[1] + S.ep[1]) / 2 - .008]; membre(v, S.ep, mi, .115, .1, PEAU); membre(v, mi, S.ha, .1, .1, PEAU); membre(v, [.05, S.ha[1] + .004], [-.06, S.ha[1] - .004], .102, .09, MAILLOT);
-  const te = S.tete, inc = d === "assis" ? .75 : 0; membre(v, [S.ep[0] + .03, S.ep[1]], te, .066, .06, PEAU); rond(v, te, .125, .1, -inc, PEAU);
-  const [tx, ty] = px(v, te); g.save(); g.translate(tx, ty); g.rotate(-inc); g.beginPath(); g.ellipse(0, 0, .128 * e, .103 * e, 0, 0, TAU); g.clip(); g.fillStyle = BONNET; g.beginPath(); g.ellipse(.075 * e, .035 * e, .115 * e, .11 * e, .5, 0, TAU); g.fill();
-  g.fillStyle = MAILLOT; g.beginPath(); g.ellipse(-.02 * e, -.088 * e, .03 * e, .02 * e, 0, 0, TAU); g.fill(); g.fillStyle = "#7a1f2b"; g.beginPath(); g.ellipse(-.082 * e, -.07 * e, .017 * e, .011 * e, -.5, 0, TAU); g.fill(); g.restore();
+  const bras = (b: typeof S.A, loin: boolean) => M.bras(v, X(b.ep), X(b.co), X(b.ma), { coul: loin ? M.LOIN : PEAU, avant: M.effort(pousseBras(b.p), loin) });
+  const jambe = (j: typeof S.JA, loin: boolean) => M.jambe(v, j.h0, j.ge, j.ch, j.or, { coul: loin ? M.LOIN : PEAU, bas: M.effort(poussePied(j.f), loin), sens: -1 });
+  const te = S.tete, mi: Pt = [S.ep[0] * .5, (S.ha[1] + S.ep[1]) / 2 - .008];
+  bras(S.B, true); jambe(S.JB, true); jambe(S.JA, false); M.cou(v, [S.ep[0] + .02, S.ep[1]], te); M.buste(v, S.ep, mi, S.ha, { sens: -1 });
+  M.tete(v, te, d === "assis" ? 48 : 4, { sens: -1, bouche: geste(r, T) > SORTIE - .02 ? .7 : .1 });
   bras(S.A, false); surface();
   if (d === "assis") { zone(v, te, .17); zone(v, S.ha, .15); }
   if (d === "genoux") for (const j of [S.JA, S.JB]) if (j.f < .5) zone(v, j.ge, .13);
@@ -117,14 +116,11 @@ function dessinerDessus() {
   const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#0a3b7c"); gr.addColorStop(.5, "#0d5fae"); gr.addColorStop(1, "#0a3b7c"); g.fillStyle = gr; g.fillRect(0, 0, w, h); lignes(g, e, w, h / 2 - 5, 10);
   g.strokeStyle = "rgba(255,255,255,.3)"; g.setLineDash([4, 6]); g.lineWidth = 1; for (const s of [1, -1]) { g.beginPath(); g.moveTo(px(v, [S.ep[0], 0])[0], h / 2 + s * l * e); g.lineTo(w, h / 2 + s * l * e); g.stroke(); } g.setLineDash([]);
   // Le bras suivi est en bas, comme sur la vue de profil
-  const X = (q: P3, s: number): Pt => [q[0], -s * q[1]], bras = (b: typeof S.A, s: number) => { membre(v, X(b.ep, s), X(b.co, s), .055, .042, PEAU); membre(v, X(b.co, s), X(b.ma, s), .042, .02, pousseBras(b.p) > .05 ? SOLEIL : PEAU); };
+  const X = (q: P3, s: number): Pt => [q[0], -s * q[1]], bras = (b: typeof S.A, s: number) => M.bras(v, X(b.ep, s), X(b.co, s), X(b.ma, s), { avant: M.effort(pousseBras(b.p)), paume: 1, pouce: s });
   const deux: [typeof S.A, number][] = [[S.A, 1], [S.B, -1]], air = (b: typeof S.A) => b.p > SORTIE - .02;
   for (const [b, s] of deux) if (!air(b)) bras(b, s);
-  for (const [j, s] of [[S.JA, 1], [S.JB, -1]] as [typeof S.JA, number][]) { const c = poussePied(j.f) > .05 ? SOLEIL : PEAU; membre(v, [0, -s * .08], [j.ge[0], -s * .07], .083, .055, PEAU); membre(v, [j.ge[0], -s * .07], [j.ch[0], -s * .06], .054, .032, c); membre(v, [j.ch[0], -s * .06], [j.or[0], -s * .055], .034, .02, c); }
-  const la = l * Math.cos(S.r * RAD) + .02, [ax] = px(v, [S.ep[0] + .05, 0]), [bx] = px(v, [-.06, 0]), my = h / 2; g.fillStyle = PEAU; g.beginPath(); g.moveTo(ax, my - la * e); g.quadraticCurveTo((ax + bx) / 2, my - .13 * e, bx, my - .15 * e); g.lineTo(bx, my + .15 * e); g.quadraticCurveTo((ax + bx) / 2, my + .13 * e, ax, my + la * e); g.closePath(); g.fill();
-  rond(v, [S.ep[0] + .02, 0], .07, la, 0, PEAU); rond(v, [0, 0], .1, .16, 0, MAILLOT);
-  const t0 = S.tete[0]; rond(v, [t0, 0], .125, .09, 0, PEAU); const [cx] = px(v, [t0, 0]); g.save(); g.beginPath(); g.ellipse(cx, my, .128 * e, .093 * e, 0, 0, TAU); g.clip(); g.fillStyle = BONNET; g.fillRect(cx + .015 * e, my - .12 * e, .2 * e, .24 * e); g.restore();
-  for (const s of [1, -1]) rond(v, [t0 - .018, s * .036], .02, .026, 0, MAILLOT); rond(v, [t0 - .085, 0], .011, .024, 0, "#7a1f2b");
+  for (const [j, s] of [[S.JA, 1], [S.JB, -1]] as [typeof S.JA, number][]) M.jambe(v, [0, -s * .08], [j.ge[0], -s * .075], [j.ch[0], -s * .07], [j.or[0], -s * .065], { bas: M.effort(poussePied(j.f)), dessus: true });
+  M.busteDessus(v, S.ep[0], 0, l * (.75 + .25 * Math.cos(S.r * RAD)), true); const t0 = S.tete[0]; M.teteDessus(v, t0, { face: true });
   for (const [b, s] of deux) if (air(b)) bras(b, s);
   for (const [b, s] of deux) {
     const m = X(b.ma, s), f = pousseBras(b.p); if (f > .1) fleche(v, m, [m[0] - f * .2, m[1]], CORAIL);
@@ -134,11 +130,11 @@ function dessinerDessus() {
 }
 function dessinerFace() {
   const { g, w, h } = preparer($<HTMLCanvasElement>("#c-face")), e = Math.min(w / 1.7, h / 1.7) / grand(), v: Vue = { g, e, ox: w / 2, oy: h * .54 }, surface = eau({ ...v, oy: v.oy + .07 * e }, w, h, avance), S = pose(r, T), X = (q: P3, s: number): Pt => [-s * q[1], q[2]], rl = S.r * RAD, d = r.defaut;
-  const bras = (b: typeof S.A, s: number) => { membre(v, X(b.ep, s), X(b.co, s), .058, .045, PEAU); membre(v, X(b.co, s), X(b.ma, s), .044, .026, pousseBras(b.p) > .05 ? SOLEIL : PEAU); };
+  const bras = (b: typeof S.A, s: number) => M.bras(v, X(b.ep, s), X(b.co, s), X(b.ma, s), { avant: M.effort(pousseBras(b.p)), paume: 1, pouce: s });
   const c: Pt = [0, S.ep[1]]; for (const [b, s] of [[S.A, 1], [S.B, -1]] as [typeof S.A, number][]) if (b.p > .3 && b.p < .8) bras(b, s);
-  rond(v, c, .2 * (r.m.taille / 180), .115, -rl * .9, PEAU); g.strokeStyle = LAGON; g.lineWidth = 3; const [x1, y1] = px(v, X(S.A.ep, 1)), [x2, y2] = px(v, X(S.B.ep, -1)); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  M.busteFace(v, c, .21 * (r.m.taille / 180), .125, rl * .9); g.strokeStyle = LAGON; g.lineWidth = 3; const [x1, y1] = px(v, X(S.A.ep, 1)), [x2, y2] = px(v, X(S.B.ep, -1)); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
   for (const [b, s] of [[S.A, 1], [S.B, -1]] as [typeof S.A, number][]) if (!(b.p > .3 && b.p < .8)) bras(b, s);
-  const te: Pt = [0, S.tete[1]]; rond(v, te, .092, .105, 0, BONNET); g.strokeStyle = "rgba(6,8,12,.35)"; g.lineWidth = 1.5; const [a, b] = px(v, te); g.beginPath(); g.moveTo(a, b - .1 * e); g.lineTo(a, b + .1 * e); g.stroke();
+  M.teteFace(v, [0, S.tete[1]], null);
   surface(); if (d === "plat") for (const [b, s] of [[S.A, 1], [S.B, -1]] as [typeof S.A, number][]) if (b.p > .56) zone(v, X(b.ep, s), .12);
   if (d === "croise") for (const [b, s] of [[S.A, 1], [S.B, -1]] as [typeof S.A, number][]) if (b.p < .12 || b.p > .93) zone(v, X(b.ma, s), .11);
 }

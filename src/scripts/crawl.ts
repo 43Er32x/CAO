@@ -3,7 +3,8 @@
  * Repères : x vers l'avant, y vers le haut, en mètres, épaule à l'origine. Un cycle = un coup de bras droit + un coup de bras gauche.
  * Modèle pédagogique : gestes dessinés à partir de positions clés, vitesse calculée par m·dv/dt = propulsion − K·v².
  */
-import { tr, nb, val, ecrire, chrono, calme, RAD, SOLEIL, preparer, courbe, mod, vers, px, membre, rond, fleche, eau, PEAU, choix, poser, TAU, LAGON, CORAIL, DOUX, PEAU_LOIN, MAILLOT, BONNET, $, $$, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import { tr, nb, val, ecrire, chrono, calme, RAD, SOLEIL, preparer, courbe, mod, vers, px, fleche, eau, PEAU, choix, poser, TAU, LAGON, CORAIL, DOUX, $, $$, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import * as M from "./mannequin";
 import { optimum, proche, membresW, trajetMax, OBLIQUE, MARGE_TRAJET } from "./optimum";
 /* ——— Morphologie et position : valeurs par défaut = nageur de référence (K = 27) ——— */
 const DEFAUT = { taille: 180, masse: 75, env: 184, epaules: 40, avb: 27, main: 150, doigts: 1.05, coude: 110, roue: 42, rouh: 25, chev: 60, batt: 40, incl: 2.5, fat: 0, ent: 0 };
@@ -114,33 +115,18 @@ function dessinerProfil() {
   for (let x = -dec; x < w; x += pas) g.fillRect(x, h - 12, pas * .5, 5);
   g.fillStyle = "rgba(190,240,255,.35)";
   for (let i = 0; i < 16; i++) { const x = mod(i * 97.3 - avance * e, w), y = v.oy + (.12 + ((i * 37) % 60) / 100) * e; g.beginPath(); g.arc(x, y, 1 + (i % 3) * .7, 0, TAU); g.fill(); }
-  const bras = (b: typeof S.D, loin: boolean) => {
-    const c = b.pousse ? (loin ? "#8fae1c" : SOLEIL) : loin ? PEAU_LOIN : PEAU;
-    membre(v, b.ep, b.co, .056, .042, c); membre(v, b.co, b.po, .041, .027, c); membre(v, b.po, b.ma, .03, .016, c);
-  };
-  const jambe = (j: typeof S.JD, loin: boolean) => { const c = loin ? PEAU_LOIN : PEAU; membre(v, j.h, j.ge, .083, .052, c); membre(v, j.ge, j.ch, .054, .03, c); membre(v, j.ch, j.pi, .032, .013, c); };
-  bras(S.G, true); jambe(S.JG, true);
-  jambe(S.JD, false);
-  membre(v, [-.02, -.01], [S.hanche[0] * .55, S.hanche[1] * .55 - .01], .125, .1, PEAU);
-  membre(v, [S.hanche[0] * .55, S.hanche[1] * .55 - .01], S.hanche, .1, .1, PEAU);
-  membre(v, [S.hanche[0] * .84, S.hanche[1] * .84], vers(S.hanche, 180 - S.pente, .07), .102, .092, MAILLOT);
-  // Tête
+  const unBras = (b: typeof S.D, loin: boolean) => M.bras(v, b.ep, b.co, b.ma, { po: b.po, coul: M.effort(force(b.tau, etat.idc), loin) });
+  const uneJambe = (j: typeof S.JD, loin: boolean) => M.jambe(v, j.h, j.ge, j.ch, j.pi, { coul: loin ? M.LOIN : PEAU });
+  unBras(S.G, true); uneJambe(S.JG, true); uneJambe(S.JD, false);
   const haut = etat.defaut === "tete", te: Pt = haut ? [.2, .13] : [.23, .02], s = S.souffle;
-  membre(v, [.03, .01], te, .066, .06, PEAU);
-  rond(v, te, .128, .1, haut ? -.5 : .12, PEAU);
-  const [tx, ty] = px(v, te);
-  g.save(); g.beginPath(); g.ellipse(tx, ty, .131 * e, .103 * e, haut ? -.5 : .12, 0, TAU); g.clip();
-  g.fillStyle = BONNET; g.beginPath();
-  if (haut) g.ellipse(tx - .06 * e, ty - .05 * e, .13 * e, .1 * e, -.5, 0, TAU); else g.ellipse(tx + .02 * e, ty - (.05 + Math.max(0, s) * .03) * e, .15 * e, .085 * e, .1, 0, TAU);
-  g.fill(); g.restore();
-  if (haut) { rond(v, [te[0] + .1, te[1] + .015], .028, .02, 0, MAILLOT); }
-  else if (s > -.3) { const k = Math.max(0, s); rond(v, [te[0] + .05, te[1] - .07 + k * .055], .03, .017 + k * .006, .1, MAILLOT); if (k > .4) rond(v, [te[0] - .045, te[1] - .035], .02, .02 * k, 0, "#7a1f2b"); }
+  M.cou(v, [.03, .01], te); M.buste(v, [0, -.012], [S.hanche[0] * .5, S.hanche[1] * .5 - .012], S.hanche);
+  M.tete(v, te, haut ? 52 : 8, { tourne: haut ? 0 : s * .85, bouche: haut ? .6 : Math.max(0, s) });
   // Bulles d'expiration, tant que le visage est dans l'eau
   if (Math.abs(s) < .3 && !haut) { g.fillStyle = "rgba(220,250,255,.65)"; for (let i = 0; i < 6; i++) { const q = mod(etat.T * 2.4 + i / 6); const [x, y] = px(v, [te[0] - .02 - q * .38, te[1] - .13 + q * .06 + Math.sin(i * 9) * .02]); g.beginPath(); g.arc(x, y, 1.5 + (i % 3), 0, TAU); g.fill(); } }
-  bras(S.D, false);
+  unBras(S.D, false);
   surface();
   // Force de la main sur l'eau, vers l'arrière
-  for (const b of [S.G, S.D]) { const f = force(b.tau, etat.idc); if (f > .06) fleche(v, b.ma, [b.ma[0] - f * .24, b.ma[1]], CORAIL); }
+  for (const b of [S.G, S.D]) { const f = force(b.tau, etat.idc), cachee = b === S.G && b.ma[0] < .1 && b.ma[1] > -.2; if (f > .06 && !cachee) fleche(v, b.ma, [b.ma[0] - f * .24, b.ma[1]], CORAIL); }
   const d = etat.defaut;
   if (d === "tete") { zone(v, te, .17); zone(v, S.hanche, .17); }
   if (d === "coude") for (const b of [S.G, S.D]) if (b.p > .15 && b.p < .62) zone(v, b.co, .11);
@@ -154,28 +140,22 @@ function dessinerFace() {
   const surface = eau(v, w, h, avance), S = posture(etat.T), r = S.roulis * RAD;
   g.strokeStyle = "rgba(255,255,255,.22)"; g.setLineDash([4, 6]); g.lineWidth = 1; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke(); g.setLineDash([]);
   // On regarde le nageur arriver : son côté droit est à gauche de l'image
-  if (etat.defaut === "tete") { for (const [k, j] of [[-1, S.JD], [1, S.JG]] as [number, typeof S.JD][]) { membre(v, [k * .08, j.h[1]], [k * .09, j.ge[1]], .08, .055, PEAU_LOIN); membre(v, [k * .09, j.ge[1]], [k * .09, j.ch[1]], .055, .035, PEAU_LOIN); } }
-  else for (const [k, j] of [[-1, S.JD], [1, S.JG]] as [number, typeof S.JD][]) membre(v, [k * .08, j.ge[1]], [k * .08, j.pi[1]], .05, .035, PEAU_LOIN);
-  const [cx, cy] = px(v, [0, -.02]), le = corps.epaules / 200;
-  const [bx, by] = px(v, [0, S.hanche[1] * .8 - .03]); g.fillStyle = MAILLOT; g.beginPath(); g.ellipse(bx, by, .175 * e, .12 * e, -S.bassin * RAD, 0, TAU); g.fill();
-  g.fillStyle = PEAU; g.beginPath(); g.ellipse(cx, cy, (le + .015) * e, .125 * e, -r, 0, TAU); g.fill();
+  const le = corps.epaules / 200, assis = etat.defaut === "tete";
+  for (const [k, j] of [[-1, S.JD], [1, S.JG]] as [number, typeof S.JD][]) M.jambe(v, [k * .08, j.h[1]], [k * .085, j.ge[1]], [k * .085, assis ? j.ch[1] : Math.min(j.ge[1], j.ch[1]) - .01], [k * .085, j.pi[1] - .02], { coul: M.LOIN, dessus: true, k: .85 });
+  M.busteFace(v, [0, S.hanche[1] * .8 - .03], .175, .12, S.bassin * RAD, M.TISSU);
+  M.busteFace(v, [0, -.02], le + .02, .13, r);
   const zones: [Pt, number][] = [], d = etat.defaut;
   const bras = (b: typeof S.D, k: number) => {
-    const c = b.pousse ? SOLEIL : PEAU, ep: Pt = [k * (le - .01) * Math.cos(r), (le - .01) * Math.sin(r) * k], co: Pt = [ep[0] + k * b.latC, ep[1] + b.co[1] - b.ep[1]], ma: Pt = [ep[0] + k * b.latM, ep[1] + b.ma[1] - b.ep[1]];
+    const c = M.effort(force(b.tau, etat.idc)), ep: Pt = [k * (le - .01) * Math.cos(r), (le - .01) * Math.sin(r) * k], co: Pt = [ep[0] + k * b.latC, ep[1] + b.co[1] - b.ep[1]], ma: Pt = [ep[0] + k * b.latM, ep[1] + b.ma[1] - b.ep[1]];
     if (d === "croise" && (b.p > .9 || b.p < .35)) zones.push([ma, .12]);
     if (d === "coude" && b.p > .15 && b.p < .62) zones.push([co, .11]);
     if (d === "plat") zones.push([ep, .12]);
-    membre(v, ep, co, .055, .042, c); membre(v, co, ma, .042, .026, c); rond(v, ma, .036 * (1 + Math.max(0, b.ma[0]) * .5), .036 * (1 + Math.max(0, b.ma[0]) * .5), 0, c);
+    M.bras(v, ep, co, ma, { coul: c, paume: 1, pouce: k * (ma[1] < co[1] ? -1 : 1), k: 1 + Math.max(0, b.ma[0]) * .15 });
   };
   const loin = S.D.ma[0] < S.G.ma[0];
   loin ? bras(S.D, -1) : bras(S.G, 1);
-  const te: Pt = [0, etat.defaut === "tete" ? .12 : .01], s = S.souffle, vis = -s * .075;
-  rond(v, te, .098, .115, 0, BONNET);
-  if (etat.defaut === "tete" || Math.abs(s) > .15) {
-    const bas = etat.defaut === "tete" ? .0 : .02;
-    rond(v, [te[0] + vis, te[1] - .035 - bas * .5], .072, .07, 0, PEAU); rond(v, [te[0] + vis - .028, te[1] - .02], .02, .014, 0, MAILLOT); rond(v, [te[0] + vis + .028, te[1] - .02], .02, .014, 0, MAILLOT);
-    rond(v, [te[0] + vis * 1.15, te[1] - .068], .018, .008 + .012 * Math.abs(s), 0, "#7a1f2b");
-  }
+  const te: Pt = [0, assis ? .12 : .01], s = S.souffle;
+  M.teteFace(v, te, -s * .075, assis ? 1 : Math.abs(s) * .9, assis ? .6 : Math.abs(s));
   loin ? bras(S.G, 1) : bras(S.D, -1);
   surface();
   if (d === "tete") zones.push([te, .17]);

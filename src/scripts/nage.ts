@@ -44,12 +44,6 @@ export const vers = (o: Pt, deg: number, l: number): Pt => [o[0] + Math.cos(deg 
 export const SURFACE = .07;
 export type Vue = { g: CanvasRenderingContext2D; e: number; ox: number; oy: number };
 export const px = (v: Vue, p: Pt): Pt => [v.ox + p[0] * v.e, v.oy - p[1] * v.e];
-/** Segment du corps, plus large à une extrémité qu'à l'autre */
-export function membre(v: Vue, a: Pt, b: Pt, ra: number, rb: number, coul: string) {
-  const [ax, ay] = px(v, a), [bx, by] = px(v, b), g = v.g, an = Math.atan2(by - ay, bx - ax); ra *= v.e; rb *= v.e;
-  g.fillStyle = coul; g.beginPath(); g.arc(ax, ay, ra, an + Math.PI / 2, an - Math.PI / 2); g.arc(bx, by, rb, an - Math.PI / 2, an + Math.PI / 2); g.closePath(); g.fill();
-}
-export function rond(v: Vue, p: Pt, rx: number, ry: number, rot: number, coul: string) { const [x, y] = px(v, p); v.g.fillStyle = coul; v.g.beginPath(); v.g.ellipse(x, y, rx * v.e, ry * v.e, rot, 0, TAU); v.g.fill(); }
 export function fleche(v: Vue, a: Pt, b: Pt, coul: string) {
   const [ax, ay] = px(v, a), [bx, by] = px(v, b), an = Math.atan2(by - ay, bx - ax), g = v.g;
   if (Math.hypot(bx - ax, by - ay) < 6) return;
@@ -62,9 +56,11 @@ export function eau(v: Vue, w: number, h: number, avance: number) {
   gr.addColorStop(0, "#0d5fae"); gr.addColorStop(.35, "#0a3b7c"); gr.addColorStop(1, "#041632");
   const onde = (x: number) => y0 + Math.sin(x / 38 + avance * 5) * 2.2 + Math.sin(x / 17 + avance * 8) * 1.1;
   g.fillStyle = gr; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 6) g.lineTo(x, onde(x)); g.lineTo(w, h); g.fill();
-  return () => { g.strokeStyle = "rgba(124,240,255,.75)"; g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= w; x += 6) x ? g.lineTo(x, onde(x)) : g.moveTo(x, onde(x)); g.stroke(); };
+  return () => { // Ce qui est sous l'eau prend sa couleur : on voit d'un coup d'œil ce qui sort
+    g.fillStyle = "rgba(8,74,150,.12)"; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 6) g.lineTo(x, onde(x)); g.lineTo(w, h); g.fill();
+    g.strokeStyle = "rgba(124,240,255,.75)"; g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= w; x += 6) x ? g.lineTo(x, onde(x)) : g.moveTo(x, onde(x)); g.stroke(); };
 }
-export const PEAU = "#f0c3a0", PEAU_LOIN = "#a87c68", MAILLOT = "#0b1020", BONNET = SOLEIL;
+export const PEAU = "#f0c3a0";
 /** Groupe de boutons à choix unique */
 export function choix(nom: string, agir: (v: string) => void) {
   const bs = $$<HTMLButtonElement>("[data-" + nom + "]");
@@ -75,7 +71,7 @@ export const poser = (id: string, v: number) => { const e = $<HTMLInputElement>(
 export const ORANGE = "#ff8a00";
 export function zone(v: Vue, p: Pt, r: number) {
   const [x, y] = px(v, p), g = v.g; g.save();
-  g.fillStyle = "rgba(255,138,0,.28)"; g.beginPath(); g.arc(x, y, r * v.e, 0, TAU); g.fill();
+  g.fillStyle = "rgba(255,138,0,.16)"; g.beginPath(); g.arc(x, y, r * v.e, 0, TAU); g.fill();
   g.strokeStyle = "rgba(6,8,12,.55)"; g.lineWidth = 5; g.stroke(); g.strokeStyle = ORANGE; g.lineWidth = 3; g.stroke(); g.restore();
 }
 /** Nombre saisi (virgule acceptée), ou null si le champ est vide ou illisible */

@@ -3,7 +3,8 @@
  * Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés.
  * Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras ouverts).
  */
-import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, preparer, courbe, mod, px, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import * as M from "./mannequin";
 import { chercher, optimum, perdVitesse, proche, MARGE_TRAJET } from "./optimum";
 
 /* ——— Gestes : bras (0 allongé → 1 allongé), jambes (0 allongées → 1 jointes) ——— */
@@ -93,19 +94,15 @@ function dessinerProfil() {
   g.fillStyle = "rgba(190,240,255,.35)"; for (let i = 0; i < 16; i++) { g.beginPath(); g.arc(mod(i * 97.3 - avance * e, w), v.oy + (.12 + ((i * 37) % 60) / 100) * e, 1 + (i % 3) * .7, 0, TAU); g.fill(); }
   const B3 = (p: P3): Pt => [S.ep[0] + p[0], S.ep[1] + p[2]], J3 = (p: P3): Pt => [S.ha[0] + p[0], S.ha[1] + p[2]];
   const cote = (loin: boolean) => {
-    const d = loin ? .018 : 0, dec = (p: Pt): Pt => [p[0] + d, p[1] + d], cj = S.fj > .05 ? (loin ? "#8fae1c" : SOLEIL) : loin ? PEAU_LOIN : PEAU, cb = S.fb > .05 ? (loin ? "#8fae1c" : SOLEIL) : loin ? PEAU_LOIN : PEAU;
-    const jambe = () => { membre(v, dec(S.ha), dec(J3(S.ge)), .083, .054, loin ? PEAU_LOIN : PEAU); membre(v, dec(J3(S.ge)), dec(J3(S.ch)), .054, .032, cj); membre(v, dec(J3(S.ch)), dec(J3(S.or)), .032, .014, cj); };
-    const bras = () => { membre(v, dec(S.ep), dec(B3(S.co)), .055, .042, loin ? PEAU_LOIN : PEAU); membre(v, dec(B3(S.co)), dec(B3(S.ma)), .041, .017, cb); };
+    const d = loin ? .018 : 0, dec = (p: Pt): Pt => [p[0] + d, p[1] + d], coul = loin ? M.LOIN : PEAU;
+    const jambe = () => M.jambe(v, dec(S.ha), dec(J3(S.ge)), dec(J3(S.ch)), dec(J3(S.or)), { coul, bas: M.effort(S.fj, loin) });
+    const bras = () => M.bras(v, dec(S.ep), dec(B3(S.co)), dec(B3(S.ma)), { coul, avant: M.effort(S.fb, loin) });
     return { jambe, bras };
   };
   const loin = cote(true), pres = cote(false); loin.bras(); loin.jambe(); pres.jambe();
-  const mi: Pt = [S.ha[0] + (S.ep[0] - S.ha[0]) * .5, S.ha[1] + (S.ep[1] - S.ha[1]) * .5 - .01];
-  membre(v, S.ep, mi, .115, .1, PEAU); membre(v, mi, S.ha, .1, .1, PEAU); membre(v, [S.ha[0] + .05, S.ha[1] + .003], [S.ha[0] - .06, S.ha[1] - .005], .102, .09, MAILLOT);
   // Tête : dans l'axe pendant la glisse, portée par le buste à l'inspiration
-  const n = (S.be + (S.be > 12 ? (S.be - 12) * .5 : 0)) * RAD, te: Pt = [S.ep[0] + .22 * Math.cos(n), S.ep[1] + .22 * Math.sin(n) + .01], incl = -Math.min(.35, (S.be - 3) * .014);
-  membre(v, [S.ep[0] + .03, S.ep[1] + .01], te, .066, .06, PEAU); rond(v, te, .125, .1, incl, PEAU);
-  const [tx, ty] = px(v, te); g.save(); g.beginPath(); g.ellipse(tx, ty, .128 * e, .103 * e, incl, 0, TAU); g.clip(); g.fillStyle = BONNET; g.beginPath(); g.ellipse(tx - .01 * e, ty - .06 * e, .15 * e, .085 * e, incl, 0, TAU); g.fill(); g.restore();
-  const haut = S.be > 14; rond(v, [te[0] + (haut ? .1 : .06), te[1] - (haut ? .012 : .06)], .028, .019, incl, MAILLOT); if (haut) rond(v, [te[0] + .085, te[1] - .062], .02, .015, 0, "#7a1f2b");
+  const mi: Pt = [S.ha[0] + (S.ep[0] - S.ha[0]) * .5, S.ha[1] + (S.ep[1] - S.ha[1]) * .5 - .01], n = (S.be + (S.be > 12 ? (S.be - 12) * .5 : 0)) * RAD, te: Pt = [S.ep[0] + .22 * Math.cos(n), S.ep[1] + .22 * Math.sin(n) + .01], haut = Math.max(0, Math.min(1, (S.be - 10) / 12));
+  M.cou(v, [S.ep[0] + .02, S.ep[1]], te); M.buste(v, S.ep, mi, S.ha); M.tete(v, te, 6 + (S.be - 3) * 1.3 + haut * 14, { bouche: haut });
   if (te[1] < .02) { g.fillStyle = "rgba(220,250,255,.65)"; for (let i = 0; i < 6; i++) { const q = mod(avance * 1.6 + i / 6), [x, y] = px(v, [te[0] - q * .4, te[1] - .13 + q * .08]); g.beginPath(); g.arc(x, y, 1.5 + (i % 3), 0, TAU); g.fill(); } }
   pres.bras(); surface();
   const d = r.defaut, pied: P3 = [(S.ch[0] + S.or[0]) / 2, 0, (S.ch[2] + S.or[2]) / 2];
@@ -120,16 +117,9 @@ function dessinerDessus() {
   const { g, w, h } = preparer($<HTMLCanvasElement>("#c-dessus")), e = echelle(w, h), v: Vue = { g, e, ox: w / 2 - .12 * e, oy: h / 2 }, S = posture(), l = .2 * S.h;
   const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#0a3b7c"); gr.addColorStop(.5, "#0d5fae"); gr.addColorStop(1, "#0a3b7c"); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   g.fillStyle = "rgba(255,255,255,.1)"; for (let x = -mod(avance * e, .5 * e); x < w; x += .5 * e) g.fillRect(x, h / 2 - 5, .25 * e, 10);
-  for (const s of [1, -1]) {
-    const J = (p: P3): Pt => [S.ha[0] + p[0], s * p[1]], cj = S.fj > .05 ? SOLEIL : PEAU;
-    membre(v, [S.ha[0], s * .08], J(S.ge), .083, .055, PEAU); membre(v, J(S.ge), J(S.ch), .054, .032, cj); membre(v, J(S.ch), J(S.or), .034, .016, cj);
-  }
-  for (const s of [1, -1]) {
-    const E = (p: P3): Pt => [S.ep[0] + p[0], s * p[1]], cb = S.fb > .05 ? SOLEIL : PEAU;
-    membre(v, [S.ep[0], s * (l - .03)], E(S.co), .055, .042, PEAU); membre(v, E(S.co), E(S.ma), .042, .02, cb);
-  }
-  const [ax, ay] = px(v, [S.ep[0] + .05, l]), [bx] = px(v, [S.ha[0] - .06, 0]); g.fillStyle = PEAU; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo((ax + bx) / 2, h / 2 - .13 * e, bx, h / 2 - .15 * e); g.lineTo(bx, h / 2 + .15 * e); g.quadraticCurveTo((ax + bx) / 2, h / 2 + .13 * e, ax, h - ay); g.closePath(); g.fill();
-  rond(v, [S.ep[0] + .02, 0], .07, l, 0, PEAU); rond(v, [S.ha[0], 0], .1, .165, 0, MAILLOT); rond(v, [S.ep[0] + .22 * Math.cos(S.be * RAD), 0], .125, .09, 0, BONNET);
+  for (const s of [1, -1]) { const J = (p: P3): Pt => [S.ha[0] + p[0], s * p[1]]; M.jambe(v, [S.ha[0], s * .08], J(S.ge), J(S.ch), J(S.or), { bas: M.effort(S.fj), dessus: true }); }
+  for (const s of [1, -1]) { const E = (p: P3): Pt => [S.ep[0] + p[0], s * p[1]]; M.bras(v, [S.ep[0], s * (l - .03)], E(S.co), E(S.ma), { avant: M.effort(S.fb), paume: 1, pouce: s }); }
+  M.busteDessus(v, S.ep[0], S.ha[0], l, false); M.teteDessus(v, S.ep[0] + .22 * Math.cos(S.be * RAD), { leve: Math.max(0, Math.min(1, (S.be - 12) / 10)) });
   for (const s of [1, -1]) {
     const d = r.defaut;
     if (d === "genoux") zone(v, [S.ha[0] + S.ge[0], s * S.ge[1]], .12);
