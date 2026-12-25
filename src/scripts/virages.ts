@@ -21,9 +21,10 @@ const GESTES: Record<string, Geste> = {
   mains: { appui: [1.42, 1.8], pieds: -.5, etapes: [0, .5, .72, 1.42, 1.8, 2.9], cles: [[0, -1.95, -.16, 0, 0, 180, 180, 180, 0, 0, 0, 0, 1], [.5, -1.25, -.16, 4, 0, 180, 178, 180, 0, 0, 0, 0, 1], [.72, -1.05, -.26, 22, 0, 205, 120, 130, -30, -30, 4, 0, 1], [1, -.8, -.42, 62, 0, 285, 190, 200, -110, -30, 14, 0, 1], [1.24, -.64, -.46, 104, 0, 352, 268, 330, -165, -20, 75, 40, 1], [1.42, NaN, NaN, 142, 5, 395, 322, 445, -180, 0, 128, 60, 1], [1.6, NaN, NaN, 168, 3, 392, 328, 445, -180, 0, 166, 24, .8], [1.8, NaN, NaN, 180, 0, 362, 358, 400, -180, 0, 180, 0, .3], [2.15, -1.78, -.62, 180, 0, 360, 360, 360, -180, 0, 180, 0, -1], [2.9, -3.2, -.56, 180, 0, 360, 360, 360, -180, 0, 180, 0, -1]] },
 };
 /* ——— Poussée au mur : quel angle de genou fait gagner le plus de temps ? ———
- * Force F = couple / bras de levier du genou, plafonnée ; le couple est maximal vers 115° et baisse quand le genou se ferme (hypothèse sur la forme et la valeur). Puis glisse à K = 17.
+ * Force F = couple / bras de levier du genou, plafonnée ; le couple est maximal vers 115° et baisse quand le genou se ferme (hypothèse sur la forme). Valeurs réglées pour retrouver les écarts mesurés par David et al. (2022) :
+ * environ 0,55 s perdue trop près du mur et 0,33 s trop loin, sur 5 m aller-retour. Puis glisse à K = 17.
  * Temps compté de l'arrivée des hanches à une longueur de jambe du mur jusqu'à leur passage à 4 m. */
-const COUPLE = 230, FMAX = 1400, MASSE = 75, EAU = 1.3, ARRIVEE = 1.4, K_COULEE = 17, K_NAGE = 30;
+const COUPLE = 260, FMAX = 1400, MASSE = 75, EAU = 1.3, ARRIVEE = 1.4, K_COULEE = 17, K_NAGE = 30;
 function pousser(angle: number) {
   const s = (LONG.cuisse + LONG.jambe) / 2, dt = .002, x0 = 2 * s * Math.sin((angle * RAD) / 2); let x = x0, v = 0, t = 0;
   while (x < 4 && t < 9) {
@@ -47,8 +48,8 @@ function preparerGeste() {
     const c = [...k], t = c[0], appui = t >= a && t < b;
     // Angle du genou choisi, au contact puis pendant la poussée
     if (appui) { const plie = 180 - (c[5] - tour - (c[6] - tour)), vise = t === a ? genou : (genou + 180) / 2 - 25, fl = 180 - Math.max(vise, t === a ? 0 : genou); if (plie > 0) { c[5] = tour + fl * .57; c[6] = tour - fl * .43; } }
-    if (defaut === "loin" && appui) { c[5] = tour + 15; c[6] = tour - 12; }
-    if (defaut === "pres" && appui) { c[5] = tour + 74; c[6] = tour - 72; }
+    if (defaut === "loin" && appui) { c[5] = tour + 20; c[6] = tour - 15; }
+    if (defaut === "pres" && appui) { c[5] = tour + 74; c[6] = tour - 56; }
     if (defaut === "regard" && t <= (genre === "mains" ? .5 : .72)) c[4] = 42;
     if (defaut === "bras" && t >= b - .02) { c[8] += 24; c[9] = 18; c[10] -= 24; c[11] = -18; }
     if (Number.isNaN(c[1])) { const m = auMur(c[5], c[6]); c[1] = m[0]; c[2] = m[1]; }
@@ -110,9 +111,10 @@ function boucle(now: number) {
 preparerGeste(); jouer(joue); dessiner(); majPoids(); majVideo(); addEventListener("resize", dessiner); document.fonts?.ready.then(dessiner); requestAnimationFrame(boucle);
 
 /* ——— Virage le plus efficace ——— */
-const angle = () => (defaut === "loin" ? 153 : defaut === "pres" ? 40 : genou), temps = () => pousser(angle());
+const BONS = ANGLES.filter((_, i) => TEMPS[i] < Math.min(...TEMPS) + .05);
+const angle = () => (defaut === "loin" ? 145 : defaut === "pres" ? 50 : genou), temps = () => pousser(angle());
 function majGenou() { genou = val("s-genou"); ecrire("v-genou", nb(genou) + "°"); preparerGeste(); dessiner(); }
 $("#s-genou").addEventListener("input", majGenou);
 optimum({ leviers: ["s-genou"], autres: [], maj: majGenou, calculer: () => { const m = Math.min(...TEMPS); return { valeurs: { "s-genou": ANGLES[TEMPS.indexOf(m)] }, note: 1 / m }; }, actuel: () => ({ note: 1 / temps(), possible: true }),
-  bon: () => (defaut ? tr("L'appui est bon, mais ce défaut freine avant ou après le mur. Le modèle ne le chiffre pas.", "The wall contact is right, but this fault slows you before or after the wall. The model does not put a figure on it.") : tr("L'appui le plus rapide : genoux pliés à environ ", "Fastest wall contact: knees bent to about ") + nb(genou) + "°."),
-  perd: (p) => { const e = temps() * p; return e < .05 ? tr("Presque aussi rapide : moins de 0,1 s d'écart avec le meilleur appui.", "Almost as fast: less than 0.1 s from the best wall contact.") : tr("Environ ", "About ") + nb(e, 1) + tr(" s perdues par virage, dans le modèle.", " s lost per turn, in the model."); } });
+  bon: () => (defaut ? tr("L'appui est bon, mais ce défaut freine avant ou après le mur. Le modèle ne le chiffre pas.", "The wall contact is right, but this fault slows you before or after the wall. The model does not put a figure on it.") : tr("L'appui le plus rapide : genoux à environ ", "Fastest wall contact: knees at about ") + nb(genou) + tr("°. Entre ", "°. Between ") + nb(BONS[0]) + tr(" et ", " and ") + nb(BONS[BONS.length - 1]) + tr("°, l'écart reste sous 0,05 s.", "°, the difference stays under 0.05 s.")),
+  perd: (p) => { const e = temps() * p; return e < .05 ? tr("Aussi rapide : moins de 0,05 s d'écart avec le meilleur appui.", "Just as fast: less than 0.05 s from the best wall contact.") : tr("Environ ", "About ") + nb(e, 1) + tr(" s perdues par virage, dans le modèle.", " s lost per turn, in the model."); } });

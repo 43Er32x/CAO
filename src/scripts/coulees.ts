@@ -1,21 +1,22 @@
 /**
  * Simulateur de la page « Les coulées » : de la poussée au mur (ou de l'entrée dans l'eau) jusqu'aux 15 m, dans les quatre nages.
  * Modèle : M·dv/dt = −K·v² en glisse ; K dépend de la profondeur (Tor et al.) et de la position. Ondulations : 2,5·(Kréf·vk² − K·v²), vk baissant de 1,5 % par ondulation :
- * l'ondulation devient alors utile sous 1,29 × vk, soit environ 2,1 m/s pour vk = 1,65 m/s (Lyttle et Blanksby : 1,9 à 2,2 m/s). x = position de la tête.
+ * l'ondulation devient alors utile sous 1,29 × vk, soit environ 2,1 m/s pour vk = 1,60 m/s, des nageurs nationaux (Lyttle et Blanksby : 1,9 à 2,2 m/s). x = position de la tête.
+ * En surface, la nage fournit une puissance constante : au-dessus de l'allure de nage, elle pousse moins et le nageur ralentit au moins autant qu'en glisse.
  */
-import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, ORANGE, preparer, fleche, eau, choix, poser, zone, type Pt, type Vue } from "./nage";
+import { $, $$, tr, nb, val, lire, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, ORANGE, preparer, fleche, eau, choix, poser, zone, type Pt, type Vue } from "./nage";
 import { silhouette, plier, LONG } from "./corps";
 import { chercher, optimum } from "./optimum";
 
 const M = 75, K0 = .5 * 1000 * .458 * .074, K_CUISSES = .5 * 1000 * .664 * .0784, K_NAGE = 30, DT = .01, FREQ = 2;
 const vague = (p: number) => .75 + .25 * Math.exp(-Math.max(0, p) / .32); // 1 en surface, 0,80 à 0,5 m, 0,76 à 1 m
 const K_REF = (K0 * vague(.5)) / vague(.75), USURE = .015; // chaque ondulation perd 1,5 % de vitesse (hypothèse)
-const NAGE: Record<string, { vs: number; vk: number; D: number }> = { papillon: { vs: 150, vk: 165, D: 7 }, dos: { vs: 135, vk: 150, D: 7 }, brasse: { vs: 115, vk: 140, D: 9 }, crawl: { vs: 155, vk: 165, D: 6 } };
+const NAGE: Record<string, { vs: number; vk: number; D: number }> = { papillon: { vs: 150, vk: 140, D: 7 }, dos: { vs: 135, vk: 130, D: 7 }, brasse: { vs: 115, vk: 140, D: 9 }, crawl: { vs: 155, vk: 140, D: 6 } };
 type Q = { n: string; dep: boolean; v0: number; prof: number; decl: number; vk: number; D: number; vs: number; defaut: string };
 type Pas = { x: number; v: number; y: number; ph: number; p: number };
 /** ph : 0 glisse, 1 ondulations, 2 remontée, 3 nage ; en brasse 4 traction, 5 glisse mains aux cuisses, 6 retour des bras, 7 ciseau */
 type Course = { pas: Pas[]; t15: number; sortie: number; vSortie: number; coups: number };
-let q: Q = { n: "crawl", dep: false, v0: 2.3, prof: .5, decl: 2.1, vk: 1.65, D: 6, vs: 1.55, defaut: "" };
+let q: Q = { n: "crawl", dep: false, v0: 2.3, prof: .5, decl: 2.1, vk: 1.4, D: 6, vs: 1.55, defaut: "" };
 const lisse = (u: number) => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k); };
 const cloche = (u: number) => (u > 0 && u < 1 ? (Math.PI / 2) * Math.sin(Math.PI * u) : 0);
 
@@ -42,7 +43,7 @@ function parcourir(s: Q, D: number): Course {
         if (x >= D) { va(3); sortie = x; vSortie = v; }
       }
     }
-    if (ph === 3) { F = K_NAGE * (s.vs * s.vs - v * v); p = t - dep; }
+    if (ph === 3) { F = K_NAGE * (s.vs * s.vs * Math.min(1, s.vs / v) - v * v); p = t - dep; }
     pas.push({ x, v, y, ph, p }); v = Math.max(.1, v + (F / M) * DT); x += (v * DT) / Math.hypot(1, (fond(x + .05) - y) / .05); // descendre et remonter allonge le chemin
   }
   return { pas, t15: pas.length * DT, sortie: sortie || 15, vSortie: vSortie || v, coups: ondule ? Math.floor((pas.filter((a) => a.ph === 1 || a.ph === 2).length * DT) * FREQ) : 0 };
@@ -118,13 +119,16 @@ function maj() {
   ecrire("r-t", "≈ " + nb(C.t15, 1) + " s"); ecrire("r-s", nb(C.sortie, 1) + " m"); ecrire("r-v", nb(C.vSortie, 2) + " m/s"); ecrire("r-c", br ? "1" : String(C.coups));
   dessiner();
 }
+/** Vitesse d'ondulation mesurée, en cm/s : 5 m divisés par le temps de la tête entre 5 et 10 m */
+const mesure = () => { const t = lire("m-vk"); return t && t >= 2.3 && t <= 6.2 ? 500 / t : null; };
+$("#m-vk").addEventListener("input", () => { const v = mesure(); if (v) { poser("s-vk", v); $("#s-vk").dispatchEvent(new Event("input")); } });
 const bJoue = $<HTMLButtonElement>("#b-joue");
 function jouer(oui: boolean) { joue = oui; bJoue.textContent = oui ? "⏸ Pause" : tr("▶ Lecture", "▶ Play"); }
 bJoue.addEventListener("click", () => jouer(!joue));
 curseur.addEventListener("input", () => { jouer(false); T = (Number(curseur.value) / 1000) * C.t15; dessiner(); });
 ["s-v0", "s-prof", "s-decl", "s-vk", "s-dist", "s-vs"].forEach((i) => $("#" + i).addEventListener("input", maj));
 choix("ralenti", (v) => { ralenti = Number(v); });
-choix("nage", (v) => { q.n = v; const n = NAGE[v]; poser("s-vs", n.vs); poser("s-vk", n.vk); poser("s-dist", (n.D + (q.dep ? 2 : 0)) * 10); poser("s-decl", v === "brasse" ? 160 : v === "dos" ? 195 : 210); T = 0; maj(); refaire(); });
+choix("nage", (v) => { q.n = v; const n = NAGE[v]; poser("s-vs", n.vs); poser("s-vk", mesure() ?? n.vk); poser("s-dist", (n.D + (q.dep ? 2 : 0)) * 10); poser("s-decl", v === "brasse" ? 160 : v === "dos" ? 195 : 210); T = 0; maj(); refaire(); });
 choix("mur", (v) => { q.dep = v === "depart"; poser("s-v0", q.dep ? 320 : 230); poser("s-prof", q.dep ? 90 : 50); poser("s-dist", (NAGE[q.n].D + (q.dep ? 2 : 0)) * 10); T = 0; maj(); refaire(); });
 choix("defaut", (v) => { q.defaut = v; $$("[data-fiche]").forEach((f) => (f.hidden = f.dataset.fiche !== v)); T = 0; maj(); });
 /* Boutons « Voir le geste » : 0 glisse, 1 ondulations ou traction, 2 remontée, 3 reprise de nage */
@@ -142,14 +146,33 @@ function boucle(now: number) {
 }
 jouer(joue); maj(); addEventListener("resize", dessiner); document.fonts?.ready.then(dessiner); requestAnimationFrame(boucle);
 
-/* ——— Coulée la plus efficace : sortie, profondeur et début des ondulations ou de la traction ; sortie avant 14,5 m, remontée progressive ——— */
+/* ——— Coulée la plus efficace : sortie, profondeur et début des ondulations ou de la traction ———
+ * Au moins 0,5 m de profondeur, comme le recommandent Tor et al., remontée progressive, sortie avant 14,5 m, et pas de sortie tant que la vitesse dépasse l'allure de nage.
+ * Sous 0,05 s d'écart, le modèle ne sait pas trancher : on garde alors 0,5 m de profondeur et on affiche une plage de sortie. */
+const MARGE = .05;
 const pente0 = (x: Q, D: number) => (x.prof * 3.4) / Math.max(.1, D - (x.dep ? 3.5 : 1.75) - .3);
+const tropVite = (s: Q, r: Course) => s.n !== "brasse" && s.D < 14.5 && r.vSortie > s.vs * 1.02;
+let ideal = { prof: 0, D: 0, decl: 0, de: 0, a: 0 };
 function meilleure() {
-  const br = q.n === "brasse", f = (x: Record<string, number>) => { const s: Q = { ...q, defaut: "", prof: x["s-prof"] / 100, decl: x["s-decl"] / 100, D: x["s-dist"] / 10 }, r = courir(s), k = pente0(s, br ? r.sortie : s.D); return k > 1.001 ? .001 / k : 1 / r.t15; };
-  let b = { x: {} as Record<string, number>, n: 0 };
-  for (const d of br ? [80] : [60, 90, 120, 145]) { const e = chercher({ "s-dist": d, "s-prof": 60, "s-decl": br ? 160 : 200 }, f, [["s-prof", 10, 130, 10], ["s-decl", 110, 300, 5], ...(br ? [] : [["s-dist", 40, 145, 5]] as [string, number, number, number][])]); if (e.n > b.n * 1.0002) b = e; }
+  type X = Record<string, number>; type L = [string, number, number, number];
+  const br = q.n === "brasse", f = (x: X) => { const s: Q = { ...q, defaut: "", prof: x["s-prof"] / 100, decl: x["s-decl"] / 100, D: x["s-dist"] / 10 }, r = courir(s), k = pente0(s, br ? r.sortie : s.D); return k > 1.001 ? .001 / k : tropVite(s, r) ? (.001 * s.vs) / r.vSortie : 1 / r.t15; };
+  const PROF: L = ["s-prof", 50, 130, 10], DECL: L = ["s-decl", 110, 300, 5], DIST: L = ["s-dist", 40, 145, 5], reste = br ? [DECL] : [DECL, DIST];
+  let b = { x: {} as X, n: 0 };
+  for (const d of br ? [80] : [60, 90, 120, 145]) { const e = chercher({ "s-dist": d, "s-prof": 60, "s-decl": br ? 160 : 200 }, f, [PROF, ...reste]); if (e.n > b.n * 1.0002) b = e; }
+  const s = chercher({ ...b.x, "s-prof": 50 }, f, reste); if (1 / s.n - 1 / b.n < MARGE) b = s;
+  let de = b.x["s-dist"], a = de;
+  if (!br) { const bon = (d: number) => 1 / chercher({ ...b.x, "s-dist": d }, f, [DECL]).n - 1 / b.n < MARGE; while (de > 40 && bon(de - 5)) de -= 5; while (a < 145 && bon(a + 5)) a += 5; }
+  ideal = { prof: b.x["s-prof"] / 100, D: b.x["s-dist"] / 10, decl: b.x["s-decl"] / 100, de: de / 10, a: a / 10 };
   return { valeurs: b.x, note: b.n };
 }
-const refaire = optimum({ leviers: ["s-dist", "s-prof", "s-decl"], autres: ["s-v0", "s-vk", "s-vs"], calculer: meilleure, maj, actuel: () => ({ note: 1 / C.t15, possible: true }),
-  bon: () => tr("La plus rapide jusqu'à 15 m : ", "Fastest to 15 m: ") + nb(q.prof, 1) + tr(" m de profondeur, sortie vers ", " m deep, breakout at about ") + nb(C.sortie, 1) + " m, ≈ " + nb(C.t15, 1) + " s.",
-  perd: (p) => { const e = C.t15 * p; return e < .05 ? tr("Presque aussi rapide : moins de 0,1 s d'écart avec la meilleure coulée.", "Almost as fast: less than 0.1 s from the best underwater phase.") : tr("Environ ", "About ") + nb(e, 1) + tr(" s de plus que la meilleure coulée, à 15 m.", " s slower than the best underwater phase, at 15 m."); } });
+const egal = () => tr("Aussi rapide : moins de 0,05 s d'écart avec la meilleure coulée, le modèle ne tranche pas.", "Just as fast: less than 0.05 s from the best underwater phase, too close for the model to call.");
+const petitDefaut = () => tr("Dans cette coulée, ce défaut coûte moins de 0,05 s d'après le modèle. ", "In this underwater phase, this fault costs less than 0.05 s in the model. ") + (q.defaut === "tot" ? tr("Il pèse plus quand tu pars vite, après un plongeon par exemple.", "It matters more when you start fast, after a dive for example.") : tr("Il pèse plus quand tu restes longtemps sous l'eau.", "It matters more when you stay under for longer."));
+const avertir = () => (tropVite(q, C) && !q.defaut ? tr("Tu sors à ", "You surface at ") + nb(C.vSortie, 2) + tr(" m/s, plus vite que tu ne nages. Reste en flèche : ta vitesse doit d'abord retomber à ton allure de nage.", " m/s, faster than you swim. Hold the arrow: let your speed drop to your swimming speed first.") : "");
+const refaire = optimum({ leviers: ["s-dist", "s-prof", "s-decl"], autres: ["s-v0", "s-vk", "s-vs"], calculer: meilleure, maj, actuel: () => ({ note: 1 / C.t15, possible: true }), nul: petitDefaut,
+  bon: () => {
+    const br = q.n === "brasse", pareil = Math.abs(q.prof - ideal.prof) < .001 && Math.abs(q.decl - ideal.decl) < .001 && (br || Math.abs(q.D - ideal.D) < .001);
+    if (!pareil) return avertir() || egal();
+    const ou = br ? tr("sortie vers ", "breakout at about ") + nb(C.sortie, 1) + " m" : ideal.a > ideal.de ? tr("sortie entre ", "breakout between ") + nb(ideal.de, 1) + tr(" et ", " and ") + nb(ideal.a, 1) + tr(" m (moins de 0,05 s d'écart)", " m (less than 0.05 s apart)") : tr("sortie vers ", "breakout at about ") + nb(ideal.D, 1) + " m";
+    return tr("La plus rapide jusqu'à 15 m : ", "Fastest to 15 m: ") + nb(q.prof, 1) + tr(" m de profondeur, ", " m deep, ") + ou + (br ? "." : tr(", pour des ondulations à ", ", for dolphin kicks at ") + nb(q.vk, 2) + " m/s." + (q.vk < q.vs ? tr(" Elles sont plus lentes que ta nage : ne reste pas longtemps dessous.", " They are slower than your swimming: do not stay under for long.") : ""));
+  },
+  perd: (p) => { const e = C.t15 * p; return avertir() || (e < MARGE ? (q.defaut ? petitDefaut() : egal()) : tr("Environ ", "About ") + nb(e, 1) + tr(" s de plus que la meilleure coulée, à 15 m.", " s slower than the best underwater phase, at 15 m.")); } });

@@ -57,12 +57,13 @@ const EDUCATIFS = [
 ];
 const MEDLEY = [
   [t("Papillon → dos", "Butterfly → backstroke"), t("Deux mains ensemble, sur le ventre", "Both hands together, on your front"), t("Sur le dos", "On your back")],
-  [t("Dos → brasse", "Backstroke → breaststroke"), t("Une partie du corps, sur le dos. Tu ne peux pas te retourner avant de toucher.", "Any part of the body, on your back. You may not roll over before touching."), t("Sur le ventre avant la première traction", "On your front before the first pull")],
+  [t("Dos → brasse", "Backstroke → breaststroke"), t("Une partie du corps, sur le dos. Tu ne peux pas te retourner avant de toucher.", "Any part of the body, on your back. You may not roll over before touching."), t("Sur le ventre avant le premier coup de pied et la première traction", "On your front before the first kick and the first pull")],
   [t("Brasse → crawl", "Breaststroke → front crawl"), t("Deux mains ensemble", "Both hands together"), t("Sur le ventre avant tout battement ou mouvement de bras", "On your front before any kick or arm stroke")],
 ];
 const SOURCES = [
   { n: t("Puel et al., 2012", "Puel and colleagues, 2012"), u: "https://hal-insep.archives-ouvertes.fr/hal-01727368", d: t("Analyse en trois dimensions de la culbute chez dix nageurs de haut niveau.", "Three-dimensional analysis of the flip turn in ten elite male swimmers.") },
-  { n: t("David et al., 2022", "David and colleagues, 2022"), u: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9354539", d: t("Le temps au mur doit être assez long pour pousser fort, corps aligné. Être plus groupé raccourcit le trajet, jusqu'à une limite.", "Wall contact must last long enough to push hard with the body lined up. A tighter tuck shortens the path, up to a limit.") },
+  { n: t("David et al., 2022", "David and colleagues, 2022"), u: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9354539", d: t("Le temps au mur doit être assez long pour pousser fort, corps aligné. Meilleur virage avec les genoux vers 90°. Trop près du mur : 0,5 à 0,6 s perdue. Trop loin : 0,3 à 0,4 s.", "Wall contact must last long enough to push hard with the body lined up. Best turn with the knees at about 90°. Too close to the wall: 0.5 to 0.6 s lost. Too far: 0.3 to 0.4 s.") },
+  { n: t("Araujo et al., 2010", "Araujo and colleagues, 2010"), u: "https://doi.org/10.1080/02640414.2010.485207", d: t("34 nageurs, plaque de force au mur : genoux entre 100 et 120° (résumé).", "34 swimmers, force plate on the wall: knees between 100 and 120° (summary).") },
   { n: t("Règlement Natation Course, édition FFN du 18 mai 2026", "FFN swimming rules, 18 May 2026 edition"), u: "https://www.ffnatation.fr/sites/default/files/2026-11/FFN-WA-SW-V_2026-02-18%20edffn%20260518.pdf", d: t("Articles 5 à 10.", "Rules 5 to 10, in French.") },
 ];
 ---
@@ -84,8 +85,8 @@ const SOURCES = [
         <input type="range" id="s-instant" min="0" max="999" value="0" aria-label={t("Instant du mouvement", "Point in the movement")} />
         <span class="choix" role="group" aria-label={t("Vitesse de lecture", "Playback speed")}><button type="button" class="pastille" data-ralenti="1" aria-pressed="false">×1</button><button type="button" class="pastille" data-ralenti="0.5" aria-pressed="true">×½</button><button type="button" class="pastille" data-ralenti="0.2" aria-pressed="false">×⅕</button></span>
       </div>
-      <Optimum nom={t("Le virage le plus efficace", "Most efficient turn")} methode={t("Seul l'appui au mur est calculé : plus les genoux sont pliés, plus la poussée est longue, mais plus tu perds de temps contre le mur. La force des jambes selon l'angle est une hypothèse. La rotation, elle, est dessinée.", "Only the wall contact is calculated: the more the knees bend, the longer the push, but the more time you lose at the wall. Leg force at each angle is an assumption. The rotation is drawn, not calculated.")} />
-      <label class="curseur expert"><span>{t("Angle des genoux au contact", "Knee angle at contact")} <output id="v-genou"></output></span><input type="range" id="s-genou" min="40" max="150" step="5" value="95" /></label>
+      <Optimum nom={t("Le virage le plus efficace", "Most efficient turn")} methode={t("Seul l'appui au mur est calculé : plus les genoux sont pliés, plus la poussée est longue, mais plus tu perds de temps contre le mur. La force des jambes est réglée pour retrouver les écarts mesurés par David et ses collègues. La rotation, elle, est dessinée.", "Only the wall contact is calculated: the more the knees bend, the longer the push, but the more time you lose at the wall. Leg force is set to match the differences measured by David and colleagues. The rotation is drawn, not calculated.")} />
+      <label class="curseur expert"><span>{t("Angle des genoux au contact", "Knee angle at contact")} <output id="v-genou"></output></span><input type="range" id="s-genou" min="40" max="150" step="5" value="100" /><small>{t("180° : jambe tendue. 90° : genou plié à angle droit.", "180°: straight leg. 90°: knee bent at a right angle.")}</small></label>
       {GENRES.map(([id]) => <ol class="phases" data-liste={id} hidden={id !== "crawl"}>{ETAPES[id].map((e, i) => <li data-i={i}><h3>{e.n}</h3><p>{e.q}</p><button type="button" class="pastille" data-voir-phase={i}>{t("Voir", "See")}</button></li>)}</ol>)}
       <div class="reglages reglages--un">
         <div class="bloc">
@@ -109,9 +110,9 @@ const SOURCES = [
     <div class="conteneur">
       <h2>{t("Les transitions du 4 nages.", "Medley transitions.")}</h2>
       <p class="intro">{t("Tu finis chaque nage avec la règle d'arrivée de cette nage, puis tu repars avec la règle de la suivante.", "You finish each stroke by that stroke's finish rule, then leave by the rule of the next one.")}</p>
-      <div class="defile"><table class="compare">
+      <div class="defile"><table class="compare compare--pile">
         <thead><tr><td></td><th scope="col">{t("Pour toucher le mur", "To touch the wall")}</th><th scope="col">{t("Pour repartir", "To leave")}</th></tr></thead>
-        <tbody>{MEDLEY.map(([l, ...x]) => <tr><th scope="row">{l}</th>{x.map((y) => <td>{y}</td>)}</tr>)}</tbody>
+        <tbody>{MEDLEY.map(([l, ...x]) => <tr><th scope="row">{l}</th>{x.map((y, i) => <td data-l={[t("Pour toucher le mur", "To touch the wall"), t("Pour repartir", "To leave")][i]}>{y}</td>)}</tr>)}</tbody>
       </table></div>
     </div>
   </section>
@@ -144,9 +145,9 @@ const SOURCES = [
       <div class="deux">
         <div class="champs champs--deux">
           <label>{t("La tête passe à 5 m, à l'aller", "Head passes 5 m, going in")} <input id="m-a" inputmode="decimal" value={t("0,00", "0.00")} /></label>
-          <label>{t("Les pieds touchent le mur", "Feet touch the wall")} <input id="m-b" inputmode="decimal" value={t("2,70", "2.70")} /></label>
-          <label>{t("Les pieds quittent le mur", "Feet leave the wall")} <input id="m-c" inputmode="decimal" value={t("3,05", "3.05")} /></label>
-          <label>{t("La tête repasse à 5 m", "Head passes 5 m again")} <input id="m-d" inputmode="decimal" value={t("4,60", "4.60")} /></label>
+          <label>{t("Les pieds touchent le mur", "Feet touch the wall")} <input id="m-b" inputmode="decimal" value={t("3,40", "3.40")} /></label>
+          <label>{t("Les pieds quittent le mur", "Feet leave the wall")} <input id="m-c" inputmode="decimal" value={t("3,80", "3.80")} /></label>
+          <label>{t("La tête repasse à 5 m", "Head passes 5 m again")} <input id="m-d" inputmode="decimal" value={t("6,40", "6.40")} /></label>
         </div>
         <dl class="mesures">
           <div><dt>{t("Approche et rotation", "Approach and flip")}</dt><dd id="mo-1"></dd></div>
@@ -155,7 +156,7 @@ const SOURCES = [
           <div><dt>{t("Virage complet, 5 m + 5 m", "Full turn, 5 m + 5 m")}</dt><dd id="mo-t"></dd></div>
         </dl>
       </div>
-      <p class="note">{t("Le temps au mur le plus court n'est pas toujours le meilleur : il faut le temps de pousser fort, corps aligné. Compare surtout le virage complet.", "The shortest wall contact is not always the best: you need time to push hard with the body lined up. Compare the full turn above all.")}</p>
+      <p class="note">{t("Le temps au mur le plus court n'est pas toujours le meilleur : il faut le temps de pousser fort, corps aligné. Compare surtout le virage complet. Repère : 5,4 s chez des hommes et 5,9 s chez des femmes de niveau national, mesurés au passage de la hanche (étude de David, 2022).", "The shortest wall contact is not always the best: you need time to push hard with the body lined up. Compare the full turn above all. For reference: 5.4 s in national-level men and 5.9 s in women, timed as the hip passes (David and colleagues, 2022).")}</p>
     </div>
   </section>
 
@@ -170,7 +171,7 @@ const SOURCES = [
   <section class="section expert" id="sources">
     <div class="conteneur">
       <h2>{t("D'où viennent les chiffres.", "Where the numbers come from.")}</h2>
-      <p>{t("Les études portent sur des nageurs de haut niveau et sur la culbute de crawl. Les conseils par étape viennent de la pratique et du règlement, pas d'une mesure.", "The studies cover elite swimmers and the front crawl flip turn. The step-by-step advice comes from practice and from the rules, not from a measurement.")}</p>
+      <p>{t("Les études portent sur des nageurs de compétition, souvent de haut niveau, et sur la culbute de crawl. Les conseils par étape viennent de la pratique et du règlement, pas d'une mesure.", "The studies cover competitive swimmers, often elite, and the front crawl flip turn. The step-by-step advice comes from practice and from the rules, not from a measurement.")}</p>
       <ul class="sources">{SOURCES.map((s) => <li><a href={s.u} target="_blank" rel="noopener">{s.n}</a> {s.d}</li>)}</ul>
     </div>
   </section>

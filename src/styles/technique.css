@@ -96,6 +96,13 @@
 .technique {
   .compare td, .compare th { vertical-align: top; padding: .8rem 1.2rem .8rem 0; min-width: 9.5rem; } .compare tbody th { min-width: 7rem; white-space: normal; font-weight: 700; color: #fff; }
   .compare thead th { color: #fff; font-size: 1.05rem; font-weight: 700; }
+  /* Sur téléphone, chaque ligne du tableau devient une fiche : plus de défilement de côté */
+  @media (max-width: 640px) {
+    .compare--pile, .compare--pile tbody, .compare--pile tr, .compare--pile td, .compare--pile tbody th { display: block; min-width: 0; }
+    .compare--pile thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .compare--pile tr { padding: .8rem 0; } .compare--pile td, .compare--pile tbody th { padding: .3rem 0; border: 0; }
+    .compare--pile tbody th { font-size: 1.1rem; } .compare--pile td::before { content: attr(data-l); display: block; font-size: .85rem; color: var(--doux); }
+  }
 }
 /* Version simple par défaut : le contenu avancé (.expert) n'apparaît que dans la version complète */
 .technique:not([data-niveau="expert"]) {

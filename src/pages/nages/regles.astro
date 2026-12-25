@@ -11,11 +11,11 @@ const t = traducteur(langueDe(Astro));
 const NAGES = [
   { n: t("Papillon", "Butterfly"), a: "8", oui: [t("Les deux bras ensemble, retour au-dessus de l'eau", "Both arms together, recovery over the water"), t("Ondulations sous l'eau jusqu'à 15 m", "Dolphin kicks under water up to 15 m"), t("Virage et arrivée à deux mains, en même temps, mains séparées", "Turn and finish with both hands, at the same time, not stacked")], non: [t("Pieds qui alternent", "Alternating feet"), t("Ciseau de brasse", "Breaststroke kick"), t("Toucher à une main", "One-hand touch")] },
   { n: t("Dos", "Backstroke"), a: "6", oui: [t("Départ dans l'eau, mains aux poignées", "Start in the water, hands on the grips"), t("Roulis de moins de 90 degrés", "Roll of less than 90 degrees"), t("Au virage : passage sur le ventre, une traction, rotation sans pause", "At the turn: onto your front, one pull, flip without a pause")], non: [t("Quitter le mur sur le ventre", "Leaving the wall on your front"), t("Se laisser glisser sur le ventre avant de tourner", "Gliding on your front before turning"), t("Toucher l'arrivée sur le ventre", "Finishing on your front")] },
-  { n: t("Brasse", "Breaststroke"), a: "7", oui: [t("Un mouvement de bras, un mouvement de jambes, dans cet ordre", "One arm stroke, one leg kick, in that order"), t("La tête coupe la surface à chaque cycle", "The head breaks the surface every cycle"), t("Virage et arrivée à deux mains, en même temps, mains séparées", "Turn and finish with both hands, at the same time, not stacked")], non: [t("Deux ondulations dans la coulée", "Two dolphin kicks in the pull-out"), t("Mains au-delà des hanches, sauf à la première traction", "Hands past the hips, except on the first pull"), t("Ciseau asymétrique, avec un pied non tourné", "Uneven kick, with one foot not turned out")] },
+  { n: t("Brasse", "Breaststroke"), a: "7", oui: [t("Un mouvement de bras, un mouvement de jambes, dans cet ordre", "One arm stroke, one leg kick, in that order"), t("La tête coupe la surface à chaque cycle", "The head breaks the surface every cycle"), t("Virage et arrivée à deux mains, en même temps, mains séparées", "Turn and finish with both hands, at the same time, not stacked")], non: [t("Un coup de pied avant d'être revenu sur le ventre, après le virage", "Kicking before you are back on your front, after the turn"), t("Deux ondulations dans la coulée", "Two dolphin kicks in the pull-out"), t("Mains au-delà des hanches, sauf à la première traction", "Hands past the hips, except on the first pull"), t("Ciseau asymétrique, avec un pied non tourné", "Uneven kick, with one foot not turned out")] },
   { n: t("Nage libre", "Freestyle"), a: "5", oui: [t("N'importe quelle nage", "Any stroke"), t("Virage avec n'importe quelle partie du corps", "Turn with any part of the body"), t("Se mettre debout au fond pour se reposer, sans marcher", "Standing on the bottom to rest, without walking")], non: [t("Tête encore sous l'eau après 15 m", "Head still under water after 15 m"), t("Oublier de toucher le mur", "Missing the wall"), t("Tirer sur la ligne d'eau", "Pulling on the lane line")] },
 ];
 const DEPART = [
-  { n: t("Coups de sifflet brefs", "Short whistles"), q: t("Tu enlèves tes vêtements, tu restes en maillot. C'est bientôt à toi.", "Take off your clothes, keep your swimsuit. It is almost your turn.") },
+  { n: t("Coups de sifflet brefs", "Short whistles"), q: t("Tu es déjà en maillot. Mets tes lunettes et prépare-toi : c'est bientôt à toi.", "You are already in your swimsuit. Goggles on, get ready: it is almost your turn.") },
   { n: t("Coup de sifflet long", "Long whistle"), q: t("Tu montes sur le plot. En dos et au relais 4 nages, tu entres dans l'eau ; un deuxième coup long t'appelle au mur.", "Step onto the block. In backstroke and the medley relay, get into the water; a second long whistle calls you to the wall.") },
   { n: t("« À vos marques »", "“Take your marks”"), q: t("Tu prends ta position tout de suite, au moins un pied à l'avant du plot. Puis tu ne bouges plus.", "Take your position straight away, at least one foot at the front of the block. Then stay still.") },
   { n: t("Signal", "Signal"), q: t("Tu pars. Partir avant le signal peut te disqualifier.", "Go. Starting before the signal can get you disqualified.") },
@@ -34,6 +34,7 @@ const QUIZ = [
   { q: t("Crawl : tu es entièrement sous l'eau dans les 5 derniers mètres avant l'arrivée.", "Front crawl: you are fully under water in the last 5 metres before the finish."), ok: true, a: "5.4", r: t("Permis juste avant l'arrivée, une fois que la tête a passé les 5 m.", "Allowed just before the finish, once your head has passed the 5 m mark.") },
   { q: t("Papillon : tu termines avec un ciseau de brasse.", "Butterfly: you finish with a breaststroke kick."), ok: false, a: "8.4", r: t("Le mouvement de jambes de brasse n'est pas autorisé.", "The breaststroke kick is not allowed.") },
 ];
+const COLONNES = [t("Toucher au virage", "Touch at the turn"), t("Toucher à l'arrivée", "Touch at the finish"), t("Sous l'eau après le mur", "Under water after the wall"), t("Immersion complète juste avant l'arrivée", "Fully under just before the finish")];
 const TOUCHER = [
   [t("Papillon", "Butterfly"), t("Deux mains, en même temps", "Both hands, at the same time"), t("Deux mains, en même temps", "Both hands, at the same time"), t("Oui, 15 m", "Yes, 15 m"), t("Oui", "Yes")],
   [t("Dos", "Backstroke"), t("Une partie du corps", "Any part of the body"), t("Sur le dos", "On your back"), t("Oui, 15 m", "Yes, 15 m"), t("Oui", "Yes")],
@@ -43,7 +44,7 @@ const TOUCHER = [
 const SOURCES = [
   { n: t("Règlement Natation Course, édition FFN du 18 mai 2026", "FFN swimming rules, 18 May 2026 edition"), u: "https://www.ffnatation.fr/sites/default/files/2026-11/FFN-WA-SW-V_2026-02-18%20edffn%20260518.pdf", d: t("Version française du règlement World Aquatics du 18 février 2026.", "French version of the World Aquatics rules of 18 February 2026.") },
   { n: t("Note aux officiels du 10 août 2026", "Note to officials, 10 August 2026"), u: "https://www.ffnatation.fr/sites/default/files/2026-11/20260810%20Note%20commentaire%20r%C3%A8glement.pdf", d: t("Précisions sur le départ, l'arrivée immergée, la brasse et le ruban adhésif.", "Details on the start, the submerged finish, breaststroke and tape.") },
-  { n: t("Natation Course 2027", "FFN swimming season 2027"), u: "https://www.ffnatation.fr/sites/default/files/fiches-pdf/%F0%9F%93%9827_PUBV1_261214_0.pdf", d: t("Règles propres à la FFN : faux départs, disqualifications, réclamations.", "FFN's own rules: false starts, disqualifications, protests.") },
+  { n: t("Natation Course 2027", "FFN swimming season 2027"), u: "https://www.ffnatation.fr/sites/default/files/fiches-pdf/%F0%9F%93%9827_PUBV1_261214_0.pdf", d: t("Règles propres à la FFN : faux départs, tenue avant 14 ans, disqualifications, réclamations.", "FFN's own rules: false starts, kit under 14, disqualifications, protests.") },
 ];
 ---
 <Base titre={t("Les règles de course en natation", "Swimming race rules")} description={t("Les règles FFN des courses de natation expliquées simplement : départ, faux départ, quatre nages, virages, arrivée, relais, disqualification et quiz.", "French federation swimming race rules made simple: start, false start, four strokes, turns, finish, relays, disqualification and a quiz.")}>
@@ -61,7 +62,7 @@ const SOURCES = [
       <h3 class="titre-seances">{t("As-tu droit à un faux départ ?", "Are you allowed a false start?")}</h3>
       <dl class="mesures droits">
         <div><dt>{t("Course individuelle, 12 ans et plus", "Individual race, age 12 and over")}</dt><dd>{t("Non", "No")}</dd></div>
-        <div><dt>{t("Compétition U11", "U11 meet")}</dt><dd>{t("Oui, un", "Yes, one")}</dd></div>
+        <div><dt>{t("Compétition des 11 ans et moins", "Meet for age 11 and under")}</dt><dd>{t("Oui, un", "Yes, one")}</dd></div>
         <div><dt>{t("Compétition par équipes, interclubs par exemple", "Team meet, such as interclubs")}</dt><dd>{t("Oui, un", "Yes, one")}</dd></div>
         <div><dt>{t("Relais pendant une compétition individuelle", "Relay during an individual meet")}</dt><dd>{t("Comme une course individuelle", "Same as an individual race")}</dd></div>
       </dl>
@@ -72,7 +73,7 @@ const SOURCES = [
   <section class="section section--ecume" id="nages">
     <div class="conteneur">
       <h2>{t("Nage par nage.", "Stroke by stroke.")}</h2>
-      <div class="regles">{NAGES.map((x) => <div><h3>{x.n} <small class="expert">{t("article", "rule")} {x.a}</small></h3><ul class="oui">{x.oui.map((y) => <li>{y}</li>)}</ul><ul class="non">{x.non.map((y) => <li>{y}</li>)}</ul></div>)}</div>
+      <div class="regles">{NAGES.map((x) => <div><h3>{x.n} <small class="expert">{t("article", "rule")} {x.a}</small></h3><ul>{x.oui.map((y) => <li><span class="signe signe--oui" role="img" aria-label={t("Autorisé ou demandé", "Allowed or required")}>✓</span> {y}</li>)}</ul><ul>{x.non.map((y) => <li><span class="signe signe--non" role="img" aria-label={t("Interdit", "Not allowed")}>✗</span> {y}</li>)}</ul></div>)}</div>
       <p class="legende" style="margin-top:2rem"><b class="signe signe--oui">✓</b> {t("Autorisé ou demandé", "Allowed or required")} <b class="signe signe--non" style="margin-left:.8rem">✗</b> {t("Interdit", "Not allowed")}</p>
     </div>
   </section>
@@ -80,9 +81,9 @@ const SOURCES = [
   <section class="section expert" id="toucher">
     <div class="conteneur">
       <h2>{t("Virages et arrivées.", "Turns and finishes.")}</h2>
-      <div class="defile"><table class="compare">
-        <thead><tr><td></td><th scope="col">{t("Toucher au virage", "Touch at the turn")}</th><th scope="col">{t("Toucher à l'arrivée", "Touch at the finish")}</th><th scope="col">{t("Sous l'eau après le mur", "Under water after the wall")}</th><th scope="col">{t("Immersion complète juste avant l'arrivée", "Fully under just before the finish")}</th></tr></thead>
-        <tbody>{TOUCHER.map(([l, ...x]) => <tr><th scope="row">{l}</th>{x.map((y) => <td>{y}</td>)}</tr>)}</tbody>
+      <div class="defile"><table class="compare compare--pile">
+        <thead><tr><td></td>{COLONNES.map((c) => <th scope="col">{c}</th>)}</tr></thead>
+        <tbody>{TOUCHER.map(([l, ...x]) => <tr><th scope="row">{l}</th>{x.map((y, i) => <td data-l={COLONNES[i]}>{y}</td>)}</tr>)}</tbody>
       </table></div>
       <p class="note">{t("L'immersion avant l'arrivée ne commence qu'une fois la tête passée sous la marque des 5 m. « Mains séparées » veut dire non empilées : les doigts peuvent se frôler.", "Going under before the finish is only allowed once the head has passed the 5 m mark. Hands must not be stacked, but the fingers may brush.")} <a href="/nages/virages">{t("Voir les virages animés", "See the animated turns")}</a></p>
     </div>
@@ -106,11 +107,14 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section expert" id="tenue">
+  <section class="section" id="tenue">
     <div class="conteneur">
       <h2>{t("La tenue.", "Kit.")}</h2>
+      <h3>{t("Avant 14 ans : un maillot classique", "Under 14: a classic swimsuit")}</h3>
+      <p class="large" style="max-width:48rem">{t("La FFN réserve les vêtements techniques aux 14 ans et plus. Avant, le maillot, le slip ou le short s'arrête au tiers de la cuisse et ses coutures sont piquées. Pas de combinaison, pas de coutures soudées ou collées.", "The French federation keeps technical suits for age 14 and over. Before that, the swimsuit, briefs or jammers stop a third of the way down the thigh and have stitched seams. No full-length suits, no welded or glued seams.")}</p>
+      <p class="note">{t("Seule exception : les 13 ans et moins qualifiés aux France Elite, aux France U18 en grand bassin, au Giant Open ou à l'Open d'Été (Natation Course 2027, pages 6 et 19).", "Only exception: swimmers aged 13 and under who qualify for the France Elite championships, the long-course France U18 championships, the Giant Open or the Summer Open (FFN swimming season 2027, pages 6 and 19).")}</p>
       <div class="grille grille--3 trois">
-        <div><h3>{t("Autorisé", "Allowed")}</h3><p>{t("Des lunettes, un ou deux bonnets et un maillot. Hommes : du nombril au genou au plus. Femmes : une ou deux pièces, sans couvrir le cou ni dépasser les épaules ou le genou. Une montre qui enregistre, si elle ne t'envoie aucune information.", "Goggles, one or two caps and a swimsuit. Men: from navel to knee at most. Women: one or two pieces, not covering the neck or going past the shoulders or knees. A watch that records, if it sends you no information.")}</p></div>
+        <div><h3>{t("Autorisé", "Allowed")}</h3><p>{t("Des lunettes, un ou deux bonnets et un maillot. À partir de 14 ans, hommes : du nombril au genou au plus. Femmes : une ou deux pièces, sans couvrir le cou ni dépasser les épaules ou le genou. Un capteur qui enregistre seulement : il ne doit pas pouvoir t'envoyer de données, de sons ou de signaux (article 14.3).", "Goggles, one or two caps and a swimsuit. From age 14, men: from navel to knee at most. Women: one or two pieces, not covering the neck or going past the shoulders or knees. A sensor that only records: it must not be able to send you data, sounds or signals (rule 14.3).")}</p></div>
         <div><h3>{t("Interdit", "Not allowed")}</h3><p>{t("Tout ce qui aide à aller plus vite, à flotter ou à tenir plus longtemps : plaquettes, palmes, gants palmés, colle.", "Anything that adds speed, buoyancy or endurance: paddles, fins, webbed gloves, glue.")}</p></div>
         <div><h3>{t("Ruban adhésif", "Tape")}</h3><p>{t("Permis pour protéger une blessure, sur un ou deux doigts ou orteils. Une note d'août 2026 l'étend à d'autres parties du corps.", "Allowed to protect an injury, on one or two fingers or toes. A note of August 2026 extends this to other parts of the body.")}</p></div>
       </div>
@@ -155,7 +159,7 @@ const SOURCES = [
   .regles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 2.4rem 2rem; margin-top: 2rem; }
   .regles h3 small { font: 600 .85rem var(--corps); color: var(--doux); text-transform: none; letter-spacing: 0; }
   .regles ul { list-style: none; padding: 0; margin: .8rem 0 0; } .regles li { position: relative; padding: .35rem 0 .35rem 1.7rem; line-height: 1.45; }
-  .regles li::before { position: absolute; left: 0; font-weight: 800; } .oui li::before { content: "✓"; color: var(--soleil); } .non li::before { content: "✗"; color: #ff6b78; }
+  .regles .signe { position: absolute; left: 0; font-weight: 800; }
   .signe--oui { color: var(--soleil); } .signe--non { color: #ff6b78; }
   .deux--egal { grid-template-columns: 1fr 1fr; } @media (max-width: 860px) { .deux--egal { grid-template-columns: 1fr; } }
   .quiz { padding: 0; margin: 2rem 0 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 3rem; }

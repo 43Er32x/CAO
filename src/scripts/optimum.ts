@@ -30,12 +30,14 @@ type Options = {
   maj: () => void;
   /** Phrase quand le meilleur réglage est affiché, puis quand un autre réglage perd « p » (part de la note) */
   bon: () => string; perd: (p: number) => string;
+  /** Phrase d'un défaut sans perte calculée, si le modèle le chiffre quand même */
+  nul?: () => string;
 };
 export function optimum(o: Options) {
   const b = $<HTMLButtonElement>("#b-optimum"); let actif = true, meilleur = 0, minuteur = 0, pose = false;
   const dire = () => {
     b.setAttribute("aria-pressed", String(actif)); const a = o.actuel(), p = 1 - a.note / meilleur;
-    ecrire("o-optimum", !a.possible ? tr("Réglage irréalisable : il faudrait pousser l'eau plus loin que la longueur du geste.", "Not possible: you would have to push the water further than the stroke is long.") : p > .0005 ? o.perd(p) : $("[data-defaut][aria-pressed='true']")?.dataset.defaut ? tr("Le modèle ne chiffre pas ce défaut : il se voit, mais son coût n'est pas calculé.", "The model does not put a figure on this fault: you can see it, but its cost is not calculated.") : o.bon());
+    ecrire("o-optimum", !a.possible ? tr("Réglage irréalisable : il faudrait pousser l'eau plus loin que la longueur du geste.", "Not possible: you would have to push the water further than the stroke is long.") : p > .0005 ? o.perd(p) : $("[data-defaut][aria-pressed='true']")?.dataset.defaut ? o.nul?.() ?? tr("Le modèle ne chiffre pas ce défaut : il se voit, mais son coût n'est pas calculé.", "The model does not put a figure on this fault: you can see it, but its cost is not calculated.") : o.bon());
   };
   const refaire = () => {
     const r = o.calculer(); meilleur = r.note;
