@@ -6,6 +6,8 @@ import "../../styles/technique.css";
 import Tete from "../../components/Tete.astro";
 import TestBassin from "../../components/TestBassin.astro";
 import SeuilCadence from "../../components/SeuilCadence.astro";
+import Niveau from "../../components/Niveau.astro";
+import Essentiel from "../../components/Essentiel.astro";
 import NavNages from "../../components/NavNages.astro";
 import { langueDe, traducteur } from "../../lib/i18n";
 const t = traducteur(langueDe(Astro));
@@ -43,6 +45,12 @@ const ETAPES = [
   t("Dans la dernière colonne, note si l'appui est facile de chaque côté.", "In the last column, note whether the catch feels easy on each side."),
   t("75 m faciles pour finir. Arrête le geste s'il fait mal.", "75 m easy to finish. Stop the movement if it hurts."),
 ];
+const ESSENTIEL = [
+  { n: t("Pose ta tête", "Rest your head"), q: t("Oreilles dans l'eau, regard au plafond. La tête ne bouge pas et le bassin reste haut.", "Ears in the water, eyes on the ceiling. The head stays still and the hips stay high.") },
+  { n: t("Petit doigt en premier", "Little finger first"), q: t("La main entre dans l'axe de l'épaule, jamais derrière la tête.", "The hand enters in line with the shoulder, never behind the head."), i: 0 },
+  { n: t("Plie, puis pousse", "Bend, then push"), q: t("Plie le coude sous l'eau et pousse vers tes pieds, jusqu'à la cuisse.", "Bend the elbow under water and push towards your feet, down to the thigh."), i: 2 },
+  { n: t("Sors l'épaule", "Lift the shoulder"), q: t("Les épaules tournent autour de la tête. L'épaule sort et le bras revient presque tendu.", "The shoulders turn around the head. The shoulder comes out and the arm returns almost straight."), i: 4 },
+];
 const SOURCES = [
   { u: "https://www.pubmed.gov/18409098/", n: t("Chollet, Seifert et Carter, 2008", "Chollet, Seifert and Carter, 2008"), d: t("14 nageurs de haut niveau à quatre allures : un délai sépare toujours les poussées des deux bras. La cadence augmente avec la vitesse.", "14 elite swimmers at four paces: a gap always separates the pushes of the two arms. Stroke rate rises with speed.") },
   { u: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7804020/", n: t("Gonjo et al., 2021", "Gonjo and colleagues, 2021"), d: t("10 nageurs à quatre intensités : en dos, le roulis des épaules et du bassin reste comparable quand la vitesse monte.", "10 swimmers at four intensities: in backstroke, shoulder and hip roll stay similar as speed rises.") },
@@ -61,10 +69,11 @@ const SOURCES = [
 <Base titre={t("Le dos expliqué", "Backstroke explained")} description={t("Comprendre le dos crawlé avec des simulations : entrée des mains, roulis, battements, relais des bras, cadence, analyse vidéo et test au bassin.", "Understand backstroke with simulations: hand entry, body roll, kick, arm handover, stroke rate, video analysis and a pool test.")}>
   <div class="technique dos">
   <Tete surtitre="Technique" titre={t("Le dos,<br/><em>geste par geste.</em>", "Backstroke,<br/><em>move by move.</em>")} intro={t("La tête ne bouge pas, les épaules tournent autour. Chaque main entre dans l'axe de son épaule.", "The head stays still and the shoulders turn around it. Each hand enters in line with its own shoulder.")}>
-    <nav class="sommaire" aria-label={t("Sur cette page", "On this page")}>
+    <nav class="sommaire expert" aria-label={t("Sur cette page", "On this page")}>
       <a href="#labo">{t("Simulateur", "Simulator")}</a><a href="#phases">{t("Le cycle", "The cycle")}</a><a href="#roulis">{t("Le roulis", "Body roll")}</a><a href="#entree">{t("L'entrée des mains", "Hand entry")}</a><a href="#cadence">{t("La cadence", "Stroke rate")}</a><a href="#glisse">{t("Entre deux appuis", "Between pulls")}</a><a href="#exercices">{t("Exercices", "Drills")}</a><a href="#test">{t("Test au bassin", "Pool test")}</a>
     </nav>
     <NavNages actuelle="dos" />
+    <Niveau />
   </Tete>
 
   <section class="section labo" id="labo">
@@ -80,9 +89,9 @@ const SOURCES = [
         <input type="range" id="s-instant" min="0" max="999" value="0" aria-label={t("Instant du cycle", "Point in the cycle")} />
         <span class="choix" role="group" aria-label={t("Vitesse de lecture", "Playback speed")}><button type="button" class="pastille" data-ralenti="1" aria-pressed="true">×1</button><button type="button" class="pastille" data-ralenti="0.5" aria-pressed="false">×½</button><button type="button" class="pastille" data-ralenti="0.2" aria-pressed="false">×⅕</button></span>
       </div>
-      <p class="direct"><span>{t("Ce bras", "This arm")} <strong id="o-phase">–</strong></span><span>{t("L'autre", "The other")} <strong id="o-autre">–</strong></span><span>{t("Vitesse à cet instant", "Speed right now")} <strong class="chrono" id="o-vinst">–</strong></span><span>{t("Vitesse moyenne", "Average speed")} <strong class="chrono" id="o-moy">–</strong></span><span>100 m <strong class="chrono" id="o-100">–</strong></span></p>
+      <p class="direct expert"><span>{t("Ce bras", "This arm")} <strong id="o-phase">–</strong></span><span>{t("L'autre", "The other")} <strong id="o-autre">–</strong></span><span>{t("Vitesse à cet instant", "Speed right now")} <strong class="chrono" id="o-vinst">–</strong></span><span>{t("Vitesse moyenne", "Average speed")} <strong class="chrono" id="o-moy">–</strong></span><span>100 m <strong class="chrono" id="o-100">–</strong></span></p>
       <div class="reglages">
-        <div class="bloc">
+        <div class="bloc expert">
           <h3>{t("Règle la nage", "Set the stroke")}</h3>
           <label class="curseur"><span>{t("Puissance", "Power")} <output id="v-puis"></output></span><input type="range" id="s-puis" min="60" max="450" step="5" value="130" /></label>
           <label class="curseur"><span>{t("Cadence", "Stroke rate")} <output id="v-cad"></output></span><input type="range" id="s-cad" min="24" max="58" step="1" value="33" /><small>{t("Un cycle compte deux entrées de main, une par bras.", "One cycle has two hand entries, one per arm.")}</small></label>
@@ -97,7 +106,7 @@ const SOURCES = [
             {DEFAUTS.map((d) => <dl data-fiche={d.id} hidden><dt class="ou">{t("Où regarder, en orange", "Where to look, in orange")}</dt><dd>{d.o}</dd><dt>{t("Ce que tu ressens", "What you feel")}</dt><dd>{d.v}</dd><dt>{t("Ce qui se passe", "What is going on")}</dt><dd>{d.p}</dd><dt>{t("Comment corriger", "How to fix it")}</dt><dd>{d.x}</dd></dl>)}
           </div>
         </div>
-        <div class="bloc bloc--large" id="corps">
+        <div class="bloc bloc--large expert" id="corps">
           <h3>{t("Adapte le nageur à ton corps", "Fit the swimmer to your body")}</h3>
           <div class="trio">
             <div><h4>{t("Gabarit", "Build")}</h4>
@@ -121,7 +130,11 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section section--ecume" id="phases">
+  <Essentiel points={ESSENTIEL} exercices={[EDUCATIFS[0], EDUCATIFS[3], EDUCATIFS[4]]}
+    note={t("Regarde les fanions au-dessus de toi : ils annoncent le mur. Arrête si une épaule fait mal.", "Watch the flags above you: they tell you the wall is near. Stop if a shoulder hurts.")}
+    plus={t("Réglages du nageur, roulis, mesure de l'entrée des mains, cadence, vidéo, test au bassin à imprimer et sources.", "Swimmer settings, body roll, hand entry measurement, stroke rate, video, printable pool test and sources.")} />
+
+  <section class="section section--ecume expert" id="phases">
     <div class="conteneur">
       <h2>{t("Un cycle, six temps.", "One cycle, six phases.")}</h2>
       <p class="intro">{t("Les durées valent pour un cycle de 1,80 s et changent avec l'allure. Pendant qu'un bras fait ces six temps, l'autre fait les mêmes avec un demi-cycle d'écart.", "Timings are for a 1.80 s cycle and change with pace. While one arm goes through these six phases, the other does the same half a cycle apart.")}</p>
@@ -147,7 +160,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section" id="roulis">
+  <section class="section expert" id="roulis">
     <div class="conteneur">
       <h2>{t("Les épaules tournent, pas la tête.", "The shoulders turn, the head doesn't.")}</h2>
       <div class="deux">
@@ -165,7 +178,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section section--ecume" id="entree">
+  <section class="section section--ecume expert" id="entree">
     <div class="conteneur">
       <h2>{t("Où entrent tes mains ?", "Where do your hands enter?")}</h2>
       <p class="intro">{t("Filme-toi du dessus. À chaque entrée, trace une ligne parallèle au couloir par le centre de l'épaule et mesure l'écart avec le milieu de la main. Mets + vers l'extérieur, − vers la tête.", "Film yourself from above. At each entry, draw a line parallel to the lane through the centre of the shoulder and measure the gap to the middle of the hand. Use + for outwards, − for towards the head.")}</p>
@@ -193,7 +206,7 @@ const SOURCES = [
     <p><strong>{t("Pour le 200 m :", "For the 200 m:")}</strong> {t("remesure en fin de série. Regarde si ce sont les appuis qui raccourcissent ou la cadence qui baisse.", "measure again at the end of the set. See whether your pulls get shorter or your rate drops.")}</p>
   </SeuilCadence>
 
-  <section class="section section--ecume" id="glisse">
+  <section class="section section--ecume expert" id="glisse">
     <div class="conteneur">
       <h2>{t("Que perds-tu entre deux appuis ?", "What do you lose between pulls?")}</h2>
       <p class="intro">{t("Après la poussée d'un bras, l'autre met un instant à prendre appui. Pendant ce délai, seules les jambes limitent la perte de vitesse.", "After one arm pushes, the other takes a moment to catch. During that gap, only the legs limit the loss of speed.")}</p>
@@ -242,7 +255,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section" id="exercices">
+  <section class="section expert" id="exercices">
     <div class="conteneur">
       <h2>{t("À toi de jouer.", "Your turn.")}</h2>
       <div class="grille grille--3 trois">{EDUCATIFS.map((e) => <div><span class="puce">{e.b}</span><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
@@ -253,7 +266,7 @@ const SOURCES = [
   <TestBassin cle="cao-dos-test" distance={15} ordre={ORDRE} consignes={CONSIGNES} etapes={ETAPES}
     intro={t("Teste trois axes d'entrée des mains, sur 450 m en tout. Ne change rien d'autre.", "Test three hand entry lines, over 450 m in total. Change nothing else.")} />
 
-  <section class="section" id="sources">
+  <section class="section expert" id="sources">
     <div class="conteneur">
       <h2>{t("D'où viennent les chiffres.", "Where the numbers come from.")}</h2>
       <p>{t("Les études portent sur de petits groupes de nageurs entraînés. Le simulateur est un modèle simplifié : par défaut un nageur de 1,80 m et 75 kg, avec 13 % de la poussée donnée aux jambes à six battements. Cette part, et l'effet de chaque défaut sur la vitesse, sont des hypothèses.", "The studies cover small groups of trained swimmers. The simulator is a simplified model: by default a 1.80 m, 75 kg swimmer, with 13% of the push given to the legs at six kicks. That share, and the effect of each fault on speed, are assumptions.")}</p>

@@ -4,6 +4,8 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import "../../styles/technique.css";
 import Tete from "../../components/Tete.astro";
+import Niveau from "../../components/Niveau.astro";
+import Essentiel from "../../components/Essentiel.astro";
 import NavNages from "../../components/NavNages.astro";
 import { langueDe, traducteur } from "../../lib/i18n";
 const t = traducteur(langueDe(Astro));
@@ -34,6 +36,12 @@ const SEANCES = [
   { n: t("Je nage 400 m", "I can swim 400 m"), m: 1500, l: t("300 m échauffement|6 × 50 m : 25 poings fermés, 25 normal|8 × 50 m : moins de coups de bras, même temps|4 × 100 m respiration tous les 3 temps, 20 s de repos|100 m souple", "300 m warm-up|6 × 50 m: 25 fists, 25 normal|8 × 50 m: fewer strokes, same time|4 × 100 m breathing every 3 strokes, 20 s rest|100 m easy") },
   { n: t("Je fais des compétitions", "I compete"), m: 2400, l: t("600 m échauffement varié|8 × 50 m éducatifs, un thème par 100 m|12 × 50 m : fréquence + 2 cycles/min tous les 3|6 × 100 m à allure 400 m, SWOLF stable|200 m souple", "600 m mixed warm-up|8 × 50 m drills, one theme per 100 m|12 × 50 m: stroke rate + 2 cycles/min every 3|6 × 100 m at 400 m pace, steady SWOLF|200 m easy") },
 ];
+const ESSENTIEL = [
+  { n: t("Allonge-toi", "Get long"), q: t("Regarde le fond, tête dans l'axe. Plus tu es à plat, moins l'eau te freine.", "Look at the bottom, head in line. The flatter you are, the less the water holds you back."), i: 0 },
+  { n: t("Attrape l'eau", "Catch the water"), q: t("Coude haut, doigts vers le fond. Tu prends appui avec la main et l'avant-bras.", "High elbow, fingers down. You catch with the hand and the forearm."), i: 1 },
+  { n: t("Pousse loin", "Push far back"), q: t("Accélère la main jusqu'à la cuisse. C'est là que tu avances le plus.", "Speed the hand up to your thigh. This is where you move the most."), i: 3 },
+  { n: t("Respire sur le côté", "Breathe to the side"), q: t("Tourne la tête avec le corps, sans la relever. Souffle dans l'eau entre deux inspirations.", "Turn your head with your body, without lifting it. Breathe out in the water between breaths.") },
+];
 const SOURCES = [
   { u: "https://coachsci.sdsu.edu/swim/hydros/toussai5.htm", n: "Toussaint", d: t("Résistance active mesurée au système MAD : K moyen d'environ 30 chez les nageurs de haut niveau, 24 chez les nageuses.", "Active drag measured with the MAD system: mean K of about 30 for top male swimmers, 24 for top female swimmers.") },
   { u: "https://www.researchgate.net/profile/Anita-Beelen/publication/19940149_Propelling_efficiency_of_front_crawl_swimming/links/546da0f50cf26e95bc3cbddc/Propelling-efficiency-of-front-crawl-swimming.pdf", n: t("Toussaint et al., 1988", "Toussaint and colleagues, 1988"), d: t("Rendement propulsif de 46 à 77 % chez quatre nageurs de haut niveau.", "Propelling efficiency of 46 to 77% in four top swimmers.") },
@@ -47,11 +55,12 @@ const SOURCES = [
 ---
 <Base titre={t("Le crawl expliqué", "Front crawl explained")} description={t("Comprendre le crawl avec des simulations : phases du bras, respiration, coordination, résistance de l'eau, défauts et exercices.", "Understand front crawl with simulations: arm phases, breathing, coordination, water resistance, common faults and drills.")}>
   <div class="technique">
-  <Tete surtitre={t("Technique", "Technique")} titre={t("Le crawl,<br/><em>décortiqué.</em>", "Front crawl,<br/><em>taken apart.</em>")} intro={t("Règle un nageur virtuel, casse sa technique, répare-la, et regarde ce que l'eau en pense.", "Adjust a virtual swimmer, break their technique, fix it, and see what the water makes of it.")}>
-    <nav class="sommaire" aria-label={t("Sur cette page", "On this page")}>
+  <Tete surtitre={t("Technique", "Technique")} titre={t("Le crawl,<br/><em>décortiqué.</em>", "Front crawl,<br/><em>taken apart.</em>")} intro={t("Casse la technique d'un nageur virtuel, répare-la, et regarde ce que l'eau en pense.", "Break a virtual swimmer's technique, fix it, and see what the water thinks.")}>
+    <nav class="sommaire expert" aria-label={t("Sur cette page", "On this page")}>
       <a href="#labo">{t("Simulateur", "Simulator")}</a><a href="#phases">{t("Le bras", "The arm")}</a><a href="#coordination">{t("Coordination", "Coordination")}</a><a href="#eau">{t("L'eau", "Water")}</a><a href="#course">{t("La course", "The race")}</a><a href="#exercices">{t("Exercices", "Drills")}</a>
     </nav>
     <NavNages actuelle="crawl" />
+    <Niveau />
   </Tete>
 
   <section class="section labo" id="labo">
@@ -67,10 +76,10 @@ const SOURCES = [
         <input type="range" id="s-instant" min="0" max="999" value="0" aria-label={t("Instant du cycle", "Point in the cycle")} />
         <span class="choix" role="group" aria-label={t("Vitesse de lecture", "Playback speed")}><button type="button" class="pastille" data-ralenti="1" aria-pressed="true">×1</button><button type="button" class="pastille" data-ralenti="0.5" aria-pressed="false">×½</button><button type="button" class="pastille" data-ralenti="0.2" aria-pressed="false">×⅕</button></span>
       </div>
-      <p class="direct"><span>{t("Bras droit", "Right arm")} <strong id="o-phase">–</strong></span><span>{t("Vitesse à cet instant", "Speed right now")} <strong class="chrono" id="o-vinst">–</strong></span></p>
+      <p class="direct expert"><span>{t("Bras droit", "Right arm")} <strong id="o-phase">–</strong></span><span>{t("Vitesse à cet instant", "Speed right now")} <strong class="chrono" id="o-vinst">–</strong></span></p>
 
       <div class="reglages">
-        <div class="bloc">
+        <div class="bloc expert">
           <h3>{t("Règle la nage", "Set the stroke")}</h3>
           <div class="ligne ligne--allures"><span>{t("Exemples", "Examples")}</span><span class="choix"><button type="button" class="pastille" data-allure="104,27,-8,2,3">1500 m</button><button type="button" class="pastille" data-allure="123,32,-5,4,3">400 m</button><button type="button" class="pastille" data-allure="147,40,-2,6,2">100 m</button></span></div>
           <label class="curseur"><span>{t("Vitesse moyenne", "Average speed")} <output id="v-vit"></output></span><input type="range" id="s-vit" min="80" max="210" value="140" /></label>
@@ -87,7 +96,7 @@ const SOURCES = [
             {DEFAUTS.map((d) => <dl data-fiche={d.id} hidden><dt class="ou">{t("Où regarder, en orange", "Where to look, in orange")}</dt><dd>{d.o}</dd><dt>{t("Ce que tu ressens", "What you feel")}</dt><dd>{d.v}</dd><dt>{t("Ce qui se passe", "What is going on")}</dt><dd>{d.p}</dd><dt>{t("Comment corriger", "How to fix it")}</dt><dd>{d.x}</dd></dl>)}
           </div>
         </div>
-        <div class="bloc bloc--large" id="corps">
+        <div class="bloc bloc--large expert" id="corps">
           <h3>{t("Adapte le nageur à ton corps", "Fit the swimmer to your body")}</h3>
           <div class="trio">
             <div><h4>{t("Gabarit", "Build")}</h4>
@@ -127,7 +136,10 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section section--ecume" id="phases">
+  <Essentiel points={ESSENTIEL} exercices={[EDUCATIFS[0], EDUCATIFS[1], EDUCATIFS[4]]}
+    plus={t("Réglages du nageur, coordination des bras, résistance de l'eau, course virtuelle, séances et sources.", "Swimmer settings, arm coordination, water resistance, virtual race, sessions and sources.")} />
+
+  <section class="section section--ecume expert" id="phases">
     <div class="conteneur">
       <h2>{t("Un bras, cinq temps.", "One arm, five phases.")}</h2>
       <p class="intro">{t("La traction et la poussée font l'essentiel du travail. La prise d'appui commence déjà à propulser, le reste prépare sans freiner.", "The pull and the push do most of the work. The catch already starts to propel, and the rest prepares without slowing you down.")}</p>
@@ -137,7 +149,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section" id="coordination">
+  <section class="section expert" id="coordination">
     <div class="conteneur">
       <h2>{t("Quand un bras relaie l'autre.", "When one arm takes over.")}</h2>
       <p class="intro">{t("L'indice de coordination mesure le temps entre la fin de la poussée d'un bras et le début de la traction de l'autre. Il se règle dans le simulateur, et le résultat s'affiche ici.", "The index of coordination measures the time between the end of one arm's push and the start of the other arm's pull. Set it in the simulator and the result shows here.")}</p>
@@ -165,7 +177,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section section--ecume" id="eau">
+  <section class="section section--ecume expert" id="eau">
     <div class="conteneur">
       <h2>{t("L'eau ne pardonne rien.", "Water forgives nothing.")}</h2>
       <p class="intro">{t("La résistance augmente avec le carré de la vitesse, et la puissance à fournir avec son cube. À position égale, aller 10 % plus vite demande 33 % de puissance en plus.", "Resistance grows with the square of speed, and the power you need with its cube. With the same body position, going 10% faster takes 33% more power.")}</p>
@@ -188,7 +200,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section" id="course">
+  <section class="section expert" id="course">
     <div class="conteneur">
       <h2>{t("Tourner vite ou aller loin ?", "Turn over fast or reach far?")}</h2>
       <p class="intro">{t("Vitesse = fréquence × amplitude. Règle deux nageurs et fais-les courir.", "Speed = stroke rate × stroke length. Set up two swimmers and race them.")}</p>
@@ -217,7 +229,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section section--ecume" id="respiration">
+  <section class="section section--ecume expert" id="respiration">
     <div class="conteneur deux">
       <div>
         <h2>{t("Respirer sans casser la nage.", "Breathe without breaking the stroke.")}</h2>
@@ -232,7 +244,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section" id="exercices">
+  <section class="section expert" id="exercices">
     <div class="conteneur">
       <h2>{t("À toi de jouer.", "Your turn.")}</h2>
       <p class="intro">{t("Un seul thème à la fois. Nage lentement, puis reprends 25 m normaux pour garder la sensation.", "One theme at a time. Swim slowly, then do a normal 25 m to keep the feeling.")}</p>
@@ -243,7 +255,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section section--ecume" id="sources">
+  <section class="section section--ecume expert" id="sources">
     <div class="conteneur">
       <h2>{t("D'où viennent les chiffres.", "Where the numbers come from.")}</h2>
       <p>{t("Le simulateur est un modèle simplifié, fait pour comprendre : par défaut un nageur de 1,80 m et 75 kg avec une résistance K de 27, des gestes dessinés à partir de positions clés. K suit la surface vue de face, et la main est traitée comme une pale : les effets de l'inclinaison, de la fatigue et des chevilles sont des hypothèses, pas des mesures. Il lisse sans doute trop la vitesse dans le cycle. Il ne remplace ni une mesure en bassin, ni l'œil d'un entraîneur.", "The simulator is a simplified model, built for understanding: by default a 1.80 m, 75 kg swimmer with a drag factor K of 27, movements drawn from key positions. K follows the frontal area and the hand is treated as a paddle: the effects of tilt, fatigue and ankles are assumptions, not measurements. It probably smooths speed within the cycle too much. It replaces neither pool measurements nor a coach's eye.")}</p>

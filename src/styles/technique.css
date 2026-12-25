@@ -85,12 +85,18 @@
   .saisie td:last-child input { min-width: 11rem; font-family: var(--corps); }
   .saisie td:nth-child(-n+4) { width: 17%; }
 }
+/* Version simple par défaut : le contenu avancé (.expert) n'apparaît que dans la version complète */
+.technique:not([data-niveau="expert"]) {
+  .expert, .fiches dt:nth-of-type(3), .fiches dd:nth-of-type(3) { display: none; }
+  .reglages { grid-template-columns: 1fr; } .fiches { min-height: 11rem; max-width: 46rem; }
+}
+.technique[data-niveau="expert"] .simple { display: none; }
 /* Impression : seulement la fiche de test, en noir sur blanc */
 @media print {
-  body:has(.technique #test) { background: #fff; }
-  body:has(.technique #test) :is(.tete, .sans-papier), body:has(.technique #test) > :not(main), .technique > section:not(#test) { display: none !important; }
-  .technique #test, .technique #test * { color: #000 !important; background: #fff !important; box-shadow: none !important; }
-  .technique #test { padding: 0 !important; } .technique #test h2 { font-size: 26pt; } .technique #test .bloc { border: 0; padding: 0; }
-  .technique #test p, .technique #test li, .technique #test table { font-size: 10pt; } .technique #test input { border: 1px solid #888 !important; min-height: 25px !important; padding-block: 1px; }
-  .technique #test .intro, .technique #test .etapes li { margin-bottom: .2rem; } .technique #test .verdict { font-size: 11pt; margin: .6rem 0; } .technique { zoom: .82; } @page { margin: 10mm; }
+  body:has(.technique[data-niveau="expert"] #test) { background: #fff; }
+  body:has(.technique[data-niveau="expert"] #test) :is(.tete, .sans-papier), body:has(.technique[data-niveau="expert"] #test) > :not(main), .technique[data-niveau="expert"]:has(#test) > section:not(#test) { display: none !important; }
+  .technique[data-niveau="expert"]:has(#test) #test, .technique[data-niveau="expert"]:has(#test) #test * { color: #000 !important; background: #fff !important; box-shadow: none !important; }
+  .technique[data-niveau="expert"]:has(#test) #test { padding: 0 !important; } .technique[data-niveau="expert"]:has(#test) #test h2 { font-size: 26pt; } .technique[data-niveau="expert"]:has(#test) #test .bloc { border: 0; padding: 0; }
+  .technique[data-niveau="expert"]:has(#test) #test p, .technique[data-niveau="expert"]:has(#test) #test li, .technique[data-niveau="expert"]:has(#test) #test table { font-size: 10pt; } .technique[data-niveau="expert"]:has(#test) #test input { border: 1px solid #888 !important; min-height: 25px !important; padding-block: 1px; }
+  .technique[data-niveau="expert"]:has(#test) #test .intro, .technique[data-niveau="expert"]:has(#test) #test .etapes li { margin-bottom: .2rem; } .technique[data-niveau="expert"]:has(#test) #test .verdict { font-size: 11pt; margin: .6rem 0; } .technique[data-niveau="expert"]:has(#test) { zoom: .82; } @page { margin: 10mm; }
 }

@@ -5,7 +5,7 @@ interface Props { depart: number[]; exemples: string[][] }
 const t = traducteur(langueDe(Astro));
 const { depart: [ca, da, cb, db], exemples } = Astro.props;
 ---
-<section class="section" id="cadence">
+<section class="section expert" id="cadence">
   <div class="conteneur">
     <h2>{t("Accélérer les bras suffit-il ?", "Is turning over faster enough?")}</h2>
     <p class="intro">{t("Vitesse = cadence × distance par cycle ÷ 60. Si tu tournes plus vite, tout dépend de la distance que tu gardes. La courbe bleue est la limite à ne pas franchir.", "Speed = stroke rate × distance per cycle ÷ 60. If you turn over faster, everything depends on the distance you keep. The blue curve is the limit not to cross.")}</p>

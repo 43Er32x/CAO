@@ -5,6 +5,8 @@ import Base from "../../layouts/Base.astro";
 import "../../styles/technique.css";
 import Tete from "../../components/Tete.astro";
 import TestBassin from "../../components/TestBassin.astro";
+import Niveau from "../../components/Niveau.astro";
+import Essentiel from "../../components/Essentiel.astro";
 import NavNages from "../../components/NavNages.astro";
 import { langueDe, traducteur } from "../../lib/i18n";
 const t = traducteur(langueDe(Astro));
@@ -43,6 +45,12 @@ const CONSIGNES = [
   { id: "ouverture", n: t("Ouverture des mains", "Hand opening"), c: t("A : ton ouverture habituelle. B : un peu plus étroite. C : un peu plus large.", "A: your usual opening. B: slightly narrower. C: slightly wider.") },
   { id: "genoux", n: t("Écart des genoux", "Knee width"), c: t("A : ton écart habituel. B : un peu plus serré. C : un peu plus large. Arrête la variante à la moindre douleur au genou.", "A: your usual width. B: slightly narrower. C: slightly wider. Stop the variant at the first sign of knee pain.") },
 ];
+const ESSENTIEL = [
+  { n: t("Ouvre, puis ramène", "Open, then gather"), q: t("Mains un peu plus larges que les épaules, puis vite sous le menton. C'est là que tu inspires.", "Hands slightly wider than the shoulders, then quickly under the chin. This is when you breathe in."), i: 1 },
+  { n: t("Talons aux fesses", "Heels to buttocks"), q: t("Lance les mains devant et monte les talons. Les genoux ne passent pas sous le ventre.", "Shoot the hands forward and bring the heels up. The knees do not go under the belly."), i: 2 },
+  { n: t("Pousse avec les pieds", "Push with your feet"), q: t("Pieds tournés vers l'extérieur, bras déjà devant. Pousse, puis serre les jambes.", "Feet turned out, arms already in front. Push, then squeeze the legs together."), i: 3 },
+  { n: t("Glisse un instant", "Glide for a moment"), q: t("Corps en flèche, tête entre les bras. Repars avant de t'arrêter.", "Body like an arrow, head between the arms. Start again before you stop."), i: 4 },
+];
 const SOURCES = [
   { u: "https://swimming.org/members/breaststroke-kicking", n: "Swim England", d: t("Conseils sur le ciseau : retour des talons, position des pieds, enchaînement avec les bras.", "Advice on the kick: heel recovery, foot position, linking with the arms.") },
   { u: "https://www.usms.org/swimmer-magazine/sep-oct-2026/how-to-do-the-breaststroke-pull", n: "U.S. Masters Swimming", d: t("Le mouvement de bras en brasse.", "The breaststroke pull.") },
@@ -57,16 +65,17 @@ const SOURCES = [
 <Base titre={t("La brasse expliquée", "Breaststroke explained")} description={t("Comprendre la brasse avec des simulations : glisse, ciseau, coordination, coulée, défauts, et un test à faire au bassin.", "Understand breaststroke with simulations: glide, kick, timing, pull-out, common faults, and a test to do at the pool.")}>
   <div class="technique brasse">
   <Tete surtitre="Technique" titre={t("La brasse,<br/><em>décortiquée.</em>", "Breaststroke,<br/><em>taken apart.</em>")} intro={t("La nage où l'on freine le plus à chaque cycle. Règle la glisse, corrige le ciseau, puis vérifie au bassin.", "The stroke that brakes the most in every cycle. Adjust the glide, fix the kick, then check it at the pool.")}>
-    <nav class="sommaire" aria-label={t("Sur cette page", "On this page")}>
+    <nav class="sommaire expert" aria-label={t("Sur cette page", "On this page")}>
       <a href="#labo">{t("Simulateur", "Simulator")}</a><a href="#phases">{t("Le cycle", "The cycle")}</a><a href="#glisse">{t("La glisse", "The glide")}</a><a href="#coulee">{t("La coulée", "The pull-out")}</a><a href="#exercices">{t("Exercices", "Drills")}</a><a href="#test">{t("Test au bassin", "Pool test")}</a>
     </nav>
     <NavNages actuelle="brasse" />
+    <Niveau />
   </Tete>
 
   <section class="section labo" id="labo">
     <div class="conteneur">
       <h2>{t("Le simulateur.", "The simulator.")}</h2>
-      <p class="intro">{t("En jaune : ce qui propulse. Les flèches rouges : la poussée sur l'eau. La vitesse n'est pas réglée, elle est calculée à partir de ta puissance et de ton geste.", "Yellow: what is propelling. Red arrows: the push against the water. Speed is not set, it is calculated from your power and your movement.")}</p>
+      <p class="intro">{t("En jaune : ce qui propulse. Les flèches rouges : la poussée sur l'eau. Le nageur ralentit et accélère selon son geste.", "Yellow: what is propelling. Red arrows: the push against the water. The swimmer slows down and speeds up with the movement.")}</p>
       <div class="ecrans ecrans--egal" id="ecrans">
         <figure class="ecran"><canvas id="c-profil" role="img" aria-label={t("Nageur de brasse animé, vu de profil sous l'eau", "Animated breaststroke swimmer, side view under water")}></canvas><figcaption>{t("De profil", "Side view")}</figcaption></figure>
         <figure class="ecran"><canvas id="c-dessus" role="img" aria-label={t("Le même nageur vu du dessus : ouverture des mains et ciseau", "The same swimmer from above: hand opening and kick")}></canvas><figcaption>{t("Du dessus", "Top view")}</figcaption></figure>
@@ -76,10 +85,10 @@ const SOURCES = [
         <input type="range" id="s-instant" min="0" max="999" value="0" aria-label={t("Instant du cycle", "Point in the cycle")} />
         <span class="choix" role="group" aria-label={t("Vitesse de lecture", "Playback speed")}><button type="button" class="pastille" data-ralenti="1" aria-pressed="true">×1</button><button type="button" class="pastille" data-ralenti="0.5" aria-pressed="false">×½</button><button type="button" class="pastille" data-ralenti="0.2" aria-pressed="false">×⅕</button></span>
       </div>
-      <p class="direct"><span>{t("Phase", "Phase")} <strong id="o-phase">–</strong></span><span>{t("Vitesse à cet instant", "Speed right now")} <strong class="chrono" id="o-vinst">–</strong></span><span>{t("Vitesse moyenne", "Average speed")} <strong class="chrono" id="o-moy">–</strong></span><span>100 m <strong class="chrono" id="o-100">–</strong></span></p>
+      <p class="direct expert"><span>{t("Phase", "Phase")} <strong id="o-phase">–</strong></span><span>{t("Vitesse à cet instant", "Speed right now")} <strong class="chrono" id="o-vinst">–</strong></span><span>{t("Vitesse moyenne", "Average speed")} <strong class="chrono" id="o-moy">–</strong></span><span>100 m <strong class="chrono" id="o-100">–</strong></span></p>
 
       <div class="reglages">
-        <div class="bloc">
+        <div class="bloc expert">
           <h3>{t("Règle la nage", "Set the stroke")}</h3>
           <div class="ligne ligne--allures"><span>{t("Exemples", "Examples")}</span><span class="choix"><button type="button" class="pastille" data-allure="125,65,80">{t("Souple", "Easy")}</button><button type="button" class="pastille" data-allure="110,45,160">200 m</button><button type="button" class="pastille" data-allure="95,30,280">100 m</button></span></div>
           <label class="curseur"><span>{t("Puissance", "Power")} <output id="v-puis"></output></span><input type="range" id="s-puis" min="50" max="500" step="5" value="140" /></label>
@@ -95,7 +104,7 @@ const SOURCES = [
             {DEFAUTS.map((d) => <dl data-fiche={d.id} hidden><dt class="ou">{t("Où regarder, en orange", "Where to look, in orange")}</dt><dd>{d.o}</dd><dt>{t("Ce que tu ressens", "What you feel")}</dt><dd>{d.v}</dd><dt>{t("Ce qui se passe", "What is going on")}</dt><dd>{d.p}</dd><dt>{t("Comment corriger", "How to fix it")}</dt><dd>{d.x}</dd></dl>)}
           </div>
         </div>
-        <div class="bloc bloc--large" id="corps">
+        <div class="bloc bloc--large expert" id="corps">
           <h3>{t("Adapte le nageur à ton corps", "Fit the swimmer to your body")}</h3>
           <div class="trio">
             <div><h4>{t("Gabarit", "Build")}</h4>
@@ -121,7 +130,11 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section section--ecume" id="phases">
+  <Essentiel points={ESSENTIEL} exercices={[EDUCATIFS[0], EDUCATIFS[1], EDUCATIFS[3]]}
+    note={t("Arrête le ciseau si tes genoux font mal.", "Stop the kick if your knees hurt.")}
+    plus={t("Réglages du nageur, durée de glisse idéale, coulée, test au bassin à imprimer et sources.", "Swimmer settings, ideal glide time, pull-out, printable pool test and sources.")} />
+
+  <section class="section section--ecume expert" id="phases">
     <div class="conteneur">
       <h2>{t("Un cycle, cinq temps.", "One cycle, five phases.")}</h2>
       <p class="intro">{t("Contrairement au crawl, bras et jambes propulsent chacun leur tour. Tout l'art est de les enchaîner sans s'arrêter.", "Unlike front crawl, arms and legs propel in turn. The art is linking them without stopping.")}</p>
@@ -144,7 +157,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section" id="glisse">
+  <section class="section expert" id="glisse">
     <div class="conteneur">
       <h2>{t("Combien de temps glisser ?", "How long should you glide?")}</h2>
       <p class="intro">{t("Trop court, tu passes ton temps à freiner. Trop long, tu ralentis et tu dois tout relancer d'un ciseau énorme. La courbe garde ta puissance constante et ne change que la glisse.", "Too short and you spend your time braking. Too long and you slow down and need a huge kick to get going again. The curve keeps your power constant and only changes the glide.")}</p>
@@ -161,7 +174,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section section--ecume" id="coulee">
+  <section class="section section--ecume expert" id="coulee">
     <div class="conteneur">
       <h2>{t("La coulée, ta partie la plus rapide.", "The pull-out, your fastest part.")}</h2>
       <p class="intro">{t("Après le mur, tu vas plus vite qu'en nageant. Règle : attends que ta vitesse retombe près de ton allure de nage, puis agis.", "After the wall, you are faster than when swimming. Rule: wait until your speed drops close to your swimming pace, then act.")}</p>
@@ -184,7 +197,7 @@ const SOURCES = [
     </div>
   </section>
 
-  <section class="section" id="exercices">
+  <section class="section expert" id="exercices">
     <div class="conteneur">
       <h2>{t("À toi de jouer.", "Your turn.")}</h2>
       <div class="grille grille--3 trois">{EDUCATIFS.map((e) => <div><span class="puce">{e.b}</span><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
@@ -196,7 +209,7 @@ const SOURCES = [
     intro={t("Compare trois façons de nager, sur 450 m en tout. Un seul paramètre par séance.", "Compare three ways of swimming, over 450 m in total. One parameter per session.")}
     etapes={ETAPES} />
 
-  <section class="section" id="sources">
+  <section class="section expert" id="sources">
     <div class="conteneur">
       <h2>{t("D'où viennent les chiffres.", "Where the numbers come from.")}</h2>
       <p>{t("Le simulateur est un modèle simplifié, fait pour comprendre. Par défaut : un nageur de 1,80 m et 75 kg. Mes hypothèses : 60 % de la poussée vient des jambes, mains et pieds agissent comme des pales qui dérapent davantage quand on force, et chaque mouvement coûte une énergie fixe. Seules les valeurs de la coulée viennent directement de mesures.", "The simulator is a simplified model, built for understanding. By default: a 1.80 m, 75 kg swimmer. Its assumptions: 60% of the push comes from the legs, hands and feet act like paddles that slip more when you push harder, and each movement costs a fixed amount of energy. Only the pull-out values come directly from measurements.")}</p>

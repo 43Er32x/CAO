@@ -1,0 +1,16 @@
+---
+/** Choix entre la version simple (par défaut) et la version complète des pages /nages. Le contenu avancé porte la classe « expert ». Logique : src/scripts/niveau.ts. */
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+---
+<div class="niveau" role="group" aria-label={t("Niveau de détail", "Level of detail")}>
+  <button type="button" data-niveau-choix="simple" aria-pressed="true">{t("Version simple", "Simple version")}</button>
+  <button type="button" data-niveau-choix="expert" aria-pressed="false">{t("Version complète", "Full version")}</button>
+</div>
+<script>import "../scripts/niveau";</script>
+<style>
+  .niveau { display: inline-flex; margin-top: 1.4rem; border: 1px solid rgba(255,255,255,.4); border-radius: var(--rayon); overflow: hidden; }
+  .niveau button { font: inherit; font-weight: 700; min-height: 46px; padding: .5rem 1.1rem; border: 0; color: #fff; background: rgba(6,8,12,.55); cursor: pointer; }
+  .niveau button[aria-pressed="true"] { background: #fff; color: var(--abysse); cursor: default; }
+  .niveau button:focus-visible { outline: 3px solid var(--lagon); outline-offset: -3px; }
+</style>

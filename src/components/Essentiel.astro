@@ -1,0 +1,31 @@
+---
+/** Version simple d'une nage : quatre points à retenir, trois exercices, puis l'accès à la version complète. */
+import { langueDe, traducteur } from "../lib/i18n";
+interface Props { points: { n: string; q: string; i?: number }[]; exercices: { b: string; n: string; c: string }[]; note?: string; plus: string }
+const t = traducteur(langueDe(Astro));
+const { points, exercices, note, plus } = Astro.props;
+---
+<section class="section section--ecume simple" id="essentiel">
+  <div class="conteneur">
+    <h2>{t("À retenir.", "What to remember.")}</h2>
+    <ol class="phases essentiel">
+      {points.map((p) => <li><h3>{p.n}</h3><p>{p.q}</p>{p.i === undefined ? null : <button type="button" class="pastille" data-voir-phase={p.i}>{t("Voir le geste", "See the move")}</button>}</li>)}
+    </ol>
+  </div>
+</section>
+<section class="section simple" id="essayer">
+  <div class="conteneur">
+    <h2>{t("À essayer dans l'eau.", "Try it in the water.")}</h2>
+    <div class="grille grille--3 trois">{exercices.map((e) => <div><span class="puce">{e.b}</span><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
+    {note ? <p class="note">{note}</p> : null}
+    <div class="suite">
+      <p><strong>{t("Envie d'aller plus loin ?", "Want to go further?")}</strong> {plus}</p>
+      <button type="button" class="bouton bouton--soleil" data-niveau-choix="expert" data-vers="labo" aria-pressed="false">{t("Ouvrir la version complète", "Open the full version")} <span class="fleche">→</span></button>
+    </div>
+  </div>
+</section>
+<style>
+  .essentiel li { font-size: 1.05rem; }
+  .suite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin-top: 3rem; padding-top: 1.8rem; border-top: 1px solid var(--trait); }
+  .suite p { margin: 0; max-width: 40rem; } .suite strong { color: #fff; }
+</style>

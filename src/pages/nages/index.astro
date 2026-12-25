@@ -3,6 +3,7 @@
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import "../../styles/technique.css";
+import Niveau from "../../components/Niveau.astro";
 import Tete from "../../components/Tete.astro";
 import { langueDe, traducteur } from "../../lib/i18n";
 const t = traducteur(langueDe(Astro));
@@ -22,7 +23,9 @@ const TABLE = [
 ---
 <Base titre={t("Les 4 nages expliquées", "The four strokes explained")} description={t("Papillon, dos, brasse et crawl : comprendre chaque nage avec des simulations, des défauts à repérer et des exercices.", "Butterfly, backstroke, breaststroke and front crawl: understand each stroke with simulations, faults to spot and drills.")}>
   <div class="technique">
-  <Tete surtitre="Technique" titre={t("Les 4 nages,<br/><em>décortiquées.</em>", "The four strokes,<br/><em>taken apart.</em>")} intro={t("Un simulateur par nage : règle le geste, casse-le, répare-le, puis vérifie dans l'eau.", "One simulator per stroke: adjust it, break it, fix it, then check it in the water.")} />
+  <Tete surtitre="Technique" titre={t("Les 4 nages,<br/><em>décortiquées.</em>", "The four strokes,<br/><em>taken apart.</em>")} intro={t("Un simulateur par nage : regarde le geste, casse-le, répare-le, puis vérifie dans l'eau.", "One simulator per stroke: watch it, break it, fix it, then check it in the water.")}>
+    <Niveau />
+  </Tete>
 
   <section class="section">
     <div class="conteneur cartes-nages">
@@ -30,7 +33,7 @@ const TABLE = [
     </div>
   </section>
 
-  <section class="section section--ecume" id="resistance">
+  <section class="section section--ecume expert" id="resistance">
     <div class="conteneur">
       <h2>{t("Quelle nage freine le moins ?", "Which stroke has the least drag?")}</h2>
       <p class="intro">{t("Chaque nage présente une surface différente à l'eau. Donne la même puissance utile aux quatre et compare.", "Each stroke shows the water a different surface. Give all four the same useful power and compare.")}</p>

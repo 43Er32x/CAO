@@ -175,6 +175,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/ChoixTemps.astro` | Choix d'un temps cible sans rien taper : épreuve et bassin en boutons, gros chrono à flèches, curseur et propositions calculées sur le record perso. |
 | `src/components/Confirmation.astro` | Fenêtre de confirmation du site, à la place de celle du navigateur. Pour un formulaire ou un bouton : data-confirmer="Question ? Précision." (facultatif : data-confirmer-oui="Texte du bouton"). Depuis un script : await window.caoConfirmer("Question ?", { oui, danger }). |
 | `src/components/Eau.astro` | Fond animé : lumière sous l'eau (caustiques) en WebGL, avec repli en dégradé CSS. De temps en temps, un nageur passe en coulée. |
+| `src/components/Essentiel.astro` | Version simple d'une nage : quatre points à retenir, trois exercices, puis l'accès à la version complète. |
 | `src/components/FicheFFN.astro` | Relier un profil inscrit à sa fiche FFN : proposition du même nom, ou numéro de licence à saisir / corriger |
 | `src/components/Guide.astro` | Moteur de visite guidée pas à pas (site et console) : bulle, projecteur sur l'élément, ouverture du menu sur téléphone. La page fournit la fenêtre d'accueil (dialog [data-guide-accueil]), les illustrations (template[data-illu]) et les étapes. |
 | `src/components/Infobulle.astro` | Infobulles soignées pour les badges : remplace l'infobulle native (title) par une bulle stylée, avec jauge de rareté. |
@@ -182,6 +183,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/MesMessages.astro` | Mes échanges avec le club, intégrés à l'onglet « Messages » de Mon espace (?msg=ID ouvre une conversation). |
 | `src/components/MonAgenda.astro` | Mon espace → Agenda : horaires d'entraînement des groupes de la saison, convocations aux compétitions (réponse présent/absent), qualifications FFN, abonnement iCal. |
 | `src/components/NavNages.astro` | Passage d'une nage à l'autre, en haut des pages /nages. |
+| `src/components/Niveau.astro` | Choix entre la version simple (par défaut) et la version complète des pages /nages. Le contenu avancé porte la classe « expert ». Logique : src/scripts/niveau.ts. |
 | `src/components/Objectifs.astro` | Fiche nageur : objectifs avec jauge, visibles par tous. Réservés aux comptes liés (gere) : fixer, retirer, convocations, objectifs restés privés. |
 | `src/components/OngletsBoutique.astro` | Onglets de la console boutique : commandes & stock / tableau de bord des ventes |
 | `src/components/Partage.astro` | Partage d'un résultat : réseaux, lien, et visuel (téléchargeable ou partagé directement depuis un téléphone). |
@@ -220,6 +222,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/scripts/dos.ts` | Simulateurs de la page « Le dos » : nageur articulé (profil, dessus, face), relais entre les bras, perte de vitesse entre deux appuis, axe d'entrée des mains, repères vidéo. Repères : x vers l'avant, y sur le côté, z vers le haut, en mètres ; surface de l'eau à z = 0. Un cycle = deux mouvements de bras. Durées de référence (cycle de 1,80 s) : entrée 0, début de traction 0,30, fin de poussée 1,00, sortie 1,20, bras à… |
 | `src/scripts/nage.ts` | Outils communs aux simulateurs de nage (crawl et brasse) : textes FR / EN, toiles, interpolation des gestes, dessin du corps et de l'eau, boutons à choix. |
 | `src/scripts/nages.ts` | Accueil des 4 nages : vitesse à puissance utile égale, v = (P / K)^(1/3), avec la traînée estimée de chaque nage (Gatta et al., 2015). |
+| `src/scripts/niveau.ts` | Version simple ou complète des pages /nages. Le choix reste sur l'appareil ; un lien direct vers une partie avancée ouvre la version complète. |
 | `src/scripts/papillon.ts` | Simulateurs de la page « Le papillon » : nageur articulé (profil et dessus), deux battements par cycle, variations de vitesse, repères vidéo. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres ; surface de l'eau à z = 0. Le geste est dessiné à partir de positions clés. Durées de référence (cycle de 1,50 s) : entrée 0, appui 0,30, traction 0,45, poussée 0,75, sortie 1,10. Battements vers le bas :… |
 | `src/scripts/passkey.ts` | Passkeys côté navigateur : dialogue avec /api/passkey. |
 | `src/scripts/test-bassin.ts` | Test à trois variantes au bassin (brasse, papillon) : neuf passages, médianes, verdict. La saisie reste sur l'appareil. |
