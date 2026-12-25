@@ -3,7 +3,7 @@
  * Repères : x vers l'avant, y sur le côté, z vers le haut, en mètres ; surface de l'eau à z = 0. Un cycle = deux mouvements de bras.
  * Durées de référence (cycle de 1,80 s) : entrée 0, début de traction 0,30, fin de poussée 1,00, sortie 1,20, bras à la verticale 1,50. L'autre bras a un demi-cycle d'écart.
  */
-import { $, $$, tr, nb, val, ecrire, chrono, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue } from "./nage";
+import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
 
 type P3 = [number, number, number];
 const chemin = (t: number[], pts: P3[]) => { const c = [0, 1, 2].map((k) => courbe(t, pts.map((p) => p[k]))); return (x: number): P3 => [c[0](x), c[1](x), c[2](x)]; };
@@ -168,9 +168,9 @@ const ecart = (cm: number) => (cm === 0 ? tr("dans l'axe", "in line") : nb(Math.
 function maj() {
   r.cad = val("s-cad"); r.P = val("s-puis"); r.delai = val("s-delai") / 100; for (const [k] of REGLES) r.m[k] = val("c-" + k); bilan = simuler(r);
   ecrire("v-cad", nb(r.cad) + " cycles/min"); ecrire("v-puis", nb(r.P) + " W"); ecrire("v-delai", nb(r.delai, 2) + " s"); for (const [k, u] of REGLES) ecrire("cv-" + k, k === "ent" ? ecart(r.m.ent) : nb(r.m[k]) + u);
-  const m = bilan.moy, D = duree(r); ecrire("o-moy", nb(m, 2) + " m/s"); ecrire("o-100", chrono(100 / m)); ecrire("o-duree", nb(D, 2) + " s"); ecrire("o-entrees", nb(r.cad * 2) + tr(" par minute", " per minute")); ecrire("o-dpc", nb(m * D, 2) + " m"); ecrire("o-stature", nb((m * D) / (r.m.taille / 100), 2) + tr(" × ta taille", " × your height")); ecrire("o-batt", nb(r.temps * r.cad) + tr(" par minute", " per minute")); ecrire("o-bornes", nb(bilan.min, 2) + tr(" à ", " to ") + nb(bilan.max, 2) + " m/s");
+  const m = bilan.moy, D = duree(r); ecrire("o-moy", nb(m, 2) + " m/s"); ecrire("o-100", autour(100 / m)); ecrire("o-duree", nb(D, 2) + " s"); ecrire("o-entrees", nb(r.cad * 2) + tr(" par minute", " per minute")); ecrire("o-dpc", nb(m * D, 2) + " m"); ecrire("o-stature", nb((m * D) / (r.m.taille / 100), 2) + tr(" × ta taille", " × your height")); ecrire("o-batt", nb(r.temps * r.cad) + tr(" par minute", " per minute")); ecrire("o-bornes", nb(bilan.min, 2) + tr(" à ", " to ") + nb(bilan.max, 2) + " m/s");
   const base = repere ?? simuler({ ...r, m: { ...CORPS0 }, delai: .2, defaut: "" }).moy, gain = 100 / base - 100 / m, qui = repere ? tr("ton repère", "your saved setting") : tr("le nageur de référence, même cadence", "the reference swimmer, same stroke rate");
-  ecrire("co-verdict", Math.abs(gain) < .05 ? tr("À puissance égale, même temps que ", "At equal power, same time as ") + qui + "." : tr("À puissance égale, ", "At equal power, ") + nb(Math.abs(gain), 1) + tr(" s de ", " s ") + (gain > 0 ? tr("moins", "faster") : tr("plus", "slower")) + tr(" aux 100 m que ", " over 100 m than ") + qui + ".");
+  ecrire("co-verdict", ecartCent(gain, qui));
   dessiner();
 }
 const bJoue = $<HTMLButtonElement>("#b-joue");

@@ -3,7 +3,7 @@
  * Repères : x vers l'avant, y vers le haut, en mètres, épaule à l'origine. Un cycle = un coup de bras droit + un coup de bras gauche.
  * Modèle pédagogique : gestes dessinés à partir de positions clés, vitesse calculée par m·dv/dt = propulsion − K·v².
  */
-import { tr, nb, val, ecrire, chrono, calme, RAD, SOLEIL, preparer, courbe, mod, vers, px, membre, rond, fleche, eau, PEAU, choix, poser, TAU, LAGON, CORAIL, DOUX, PEAU_LOIN, MAILLOT, BONNET, $, $$, zone, type Pt, type Vue } from "./nage";
+import { tr, nb, val, ecrire, chrono, calme, RAD, SOLEIL, preparer, courbe, mod, vers, px, membre, rond, fleche, eau, PEAU, choix, poser, TAU, LAGON, CORAIL, DOUX, PEAU_LOIN, MAILLOT, BONNET, $, $$, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
 /* ——— Morphologie et position : valeurs par défaut = nageur de référence (K = 27) ——— */
 const DEFAUT = { taille: 180, masse: 75, env: 184, epaules: 40, avb: 27, main: 150, doigts: 1.05, coude: 110, roue: 42, rouh: 25, chev: 60, batt: 40, incl: 2.5, fat: 0, ent: 0 };
 type Corps = typeof DEFAUT;
@@ -53,10 +53,12 @@ function calculer() {
   for (let i = 0; i < N; i++) { f[i] = force(i / N, idc) + force(mod(i / N + .5), idc); somme += f[i]; }
   const K = (etat.K = coefK(corps, etat.defaut)), part = partJambes(corps, temps), moyBras = somme / N;
   for (let i = 0; i < N; i++) f[i] = ((1 - part) * f[i]) / moyBras + part * (1 + Math.cos(TAU * temps * (i / N)));
+  // Quand les bras repartent vers l'avant, le corps recule un peu : même calcul que sur la page du dos (3,5 % de la masse par segment)
+  const xm = Float32Array.from({ length: N }, (_, i) => { const S = posture(i / N); return .035 * .7 * (S.D.co[0] + S.D.ma[0] + S.G.co[0] + S.G.ma[0]); });
   let amp = K * vit * vit, v = vit; const V = new Float32Array(N);
   for (let essai = 0; essai < 40; essai++) {
     let m = 0;
-    for (let i = 0; i < N; i++) { v += ((amp * f[i] - K * v * v) / corps.masse) * dt; V[i] = v; m += v; }
+    for (let i = 0; i < N; i++) { const b = Math.max(.05, v - (xm[(i + 4) % N] - xm[(i + N - 4) % N]) / (8 * dt)); v += ((amp * f[i] - K * b * b) / corps.masse) * dt; V[i] = b; m += b; }
     m /= N; amp *= (vit / m) ** 1.5;
   }
   const moy = V.reduce((s, x) => s + x, 0) / N;
@@ -217,7 +219,7 @@ function majLabo() {
   const i = val("s-idc");
   ecrire("v-idc", (i > 0 ? "+" : i < 0 ? "−" : "") + Math.abs(i) + " %"); ecrire("v-cad", nb(etat.cad) + tr(" cycles/min", " cycles/min")); ecrire("v-vit", nb(etat.vit, 2) + " m/s");
   ecrire("o-coord", i <= -2 ? tr("Rattrapé", "Catch-up") : i >= 2 ? tr("Superposition", "Superposition") : tr("Opposition", "Opposition"));
-  ecrire("o-amp", nb((etat.vit * 60) / etat.cad, 2) + " m"); ecrire("o-varia", "± " + nb(cycle.varia * 100, 1) + " %"); ecrire("o-surcout", "+ " + nb(cycle.surcout * 100, 1) + " %"); ecrire("o-pic", nb(cycle.pic) + " N");
+  ecrire("o-amp", nb((etat.vit * 60) / etat.cad, 2) + " m"); ecrire("o-varia", "− " + nb((1 - Math.min(...cycle.v) / etat.vit) * 100) + tr(" à + ", " to + ") + nb((Math.max(...cycle.v) / etat.vit - 1) * 100) + " %"); ecrire("o-surcout", "+ " + nb(cycle.surcout * 100, 1) + " %"); ecrire("o-pic", nb(cycle.pic) + " N");
   const moteur = Math.abs(i) < 1 ? "" : nb((Math.abs(i) / 100) * 2 * (60 / etat.cad), 2) + " s";
   ecrire("o-mort", i < 0 ? tr("Temps mort entre deux tractions : ", "Gap between two pulls: ") + moteur + tr(" par cycle", " per cycle") : i > 0 ? tr("Les deux bras poussent ensemble : ", "Both arms push together for: ") + moteur + tr(" par cycle", " per cycle") : tr("Un bras prend le relais de l'autre, sans trou.", "One arm takes over from the other, no gap."));
   majCorps(); dessinerLabo();
@@ -245,7 +247,7 @@ function majCorps() {
   const base: Reglage = repere ?? { m: { ...DEFAUT }, v: etat.vit, idc: etat.idc, temps: etat.temps, defaut: "" }, cible = deReglage(base).P;
   let bas = .3, haut = 4; for (let i = 0; i < 40; i++) { const v = (bas + haut) / 2; deReglage(actuel(), v).P < cible ? (bas = v) : (haut = v); }
   const gain = 100 / base.v - 100 / bas, qui = repere ? tr("ton repère", "your saved setting") : tr("le nageur de référence", "the reference swimmer");
-  ecrire("co-verdict", Math.abs(gain) < .05 ? tr("À puissance égale, même temps que ", "At equal power, same time as ") + qui + "." : tr("À puissance égale, ", "At equal power, ") + nb(Math.abs(gain), 1) + tr(" s de ", " s ") + (gain > 0 ? tr("moins", "faster") : tr("plus", "slower")) + tr(" aux 100 m que ", " over 100 m than ") + qui + ".");
+  ecrire("co-verdict", ecartCent(gain, qui));
 }
 const lireCorps = () => { for (const [k] of REGLES) corps[k] = val("c-" + k); majLabo(); };
 REGLES.forEach(([k]) => $("#c-" + k).addEventListener("input", lireCorps));
@@ -298,8 +300,8 @@ function majEau() {
 /* Résistance en plus ou en moins : ce que cela change à vitesse égale, puis à puissance égale (vitesse × (K / K')^(1/3)) */
 function majResistance() {
   const v = val("r-vit") / 100, k = val("r-k"), d = val("r-d") / 100, m = val("c-masse"), k2 = k * (1 + d), v2 = v / Math.cbrt(1 + d), e = 100 / v2 - 100 / v, s = (x: number) => (x > 0 ? "+ " : x < 0 ? "− " : "") + nb(Math.abs(x) * 100) + " %";
-  ecrire("rv-d", s(d)); ecrire("rd-f", nb(k * v * v, 1) + " N → " + nb(k2 * v * v, 1) + " N"); ecrire("rd-p", nb(k * v ** 3, 1) + " W → " + nb(k2 * v ** 3, 1) + " W"); ecrire("rd-m", nb((k2 * v ** 3) / m, 2) + " W/kg"); ecrire("rd-v", nb(v, 2) + " → " + nb(v2, 2) + " m/s"); ecrire("rd-t", chrono(100 / v) + " → " + chrono(100 / v2));
-  ecrire("rd-verdict", Math.abs(e) < .05 ? tr("Bouge le curseur pour voir ce que coûte une position moins bonne.", "Move the slider to see what a worse position costs.") : tr("À puissance égale, ", "At equal power, ") + nb(Math.abs(e), 1) + (e > 0 ? tr(" s de plus aux 100 m.", " s slower over 100 m.") : tr(" s de moins aux 100 m.", " s faster over 100 m.")));
+  ecrire("rv-d", s(d)); ecrire("rd-f", nb(k * v * v, 1) + " N → " + nb(k2 * v * v, 1) + " N"); ecrire("rd-p", nb(k * v ** 3, 1) + " W → " + nb(k2 * v ** 3, 1) + " W"); ecrire("rd-m", nb((k2 * v ** 3) / m, 2) + " W/kg"); ecrire("rd-v", nb(v, 2) + " → " + nb(v2, 2) + " m/s"); ecrire("rd-t", autour(100 / v) + " → " + autour(100 / v2));
+  ecrire("rd-verdict", Math.abs(e) < .05 ? tr("Bouge le curseur pour voir ce que coûte une position moins bonne.", "Move the slider to see what a worse position costs.") : Math.abs(e) < .5 ? tr("À puissance égale, moins d'une seconde d'écart aux 100 m.", "At equal power, less than a second apart over 100 m.") : tr("À puissance égale, environ ", "At equal power, about ") + nb(Math.abs(e)) + (e > 0 ? tr(" s de plus aux 100 m.", " s slower over 100 m.") : tr(" s de moins aux 100 m.", " s faster over 100 m.")));
 }
 ["r-vit", "r-k", "r-d", "c-masse"].forEach((i) => $("#" + i).addEventListener("input", majResistance));
 $$<HTMLButtonElement>("[data-voir-temps]").forEach((b) => b.addEventListener("click", () => { $("[data-temps='" + b.dataset.voirTemps + "']").click(); jouer(true); allerLabo(); }));

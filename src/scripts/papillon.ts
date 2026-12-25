@@ -3,7 +3,7 @@
  * Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres ; surface de l'eau à z = 0. Le geste est dessiné à partir de positions clés.
  * Durées de référence (cycle de 1,50 s) : entrée 0, appui 0,30, traction 0,45, poussée 0,75, sortie 1,10. Battements vers le bas : 0 à 0,30 s et 0,75 à 1,10 s.
  */
-import { $, $$, tr, nb, val, ecrire, chrono, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue } from "./nage";
+import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
 
 type P3 = [number, number, number];
 const chemin = (t: number[], pts: P3[]) => { const c = [0, 1, 2].map((k) => courbe(t, pts.map((p) => p[k]))); return (x: number): P3 => [c[0](x), c[1](x), c[2](x)]; };
@@ -157,9 +157,9 @@ function maj() {
   avec = simuler(r, true); sans = simuler(r, false); moyenne = (avec.moy + (r.resp - 1) * sans.moy) / r.resp; t = part * T();
   ecrire("v-cad", nb(r.cad) + " cycles/min"); ecrire("v-puis", nb(r.P) + " W"); ecrire("v-pause", nb(r.pause, 2) + " s"); ecrire("v-dec", r.dec === 0 ? tr("avec la sortie des mains", "with the hand exit") : nb(Math.abs(r.dec), 2) + " s " + (r.dec < 0 ? tr("plus tôt", "earlier") : tr("plus tard", "later")));
   for (const [k, u] of REGLES) ecrire("cv-" + k, nb(r.m[k]) + u);
-  ecrire("o-moy", nb(moyenne, 2) + " m/s"); ecrire("o-100", chrono(100 / moyenne)); ecrire("o-duree", nb(T(), 2) + " s"); ecrire("o-dpc", nb(moyenne * T(), 2) + " m"); ecrire("o-stature", nb((moyenne * T()) / (r.m.taille / 100), 2) + tr(" × ta taille", " × your height")); ecrire("o-min", nb(avec.min, 2) + " m/s"); ecrire("o-max", nb(avec.max, 2) + " m/s");
+  ecrire("o-moy", nb(moyenne, 2) + " m/s"); ecrire("o-100", autour(100 / moyenne)); ecrire("o-duree", nb(T(), 2) + " s"); ecrire("o-dpc", nb(moyenne * T(), 2) + " m"); ecrire("o-stature", nb((moyenne * T()) / (r.m.taille / 100), 2) + tr(" × ta taille", " × your height")); ecrire("o-min", nb(avec.min, 2) + " m/s"); ecrire("o-max", nb(avec.max, 2) + " m/s");
   const base = repere ?? allure({ ...r, m: { ...CORPS0 }, defaut: "", dec: 0, pause: 0 }), gain = 100 / base - 100 / moyenne, qui = repere ? tr("ton repère", "your saved setting") : tr("le nageur de référence, même cadence", "the reference swimmer, same stroke rate");
-  ecrire("co-verdict", Math.abs(gain) < .05 ? tr("À puissance égale, même temps que ", "At equal power, same time as ") + qui + "." : tr("À puissance égale, ", "At equal power, ") + nb(Math.abs(gain), 1) + tr(" s de ", " s ") + (gain > 0 ? tr("moins", "faster") : tr("plus", "slower")) + tr(" aux 100 m que ", " over 100 m than ") + qui + ".");
+  ecrire("co-verdict", ecartCent(gain, qui));
   dessiner();
 }
 const bJoue = $<HTMLButtonElement>("#b-joue");

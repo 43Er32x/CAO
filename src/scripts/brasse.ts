@@ -3,7 +3,7 @@
  * Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés.
  * Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras ouverts).
  */
-import { $, $$, tr, nb, val, ecrire, chrono, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue } from "./nage";
+import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
 
 /* ——— Gestes : bras (0 allongé → 1 allongé), jambes (0 allongées → 1 jointes) ——— */
 type P3 = [number, number, number];
@@ -177,13 +177,14 @@ function maj() {
   B = simuler(r); t = part * B.T; balayage = Array.from({ length: PAS + 1 }, (_, i) => simuler({ ...r, glisse: (i / PAS) * GMAX }).moy);
   ecrire("v-mouv", nb(r.mouv, 2) + " s"); ecrire("v-glisse", nb(r.glisse, 2) + " s"); ecrire("v-puis", nb(r.P) + " W"); ecrire("v-dec", r.dec === 0 ? tr("normal", "normal") : nb(Math.abs((r.dec / 100) * r.mouv), 2) + " s " + (r.dec < 0 ? tr("plus tôt", "earlier") : tr("plus tard", "later")));
   for (const [k, u] of REGLES) ecrire("cv-" + k, nb(r.m[k]) + u);
-  ecrire("o-moy", nb(B.moy, 2) + " m/s"); ecrire("o-100", chrono(100 / B.moy)); ecrire("o-cad", nb(60 / B.T, 1) + " cycles/min"); ecrire("o-dpc", nb(B.moy * B.T, 2) + " m"); ecrire("o-min", nb(B.min, 2) + " m/s"); ecrire("o-max", nb(B.max, 2) + " m/s"); ecrire("o-part", nb((r.glisse / B.T) * 100) + " %");
+  ecrire("o-moy", nb(B.moy, 2) + " m/s"); ecrire("o-100", autour(100 / B.moy)); ecrire("o-cad", nb(60 / B.T, 1) + " cycles/min"); ecrire("o-dpc", nb(B.moy * B.T, 2) + " m"); ecrire("o-min", nb(B.min, 2) + " m/s"); ecrire("o-max", nb(B.max, 2) + " m/s"); ecrire("o-part", nb((r.glisse / B.T) * 100) + " %");
   const base = repere?.v ?? simuler({ ...r, m: { ...CORPS0 }, defaut: "" }).moy, gain = 100 / base - 100 / B.moy, qui = repere ? tr("ton repère", "your saved setting") : tr("le nageur de référence, même rythme", "the reference swimmer, same timing");
-  ecrire("co-verdict", Math.abs(gain) < .05 ? tr("À puissance égale, même temps que ", "At equal power, same time as ") + qui + "." : tr("À puissance égale, ", "At equal power, ") + nb(Math.abs(gain), 1) + tr(" s de ", " s ") + (gain > 0 ? tr("moins", "faster") : tr("plus", "slower")) + tr(" aux 100 m que ", " over 100 m than ") + qui + ".");
-  const i = balayage.indexOf(Math.max(...balayage)), opt = (i / PAS) * GMAX, tb = r.glisse >= .1 ? 15 / simuler({ ...r, glisse: r.glisse - .1 }).moy : null, tc = 15 / simuler({ ...r, glisse: r.glisse + .1 }).moy, ta = 15 / B.moy;
-  const ec = (x: number) => (x < 0 ? "−" : "+") + nb(Math.abs(x), 2) + " s";
-  ecrire("o-opt", i === 0 ? tr("Dans le modèle, à cette puissance, enchaîner sans glisse va le plus vite.", "In the model, at this power, swimming without a glide is fastest.") : tr("Dans le modèle, à cette puissance, la glisse la plus rapide dure environ ", "In the model, at this power, the fastest glide lasts about ") + nb(opt, 2) + " s.");
-  ecrire("o-abc", tr("Sur 15 m, par rapport à A : ", "Over 15 m, compared with A: ") + (tb ? "B " + ec(tb - ta) + ", " : "") + "C " + ec(tc - ta) + tr(". Près du sommet, la courbe est presque plate : l'écart est souvent plus petit que l'erreur d'un chrono à la main (environ 0,2 s). Ne t'attends pas à un gagnant net, et choisis alors la variante la plus confortable.", ". Near the top the curve is almost flat: the gap is often smaller than hand-timing error (about 0.2 s). Do not expect a clear winner, and in that case pick the most comfortable variant."));
+  ecrire("co-verdict", ecartCent(gain, qui));
+  // Le sommet est plat : on donne la plage à moins de 1 % du maximum, pas une durée « idéale »
+  const top = Math.max(...balayage), ok = balayage.map((v, i) => (v >= top * .99 ? i : -1)).filter((i) => i >= 0), de = (ok[0] / PAS) * GMAX, fin = (ok[ok.length - 1] / PAS) * GMAX;
+  ecrire("o-opt", de < .05 ? tr("Dans le modèle, à cette puissance, glisser de 0 à ", "In the model, at this power, gliding from 0 to ") + nb(fin, 1) + tr(" s change la vitesse de moins de 1 %.", " s changes speed by less than 1%.") : tr("Dans le modèle, à cette puissance, toute glisse entre ", "In the model, at this power, any glide between ") + nb(de, 1) + tr(" et ", " and ") + nb(fin, 1) + tr(" s donne presque la même vitesse (moins de 1 % d'écart).", " s gives almost the same speed (less than 1% apart)."));
+  const ta = 15 / B.moy, tb = r.glisse >= .1 ? 15 / simuler({ ...r, glisse: r.glisse - .1 }).moy - ta : null, tc = 15 / simuler({ ...r, glisse: r.glisse + .1 }).moy - ta, ec = (x: number) => (Math.abs(x) < .05 ? tr("moins de 0,1 s d'écart", "less than 0.1 s apart") : (x < 0 ? "−" : "+") + nb(Math.abs(x), 1) + " s");
+  ecrire("o-abc", tr("Sur 15 m, par rapport à A : ", "Over 15 m, compared with A: ") + (tb === null ? "" : "B " + ec(tb) + ", ") + "C " + ec(tc) + tr(". Un chrono à la main se trompe d'environ 0,2 s : pars de ta glisse spontanée et choisis la plus confortable.", ". Hand timing is off by about 0.2 s: start from your natural glide and pick the most comfortable."));
   dessiner(); dessinerGlisse(); majCoulee();
 }
 const bJoue = $<HTMLButtonElement>("#b-joue");

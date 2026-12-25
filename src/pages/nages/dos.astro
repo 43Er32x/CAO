@@ -139,7 +139,7 @@ const SOURCES = [
   <section class="section section--ecume expert" id="phases">
     <div class="conteneur">
       <h2>{t("Un cycle, six temps.", "One cycle, six phases.")}</h2>
-      <p class="intro">{t("Les durées valent pour un cycle de 1,80 s et changent avec l'allure. Pendant qu'un bras fait ces six temps, l'autre fait les mêmes avec un demi-cycle d'écart.", "Timings are for a 1.80 s cycle and change with pace. While one arm goes through these six phases, the other does the same half a cycle apart.")}</p>
+      <p class="intro">{t("Les durées valent pour un cycle d'environ 1,8 s et changent avec l'allure. Pendant qu'un bras fait ces six temps, l'autre fait les mêmes avec un demi-cycle d'écart.", "Timings are for a cycle of about 1.8 s and change with pace. While one arm goes through these six phases, the other does the same half a cycle apart.")}</p>
       <ol class="phases">
         {PHASES.map((p, i) => <li data-phase={i}><h3>{p.n}</h3><p class="chrono petit">{t(p.h, p.h.replaceAll(",", "."))} s</p><p>{p.q}</p><p><strong>{t("Piège :", "Trap:")}</strong> {p.e}</p><button type="button" class="pastille" data-voir-phase={i}>{t("Voir cet instant", "See this moment")}</button></li>)}
       </ol>

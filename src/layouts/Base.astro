@@ -34,7 +34,9 @@ const NAV_PIED = [...NAV.slice(0, 5), { href: "/actualites", libelle: t("Actus",
 // (désactivés par le visiteur dans Mon espace, sauf aperçu demandé explicitement)
 const apercuFete = Astro.url.searchParams.get("fete");
 const fete = nu || (!apercuFete && fetesDesactivees((compteCourant(Astro.cookies) as any)?.id)) ? null : (feteActive(apercuFete) as any);
-const flocons = fete?.animations ? particules(fete) : [];
+// Pages techniques (/nages) : ni flocons sur le texte, ni fenêtre de fête par-dessus le simulateur
+const lecture = /\/nages(\/|$)/.test(Astro.url.pathname) && !apercuFete;
+const flocons = fete?.animations && !lecture ? particules(fete) : [];
 // Clé de la fenêtre « une seule fois » : thème + année + message (un nouveau message la réaffiche)
 const feteCle = fete ? "cao-fete-" + fete.id + "-" + new Date().getFullYear() + "-" + [...String(fete.message)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36) : "";
 const recherche = Astro.url.search;
@@ -123,7 +125,7 @@ const lienEN = (chemin === "/" ? "/en" : "/en" + chemin) + recherche;
       </div>
     ) : null}
     {fete ? <script is:inline>try { if (localStorage.getItem("cao-fete-anim") === "0") document.documentElement.classList.add("fete-calme"); if (localStorage.getItem("cao-fetes-off") === "1" && !/[?&]fete=/.test(location.search)) document.documentElement.classList.add("fetes-off"); } catch {}</script> : null}
-    {fete ? (
+    {fete && !lecture ? (
       <dialog class="fete-pop" data-fete-pop data-cle={feteCle} data-apercu={fete.source === "apercu" ? "1" : undefined}>
         <div class="fete-pop__boite">
           <span class="fete-pop__emoji" aria-hidden="true">{fete.emoji}</span>

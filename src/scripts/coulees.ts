@@ -113,12 +113,12 @@ function maj() {
   C = courir(q); T = Math.min(T, C.t15 - DT);
   ecrire("v-v0", nb(q.v0, 2) + " m/s"); ecrire("v-prof", nb(q.prof, 1) + " m"); ecrire("v-decl", nb(q.decl, 2) + " m/s"); ecrire("v-vk", nb(q.vk, 2) + " m/s"); ecrire("v-dist", nb(q.D, 1) + " m"); ecrire("v-vs", nb(q.vs, 2) + " m/s");
   $$("[data-pas-brasse]").forEach((e) => (e.hidden = br)); $$("[data-que-brasse]").forEach((e) => (e.hidden = !br)); $$("[data-nage-texte]").forEach((e) => (e.hidden = e.dataset.nageTexte !== q.n));
-  ecrire("r-t", nb(C.t15, 2) + " s"); ecrire("r-s", nb(C.sortie, 1) + " m"); ecrire("r-v", nb(C.vSortie, 2) + " m/s"); ecrire("r-c", br ? "1" : String(C.coups));
+  ecrire("r-t", "≈ " + nb(C.t15, 1) + " s"); ecrire("r-s", nb(C.sortie, 1) + " m"); ecrire("r-v", nb(C.vSortie, 2) + " m/s"); ecrire("r-c", br ? "1" : String(C.coups));
   const sain = courir({ ...q, defaut: "" }), perte = C.t15 - sain.t15; let bd = 0, bt = 1e9;
   for (let k = br ? 1.1 : q.dep ? 6 : 4; k <= (br ? 2.6 : 15); k += br ? .05 : .5) { const t = courir({ ...q, defaut: "", ...(br ? { decl: k } : { D: k }) }).t15; if (t < bt - 1e-9) { bt = t; bd = k; } }
-  const v = q.defaut ? tr("Ce défaut coûte environ ", "This fault costs about ") + nb(Math.max(0, perte), 2) + tr(" s à 15 m, dans le modèle.", " s at 15 m, in the model.")
-    : br ? tr("Dans le modèle, commence la traction vers ", "In the model, start the pull at about ") + nb(bd, 1) + " m/s" + (sain.t15 - bt < .05 ? tr(" : tu y es.", ": you are there.") : tr(" pour gagner ", " to gain ") + nb(sain.t15 - bt, 2) + " s.")
-    : tr("Dans le modèle, la meilleure sortie est vers ", "In the model, the best breakout is at about ") + nb(bd, 0) + " m" + (sain.t15 - bt < .05 ? tr(" : tu y es.", ": you are there.") : tr(". Ici, tu perds ", ". Here you lose ") + nb(sain.t15 - bt, 2) + " s.");
+  const v = q.defaut ? (perte < .05 ? tr("Ce défaut coûte moins de 0,1 s à 15 m, dans le modèle.", "This fault costs less than 0.1 s at 15 m, in the model.") : tr("Ce défaut coûte environ ", "This fault costs about ") + nb(perte, 1) + tr(" s à 15 m, dans le modèle.", " s at 15 m, in the model."))
+    : br ? tr("Dans le modèle, commence la traction vers ", "In the model, start the pull at about ") + nb(bd, 1) + " m/s" + (sain.t15 - bt < .05 ? tr(" : tu y es.", ": you are there.") : tr(" pour gagner ", " to gain ") + nb(sain.t15 - bt, 1) + " s.")
+    : tr("Dans le modèle, la meilleure sortie est vers ", "In the model, the best breakout is at about ") + nb(bd, 0) + " m" + (sain.t15 - bt < .05 ? tr(" : tu y es.", ": you are there.") : tr(". Ici, tu perds ", ". Here you lose ") + nb(sain.t15 - bt, 1) + " s.");
   ecrire("r-verdict", v); dessiner();
 }
 const bJoue = $<HTMLButtonElement>("#b-joue");

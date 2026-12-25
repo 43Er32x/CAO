@@ -86,6 +86,12 @@
   .saisie td:last-child input { min-width: 11rem; font-family: var(--corps); }
   .saisie td:nth-child(-n+4) { width: 17%; }
 }
+/* Téléphone : le simulateur reste en haut pendant les réglages ; la deuxième vue s'obtient en glissant sur le côté */
+@media (max-width: 860px) {
+  .technique .ecrans { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; position: sticky; top: var(--haut-ecrans, 0px); z-index: 5; margin-inline: calc(50% - 50vw); padding: .5rem 1rem; background: var(--abysse); scroll-margin-top: 0; }
+  .technique .ecrans .ecran { flex: 0 0 88%; scroll-snap-align: center; } .technique .ecrans .ecran:only-child { flex-basis: 100%; }
+  .technique .ecrans .ecran canvas, .technique .ecrans .ecran:last-child canvas { height: clamp(130px, 25vh, 210px) !important; min-height: 0; }
+}
 /* Tableaux de comparaison */
 .technique {
   .compare td, .compare th { vertical-align: top; padding: .8rem 1.2rem .8rem 0; min-width: 9.5rem; } .compare tbody th { min-width: 7rem; white-space: normal; font-weight: 700; color: #fff; }

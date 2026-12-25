@@ -9,6 +9,10 @@ export const $$ = <T extends HTMLElement = HTMLElement>(s: string) => [...docume
 export const val = (id: string) => Number($<HTMLInputElement>("#" + id).value);
 export const ecrire = (id: string, s: string) => { const e = document.getElementById(id); if (e && e.textContent !== s) e.textContent = s; };
 export const chrono = (s: number) => { const c = Math.round(s * 100), m = Math.floor(c / 6000), r = (c % 6000) / 100; return m ? m + ":" + (r < 10 ? "0" : "") + r.toFixed(2) : r.toFixed(2); };
+/** Temps issu d'un modèle : arrondi à la seconde, pour ne pas faire croire à une mesure */
+export const autour = (s: number) => { const r = Math.round(s); return "≈ " + (r >= 60 ? Math.floor(r / 60) + " min " + String(r % 60).padStart(2, "0") : r + " s"); };
+/** Écart aux 100 m à puissance égale, en clair */
+export const ecartCent = (gain: number, qui: string) => (Math.abs(gain) < .5 ? tr("À puissance égale, moins d'une seconde d'écart aux 100 m avec ", "At equal power, less than a second apart over 100 m from ") + qui + "." : tr("À puissance égale, environ ", "At equal power, about ") + nb(Math.abs(gain)) + tr(" s de ", " s ") + (gain > 0 ? tr("moins", "faster") : tr("plus", "slower")) + tr(" aux 100 m que ", " over 100 m than ") + qui + tr(". C'est une estimation du modèle.", ". This is an estimate from the model."));
 export const calme = matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const RAD = Math.PI / 180, TAU = Math.PI * 2;
 export const SOLEIL = "#d4ff1e", LAGON = "#00e0ff", CORAIL = "#ff2a3d", DOUX = "#8c97ab";

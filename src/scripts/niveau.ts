@@ -14,3 +14,8 @@ boutons.forEach((b) => b.addEventListener("click", () => {
   const n = b.dataset.niveauChoix!; appliquer(n); try { localStorage.setItem(CLE, n); } catch { /* le choix vaut pour cette page */ }
   if (b.dataset.vers) document.getElementById(b.dataset.vers)?.scrollIntoView();
 }));
+
+/* Sur téléphone, les deux vues se suivent : un défaut de croisement ou de largeur se voit mieux sur la deuxième */
+document.querySelectorAll<HTMLButtonElement>("[data-defaut]").forEach((b) => b.addEventListener("click", () => {
+  const e = document.querySelector<HTMLElement>("#ecrans"); if (e && e.scrollWidth > e.clientWidth + 20) e.scrollTo({ left: b.dataset.defaut === "croise" ? e.scrollWidth : 0, behavior: "smooth" });
+}));

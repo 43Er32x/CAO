@@ -1,5 +1,5 @@
 ---
-/** Les 4 nages : présentation, comparaison de la résistance de l'eau et accès aux quatre pages. */
+/** Les 4 nages : présentation, comparaison du frein et du rendement et accès aux quatre pages. */
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import "../../styles/technique.css";
@@ -13,6 +13,8 @@ const NAGES = [
   { id: "brasse", n: t("Brasse", "Breaststroke"), p: t("Bras, puis jambes, puis glisse. La nage qui freine le plus, et la plus technique au ciseau.", "Arms, then legs, then glide. The stroke with the most braking, and the most technical kick.") },
   { id: "crawl", n: t("Crawl", "Front crawl"), p: t("Un bras relaie l'autre, sans temps mort. La plus rapide des quatre.", "One arm takes over from the other, with no gap. The fastest of the four.") },
 ];
+/** Gatta et al. (2015) : traînée K (N pour v en m/s) et rendement à 1,5 m/s. À dépense égale, v suit (rendement / K)^(1/3) ; crawl = 100. */
+const VITESSES = [[t("Crawl", "Front crawl"), 30, .058], [t("Papillon", "Butterfly"), 28.5, .052], [t("Dos", "Backstroke"), 26.9, .038], [t("Brasse", "Breaststroke"), 37.5, .035]].map(([n, K, r]: any) => ({ n, frein: Math.round(100 * Math.cbrt(30 / K)), tout: Math.round(100 * Math.cbrt((r / K) / (.058 / 30))) }));
 const COURSE = [
   { id: "coulees", n: t("Les coulées", "Underwater phases"), p: t("Du mur aux 15 m, dans les quatre nages : quand glisser, quand onduler, quand sortir.", "From the wall to 15 m, in all four strokes: when to glide, when to kick, when to surface."), v: t("Ouvrir le simulateur", "Open the simulator") },
   { id: "virages", n: t("La culbute et les virages", "Flip turns and open turns"), p: t("Crawl, dos, papillon et brasse : chaque virage au ralenti, étape par étape.", "Front crawl, backstroke, butterfly and breaststroke: every turn in slow motion, step by step."), v: t("Voir les virages", "See the turns") },
@@ -45,19 +47,22 @@ const TABLE = [
     </div>
   </section>
 
-  <section class="section expert" id="resistance">
+  <section class="section" id="resistance">
     <div class="conteneur">
-      <h2>{t("Quelle nage freine le moins ?", "Which stroke has the least drag?")}</h2>
-      <p class="intro">{t("Chaque nage présente une surface différente à l'eau. Donne la même puissance utile aux quatre et compare.", "Each stroke shows the water a different surface. Give all four the same useful power and compare.")}</p>
+      <h2>{t("Pourquoi le crawl va le plus vite.", "Why front crawl is fastest.")}</h2>
+      <p class="intro">{t("À effort égal, deux choses comptent : ce que l'eau freine, et la part de ton énergie qui te fait vraiment avancer.", "At equal effort, two things count: how much the water holds you back, and how much of your energy really moves you forward.")}</p>
       <div class="deux">
         <div>
-          <label class="curseur"><span>{t("Puissance utile contre l'eau", "Useful power against the water")} <output id="n-p"></output></span><input type="range" id="n-puis" min="20" max="250" step="5" value="75" /></label>
-          <div class="barres" id="n-barres"></div>
+          <div class="barres">{VITESSES.map((x) => <div class="barre"><span>{x.n}</span><i style={"width:" + x.frein * 0.9 + "%"}></i><b>{x.frein}</b><i class="plein" style={"width:" + x.tout * 0.9 + "%"}></i><b>{x.tout}</b></div>)}</div>
+          <p class="legende"><i style="background:var(--lagon)"></i>{t("Si seul le frein comptait", "If only drag counted")} <i style="background:var(--soleil)"></i>{t("Frein et rendement", "Drag and efficiency")}</p>
         </div>
         <div>
-          <p>{t("Le dos a la traînée estimée la plus faible, la brasse la plus forte. Pourtant, c'est le crawl qui va le plus vite en course.", "Backstroke has the lowest estimated drag, breaststroke the highest. Yet front crawl is the fastest in races.")}</p>
-          <p>{t("La différence vient du moteur : en crawl, les bras se relaient et transmettent mieux la force à l'eau.", "The difference is the engine: in front crawl the arms take turns and transfer force to the water better.")}</p>
-          <p class="note">{t("Traînée active estimée à partir de la surface frontale, en newtons pour v en m/s : dos 26,9 × v², papillon 28,5 × v², crawl 30,0 × v², brasse 37,5 × v². Le rendement des bras et des jambes n'est pas compté.", "Active drag estimated from frontal area, in newtons for v in m/s: backstroke 26.9 × v², butterfly 28.5 × v², front crawl 30.0 × v², breaststroke 37.5 × v². Arm and leg efficiency is not included.")} <a href="https://cris.unibo.it/handle/11585/523239" target="_blank" rel="noopener">{t("Gatta et al., 2015", "Gatta and colleagues, 2015")}</a></p>
+          <p>{t("Vitesse estimée à dépense d'énergie égale, avec le crawl à 100. En bleu, le dos semble gagner. En jaune, l'ordre des courses revient : crawl, papillon, dos, brasse.", "Estimated speed for the same energy spent, with front crawl at 100. In blue, backstroke seems to win. In yellow, the race order comes back: front crawl, butterfly, backstroke, breaststroke.")}</p>
+          <p>{t("En crawl, les bras se relaient : une plus grande part de l'énergie sert à avancer.", "In front crawl the arms take turns: a larger share of the energy goes into moving forward.")}</p>
+          <div class="expert">
+            <p class="note">{t("Traînée estimée d'après la surface de face, en newtons pour v en m/s : dos 26,9 × v², papillon 28,5 × v², crawl 30,0 × v², brasse 37,5 × v². Rendement à 1,5 m/s : 3,8 %, 5,2 %, 5,8 % et 3,5 %. La vitesse suit la racine cubique du rendement divisé par la traînée.", "Drag estimated from frontal area, in newtons for v in m/s: backstroke 26.9 × v², butterfly 28.5 × v², front crawl 30.0 × v², breaststroke 37.5 × v². Efficiency at 1.5 m/s: 3.8%, 5.2%, 5.8% and 3.5%. Speed follows the cube root of efficiency divided by drag.")} <a href="https://doi.org/10.1016/j.humov.2014.06.010" target="_blank" rel="noopener">{t("Gatta et al., 2015", "Gatta and colleagues, 2015")}</a></p>
+            <p class="note">{t("Le frein du dos fait débat : mesuré autrement, sur six nageurs à 1,2 m/s, il dépasse celui du crawl de 25 % (80 N contre 64 N).", "Backstroke drag is debated: measured another way, in six swimmers at 1.2 m/s, it is 25% higher than front crawl (80 N against 64 N).")} <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7543982/" target="_blank" rel="noopener">{t("Gonjo et al., 2020", "Gonjo and colleagues, 2020")}</a></p>
+          </div>
         </div>
       </div>
     </div>
@@ -76,7 +81,6 @@ const TABLE = [
   </section>
   </div>
 </Base>
-<script>import "../../scripts/nages";</script>
 <style>
   .cartes-nages { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4rem 1.4rem; }
   .nage { color: var(--texte); text-decoration: none; min-width: 0; }
@@ -84,10 +88,9 @@ const TABLE = [
   .nage h2 { margin: 1rem 0 .4rem; font-size: clamp(2.2rem, 4vw, 3.2rem); }
   .nage p { margin-bottom: .5rem; max-width: 34rem; }
   .voir { color: var(--soleil); font-weight: 700; } a.nage:hover .voir { text-decoration: underline; }
-  .barres { display: grid; gap: .9rem; margin-top: 1.4rem; }
-  .barres :global(.barre) { display: grid; grid-template-columns: 6.6rem 1fr; align-items: center; gap: .3rem .8rem; }
-  .barres :global(.barre i) { display: block; height: 14px; background: var(--lagon); }
-  .barres :global(.barre--1 i) { background: var(--soleil); }
-  .barres :global(.barre b) { grid-column: 2; font: 700 .95rem var(--chrono); color: #fff; }
+  .barres { display: grid; gap: 1.2rem; margin-top: 1.4rem; }
+  .barre { display: grid; grid-template-columns: 6.6rem 1fr 2.4rem; align-items: center; gap: .3rem .8rem; }
+  .barre i { grid-column: 2; display: block; height: 12px; background: var(--lagon); } .barre i.plein { background: var(--soleil); }
+  .barre span { grid-row: 1 / 3; } .barre b { grid-column: 3; font: 700 .95rem var(--chrono); color: #fff; }
   @media (max-width: 700px) { .cartes-nages { grid-template-columns: 1fr; } }
 </style>
