@@ -7,9 +7,9 @@ import { langueDe, traducteur } from "../lib/i18n";
 const t = traducteur(langueDe(Astro));
 const PHASES = [
   { n: t("Entrée et allonge", "Entry and reach"), q: t("La main entre devant l'épaule, bout des doigts d'abord, puis le bras s'allonge sous la surface.", "The hand enters in front of the shoulder, fingertips first, then the arm lengthens under the surface."), s: t("Tu t'étires comme pour attraper quelque chose un peu trop loin.", "You stretch as if reaching for something slightly too far away."), e: t("Entrer trop près de la tête, ou croiser l'axe du corps.", "Entering too close to the head, or crossing the body's midline.") },
-  { n: t("Prise d'appui", "Catch"), q: t("Les doigts plongent, l'avant-bras bascule à la verticale pendant que le coude reste haut. Rien ne pousse encore : on se place.", "The fingertips tip down and the forearm turns vertical while the elbow stays high. Nothing pushes yet: you are getting into position."), s: t("Tu passes le bras par-dessus un gros ballon.", "You reach over a big ball."), e: t("Appuyer vers le fond, ou laisser tomber le coude : l'eau glisse.", "Pressing down, or letting the elbow drop: the water slips away.") },
+  { n: t("Prise d'appui", "Catch"), q: t("Les doigts plongent, l'avant-bras bascule à la verticale pendant que le coude reste haut. La pression monte peu à peu : cette phase propulse déjà un peu.", "The fingertips tip down and the forearm turns vertical while the elbow stays high. Pressure builds gradually: this phase already gives some propulsion."), s: t("Tu passes le bras par-dessus un gros ballon.", "You reach over a big ball."), e: t("Appuyer vers le fond, laisser tomber le coude, ou marquer un arrêt avant de tirer.", "Pressing down, letting the elbow drop, or pausing before the pull.") },
   { n: t("Traction", "Pull"), q: t("La main et l'avant-bras forment une seule rame qui recule sous le corps, coude plié.", "Hand and forearm act as a single paddle moving back under the body, elbow bent."), s: t("L'eau est lourde du bout des doigts jusqu'au coude.", "The water feels heavy from fingertips to elbow."), e: t("Tirer bras tendu : dur pour l'épaule, et la main pousse vers le fond.", "Pulling with a straight arm: hard on the shoulder, and the hand pushes downwards.") },
-  { n: t("Poussée", "Push"), q: t("La main accélère de la taille jusqu'à la cuisse, paume vers les pieds.", "The hand speeds up from the waist to the thigh, palm facing the feet."), s: t("Tu jettes l'eau derrière toi.", "You throw the water behind you."), e: t("Sortir la main dès la hanche : le geste est coupé trop tôt.", "Taking the hand out at the hip: the stroke is cut short.") },
+  { n: t("Poussée", "Push"), q: t("La main accélère depuis la taille, paume vers les pieds. Elle sort entre la hanche et le haut de la cuisse, dès que l'appui faiblit.", "The hand speeds up from the waist, palm facing the feet. It exits between the hip and the upper thigh, as soon as the grip fades."), s: t("Tu jettes l'eau derrière toi.", "You throw the water behind you."), e: t("Couper le geste à la taille, ou au contraire pousser trop loin le long de la jambe, ce qui retarde le retour.", "Cutting the stroke at the waist or, on the contrary, pushing too far down the leg, which delays the recovery.") },
   { n: t("Retour aérien", "Recovery"), q: t("Le coude sort en premier, la main suit, relâchée. Le roulis des épaules fait le plus gros du travail.", "The elbow exits first and the hand follows, relaxed. Shoulder roll does most of the work."), s: t("L'avant-bras pend, il se repose.", "The forearm hangs loose and rests."), e: t("Lancer le bras à plat sur le côté : les jambes se déportent en réaction.", "Swinging the arm flat and wide: the legs swerve in reaction.") },
 ];
 const DEFAUTS = [
@@ -37,6 +37,9 @@ const SOURCES = [
   { u: "https://www.researchgate.net/profile/Anita-Beelen/publication/19940149_Propelling_efficiency_of_front_crawl_swimming/links/546da0f50cf26e95bc3cbddc/Propelling-efficiency-of-front-crawl-swimming.pdf", n: t("Toussaint et al., 1988", "Toussaint and colleagues, 1988"), d: t("Rendement propulsif de 46 à 77 % chez quatre nageurs de haut niveau.", "Propelling efficiency of 46 to 77% in four top swimmers.") },
   { u: "https://thieme-connect.de/products/ejournals/html/10.1055/s-2000-8855", n: t("Chollet et al., 2000", "Chollet and colleagues, 2000"), d: t("Indice de coordination : de −9,4 % (allure 800 m, groupe le moins rapide) à +2,5 % (allure 50 m, groupe le plus rapide).", "Index of coordination: from −9.4% (800 m pace, slowest group) to +2.5% (50 m pace, fastest group).") },
   { u: "https://coachsci.sdsu.edu/swim/biomechs/deschodt.htm", n: t("Deschodt et al., 1999", "Deschodt and colleagues, 1999"), d: t("Sur 25 m au maximum, les jambes ajoutent environ 10 % de vitesse, surtout en améliorant le travail des bras.", "Over a maximal 25 m, the legs add about 10% speed, mostly by improving the arm action.") },
+  { u: "https://commons.nmu.edu/isbs/vol38/iss1/80", n: t("Koga et al., 2020", "Koga and colleagues, 2020"), d: t("Douze nageurs au maximum : 22,4 N en moyenne pendant l'entrée et la prise d'appui, soit 29,1 % de la force des phases suivantes. Résumé de congrès.", "Twelve swimmers at full effort: 22.4 N on average during entry and catch, or 29.1% of the force of the following phases. Conference paper.") },
+  { u: "https://infoscience.epfl.ch/record/188065?ln=en", n: t("Seifert et al., 2014", "Seifert and colleagues, 2014"), d: t("Coordination et coût énergétique : la coordination libre est la plus économique à allure modérée.", "Coordination and energy cost: freely chosen coordination is the most economical at moderate pace.") },
+  { u: "https://arxiv.org/pdf/1611.08578", n: "Van Houwelingen", d: t("Doigts légèrement écartés, environ 10° : 5 à 8 % d'appui en plus, un effet réel mais petit.", "Fingers slightly apart, about 10°: 5 to 8% more grip, a real but small effect.") },
   { u: "https://www.frontiersin.org/journals/sports-and-active-living/articles/10.3389/fspor.2025.1656633/full", n: "Frontiers in Sports and Active Living, 2025", d: t("324 nageurs aux championnats d'Europe 2019 en petit bassin : l'amplitude est liée à la vitesse surtout en sprint, la fréquence surtout en longue distance.", "324 swimmers at the 2019 European Short-Course Championships: stroke length relates to speed mostly in sprints, stroke rate mostly in distance events.") },
 ];
 ---
@@ -65,8 +68,9 @@ const SOURCES = [
       <div class="reglages">
         <div class="bloc">
           <h3>{t("Règle la nage", "Set the stroke")}</h3>
+          <div class="ligne ligne--allures"><span>{t("Exemples", "Examples")}</span><span class="choix"><button type="button" class="pastille" data-allure="104,27,-8,2,3">1500 m</button><button type="button" class="pastille" data-allure="123,32,-5,4,3">400 m</button><button type="button" class="pastille" data-allure="147,40,-2,6,2">100 m</button></span></div>
           <label class="curseur"><span>{t("Vitesse moyenne", "Average speed")} <output id="v-vit"></output></span><input type="range" id="s-vit" min="80" max="210" value="140" /></label>
-          <label class="curseur"><span>{t("Fréquence", "Stroke rate")} <output id="v-cad"></output></span><input type="range" id="s-cad" min="20" max="65" value="36" /></label>
+          <label class="curseur"><span>{t("Fréquence", "Stroke rate")} <output id="v-cad"></output></span><input type="range" id="s-cad" min="20" max="65" value="36" /><small>{t("1 cycle = 2 coups de bras : 30 cycles/min font 60 coups de bras/min.", "1 cycle = 2 strokes: 30 cycles/min is 60 strokes/min.")}</small></label>
           <label class="curseur"><span>{t("Indice de coordination", "Index of coordination")} <output id="v-idc"></output></span><input type="range" id="s-idc" min="-15" max="8" value="-5" /></label>
           <div class="ligne"><span id="l-temps">{t("Battements par cycle", "Kicks per cycle")}</span><span class="choix" role="group" aria-labelledby="l-temps">{[2, 4, 6].map((n) => <button type="button" class="pastille" data-temps={n} aria-pressed={String(n === 6)}>{n}</button>)}</span></div>
           <div class="ligne"><span id="l-souffle">{t("Respirer tous les", "Breathe every")}</span><span class="choix" role="group" aria-labelledby="l-souffle">{[2, 3, 4, 5].map((n) => <button type="button" class="pastille" data-souffle={n} aria-pressed={String(n === 3)}>{n}</button>)}<span>{t("coups de bras", "strokes")}</span></span></div>
@@ -79,6 +83,42 @@ const SOURCES = [
             {DEFAUTS.map((d) => <dl data-fiche={d.id} hidden><dt>{t("Ce que tu ressens", "What you feel")}</dt><dd>{d.v}</dd><dt>{t("Ce qui se passe", "What is going on")}</dt><dd>{d.p}</dd><dt>{t("Comment corriger", "How to fix it")}</dt><dd>{d.x}</dd></dl>)}
           </div>
         </div>
+        <div class="bloc bloc--large" id="corps">
+          <h3>{t("Adapte le nageur à ton corps", "Fit the swimmer to your body")}</h3>
+          <div class="trio">
+            <div><h4>{t("Gabarit", "Build")}</h4>
+              <label class="curseur"><span>{t("Taille", "Height")} <output id="cv-taille"></output></span><input type="range" id="c-taille" min="120" max="210" step="1" value="180" /></label>
+              <label class="curseur"><span>{t("Poids", "Weight")} <output id="cv-masse"></output></span><input type="range" id="c-masse" min="25" max="120" step="1" value="75" /></label>
+              <label class="curseur"><span>{t("Envergure", "Arm span")} <output id="cv-env"></output></span><input type="range" id="c-env" min="115" max="225" step="1" value="184" /></label>
+              <label class="curseur"><span>{t("Largeur d'épaules", "Shoulder width")} <output id="cv-epaules"></output></span><input type="range" id="c-epaules" min="26" max="52" step="1" value="40" /></label>
+              <label class="curseur"><span>{t("Fatigue", "Fatigue")} <output id="cv-fat"></output></span><input type="range" id="c-fat" min="0" max="100" step="5" value="0" /><small>{t("Fait descendre le bassin, tomber le coude et réduit le roulis.", "Lowers the hips, drops the elbow and reduces roll.")}</small></label>
+            </div>
+            <div><h4>{t("Bras et mains", "Arms and hands")}</h4>
+              <label class="curseur"><span>{t("Longueur de l'avant-bras", "Forearm length")} <output id="cv-avb"></output></span><input type="range" id="c-avb" min="17" max="34" step="1" value="27" /></label>
+              <label class="curseur"><span>{t("Surface de la main", "Hand area")} <output id="cv-main"></output></span><input type="range" id="c-main" min="70" max="210" step="1" value="150" /></label>
+              <label class="curseur"><span>{t("Angle du coude en traction", "Elbow angle in the pull")} <output id="cv-coude"></output></span><input type="range" id="c-coude" min="80" max="180" step="5" value="110" /><small>{t("180° : bras tendu. L'épaule force davantage.", "180°: straight arm. The shoulder works harder.")}</small></label>
+              <div class="ligne"><span id="l-doigts">{t("Doigts", "Fingers")}</span><span class="choix" role="group" aria-labelledby="l-doigts"><button type="button" class="pastille" data-doigts="1" aria-pressed="false">{t("Serrés", "Closed")}</button><button type="button" class="pastille" data-doigts="1.05" aria-pressed="true">{t("Un peu écartés", "Slightly apart")}</button></span></div>
+            </div>
+            <div><h4>{t("Position et jambes", "Position and legs")}</h4>
+              <label class="curseur"><span>{t("Inclinaison du corps", "Body tilt")} <output id="cv-incl"></output></span><input type="range" id="c-incl" min="0" max="15" step="0.5" value="2.5" /></label>
+              <label class="curseur"><span>{t("Roulis des épaules", "Shoulder roll")} <output id="cv-roue"></output></span><input type="range" id="c-roue" min="5" max="60" step="1" value="42" /></label>
+              <label class="curseur"><span>{t("Roulis du bassin", "Hip roll")} <output id="cv-rouh"></output></span><input type="range" id="c-rouh" min="0" max="50" step="1" value="25" /></label>
+              <label class="curseur"><span>{t("Amplitude des battements", "Kick depth")} <output id="cv-batt"></output></span><input type="range" id="c-batt" min="20" max="70" step="5" value="40" /></label>
+              <label class="curseur"><span>{t("Extension des chevilles", "Ankle extension")} <output id="cv-chev"></output></span><input type="range" id="c-chev" min="20" max="75" step="1" value="60" /></label>
+            </div>
+          </div>
+          <p class="verdict" id="co-verdict"></p>
+          <dl class="mesures mesures--trio">
+            <div><dt>{t("Coefficient de résistance K", "Drag factor K")}</dt><dd id="co-k"></dd></div>
+            <div><dt>{t("Résistance de l'eau", "Water resistance")}</dt><dd id="co-f"></dd></div>
+            <div><dt>{t("Puissance à fournir", "Power to produce")}</dt><dd id="co-p"></dd></div>
+            <div><dt>{t("Rendement estimé des bras", "Estimated arm efficiency")}</dt><dd id="co-r"></dd></div>
+            <div><dt>{t("Effort à l'épaule", "Load on the shoulder")}</dt><dd id="co-m"></dd></div>
+            <div><dt>{t("Distance par cycle ÷ envergure", "Distance per cycle ÷ arm span")}</dt><dd id="co-a"></dd></div>
+          </dl>
+          <div class="choix"><button type="button" class="pastille" id="b-repere">{t("Garder ce réglage comme repère", "Save this setting to compare")}</button><button type="button" class="pastille" id="b-remise">{t("Remettre le corps à zéro", "Reset the body")}</button></div>
+          <p class="note">{t("Estimations à lire en comparaison, pas comme une mesure. Le roulis change l'image, pas la puissance : aucune formule simple ne le relie à la vitesse. Tes réglages restent dans cette page et disparaissent quand tu la fermes.", "Estimates to be read as comparisons, not measurements. Roll changes the picture, not the power: no simple formula links it to speed. Your settings stay on this page and disappear when you close it.")}</p>
+        </div>
       </div>
     </div>
   </section>
@@ -86,7 +126,7 @@ const SOURCES = [
   <section class="section section--ecume" id="phases">
     <div class="conteneur">
       <h2>{t("Un bras, cinq temps.", "One arm, five phases.")}</h2>
-      <p class="intro">{t("Seules la traction et la poussée font avancer. Les trois autres phases servent à les préparer sans freiner.", "Only the pull and the push move you forward. The other three phases prepare them without slowing you down.")}</p>
+      <p class="intro">{t("La traction et la poussée font l'essentiel du travail. La prise d'appui commence déjà à propulser, le reste prépare sans freiner.", "The pull and the push do most of the work. The catch already starts to propel, and the rest prepares without slowing you down.")}</p>
       <ol class="phases">
         {PHASES.map((p, i) => <li data-phase={i}><h3>{p.n}</h3><p>{p.q}</p><p><strong>{t("Sensation :", "Feel:")}</strong> {p.s}</p><p><strong>{t("Piège :", "Trap:")}</strong> {p.e}</p><button type="button" class="pastille" data-voir-phase={i}>{t("Voir cet instant", "See this moment")}</button></li>)}
       </ol>
@@ -116,6 +156,7 @@ const SOURCES = [
         <div><h3>{t("Opposition", "Opposition")}</h3><p>{t("Indice proche de zéro. Un bras commence à tirer quand l'autre finit de pousser : la propulsion est continue.", "Index close to zero. One arm starts pulling as the other finishes pushing: propulsion is continuous.")}</p></div>
         <div><h3>{t("Superposition", "Superposition")}</h3><p>{t("Indice positif. Les deux bras poussent un court instant ensemble. On la trouve surtout chez les sprinteurs rapides.", "Positive index. Both arms push together for a brief moment. It is mostly seen in fast sprinters.")}</p></div>
       </div>
+      <p class="note">{t("Ne vise pas zéro à tout prix. Dans une étude de 2014 sur neuf nageurs de crawl à allure modérée, la coordination choisie spontanément était la moins coûteuse.", "Do not chase zero at all costs. In a 2014 study of nine front crawl swimmers at moderate pace, the coordination they chose naturally cost the least energy.")}</p>
       <p class="note">{t("Essaie : baisse la fréquence à 25 et l'indice à −15 %, puis remonte-les. La courbe bleue s'aplatit et le pic de propulsion baisse, à vitesse moyenne égale.", "Try it: drop the rate to 25 and the index to −15%, then bring them back up. The blue curve flattens and peak propulsion falls, at the same average speed.")}</p>
     </div>
   </section>
@@ -123,7 +164,7 @@ const SOURCES = [
   <section class="section section--ecume" id="eau">
     <div class="conteneur">
       <h2>{t("L'eau ne pardonne rien.", "Water forgives nothing.")}</h2>
-      <p class="intro">{t("La résistance augmente avec le carré de la vitesse, et la puissance à fournir avec son cube. Aller 10 % plus vite demande 33 % de puissance en plus.", "Resistance grows with the square of speed, and the power you need with its cube. Going 10% faster takes 33% more power.")}</p>
+      <p class="intro">{t("La résistance augmente avec le carré de la vitesse, et la puissance à fournir avec son cube. À position égale, aller 10 % plus vite demande 33 % de puissance en plus.", "Resistance grows with the square of speed, and the power you need with its cube. With the same body position, going 10% faster takes 33% more power.")}</p>
       <div class="deux">
         <div>
           <label class="curseur"><span>{t("Vitesse", "Speed")} <output id="rv-vit"></output></span><input type="range" id="r-vit" min="70" max="220" value="140" /></label>
@@ -180,8 +221,8 @@ const SOURCES = [
         <p>{t("La tête ne se lève pas : elle tourne avec les épaules, au moment où le bras du même côté finit de pousser. Une lunette reste dans l'eau.", "The head does not lift: it turns with the shoulders, as the arm on the same side finishes its push. One goggle stays in the water.")}</p>
       </div>
       <dl class="rythmes">
-        <dt>{t("Tous les 2", "Every 2")}</dt><dd>{t("Toujours du même côté, avec le plus d'air. Très courant en compétition dès le 200 m.", "Always on the same side, with the most air. Very common in races from 200 m up.")}</dd>
-        <dt>{t("Tous les 3", "Every 3")}</dt><dd>{t("Un côté puis l'autre. Idéal à l'entraînement pour garder une nage symétrique.", "One side then the other. Ideal in training to keep the stroke symmetrical.")}</dd>
+        <dt>{t("Tous les 2", "Every 2")}</dt><dd>{t("Toujours du même côté, avec le plus d'air. Change de côté à chaque longueur pour travailler les deux.", "Always on the same side, with the most air. Switch sides every length to train both.")}</dd>
+        <dt>{t("Tous les 3", "Every 3")}</dt><dd>{t("Un côté puis l'autre. Bon exercice de symétrie, mais l'air peut manquer quand l'intensité monte : repasse alors à 2.", "One side then the other. A good symmetry exercise, but air can run short as intensity rises: go back to 2 then.")}</dd>
         <dt>{t("4 et plus", "4 or more")}</dt><dd>{t("Moins d'air, moins de gêne : plutôt pour les sprints courts. Ne fais jamais d'apnée seul.", "Less air, less disturbance: rather for short sprints. Never practise breath-holding alone.")}</dd>
       </dl>
     </div>
@@ -201,7 +242,7 @@ const SOURCES = [
   <section class="section section--ecume" id="sources">
     <div class="conteneur">
       <h2>{t("D'où viennent les chiffres.", "Where the numbers come from.")}</h2>
-      <p>{t("Le simulateur est un modèle simplifié, fait pour comprendre : un nageur de 75 kg, une résistance K de 27, des gestes dessinés à partir de positions clés. Il ne remplace ni une mesure en bassin, ni l'œil d'un entraîneur.", "The simulator is a simplified model, built for understanding: a 75 kg swimmer, a drag factor K of 27, movements drawn from key positions. It replaces neither pool measurements nor a coach's eye.")}</p>
+      <p>{t("Le simulateur est un modèle simplifié, fait pour comprendre : par défaut un nageur de 1,80 m et 75 kg avec une résistance K de 27, des gestes dessinés à partir de positions clés. K suit la surface vue de face, et la main est traitée comme une pale : les effets de l'inclinaison, de la fatigue et des chevilles sont des hypothèses, pas des mesures. Il lisse sans doute trop la vitesse dans le cycle. Il ne remplace ni une mesure en bassin, ni l'œil d'un entraîneur.", "The simulator is a simplified model, built for understanding: by default a 1.80 m, 75 kg swimmer with a drag factor K of 27, movements drawn from key positions. K follows the frontal area and the hand is treated as a paddle: the effects of tilt, fatigue and ankles are assumptions, not measurements. It probably smooths speed within the cycle too much. It replaces neither pool measurements nor a coach's eye.")}</p>
       <ul class="sources">{SOURCES.map((s) => <li><a href={s.u} target="_blank" rel="noopener">{s.n}</a> {s.d}</li>)}</ul>
     </div>
   </section>
@@ -231,6 +272,11 @@ const SOURCES = [
   .bloc h3 .chrono { font-style: normal; }
   .bloc--1 h3 .chrono { color: var(--soleil); } .bloc--2 h3 .chrono { color: var(--lagon); }
   .bloc--2 input { accent-color: var(--lagon); }
+  .bloc--large { grid-column: 1 / -1; }
+  .bloc h4 { font-family: var(--corps); font-style: normal; font-weight: 700; text-transform: none; letter-spacing: 0; line-height: 1.3; font-size: 1.05rem; margin-bottom: .8rem; }
+  .trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 1rem 2.2rem; }
+  .mesures--trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0 2.2rem; margin-bottom: 1.2rem; }
+  .ligne--allures { margin: 0 0 1.2rem; }
   .curseur { display: block; margin-bottom: 1rem; }
   .curseur span { display: flex; justify-content: space-between; gap: 1rem; }
   .curseur output { font-family: var(--chrono); font-weight: 700; color: #fff; white-space: nowrap; }
@@ -269,6 +315,8 @@ const SOURCES = [
   .seances details { border-bottom: 1px solid var(--trait); }
   .seances summary { cursor: pointer; padding: .9rem 0; font-weight: 700; color: #fff; } .seances summary .chrono { color: var(--doux); margin-left: .6rem; }
   .sources li { margin-bottom: .7rem; }
+  /* Grand écran : le nageur reste visible pendant les réglages */
+  @media (min-width: 861px) and (min-height: 760px) { .ecrans { position: sticky; top: 112px; z-index: 5; background: var(--abysse); padding-block: .6rem; } .ecran canvas { height: clamp(230px, 34vh, 320px); } .ecran figcaption { top: .5rem; } }
   @media (max-width: 860px) { .deux, .reglages { grid-template-columns: 1fr; } }
   @media (max-width: 700px) { .ecrans { grid-template-columns: 1fr; } .ecran canvas { height: 52vw; min-height: 200px; } .ecran:last-child canvas { height: 230px; } .fiches { min-height: 0; } .champs label { font-size: .88rem; } }
 </style>

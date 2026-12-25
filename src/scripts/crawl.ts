@@ -14,7 +14,15 @@ const chrono = (s: number) => { const c = Math.round(s * 100), m = Math.floor(c 
 const calme = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
 const SOLEIL = "#d4ff1e", LAGON = "#00e0ff", CORAIL = "#ff2a3d", DOUX = "#8c97ab";
-const MASSE = 75, K_LABO = 27;
+/* ——— Morphologie et position : valeurs par défaut = nageur de référence (K = 27) ——— */
+const DEFAUT = { taille: 180, masse: 75, env: 184, epaules: 40, avb: 27, main: 150, doigts: 1.05, coude: 110, roue: 42, rouh: 25, chev: 60, batt: 40, incl: 2.5, fat: 0 };
+type Corps = typeof DEFAUT;
+let corps: Corps = { ...DEFAUT };
+/** Surface vue de face, en m² : tronc (masse / taille), corps incliné, pieds trop profonds. Ordres de grandeur. */
+const surfaceFace = (m: Corps, defaut = "") => .075 * ((m.masse / m.taille) / (75 / 180)) + .35 * .8 * (m.taille / 100) * (m.epaules / 100) * .8 * Math.sin((m.incl + (m.fat / 100) * 5 + (defaut === "tete" ? 12.5 : 0)) * RAD) + Math.max(0, m.batt - 40) / 100 * .04 + (defaut === "genoux" ? .02 : 0);
+const coefK = (m: Corps, defaut = "") => (27 * surfaceFace(m, defaut)) / surfaceFace(DEFAUT);
+const chuteCoude = (m: Corps, defaut: string) => (defaut === "coude" ? 1 : (m.fat / 100) * .6);
+const longBras = (m: Corps) => (m.env - m.epaules) / 200;
 
 /** Toile nette sur tous les écrans : renvoie le contexte et la taille en pixels CSS */
 function preparer(c: HTMLCanvasElement) {
@@ -49,7 +57,7 @@ const BRAS_COUDE = bras([-8, 6, 24, 50, 76, 112, 150, 172, 218, 270, 318, 352], 
 const LAT_COUDE = courbe(P, [.02, .02, .03, .1, .15, .16, .1, .03, .12, .2, .1, .02]);
 const LAT_MAIN = courbe(P, [-.02, 0, 0, 0, -.07, -.12, -.06, .02, .08, .22, .08, -.02]);
 
-const etat = { T: 0, joue: !calme, vue: 1, idc: -.05, cad: 36, vit: 1.4, temps: 6, souffle: 3, defaut: "" };
+const etat = { T: 0, joue: !calme, vue: 1, idc: -.05, cad: 36, K: 27, vit: 1.4, temps: 6, souffle: 3, defaut: "" };
 const mod = (x: number, m = 1) => ((x % m) + m) % m;
 
 /** Temps réel du cycle → position dans le geste. Indice de coordination = part propulsive − 50 % ; retour aérien : 25 % du cycle */
@@ -59,21 +67,27 @@ function geste(tau: number, idc: number) {
   if (tau < a + b) return PRISE + ((tau - a) / b) * (SORTIE - PRISE);
   return SORTIE + ((tau - a - b) / .25) * (1 - SORTIE);
 }
-const force = (tau: number, idc: number) => { const u = (tau - (.25 - idc)) / (.5 + idc); return u > 0 && u < 1 ? Math.sin(Math.PI * u) * (.6 + .8 * u) : 0; };
+/** Poussée d'un bras. La prise d'appui propulse déjà un peu : environ 29 % de la force des phases suivantes (Koga et al., 2020) */
+const force = (tau: number, idc: number) => {
+  const a = .25 - idc, u = (tau - a) / (.5 + idc), w = tau / a;
+  const appui = .53 * (u < 0 ? Math.sin((Math.PI / 2) * Math.max(0, (w - .3) / .7)) ** 2 : u < .35 ? Math.cos(((Math.PI / 2) * u) / .35) ** 2 : 0);
+  return appui + (u > 0 && u < 1 ? Math.sin(Math.PI * u) * (.6 + .8 * u) : 0);
+};
 
 /* ——— Vitesse dans le cycle : à vitesse moyenne égale, que coûte la coordination ? ——— */
 const N = 240, PART_JAMBES: Record<number, number> = { 2: .04, 4: .07, 6: .1 };
+const partJambes = (m: Corps, temps: number) => PART_JAMBES[temps] * Math.max(.4, Math.min(1.25, .4 + (.6 * (m.chev - 20)) / 40));
 let cycle = { v: new Float32Array(N), varia: 0, surcout: 0, pic: 0 };
 function calculer() {
   const { idc, cad, vit, temps } = etat, dt = 60 / cad / N, f = new Float32Array(N);
   let somme = 0;
   for (let i = 0; i < N; i++) { f[i] = force(i / N, idc) + force(mod(i / N + .5), idc); somme += f[i]; }
-  const part = PART_JAMBES[temps], moyBras = somme / N;
+  const K = (etat.K = coefK(corps, etat.defaut)), part = partJambes(corps, temps), moyBras = somme / N;
   for (let i = 0; i < N; i++) f[i] = ((1 - part) * f[i]) / moyBras + part * (1 + Math.cos(TAU * temps * (i / N)));
-  let amp = K_LABO * vit * vit, v = vit; const V = new Float32Array(N);
+  let amp = K * vit * vit, v = vit; const V = new Float32Array(N);
   for (let essai = 0; essai < 40; essai++) {
     let m = 0;
-    for (let i = 0; i < N; i++) { v += ((amp * f[i] - K_LABO * v * v) / MASSE) * dt; V[i] = v; m += v; }
+    for (let i = 0; i < N; i++) { v += ((amp * f[i] - K * v * v) / corps.masse) * dt; V[i] = v; m += v; }
     m /= N; amp *= (vit / m) ** 1.5;
   }
   const moy = V.reduce((s, x) => s + x, 0) / N;
@@ -96,26 +110,28 @@ function respiration(T: number) {
   return Math.max(-1, Math.min(1, r * 1.4));
 }
 function posture(T: number) {
-  const { idc, temps, defaut } = etat, B = defaut === "coude" ? BRAS_COUDE : BRAS;
-  const roulis = (defaut === "plat" ? 9 : 42) * Math.cos(TAU * (mod(T) - .375)); // > 0 : épaule droite vers le fond
-  const pente = defaut === "tete" ? 15 : 2.5;
+  const { idc, temps, defaut } = etat, m = corps, fat = m.fat / 100, q = chuteCoude(m, defaut), mel = (k: "hum" | "av" | "lh" | "la", p: number) => BRAS[k](p) * (1 - q) + BRAS_COUDE[k](p) * q;
+  const ht = m.taille / 180, lb = longBras(m), avb = m.avb / 100, lm = .18 * ht, haut = Math.max(.18, lb - avb - lm);
+  const onde = Math.cos(TAU * (mod(T) - .375)) * (1 - .3 * fat), roulis = (defaut === "plat" ? 9 : m.roue) * onde; // > 0 : épaule droite vers le fond
+  const bassin = (defaut === "plat" ? 6 : m.rouh) * onde, pente = m.incl + fat * 5 + (defaut === "tete" ? 12.5 : 0);
   const unBras = (tau: number, cote: number) => {
-    const p = geste(tau, idc), ep: Pt = [0, -.18 * Math.sin(roulis * RAD) * cote];
-    const co = vers(ep, B.hum(p), .3 * B.lh(p)), po = vers(co, B.av(p), .27 * B.la(p)), ma = vers(po, B.av(p) + (p > PRISE && p < SORTIE ? 0 : -4), .17 * B.la(p));
+    const p = geste(tau, idc), pli = 1 + ((m.coude - 110) / 70) * .8 * Math.max(0, Math.sin(Math.PI * Math.max(0, Math.min(1, (p - .3) / .45)))), ep: Pt = [0, -(m.epaules / 100) * .45 * Math.sin(roulis * RAD) * cote];
+    const co = vers(ep, mel("hum", p), haut * Math.min(1, mel("lh", p) * pli)), po = vers(co, mel("av", p), avb * mel("la", p)), ma = vers(po, mel("av", p) + (p > PRISE && p < SORTIE ? 0 : -4), lm * mel("la", p));
     const croise = defaut === "croise" ? -.3 * Math.max(0, 1 - Math.min(p, 1 - p) / .33) : 0;
-    return { p, tau, ep, co, po, ma, pousse: p > PRISE && p < SORTIE, latC: LAT_COUDE(p) + croise * .4, latM: LAT_MAIN(p) + croise };
+    const tendu = p > .3 && p < .75 ? Math.max(0, (m.coude - 110) / 70) * Math.sin((Math.PI * (p - .3)) / .45) : 0, latM = LAT_MAIN(p) + croise;
+    return { p, tau, ep, co, po, ma, pousse: p > PRISE && p < SORTIE, latC: (LAT_COUDE(p) + croise * .4) * (1 - tendu) + (latM / 2) * tendu, latM };
   };
   const D = unBras(mod(T), 1), G = unBras(mod(T + .5), -1);
-  const hanche = vers([0, -.02], 180 - pente, .56);
+  const hanche = vers([0, -.02], 180 - pente, .56 * ht), amp = m.batt / 40;
   const uneJambe = (dec: number, cote: number) => {
     const f = TAU * (temps / 2) * T + dec, velo = defaut === "genoux";
-    const h: Pt = [hanche[0], hanche[1] - .05 * Math.sin(roulis * RAD) * cote];
-    const cuisse = 180 - pente + (velo ? -26 : -9) + (velo ? 22 : 8) * Math.sin(f);
+    const h: Pt = [hanche[0], hanche[1] - .1 * Math.sin(bassin * RAD) * cote];
+    const cuisse = 180 - pente + (velo ? -26 : -9 * amp) + (velo ? 22 : 8 * amp) * Math.sin(f);
     const tibia = cuisse + (velo ? 62 : 17) * (.5 + .5 * Math.sin(f - 1.3));
-    const ge = vers(h, cuisse, .44), ch = vers(ge, tibia, .42), pi = vers(ch, tibia + (velo ? -38 : 10 * Math.sin(f - 2.2)), .23);
+    const ge = vers(h, cuisse, .44 * ht), ch = vers(ge, tibia, .42 * ht), pi = vers(ch, tibia + (velo ? -38 : 10 * Math.sin(f - 2.2)) - Math.max(0, 65 - m.chev) * .9, .23 * ht);
     return { h, ge, ch, pi };
   };
-  return { D, G, roulis, pente, hanche, JD: uneJambe(0, 1), JG: uneJambe(Math.PI, -1), souffle: respiration(T) };
+  return { D, G, roulis, bassin, pente, hanche, JD: uneJambe(0, 1), JG: uneJambe(Math.PI, -1), souffle: respiration(T) };
 }
 
 /* ——— Dessin ——— */
@@ -146,7 +162,7 @@ const PEAU = "#f0c3a0", PEAU_LOIN = "#a87c68", MAILLOT = "#0b1020", BONNET = SOL
 let avance = 0; // distance parcourue, fait défiler le bassin
 
 function dessinerProfil() {
-  const { g, w, h } = preparer($<HTMLCanvasElement>("#c-profil")), e = Math.min(w / 2.75, h / 1.42), v: Vue = { g, e, ox: w / 2 + .5 * e, oy: h * .37 };
+  const { g, w, h } = preparer($<HTMLCanvasElement>("#c-profil")), e = Math.min(w / 2.75, h / 1.42) / Math.max(1, corps.taille / 180, longBras(corps) / .74), v: Vue = { g, e, ox: w / 2 + .5 * e, oy: h * .37 };
   const surface = eau(v, w, h, avance), S = posture(etat.T);
   // Repères au fond du bassin : ils défilent à la vitesse instantanée
   g.fillStyle = "rgba(255,255,255,.1)"; const pas = .5 * e, dec = mod(avance * e, pas);
@@ -179,21 +195,22 @@ function dessinerProfil() {
   bras(S.D, false);
   surface();
   // Force de la main sur l'eau, vers l'arrière
-  for (const b of [S.G, S.D]) { const f = force(b.tau, etat.idc); if (b.pousse) fleche(v, b.ma, [b.ma[0] - f * .24, b.ma[1]], CORAIL); }
+  for (const b of [S.G, S.D]) { const f = force(b.tau, etat.idc); if (f > .06) fleche(v, b.ma, [b.ma[0] - f * .24, b.ma[1]], CORAIL); }
   if (haut) { g.strokeStyle = CORAIL; g.setLineDash([5, 5]); g.lineWidth = 1.5; const [ax, ay] = px(v, [0, -.02]), [bx, by] = px(v, S.JD.ch); g.beginPath(); g.moveTo(ax, ay); g.lineTo(px(v, [S.JD.ch[0], 0])[0], ay); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]); }
 }
 
 function dessinerFace() {
-  const { g, w, h } = preparer($<HTMLCanvasElement>("#c-face")), e = Math.min(w / 1.45, h / 1.42), v: Vue = { g, e, ox: w / 2, oy: h * .37 };
+  const { g, w, h } = preparer($<HTMLCanvasElement>("#c-face")), e = Math.min(w / 1.45, h / 1.42) / Math.max(1, longBras(corps) / .74), v: Vue = { g, e, ox: w / 2, oy: h * .37 };
   const surface = eau(v, w, h, avance), S = posture(etat.T), r = S.roulis * RAD;
   g.strokeStyle = "rgba(255,255,255,.22)"; g.setLineDash([4, 6]); g.lineWidth = 1; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke(); g.setLineDash([]);
   // On regarde le nageur arriver : son côté droit est à gauche de l'image
   if (etat.defaut === "tete") { for (const [k, j] of [[-1, S.JD], [1, S.JG]] as [number, typeof S.JD][]) { membre(v, [k * .08, j.h[1]], [k * .09, j.ge[1]], .08, .055, PEAU_LOIN); membre(v, [k * .09, j.ge[1]], [k * .09, j.ch[1]], .055, .035, PEAU_LOIN); } }
   else for (const [k, j] of [[-1, S.JD], [1, S.JG]] as [number, typeof S.JD][]) membre(v, [k * .08, j.ge[1]], [k * .08, j.pi[1]], .05, .035, PEAU_LOIN);
-  const [cx, cy] = px(v, [0, -.02]);
-  g.fillStyle = PEAU; g.beginPath(); g.ellipse(cx, cy, .215 * e, .125 * e, -r, 0, TAU); g.fill();
+  const [cx, cy] = px(v, [0, -.02]), le = corps.epaules / 200;
+  const [bx, by] = px(v, [0, S.hanche[1] * .8 - .03]); g.fillStyle = MAILLOT; g.beginPath(); g.ellipse(bx, by, .175 * e, .12 * e, -S.bassin * RAD, 0, TAU); g.fill();
+  g.fillStyle = PEAU; g.beginPath(); g.ellipse(cx, cy, (le + .015) * e, .125 * e, -r, 0, TAU); g.fill();
   const bras = (b: typeof S.D, k: number) => {
-    const c = b.pousse ? SOLEIL : PEAU, ep: Pt = [k * .19 * Math.cos(r), -.19 * Math.sin(r) * -k], co: Pt = [ep[0] + k * b.latC, ep[1] + b.co[1] - b.ep[1]], ma: Pt = [ep[0] + k * b.latM, ep[1] + b.ma[1] - b.ep[1]];
+    const c = b.pousse ? SOLEIL : PEAU, ep: Pt = [k * (le - .01) * Math.cos(r), (le - .01) * Math.sin(r) * k], co: Pt = [ep[0] + k * b.latC, ep[1] + b.co[1] - b.ep[1]], ma: Pt = [ep[0] + k * b.latM, ep[1] + b.ma[1] - b.ep[1]];
     membre(v, ep, co, .055, .042, c); membre(v, co, ma, .042, .026, c); rond(v, ma, .036 * (1 + Math.max(0, b.ma[0]) * .5), .036 * (1 + Math.max(0, b.ma[0]) * .5), 0, c);
   };
   const loin = S.D.ma[0] < S.G.ma[0];
@@ -207,7 +224,7 @@ function dessinerFace() {
   }
   loin ? bras(S.G, 1) : bras(S.D, -1);
   surface();
-  g.fillStyle = "#cfe0f5"; g.font = "700 11px JetBrains Mono Variable, monospace"; g.textAlign = "left"; g.fillText(tr("Roulis ", "Roll ") + nb(Math.abs(S.roulis)) + "°", 10, h - 12);
+  g.fillStyle = "#cfe0f5"; g.font = "700 11px JetBrains Mono Variable, monospace"; g.textAlign = "left"; g.fillText(tr("Épaules ", "Shoulders ") + nb(Math.abs(S.roulis)) + "° · " + tr("bassin ", "hips ") + nb(Math.abs(S.bassin)) + "°", 10, h - 12);
 }
 
 /* Chronologie des deux bras et vitesse instantanée, sur un cycle */
@@ -248,9 +265,38 @@ function majLabo() {
   ecrire("o-coord", i <= -2 ? tr("Rattrapé", "Catch-up") : i >= 2 ? tr("Superposition", "Superposition") : tr("Opposition", "Opposition"));
   ecrire("o-amp", nb((etat.vit * 60) / etat.cad, 2) + " m"); ecrire("o-varia", "± " + nb(cycle.varia * 100, 1) + " %"); ecrire("o-surcout", "+ " + nb(cycle.surcout * 100, 1) + " %"); ecrire("o-pic", nb(cycle.pic) + " N");
   const moteur = Math.abs(i) < 1 ? "" : nb((Math.abs(i) / 100) * 2 * (60 / etat.cad), 2) + " s";
-  ecrire("o-mort", i < 0 ? tr("Sans propulsion des bras : ", "No arm propulsion for: ") + moteur + tr(" par cycle", " per cycle") : i > 0 ? tr("Les deux bras poussent ensemble : ", "Both arms push together for: ") + moteur + tr(" par cycle", " per cycle") : tr("Un bras prend le relais de l'autre, sans trou.", "One arm takes over from the other, no gap."));
-  dessinerLabo();
+  ecrire("o-mort", i < 0 ? tr("Temps mort entre deux tractions : ", "Gap between two pulls: ") + moteur + tr(" par cycle", " per cycle") : i > 0 ? tr("Les deux bras poussent ensemble : ", "Both arms push together for: ") + moteur + tr(" par cycle", " per cycle") : tr("Un bras prend le relais de l'autre, sans trou.", "One arm takes over from the other, no gap."));
+  majCorps(); dessinerLabo();
 }
+
+/* ——— Mon corps : résistance, appui, puissance ——— */
+const REGLES: [keyof Corps, string, number][] = [["taille", " cm", 0], ["masse", " kg", 0], ["env", " cm", 0], ["epaules", " cm", 0], ["avb", " cm", 0], ["main", " cm²", 0], ["coude", "°", 0], ["roue", "°", 0], ["rouh", "°", 0], ["chev", "°", 0], ["batt", " cm", 0], ["incl", "°", 1], ["fat", " %", 0]];
+/** Bilan à la vitesse v. L'appui est traité comme une pale : F = ½·ρ·Cd·S·u², u = recul de la main dans l'eau ; rendement = v / (v + u) */
+function bilan(m: Corps, v: number, idc: number, temps: number, defaut: string) {
+  const K = coefK(m, defaut), F = K * v * v, parBras = (F * (1 - partJambes(m, temps))) / (2 * (.5 + idc));
+  const S = ((m.main / 1e4) * m.doigts + (m.avb / 100) * .075 * .5) * (1 - .35 * chuteCoude(m, defaut)); // l'avant-bras compte pour moitié : il recule moins vite que la main
+  const u = Math.sqrt((2 * parBras) / (1000 * 1.54 * S)), rend = v / (v + u); // Cd 1,1 en régime établi, + 40 % en accélération
+  const a = Math.max(.18, longBras(m) - m.avb / 100 - .001 * m.taille), b = m.avb / 100 + .0005 * m.taille;
+  return { K, F, rend, P: (F * v) / rend, moment: parBras * Math.sqrt(a * a + b * b - 2 * a * b * Math.cos(m.coude * RAD)) };
+}
+type Reglage = { m: Corps; v: number; idc: number; temps: number; defaut: string };
+const actuel = (): Reglage => ({ m: { ...corps }, v: etat.vit, idc: etat.idc, temps: etat.temps, defaut: etat.defaut });
+const deReglage = (r: Reglage, v = r.v) => bilan(r.m, v, r.idc, r.temps, r.defaut);
+let repere: Reglage | null = null;
+function majCorps() {
+  for (const [k, unite, d] of REGLES) ecrire("cv-" + k, nb(corps[k], d) + unite);
+  const x = deReglage(actuel()), amp = (etat.vit * 60) / etat.cad;
+  ecrire("co-k", nb(x.K, 1)); ecrire("co-f", nb(x.F) + " N"); ecrire("co-r", nb(x.rend * 100) + " %"); ecrire("co-p", nb(x.P) + " W"); ecrire("co-m", nb(x.moment) + " N·m"); ecrire("co-a", nb(amp / (corps.env / 100), 2) + " ×");
+  // À puissance égale, quelle vitesse ? (recherche par dichotomie)
+  const base: Reglage = repere ?? { m: { ...DEFAUT }, v: etat.vit, idc: etat.idc, temps: etat.temps, defaut: "" }, cible = deReglage(base).P;
+  let bas = .3, haut = 4; for (let i = 0; i < 40; i++) { const v = (bas + haut) / 2; deReglage(actuel(), v).P < cible ? (bas = v) : (haut = v); }
+  const gain = 100 / base.v - 100 / bas, qui = repere ? tr("ton repère", "your saved setting") : tr("le nageur de référence", "the reference swimmer");
+  ecrire("co-verdict", Math.abs(gain) < .05 ? tr("À puissance égale, même temps que ", "At equal power, same time as ") + qui + "." : tr("À puissance égale, ", "At equal power, ") + nb(Math.abs(gain), 1) + tr(" s de ", " s ") + (gain > 0 ? tr("moins", "faster") : tr("plus", "slower")) + tr(" aux 100 m que ", " over 100 m than ") + qui + ".");
+}
+const lireCorps = () => { for (const [k] of REGLES) corps[k] = val("c-" + k); majLabo(); };
+REGLES.forEach(([k]) => $("#c-" + k).addEventListener("input", lireCorps));
+$("#b-repere").addEventListener("click", () => { repere = actuel(); majCorps(); });
+$("#b-remise").addEventListener("click", () => { repere = null; for (const [k] of REGLES) $<HTMLInputElement>("#c-" + k).value = String(DEFAUT[k]); $("[data-doigts='1.05']").click(); lireCorps(); });
 const bJoue = $<HTMLButtonElement>("#b-joue");
 function jouer(oui: boolean) { etat.joue = oui; bJoue.textContent = oui ? tr("⏸ Pause", "⏸ Pause") : tr("▶ Lecture", "▶ Play"); bJoue.setAttribute("aria-pressed", String(oui)); }
 bJoue.addEventListener("click", () => jouer(!etat.joue));
@@ -263,8 +309,15 @@ function choix(nom: string, agir: (v: string) => void) {
 }
 choix("ralenti", (v) => { etat.vue = Number(v); });
 choix("temps", (v) => { etat.temps = Number(v); majLabo(); });
+choix("doigts", (v) => { corps.doigts = Number(v); majLabo(); });
 choix("souffle", (v) => { etat.souffle = Number(v); dessinerLabo(); });
-choix("defaut", (v) => { etat.defaut = v; $$("[data-fiche]").forEach((f) => (f.hidden = f.dataset.fiche !== v)); dessinerLabo(); });
+choix("defaut", (v) => { etat.defaut = v; $$("[data-fiche]").forEach((f) => (f.hidden = f.dataset.fiche !== v)); majLabo(); });
+// Exemples d'allures : vitesse (cm/s), fréquence, coordination, battements, respiration
+$$<HTMLButtonElement>("[data-allure]").forEach((b) => b.addEventListener("click", () => {
+  const [v, c, i, t, s] = b.dataset.allure!.split(",");
+  $<HTMLInputElement>("#s-vit").value = v; $<HTMLInputElement>("#s-cad").value = c; $<HTMLInputElement>("#s-idc").value = i;
+  $("[data-temps='" + t + "']").click(); $("[data-souffle='" + s + "']").click(); majLabo();
+}));
 const allerLabo = () => $("#ecrans").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "start" });
 // Une carte de phase fige le nageur au milieu de cette phase
 const MILIEU = [.12, .31, .47, .64, .87];
