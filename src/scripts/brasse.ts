@@ -4,7 +4,7 @@
  * Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras ouverts).
  */
 import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
-import { chercher, optimum, perdVitesse } from "./optimum";
+import { chercher, optimum, perdVitesse, proche, MARGE_TRAJET } from "./optimum";
 
 /* ——— Gestes : bras (0 allongé → 1 allongé), jambes (0 allongées → 1 jointes) ——— */
 type P3 = [number, number, number];
@@ -203,20 +203,25 @@ $$<HTMLButtonElement>("[data-voir-phase]").forEach((b) => b.addEventListener("cl
   jouer(false); t = ts[Math.floor(ts.length / 2)]; dessiner(); $("#ecrans").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "start" });
 }));
 
-/* ——— Nage la plus efficace : glisse, durée du mouvement et départ des jambes ——— */
+/* ——— Réglage de référence : glisse, durée du mouvement et départ des jambes ——— */
 const COURSE = 1.1 * 1.22; // durée du mouvement × vitesse, nageur de référence à 140 W
-const course = (q: Reglage, v: number) => q.mouv * v <= COURSE * 1.002 * (q.m.env / 184);
+const course = (q: Reglage, v: number, marge = 1.002) => q.mouv * v <= COURSE * marge * (q.m.env / 184);
+let bornes = [0, 0];
 const regle = (x: Record<string, number>): Reglage => ({ ...r, defaut: "", mouv: x["s-mouv"] / 100, glisse: x["s-glisse"] / 100, dec: x["s-dec"] });
 function meilleure() {
   const f = (x: Record<string, number>) => { const q = regle(x), v = simuler(q).moy; return course(q, v) ? v : .01 / (q.mouv * v); };
-  const { x, n } = chercher({ "s-mouv": 110, "s-glisse": 45, "s-dec": 0 }, f, [["s-mouv", 75, 160, 5], ["s-glisse", 0, 110, 5], ["s-dec", -30, 10, 2]]); return { valeurs: x, note: n };
+  const { x, n } = chercher({ "s-mouv": 110, "s-glisse": 45, "s-dec": 0 }, f, [["s-mouv", 75, 160, 5], ["s-glisse", 0, 110, 5], ["s-dec", -30, 10, 2]]);
+  const ok: number[] = []; for (let g = 0; g <= 110; g += 5) if (simuler(regle({ ...x, "s-glisse": g })).moy >= n * .98) ok.push(g / 100); bornes = [ok[0], ok[ok.length - 1]];
+  return { valeurs: x, note: n };
 }
 
 /* ——— Coulée : K tiré de Vilas-Boas et al. (2010), ½·ρ·Cd·S pour chaque position ——— */
+/** Eau entraînée par le corps en glisse : environ un quart de sa masse (Caspersen et al., 2010). L'étude des K ne dit pas si elle la compte : on affiche sans, puis avec. */
+const EAU = 1.25;
 const KC = [.5 * 1000 * .458 * .074, .5 * 1000 * .664 * .0784];
 function majCoulee() {
   const v0 = val("k-v0") / 100, vs = Math.min(B.moy, v0 - .05), M = r.m.masse; ecrire("kv-v0", nb(v0, 2) + " m/s");
-  KC.forEach((K, i) => { const s = (M / K) * (1 / vs - 1 / v0), d = (M / K) * Math.log(v0 / vs); ecrire("ko-" + i, nb(s, 1) + " s · " + nb(d, 1) + " m"); });
+  KC.forEach((K, i) => { const s = (M / K) * (1 / vs - 1 / v0), d = (M / K) * Math.log(v0 / vs); ecrire("ko-" + i, nb(s, 1) + tr(" à ", " to ") + nb(s * EAU, 1) + " s · " + nb(d, 1) + tr(" à ", " to ") + nb(d * EAU, 1) + " m"); });
   ecrire("ko-vs", nb(vs, 2) + " m/s");
   const { g, w, h } = preparer($<HTMLCanvasElement>("#c-coulee")), m = { g: 40, d: 12, h: 18, b: 30 }, X = (s: number) => m.g + (s / 4) * (w - m.g - m.d), Y = (v: number) => h - m.b - (v / 3.2) * (h - m.h - m.b); police(g);
   for (const v of [0, 1, 2, 3]) { g.strokeStyle = "rgba(255,255,255,.09)"; g.beginPath(); g.moveTo(m.g, Y(v)); g.lineTo(w - m.d, Y(v)); g.stroke(); g.fillStyle = DOUX; g.textAlign = "right"; g.fillText(String(v), m.g - 6, Y(v)); }
@@ -236,5 +241,5 @@ function boucle(now: number) {
 }
 jouer(joue); maj(); addEventListener("resize", maj); document.fonts?.ready.then(maj); requestAnimationFrame(boucle);
 
-optimum({ leviers: ["s-mouv", "s-glisse", "s-dec"], autres: ["s-puis", ...REGLES.map(([k]) => "c-" + k)], quitte: "[data-allure]", refait: "#b-remise", calculer: meilleure, actuel: () => ({ note: B.moy, possible: !!r.defaut || course(r, B.moy) }), maj, perd: perdVitesse,
-  bon: () => tr("La plus rapide à ", "Fastest at ") + nb(r.P) + tr(" W : ", " W: ") + nb(r.glisse, 2) + tr(" s de glisse, un cycle de ", " s of glide, a cycle of ") + nb(B.T, 2) + " s, " + nb(B.moy, 2) + " m/s." });
+optimum({ leviers: ["s-mouv", "s-glisse", "s-dec"], autres: ["s-puis", ...REGLES.map(([k]) => "c-" + k)], quitte: "[data-allure]", refait: "#b-remise", calculer: meilleure, actuel: () => ({ note: B.moy, possible: !!r.defaut || course(r, B.moy, MARGE_TRAJET) }), maj, perd: perdVitesse, proche,
+  bon: () => tr("À ", "At ") + nb(r.P) + tr(" W : ", " W: ") + nb(r.glisse, 2) + tr(" s de glisse, un cycle de ", " s of glide, a cycle of ") + nb(B.T, 2) + " s, " + nb(B.moy, 2) + tr(" m/s. De ", " m/s. From ") + nb(bornes[0], 1) + tr(" à ", " to ") + nb(bornes[1], 1) + tr(" s de glisse, l'écart reste sous 2 % : ton confort décide.", " s of glide, the difference stays under 2%: your comfort decides.") });

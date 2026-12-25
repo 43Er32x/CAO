@@ -62,6 +62,7 @@ const SOURCES = [
   { u: "https://www.thieme-connect.com/products/ejournals/pdf/10.1055/s-0029-1243640.pdf", n: t("Seifert, Chollet et Sanders, 2010", "Seifert, Chollet and Sanders, 2010"), d: t("12 nageurs de haut niveau : effet de l'inspiration sur la coordination.", "12 elite swimmers: effect of breathing on coordination.") },
   { u: "https://www.frontiersin.org/journals/sports-and-active-living/articles/10.3389/fspor.2025.1613966/full", n: t("Yamakawa et al., 2025", "Yamakawa and colleagues, 2025"), d: t("Deux fréquences respiratoires comparées chez des nageuses de niveau national.", "Two breathing frequencies compared in national-level female swimmers.") },
   { u: "https://core.ac.uk/download/153405749.pdf", n: t("Barbosa et al., 2005", "Barbosa and colleagues, 2005"), d: t("5 nageurs nationaux sur 200 m : une vitesse plus variable va avec un coût énergétique plus élevé. Un lien, pas une preuve de cause.", "5 national-level swimmers over 200 m: more variable speed goes with a higher energy cost. A link, not proof of cause.") },
+  { u: "https://pubmed.ncbi.nlm.nih.gov/522640/", n: t("Craig et Pendergast, 1979", "Craig and Pendergast, 1979"), d: t("Vitesse mesurée au fil dans les quatre nages : les plus fortes variations sont en papillon et en brasse.", "Speed measured with a wire in all four strokes: butterfly and breaststroke vary the most.") },
   { u: "https://www.sponet.de/sponet/Record/4027206?lng=en", n: t("De Jesus et al., 2012", "De Jesus and colleagues, 2012"), d: t("7 nageuses sur 100 m : dans la dernière longueur, les pieds bougent plus et la vitesse baisse quand même.", "7 female swimmers over 100 m: in the last length the feet move more, yet speed still drops.") },
   { u: "https://cris.unibo.it/handle/11585/523239", n: t("Gatta et al., 2015", "Gatta and colleagues, 2015"), d: t("Surface frontale dans les quatre nages, d'où l'estimation de 28,5 × v² pour le papillon.", "Frontal area in the four strokes, giving the estimate of 28.5 × v² for butterfly.") },
   { u: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11531034/", n: t("Hsu et al., 2024", "Hsu and colleagues, 2024"), d: t("Revue sur le tronc et les douleurs lombaires chez les nageurs.", "Review of the trunk and lower back pain in swimmers.") },
@@ -92,7 +93,7 @@ const SOURCES = [
         <input type="range" id="s-instant" min="0" max="999" value="0" aria-label={t("Instant du cycle", "Point in the cycle")} />
         <span class="choix" role="group" aria-label={t("Vitesse de lecture", "Playback speed")}><button type="button" class="pastille" data-ralenti="1" aria-pressed="true">×1</button><button type="button" class="pastille" data-ralenti="0.5" aria-pressed="false">×½</button><button type="button" class="pastille" data-ralenti="0.2" aria-pressed="false">×⅕</button></span>
       </div>
-      <Optimum />
+      <Optimum watts />
       <p class="direct expert"><span>{t("Bras", "Arms")} <strong id="o-phase">–</strong></span><span>{t("Pieds", "Feet")} <strong id="o-pieds">–</strong></span><span>{t("Vitesse à cet instant", "Speed right now")} <strong class="chrono" id="o-vinst">–</strong></span><span>{t("Vitesse moyenne", "Average speed")} <strong class="chrono" id="o-moy">–</strong></span><span>100 m <strong class="chrono" id="o-100">–</strong></span></p>
       <div class="reglages">
         <div class="bloc expert">
@@ -174,7 +175,7 @@ const SOURCES = [
       <div class="deux">
         <div>
           <canvas id="c-variation" class="graphe" role="img" aria-label={t("Vitesse qui oscille autour de sa moyenne", "Speed oscillating around its average")}></canvas>
-          <label class="curseur"><span>{t("Variation de vitesse", "Speed variation")} <output id="ev-a"></output></span><input type="range" id="e-a" min="0" max="50" step="1" value="20" /></label>
+          <label class="curseur"><span>{t("Variation de vitesse", "Speed variation")} <output id="ev-a"></output></span><input type="range" id="e-a" min="0" max="50" step="1" value="45" /></label>
           <label class="curseur"><span>{t("Vitesse moyenne", "Average speed")} <output id="ev-v"></output></span><input type="range" id="e-v" min="80" max="190" step="1" value="120" /></label>
         </div>
         <dl class="mesures">
@@ -185,7 +186,7 @@ const SOURCES = [
           <div><dt>{t("Énergie de mouvement qui va et vient", "Kinetic energy swing")}</dt><dd id="eo-3"></dd></div>
         </dl>
       </div>
-      <p class="note">{t("Calcul avec une traînée de 28,5 × v². Ce sont des watts contre l'eau, pas des calories. Une vitesse constante est impossible en papillon : garde l'ondulation, et supprime surtout les pauses bras devant.", "Calculated with drag of 28.5 × v². These are watts against the water, not calories. Constant speed is impossible in butterfly: keep the undulation, and mainly remove pauses with the arms in front.")}</p>
+      <p class="note">{t("Au départ, ± 45 % : au fil tendu, une étude de 1979 mesure 45 à 50 % en papillon et en brasse, contre 15 à 20 % en crawl et en dos. Le simulateur du haut varie moins, environ ± 27 % : il sous-estime ces à-coups. Calcul avec une traînée de 28,5 × v². Ce sont des watts contre l'eau, pas des calories. Une vitesse constante est impossible en papillon : garde l'ondulation, et supprime surtout les pauses bras devant.", "Starts at ± 45%: with a wire attached to the swimmer, a 1979 study measured 45 to 50% in butterfly and breaststroke, against 15 to 20% in front crawl and backstroke. The simulator above varies less, about ± 27%: it underestimates this surging. Calculated with drag of 28.5 × v². These are watts against the water, not calories. Constant speed is impossible in butterfly: keep the undulation, and mainly remove pauses with the arms in front.")}</p>
     </div>
   </section>
 

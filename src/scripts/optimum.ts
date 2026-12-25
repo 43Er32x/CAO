@@ -1,8 +1,17 @@
 /**
- * Nage la plus efficace : cherche les réglages qui vont le plus vite à effort égal, les pose dans le simulateur et dit ce que coûte un autre réglage.
- * Limite commune : la main et le pied ne peuvent pousser que sur une longueur limitée (durée de poussée × vitesse ≤ celle du nageur de référence). Sans elle, le calcul choisirait une cadence absurde.
+ * Réglage de référence des simulateurs : cherche les réglages les plus efficaces, les pose, donne la plage que le modèle ne départage pas et dit ce que coûte un autre réglage.
+ * Limite des nages à bras complets : pendant la poussée, la main ne peut reculer par rapport au corps que d'une longueur donnée par le bras. Elle recule de la vitesse du corps, plus une part du dérapage dans l'eau.
  */
 import { $, $$, tr, nb, ecrire, poser } from "./nage";
+
+/** Part du dérapage de la main dirigée vers les pieds ; le reste part sur les côtés et vers le fond (hypothèse) */
+export const OBLIQUE = .3;
+/** Trajet possible de la main par rapport au corps pendant la poussée : 1,30 m pour 1,84 m d'envergure (bras de 0,72 m) */
+export const trajetMax = (env: number) => (1.3 * (env - 40)) / 144;
+/** Au-delà de 12 % de dépassement, un réglage est dit irréalisable : les gestes varient d'un nageur à l'autre */
+export const MARGE_TRAJET = 1.12;
+/** Puissance pour bouger bras et jambes : 30 W à 36 cycles/min et 6 battements (Zamparo et al., 2005, crawl à 1,4 m/s), comme le cube de la cadence. Partage 20 / 10 : hypothèse. */
+export const membresW = (cad: number, temps: number) => 20 * (cad / 36) ** 3 + 10 * ((temps * cad) / 216) ** 3;
 
 /** Levier : nom, minimum, maximum, pas */
 export type Levier = [string, number, number, number];
@@ -32,12 +41,14 @@ type Options = {
   bon: () => string; perd: (p: number) => string;
   /** Phrase d'un défaut sans perte calculée, si le modèle le chiffre quand même */
   nul?: () => string;
+  /** Phrase d'un réglage choisi à la main que le modèle juge au moins aussi bon que la référence */
+  proche?: () => string;
 };
 export function optimum(o: Options) {
   const b = $<HTMLButtonElement>("#b-optimum"); let actif = true, meilleur = 0, minuteur = 0, pose = false;
   const dire = () => {
-    b.setAttribute("aria-pressed", String(actif)); const a = o.actuel(), p = 1 - a.note / meilleur;
-    ecrire("o-optimum", !a.possible ? tr("Réglage irréalisable : il faudrait pousser l'eau plus loin que la longueur du geste.", "Not possible: you would have to push the water further than the stroke is long.") : p > .0005 ? o.perd(p) : $("[data-defaut][aria-pressed='true']")?.dataset.defaut ? o.nul?.() ?? tr("Le modèle ne chiffre pas ce défaut : il se voit, mais son coût n'est pas calculé.", "The model does not put a figure on this fault: you can see it, but its cost is not calculated.") : o.bon());
+    b.setAttribute("aria-pressed", String(actif)); const a = o.actuel(), p = 1 - a.note / meilleur, defaut = $("[data-defaut][aria-pressed='true']")?.dataset.defaut;
+    ecrire("o-optimum", !a.possible ? tr("Réglage irréalisable : la main ou le pied devrait pousser plus loin que la longueur du geste.", "Not possible: the hand or foot would have to push further than the movement is long.") : p > .0005 ? o.perd(p) : defaut ? o.nul?.() ?? tr("Le modèle ne chiffre pas ce défaut : il se voit, mais son coût n'est pas calculé.", "The model does not put a figure on this fault: you can see it, but its cost is not calculated.") : actif || !o.proche ? o.bon() : o.proche());
   };
   const refaire = () => {
     const r = o.calculer(); meilleur = r.note;
@@ -53,5 +64,6 @@ export function optimum(o: Options) {
   $$("[data-defaut]").forEach((e) => e.addEventListener("click", dire));
   refaire(); return refaire;
 }
-/** Phrase commune : vitesse perdue à puissance égale */
-export const perdVitesse = (p: number) => (p < .01 ? tr("Presque aussi rapide : moins de 1 % d'écart avec la nage la plus efficace, à puissance égale.", "Almost as fast: less than 1% from the most efficient stroke, at equal power.") : tr("Environ ", "About ") + nb(p * 100) + tr(" % moins vite que la nage la plus efficace, à puissance égale.", "% slower than the most efficient stroke, at equal power."));
+/** Phrases communes : le modèle ne départage pas moins de 2 % de vitesse */
+export const proche = () => tr("Équivalent au réglage de référence : l'écart est trop petit pour que le modèle tranche.", "Equivalent to the reference setting: the gap is too small for the model to decide.");
+export const perdVitesse = (p: number) => (p < .02 ? tr("Moins de 2 % d'écart avec le réglage de référence : trop peu pour que le modèle tranche.", "Less than 2% from the reference setting: too little for the model to decide.") : tr("Environ ", "About ") + nb(p * 100) + tr(" % moins vite que le réglage de référence, à puissance égale.", "% slower than the reference setting, at equal power."));

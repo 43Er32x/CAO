@@ -86,7 +86,7 @@ const SOURCES = [
         <input type="range" id="s-instant" min="0" max="999" value="0" aria-label={t("Instant du cycle", "Point in the cycle")} />
         <span class="choix" role="group" aria-label={t("Vitesse de lecture", "Playback speed")}><button type="button" class="pastille" data-ralenti="1" aria-pressed="true">×1</button><button type="button" class="pastille" data-ralenti="0.5" aria-pressed="false">×½</button><button type="button" class="pastille" data-ralenti="0.2" aria-pressed="false">×⅕</button></span>
       </div>
-      <Optimum />
+      <Optimum watts methode={t("Un point de départ calculé, pas la nage idéale. Le modèle cherche le réglage le plus rapide à effort égal. La durée du mouvement ne vient pas du calcul : elle est limitée par celle d'un nageur type, 1,1 s à 1,22 m/s. La glisse change très peu la vitesse : lis la plage plutôt que le chiffre.", "A calculated starting point, not the ideal stroke. The model looks for the fastest setting at equal effort. The movement time does not come from the calculation: it is limited by that of a typical swimmer, 1.1 s at 1.22 m/s. The glide changes speed very little: read the range rather than the number.")} />
       <p class="direct expert"><span>{t("Phase", "Phase")} <strong id="o-phase">–</strong></span><span>{t("Vitesse à cet instant", "Speed right now")} <strong class="chrono" id="o-vinst">–</strong></span><span>{t("Vitesse moyenne", "Average speed")} <strong class="chrono" id="o-moy">–</strong></span><span>100 m <strong class="chrono" id="o-100">–</strong></span></p>
 
       <div class="reglages">
@@ -194,6 +194,7 @@ const SOURCES = [
             <div><dt>{t("Le long du corps", "Arms by the sides")}</dt><dd id="ko-1"></dd></div>
           </dl>
           <p style="margin-top:1.2rem">{t("Bras devant, tu gardes ta vitesse plus longtemps. La glisse mains aux cuisses doit donc rester courte.", "With arms in front, you hold your speed longer. The glide with hands at the thighs should therefore stay short.")}</p>
+          <p class="note">{t("La valeur basse compte seulement la masse du corps. La haute ajoute l'eau entraînée, environ un quart de cette masse (Caspersen et al., 2010) : l'étude d'où vient le frein ne dit pas si elle la compte.", "The low value counts body mass only. The high one adds the water carried along, about a quarter of that mass (Caspersen and colleagues, 2010): the study behind the drag values does not say whether it includes it.")} <a href="https://doi.org/10.1016/j.jbiomech.2010.04.022" target="_blank" rel="noopener">{t("Voir l'étude", "See the study")}</a></p>
           <p>{t("Ordre : glisse bras devant, une traction jusqu'aux cuisses avec une ondulation, glisse courte, retour des bras près du corps, ciseau, sortie.", "Order: glide with arms in front, one pull to the thighs with one dolphin kick, short glide, arms back close to the body, breaststroke kick, breakout.")}</p>
         </div>
       </div>
@@ -215,7 +216,7 @@ const SOURCES = [
   <section class="section expert" id="sources">
     <div class="conteneur">
       <h2>{t("D'où viennent les chiffres.", "Where the numbers come from.")}</h2>
-      <p>{t("Le simulateur est un modèle simplifié, fait pour comprendre. Par défaut : un nageur de 1,80 m et 75 kg. Les hypothèses : 60 % de la poussée vient des jambes, mains et pieds agissent comme des pales qui dérapent davantage quand on force, et chaque mouvement coûte une énergie fixe. Seules les valeurs de la coulée viennent directement de mesures.", "The simulator is a simplified model, built for understanding. By default: a 1.80 m, 75 kg swimmer. Its assumptions: 60% of the push comes from the legs, hands and feet act like paddles that slip more when you push harder, and each movement costs a fixed amount of energy. Only the pull-out values come directly from measurements.")}</p>
+      <p>{t("Le simulateur est un modèle simplifié, fait pour comprendre. Par défaut : un nageur de 1,80 m et 75 kg. Les hypothèses : 60 % de la poussée vient des jambes, mains et pieds agissent comme des pales qui dérapent davantage quand on force, et chaque mouvement coûte une énergie fixe. Seules les valeurs de la coulée viennent directement de mesures. Les variations de vitesse sont sous-estimées : environ − 36 à + 29 % ici, contre 45 à 50 % mesurés au fil (Craig et Pendergast, 1979).", "The simulator is a simplified model, built for understanding. By default: a 1.80 m, 75 kg swimmer. Its assumptions: 60% of the push comes from the legs, hands and feet act like paddles that slip more when you push harder, and each movement costs a fixed amount of energy. Only the pull-out values come directly from measurements. Speed variation is underestimated: about − 36 to + 29% here, against 45 to 50% measured with a wire (Craig and Pendergast, 1979).")}</p>
       <ul class="sources">{SOURCES.map((s) => <li><a href={s.u} target="_blank" rel="noopener">{s.n}</a> {s.d}</li>)}</ul>
     </div>
   </section>

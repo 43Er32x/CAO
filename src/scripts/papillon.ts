@@ -4,7 +4,7 @@
  * Durées de référence (cycle de 1,50 s) : entrée 0, appui 0,30, traction 0,45, poussée 0,75, sortie 1,10. Battements vers le bas : 0 à 0,30 s et 0,75 à 1,10 s.
  */
 import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
-import { chercher, optimum, perdVitesse } from "./optimum";
+import { chercher, optimum, perdVitesse, proche, trajetMax, OBLIQUE, MARGE_TRAJET } from "./optimum";
 
 type P3 = [number, number, number];
 const chemin = (t: number[], pts: P3[]) => { const c = [0, 1, 2].map((k) => courbe(t, pts.map((p) => p[k]))); return (x: number): P3 => [c[0](x), c[1](x), c[2](x)]; };
@@ -65,19 +65,20 @@ function freinage(q: Reglage, p: number, souffle: boolean) {
 }
 /** Le bassin avance ou recule un peu quand bras et jambes se déplacent (centre de masse) */
 const recul = (q: Reglage, p: number, b: boolean) => { const x = pose(q, p, b); return .1 * (x.ep[0] + .5 * x.co[0] + .5 * x.ma[0]) + .32 * (.5 * x.gen[0] + .5 * x.che[0]) + .5 * x.ep[0] * .5; };
-type Bilan = { v: Float32Array; moy: number; min: number; max: number };
+/** traj : recul des mains par rapport au corps pendant la poussée, en mètres */
+type Bilan = { v: Float32Array; moy: number; min: number; max: number; traj: number };
 function simuler(q: Reglage, souffle: boolean): Bilan {
   const T = duree(q), dt = T / N, z = () => new Float32Array(N), fb = z(), fp = z(), K = z(), xm = z(), dv = z(), v = z();
   for (let i = 0; i < N; i++) { const p = position(q, i * dt); fb[i] = pousseBras(p); fp[i] = poussePieds(jambes(q, p)); K[i] = freinage(q, p, souffle); xm[i] = recul(q, p, souffle); }
   for (let i = 0; i < N; i++) dv[i] = (xm[(i + 4) % N] - xm[(i + N - 4) % N]) / (8 * dt);
   const sb = fb.reduce((a, b) => a + b, 0) * dt, sp = fp.reduce((a, b) => a + b, 0) * dt, pied = PALE_PIEDS * (q.m.amp / 100) ** 3 * Math.max(.35, Math.min(1.2, .35 + (.65 * (q.m.chev - 20)) / 40)), gestes = 14 * (1.5 / (T - pause(q))) ** 2;
-  let a = 0, b = 500, x = 1, moy = 1;
+  let a = 0, b = 500, x = 1, moy = 1, traj = 0;
   for (let e = 0; e < 16; e++) {
     const imp = (a + b) / 2; let W = 0;
-    for (let c = 0; c < 4; c++) { W = 0; moy = 0; for (let i = 0; i < N; i++) { const Fb = (imp * PART_BRAS * fb[i]) / sb, Fp = (imp * (1 - PART_BRAS) * fp[i]) / sp, vb = Math.max(.02, x - dv[i]); x = Math.max(.02, x + ((Fb + Fp - K[i] * vb * vb) / q.m.masse) * dt); v[i] = vb; moy += vb; W += dt * (vb * (Fb + Fp) + Fb * Math.sqrt((2 * Fb) / (1000 * PALE_BRAS)) + Fp * Math.sqrt((2 * Fp) / (1000 * pied))); } moy /= N; }
+    for (let c = 0; c < 4; c++) { W = 0; moy = 0; traj = 0; for (let i = 0; i < N; i++) { const Fb = (imp * PART_BRAS * fb[i]) / sb, Fp = (imp * (1 - PART_BRAS) * fp[i]) / sp, vb = Math.max(.02, x - dv[i]); x = Math.max(.02, x + ((Fb + Fp - K[i] * vb * vb) / q.m.masse) * dt); v[i] = vb; moy += vb; if (Fb) traj += dt * (vb + OBLIQUE * Math.sqrt((2 * Fb) / (1000 * PALE_BRAS))); W += dt * (vb * (Fb + Fp) + Fb * Math.sqrt((2 * Fb) / (1000 * PALE_BRAS)) + Fp * Math.sqrt((2 * Fp) / (1000 * pied))); } moy /= N; }
     (W + gestes) / T < q.P ? (a = imp) : (b = imp);
   }
-  return { v, moy, min: Math.min(...v), max: Math.max(...v) };
+  return { v, moy, min: Math.min(...v), max: Math.max(...v), traj };
 }
 /** Moyenne entre cycles avec et sans inspiration */
 const allure = (q: Reglage) => { const a = simuler(q, true).moy; return q.resp === 1 ? a : (a + (q.resp - 1) * simuler(q, false).moy) / q.resp; };
@@ -178,12 +179,14 @@ $$<HTMLButtonElement>("[data-voir-phase]").forEach((b) => b.addEventListener("cl
   jouer(false); tour = 0; t = ts[Math.floor(ts.length / 2)]; dessiner(); $("#ecrans").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "start" });
 }));
 
-/* ——— Nage la plus efficace : cadence, deuxième battement et pause ——— */
-const COURSE = 1.5 * 1.279; // durée des mouvements × vitesse, nageur de référence à 170 W
-const possible = (q: Reglage, v: number) => (duree(q) - q.pause) * v <= COURSE * 1.002 * (q.m.env / 184);
+/* ——— Réglage de référence : cadence, deuxième battement et pause ——— */
+let bornes = [0, 0, 0];
 function meilleure() {
-  const f = (x: Record<string, number>) => { const q: Reglage = { ...r, defaut: "", cad: x["s-cad"], dec: x["s-dec"] / 100, pause: x["s-pause"] / 100 }, v = allure(q); return possible(q, v) ? v : .01 / ((duree(q) - q.pause) * v); };
-  const { x, n } = chercher({ "s-cad": 40, "s-dec": 0, "s-pause": 0 }, f, [["s-cad", 28, 64, 1], ["s-dec", -12, 15, 1], ["s-pause", 0, 40, 5]]); return { valeurs: x, note: n };
+  const L = trajetMax(r.m.env), regle = (x: Record<string, number>): Reglage => ({ ...r, defaut: "", cad: x["s-cad"], dec: x["s-dec"] / 100, pause: x["s-pause"] / 100 });
+  const f = (x: Record<string, number>, marge = 1.002) => { const q = regle(x), a = simuler(q, true), v = q.resp === 1 ? a.moy : (a.moy + (q.resp - 1) * simuler(q, false).moy) / q.resp; return a.traj <= L * marge ? v : .01 / a.traj; };
+  const { x, n } = chercher({ "s-cad": 40, "s-dec": 0, "s-pause": 0 }, f, [["s-cad", 28, 64, 1], ["s-dec", -12, 15, 1]]); // sans pause : en ajouter une ne change presque rien, voir la plage
+  const ok = (k: string, a: number, b: number, pas: number) => { const o: number[] = []; for (let i = a; i <= b; i += pas) if (f({ ...x, [k]: i }, MARGE_TRAJET) >= n * .98) o.push(i); return o.length ? o : [x[k]]; };
+  const c = ok("s-cad", 28, 64, 1), p = ok("s-pause", 0, 40, 5); bornes = [c[0], c[c.length - 1], p[p.length - 1] / 100]; return { valeurs: x, note: n };
 }
 
 /* ——— Variations de vitesse : P = K·v³·(1 + 1,5·a²) ——— */
@@ -220,5 +223,5 @@ function boucle(now: number) {
 const tout = () => { maj(); majVariation(); };
 jouer(joue); tout(); majVideo(); addEventListener("resize", tout); document.fonts?.ready.then(tout); requestAnimationFrame(boucle);
 
-optimum({ leviers: ["s-cad", "s-dec", "s-pause"], autres: ["s-puis", ...REGLES.map(([k]) => "c-" + k)], refait: "#b-remise, [data-resp]", calculer: meilleure, actuel: () => ({ note: moyenne, possible: !!r.defaut || possible(r, moyenne) }), maj, perd: perdVitesse,
-  bon: () => tr("La plus rapide à ", "Fastest at ") + nb(r.P) + tr(" W : ", " W: ") + nb(r.cad) + tr(" cycles/min, sans pause devant, ", " cycles/min, no pause in front, ") + nb(moyenne, 2) + " m/s." });
+optimum({ leviers: ["s-cad", "s-dec", "s-pause"], autres: ["s-puis", ...REGLES.map(([k]) => "c-" + k)], refait: "#b-remise, [data-resp]", calculer: meilleure, actuel: () => ({ note: moyenne, possible: !!r.defaut || avec.traj <= trajetMax(r.m.env) * MARGE_TRAJET }), maj, perd: perdVitesse, proche,
+  bon: () => tr("À ", "At ") + nb(r.P) + tr(" W : ", " W: ") + nb(r.cad) + tr(" cycles/min, ", " cycles/min, ") + tr("sans pause devant, ", "no pause in front, ") + nb(moyenne, 2) + tr(" m/s. ", " m/s. ") + tr("De ", "From ") + nb(bornes[0]) + tr(" à ", " to ") + nb(bornes[1]) + tr(" cycles/min", " cycles/min") + (bornes[2] ? tr(", ou avec une pause d'au plus ", ", or with a pause of up to ") + nb(bornes[2], 2) + " s" : "") + tr(", l'écart reste sous 2 %.", ", the difference stays under 2%.") });

@@ -4,7 +4,7 @@
  * Durées de référence (cycle de 1,80 s) : entrée 0, début de traction 0,30, fin de poussée 1,00, sortie 1,20, bras à la verticale 1,50. L'autre bras a un demi-cycle d'écart.
  */
 import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
-import { optimum, perdVitesse } from "./optimum";
+import { optimum, perdVitesse, proche, membresW, trajetMax, OBLIQUE, MARGE_TRAJET } from "./optimum";
 
 type P3 = [number, number, number];
 const chemin = (t: number[], pts: P3[]) => { const c = [0, 1, 2].map((k) => courbe(t, pts.map((p) => p[k]))); return (x: number): P3 => [c[0](x), c[1](x), c[2](x)]; };
@@ -66,22 +66,23 @@ const poussePied = (f: number) => cloche(f, .02, .5);
 const freinage = (q: Reglage) => K_DOS * ((q.m.masse / q.m.taille) / (75 / 180)) * (1 + (q.defaut === "assis" ? .22 : 0) + (q.defaut === "genoux" ? .13 : 0) + (q.defaut === "plat" ? .05 : 0) + (q.defaut === "croise" ? .04 : 0) + .3 * (Math.min(0, q.m.ent) / 100) ** 2 + Math.max(0, q.m.roul - 45) * .004);
 /** Part de la main et de l'avant-bras qui pousse vraiment vers les pieds */
 function appui(q: Reglage) { const e = q.m.ent / 100 + (q.defaut === "croise" ? -.27 : 0), ro = q.defaut === "plat" ? 6 : q.m.roul; return Math.max(.3, 1 - 3.5 * e * e - .35 * (Math.max(0, 35 - ro) / 35) ** 1.5 - (q.defaut === "tendu" ? .4 : 0)); }
-type Bilan = { v: Float32Array; moy: number; min: number; max: number };
+/** traj : recul de la main par rapport au corps pendant la poussée, en mètres */
+type Bilan = { v: Float32Array; moy: number; min: number; max: number; traj: number };
 function simuler(q: Reglage): Bilan {
   const Tc = duree(q), dt = Tc / N, z = () => new Float32Array(N), fa = z(), fb = z(), fp = z(), xm = z(), v = z(), K = freinage(q), part = PART[q.temps];
   for (let i = 0; i < N; i++) { const x = i / N, S = pose(q, x); fa[i] = pousseBras(S.A.p); fb[i] = pousseBras(S.B.p); fp[i] = poussePied(S.JA.f) + poussePied(S.JB.f); xm[i] = .035 * (S.A.co[0] + S.A.ma[0] + S.B.co[0] + S.B.ma[0]) * .7; }
-  const sb = fa.reduce((a, b) => a + b, 0) * dt * 2, sp = fp.reduce((a, b) => a + b, 0) * dt, pb = PALE * appui(q), pp = PALE_PIED * Math.max(.35, Math.min(1.2, .35 + (.65 * (q.m.chev - 20)) / 40)), gestes = 10 * (1.8 / Tc) ** 2 + 1.2 * q.temps;
-  let a = 0, b = 500, x = 1, moy = 1;
+  const sb = fa.reduce((a, b) => a + b, 0) * dt * 2, sp = fp.reduce((a, b) => a + b, 0) * dt, pb = PALE * appui(q), pp = PALE_PIED * Math.max(.35, Math.min(1.2, .35 + (.65 * (q.m.chev - 20)) / 40)), gestes = membresW(60 / Tc, q.temps);
+  let a = 0, b = 500, x = 1, moy = 1, traj = 0;
   for (let e = 0; e < 16; e++) {
     const imp = (a + b) / 2; let W = 0;
-    for (let c = 0; c < 4; c++) { W = 0; moy = 0; for (let i = 0; i < N; i++) {
+    for (let c = 0; c < 4; c++) { W = 0; moy = 0; traj = 0; for (let i = 0; i < N; i++) {
       const Fa = (imp * (1 - part) * fa[i]) / sb, Fb = (imp * (1 - part) * fb[i]) / sb, Fp = (imp * part * fp[i]) / sp, vb = Math.max(.02, x - (xm[(i + 4) % N] - xm[(i + N - 4) % N]) / (8 * dt));
-      x = Math.max(.02, x + ((Fa + Fb + Fp - K * vb * vb) / q.m.masse) * dt); v[i] = vb; moy += vb;
+      x = Math.max(.02, x + ((Fa + Fb + Fp - K * vb * vb) / q.m.masse) * dt); v[i] = vb; moy += vb; if (Fa) traj += dt * (vb + OBLIQUE * Math.sqrt((2 * Fa) / (1000 * pb)));
       W += dt * (vb * (Fa + Fb + Fp) + Fa * Math.sqrt((2 * Fa) / (1000 * pb)) + Fb * Math.sqrt((2 * Fb) / (1000 * pb)) + Fp * Math.sqrt((2 * Fp) / (1000 * pp)));
     } moy /= N; }
     W / Tc + gestes < q.P ? (a = imp) : (b = imp);
   }
-  return { v, moy, min: Math.min(...v), max: Math.max(...v) };
+  return { v, moy, min: Math.min(...v), max: Math.max(...v), traj };
 }
 let bilan = simuler(r);
 const vitesse = () => bilan.v[Math.min(N - 1, Math.floor(mod(T) * N))];
@@ -189,18 +190,18 @@ $$<HTMLButtonElement>("[data-voir-phase]").forEach((b) => b.addEventListener("cl
   jouer(false); T = ts[Math.floor(ts.length / 2)]; dessiner(); $("#ecrans").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "start" });
 }));
 
-/* ——— Nage la plus efficace : cadence et relais entre les bras ——— */
-const COURSE = (.5 * 60 / 33 - .2) * 1.309; // durée de poussée d'un bras × vitesse, nageur de référence à 130 W
-const poussee = (q: Reglage) => .5 * duree(q) - q.delai;
-const possible = (q: Reglage, v: number) => poussee(q) * v <= COURSE * 1.002 * (q.m.env / 184);
-/** Pour chaque cadence, le relais le plus court que la longueur du geste permet : c'est toujours le plus rapide */
+/* ——— Réglage de référence : cadence et relais entre les bras ———
+ * Pour chaque cadence, le relais le plus court que permet le bras. Parmi les réglages à moins de 2 % du plus rapide, on garde le plus proche de la coordination filmée chez des spécialistes (−12,9 %, Chollet 2008). */
+let bornes = [0, 0, 0, 0];
 function meilleure() {
-  let n = 0, x: Record<string, number> = { "s-cad": 33, "s-delai": 20 }, v = bilan.moy;
+  const cas: { cad: number; d: number; w: number }[] = [], L = trajetMax(r.m.env) * 1.002; let v = bilan.moy;
   for (let cad = 24; cad <= 58; cad++) {
-    const base: Reglage = { ...r, defaut: "", cad }; let d = Math.max(0, Math.ceil((.5 * duree(base) - (COURSE * (r.m.env / 184)) / v) * 100));
-    for (let e = 0; e < 8 && d <= 45; e++, d++) { const q = { ...base, delai: d / 100 }, w = simuler(q).moy; if (!possible(q, w)) { v = w; continue; } v = w; if (w > n) { n = w; x = { "s-cad": cad, "s-delai": d }; } break; }
+    const base: Reglage = { ...r, defaut: "", cad }; let d = Math.max(0, Math.floor((.5 * duree(base) - L / (1.3 * v)) * 100));
+    for (let e = 0; e < 14 && d <= 45; e++, d++) { const b = simuler({ ...base, delai: d / 100 }); v = b.moy; if (b.traj <= L) { cas.push({ cad, d, w: b.moy }); break; } }
   }
-  return { valeurs: x, note: n || 1e-9 };
+  if (!cas.length) return { valeurs: {}, note: 1e-9 };
+  const n = Math.max(...cas.map((x) => x.w)), ok = cas.filter((x) => x.w >= n * .98), ecart = (x: { cad: number; d: number }) => Math.abs((x.d / 100) * (x.cad / 60) - .129), m = ok.reduce((a, b) => (ecart(b) < ecart(a) ? b : a)), ds = ok.map((x) => x.d / 100);
+  bornes = [ok[0].cad, ok[ok.length - 1].cad, Math.max(...ds), Math.min(...ds)]; return { valeurs: { "s-cad": m.cad, "s-delai": m.d }, note: m.w };
 }
 
 /* ——— Entre deux appuis : v(t) = v0 / [1 + (1 − q)·K·v0·t / m] ——— */
@@ -225,5 +226,5 @@ function boucle(now: number) {
 const tout = () => { maj(); majGlisse(); };
 jouer(joue); tout(); addEventListener("resize", tout); document.fonts?.ready.then(tout); requestAnimationFrame(boucle);
 
-optimum({ leviers: ["s-cad", "s-delai"], autres: ["s-puis", ...REGLES.map(([k]) => "c-" + k)], refait: "#b-remise, [data-temps]", calculer: meilleure, actuel: () => ({ note: bilan.moy, possible: !!r.defaut || possible(r, bilan.moy) }), maj, perd: perdVitesse,
-  bon: () => tr("La plus rapide à ", "Fastest at ") + nb(r.P) + tr(" W : ", " W: ") + nb(r.cad) + tr(" cycles/min, ", " cycles/min, ") + nb(r.delai, 2) + tr(" s entre deux poussées, ", " s between two pushes, ") + nb(bilan.moy, 2) + " m/s." });
+optimum({ leviers: ["s-cad", "s-delai"], autres: ["s-puis", ...REGLES.map(([k]) => "c-" + k)], refait: "#b-remise, [data-temps]", calculer: meilleure, actuel: () => ({ note: bilan.moy, possible: !!r.defaut || bilan.traj <= trajetMax(r.m.env) * MARGE_TRAJET }), maj, perd: perdVitesse, proche,
+  bon: () => tr("À ", "At ") + nb(r.P) + tr(" W : ", " W: ") + nb(r.cad) + tr(" cycles/min, ", " cycles/min, ") + nb(r.delai, 2) + tr(" s entre deux poussées, ", " s between two pushes, ") + nb(bilan.moy, 2) + tr(" m/s. ", " m/s. ") + (bornes[0] < bornes[1] ? tr("Entre ", "Between ") + nb(bornes[0]) + tr(" cycles/min avec ", " cycles/min with ") + nb(bornes[2], 2) + tr(" s de délai et ", " s of gap and ") + nb(bornes[1]) + tr(" avec ", " with ") + nb(bornes[3], 2) + tr(" s, l'écart reste sous 2 %.", " s, the difference stays under 2%.") : "") });

@@ -190,7 +190,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/Niveau.astro` | Choix entre la version simple (par défaut) et la version complète des pages /nages. Le contenu avancé porte la classe « expert ». Logique : src/scripts/niveau.ts. |
 | `src/components/Objectifs.astro` | Fiche nageur : objectifs avec jauge, visibles par tous. Réservés aux comptes liés (gere) : fixer, retirer, convocations, objectifs restés privés. |
 | `src/components/OngletsBoutique.astro` | Onglets de la console boutique : commandes & stock / tableau de bord des ventes |
-| `src/components/Optimum.astro` | Bouton « le plus efficace » des simulateurs /nages, phrase de résultat et méthode de calcul. Logique : src/scripts/optimum.ts. |
+| `src/components/Optimum.astro` | Bouton du réglage de référence des simulateurs /nages, phrase de résultat et méthode de calcul. Logique : src/scripts/optimum.ts. |
 | `src/components/Partage.astro` | Partage d'un résultat : réseaux, lien, et visuel (téléchargeable ou partagé directement depuis un téléphone). |
 | `src/components/Progression.astro` | Progression d'un nageur depuis son tout premier chrono FFN : une courbe par épreuve et bassin, au choix, sur 1 an, 5 ans ou depuis le début. Points = toutes les courses ; ligne = record personnel à date. |
 | `src/components/RelaisBras.astro` | Relais entre les bras (dos, crawl) : délai entre deux appuis lu sur une vidéo. Calculs : src/scripts/relais.ts. |
@@ -231,7 +231,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/scripts/mesure-axe.ts` | Axe d'entrée des mains, lu sur une vidéo du dessus (dos, crawl). |
 | `src/scripts/nage.ts` | Outils communs aux simulateurs de nage (crawl et brasse) : textes FR / EN, toiles, interpolation des gestes, dessin du corps et de l'eau, boutons à choix. |
 | `src/scripts/niveau.ts` | Version simple ou complète des pages /nages. Le choix reste sur l'appareil ; un lien direct vers une partie avancée ouvre la version complète. |
-| `src/scripts/optimum.ts` | Nage la plus efficace : cherche les réglages qui vont le plus vite à effort égal, les pose dans le simulateur et dit ce que coûte un autre réglage. Limite commune : la main et le pied ne peuvent pousser que sur une longueur limitée (durée de poussée × vitesse ≤ celle du nageur de référence). Sans elle, le calcul choisirait une cadence absurde. |
+| `src/scripts/optimum.ts` | Réglage de référence des simulateurs : cherche les réglages les plus efficaces, les pose, donne la plage que le modèle ne départage pas et dit ce que coûte un autre réglage. Limite des nages à bras complets : pendant la poussée, la main ne peut reculer par rapport au corps que d'une longueur donnée par le bras. Elle recule de la vitesse du corps, plus une part du dérapage dans l'eau. |
 | `src/scripts/papillon.ts` | Simulateurs de la page « Le papillon » : nageur articulé (profil et dessus), deux battements par cycle, variations de vitesse, repères vidéo. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres ; surface de l'eau à z = 0. Le geste est dessiné à partir de positions clés. Durées de référence (cycle de 1,50 s) : entrée 0, appui 0,30, traction 0,45, poussée 0,75, sortie 1,10. Battements vers le bas :… |
 | `src/scripts/passkey.ts` | Passkeys côté navigateur : dialogue avec /api/passkey. |
 | `src/scripts/regles.ts` | Quiz de la page « Les règles de course » : une réponse par situation, la règle s'affiche, puis le score. |
