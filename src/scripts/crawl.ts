@@ -1,0 +1,363 @@
+/**
+ * Simulateurs de la page « Le crawl » : nageur articulé (profil et face), vitesse dans le cycle, résistance de l'eau, course fréquence × amplitude.
+ * Repères : x vers l'avant, y vers le haut, en mètres, épaule à l'origine. Un cycle = un coup de bras droit + un coup de bras gauche.
+ * Modèle pédagogique : gestes dessinés à partir de positions clés, vitesse calculée par m·dv/dt = propulsion − K·v².
+ */
+const EN = document.documentElement.lang === "en";
+const tr = (fr: string, en: string) => (EN ? en : fr);
+const nb = (n: number, d = 0) => n.toLocaleString(EN ? "en-GB" : "fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const $$ = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
+const val = (id: string) => Number($<HTMLInputElement>("#" + id).value);
+const ecrire = (id: string, s: string) => { const e = document.getElementById(id); if (e && e.textContent !== s) e.textContent = s; };
+const chrono = (s: number) => { const c = Math.round(s * 100), m = Math.floor(c / 6000), r = (c % 6000) / 100; return m ? m + ":" + (r < 10 ? "0" : "") + r.toFixed(2) : r.toFixed(2); };
+const calme = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const RAD = Math.PI / 180, TAU = Math.PI * 2;
+const SOLEIL = "#d4ff1e", LAGON = "#00e0ff", CORAIL = "#ff2a3d", DOUX = "#8c97ab";
+const MASSE = 75, K_LABO = 27;
+
+/** Toile nette sur tous les écrans : renvoie le contexte et la taille en pixels CSS */
+function preparer(c: HTMLCanvasElement) {
+  const d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+  const g = c.getContext("2d")!; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+  return { g, w, h };
+}
+
+/* ——— Interpolation monotone (PCHIP) : passe par les positions clés sans jamais dépasser ——— */
+function courbe(xs: number[], ys: number[]) {
+  const n = xs.length, d = xs.slice(1).map((x, i) => (ys[i + 1] - ys[i]) / (x - xs[i]));
+  const pente = (a: number, b: number) => (a * b <= 0 ? 0 : (2 * a * b) / (a + b));
+  const m = ys.map((_, i) => (i === 0 || i === n - 1 ? pente(d[n - 2], d[0]) : pente(d[i - 1], d[i])));
+  return (x: number) => {
+    let i = 0; while (i < n - 2 && x > xs[i + 1]) i++;
+    const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, u = 1 - t;
+    return ys[i] * (1 + 2 * t) * u * u + m[i] * h * t * u * u + ys[i + 1] * t * t * (3 - 2 * t) - m[i + 1] * h * t * t * u;
+  };
+}
+
+/* ——— Bras : positions clés du geste (0 = entrée de la main, .35 = appui pris, .72 = sortie) ——— */
+const P = [0, .1, .25, .35, .45, .55, .65, .72, .8, .88, .95, 1];
+const PRISE = .35, SORTIE = .72;
+const bras = (hum: number[], av: number[], lh: number[], la: number[]) => ({ hum: courbe(P, hum), av: courbe(P, av), lh: courbe(P, lh), la: courbe(P, la) });
+const AV = [15, 4, 10, 78, 92, 100, 135, 168, 150, 95, 32, 15];
+const LA = [1, 1, 1, 1, 1, 1, 1, 1, 1, .55, .8, 1];
+// Angles : 0° vers l'avant, 90° vers le fond, 180° vers les pieds, 270° vers le ciel ; lh et la : raccourcis dus à la vue de profil
+const BRAS = bras([-8, 2, 6, 24, 58, 105, 150, 172, 218, 270, 318, 352], AV, [1, 1, 1, .9, .65, .55, .8, 1, 1, 1, 1, 1], LA);
+const BRAS_COUDE = bras([-8, 6, 24, 50, 76, 112, 150, 172, 218, 270, 318, 352], [15, 6, 12, 32, 62, 96, 135, 168, 150, 95, 32, 15], [1, 1, 1, 1, 1, .9, .9, 1, 1, 1, 1, 1], LA);
+// Écarts latéraux (vue de face), + vers l'extérieur
+const LAT_COUDE = courbe(P, [.02, .02, .03, .1, .15, .16, .1, .03, .12, .2, .1, .02]);
+const LAT_MAIN = courbe(P, [-.02, 0, 0, 0, -.07, -.12, -.06, .02, .08, .22, .08, -.02]);
+
+const etat = { T: 0, joue: !calme, vue: 1, idc: -.05, cad: 36, vit: 1.4, temps: 6, souffle: 3, defaut: "" };
+const mod = (x: number, m = 1) => ((x % m) + m) % m;
+
+/** Temps réel du cycle → position dans le geste. Indice de coordination = part propulsive − 50 % ; retour aérien : 25 % du cycle */
+function geste(tau: number, idc: number) {
+  const a = .25 - idc, b = .5 + idc;
+  if (tau < a) return (tau / a) * PRISE;
+  if (tau < a + b) return PRISE + ((tau - a) / b) * (SORTIE - PRISE);
+  return SORTIE + ((tau - a - b) / .25) * (1 - SORTIE);
+}
+const force = (tau: number, idc: number) => { const u = (tau - (.25 - idc)) / (.5 + idc); return u > 0 && u < 1 ? Math.sin(Math.PI * u) * (.6 + .8 * u) : 0; };
+
+/* ——— Vitesse dans le cycle : à vitesse moyenne égale, que coûte la coordination ? ——— */
+const N = 240, PART_JAMBES: Record<number, number> = { 2: .04, 4: .07, 6: .1 };
+let cycle = { v: new Float32Array(N), varia: 0, surcout: 0, pic: 0 };
+function calculer() {
+  const { idc, cad, vit, temps } = etat, dt = 60 / cad / N, f = new Float32Array(N);
+  let somme = 0;
+  for (let i = 0; i < N; i++) { f[i] = force(i / N, idc) + force(mod(i / N + .5), idc); somme += f[i]; }
+  const part = PART_JAMBES[temps], moyBras = somme / N;
+  for (let i = 0; i < N; i++) f[i] = ((1 - part) * f[i]) / moyBras + part * (1 + Math.cos(TAU * temps * (i / N)));
+  let amp = K_LABO * vit * vit, v = vit; const V = new Float32Array(N);
+  for (let essai = 0; essai < 40; essai++) {
+    let m = 0;
+    for (let i = 0; i < N; i++) { v += ((amp * f[i] - K_LABO * v * v) / MASSE) * dt; V[i] = v; m += v; }
+    m /= N; amp *= (vit / m) ** 1.5;
+  }
+  const moy = V.reduce((s, x) => s + x, 0) / N;
+  const et = Math.sqrt(V.reduce((s, x) => s + (x - moy) ** 2, 0) / N), cube = V.reduce((s, x) => s + x ** 3, 0) / N;
+  cycle = { v: V, varia: et / moy, surcout: cube / moy ** 3 - 1, pic: amp * Math.max(...f) };
+}
+const vitesse = (T: number) => cycle.v[Math.floor(mod(T) * N) % N];
+
+/* ——— Posture complète à l'instant T ——— */
+type Pt = [number, number];
+const vers = (o: Pt, deg: number, l: number): Pt => [o[0] + Math.cos(deg * RAD) * l, o[1] - Math.sin(deg * RAD) * l];
+/** Tour de tête : > 0 à droite, < 0 à gauche */
+function respiration(T: number) {
+  let r = 0; const j0 = Math.round((T - .26) / .5);
+  for (let j = j0 - 1; j <= j0 + 1; j++) {
+    if (mod(j + 1, etat.souffle) !== 0) continue;
+    const e = (T - (.26 + .5 * j)) / .24;
+    if (Math.abs(e) < 1) r += Math.cos((e * Math.PI) / 2) ** 2 * (mod(j, 2) === 1 ? 1 : -1);
+  }
+  return Math.max(-1, Math.min(1, r * 1.4));
+}
+function posture(T: number) {
+  const { idc, temps, defaut } = etat, B = defaut === "coude" ? BRAS_COUDE : BRAS;
+  const roulis = (defaut === "plat" ? 9 : 42) * Math.cos(TAU * (mod(T) - .375)); // > 0 : épaule droite vers le fond
+  const pente = defaut === "tete" ? 15 : 2.5;
+  const unBras = (tau: number, cote: number) => {
+    const p = geste(tau, idc), ep: Pt = [0, -.18 * Math.sin(roulis * RAD) * cote];
+    const co = vers(ep, B.hum(p), .3 * B.lh(p)), po = vers(co, B.av(p), .27 * B.la(p)), ma = vers(po, B.av(p) + (p > PRISE && p < SORTIE ? 0 : -4), .17 * B.la(p));
+    const croise = defaut === "croise" ? -.3 * Math.max(0, 1 - Math.min(p, 1 - p) / .33) : 0;
+    return { p, tau, ep, co, po, ma, pousse: p > PRISE && p < SORTIE, latC: LAT_COUDE(p) + croise * .4, latM: LAT_MAIN(p) + croise };
+  };
+  const D = unBras(mod(T), 1), G = unBras(mod(T + .5), -1);
+  const hanche = vers([0, -.02], 180 - pente, .56);
+  const uneJambe = (dec: number, cote: number) => {
+    const f = TAU * (temps / 2) * T + dec, velo = defaut === "genoux";
+    const h: Pt = [hanche[0], hanche[1] - .05 * Math.sin(roulis * RAD) * cote];
+    const cuisse = 180 - pente + (velo ? -26 : -9) + (velo ? 22 : 8) * Math.sin(f);
+    const tibia = cuisse + (velo ? 62 : 17) * (.5 + .5 * Math.sin(f - 1.3));
+    const ge = vers(h, cuisse, .44), ch = vers(ge, tibia, .42), pi = vers(ch, tibia + (velo ? -38 : 10 * Math.sin(f - 2.2)), .23);
+    return { h, ge, ch, pi };
+  };
+  return { D, G, roulis, pente, hanche, JD: uneJambe(0, 1), JG: uneJambe(Math.PI, -1), souffle: respiration(T) };
+}
+
+/* ——— Dessin ——— */
+const SURFACE = .07;
+type Vue = { g: CanvasRenderingContext2D; e: number; ox: number; oy: number };
+const px = (v: Vue, p: Pt): Pt => [v.ox + p[0] * v.e, v.oy - p[1] * v.e];
+/** Segment du corps, plus large à une extrémité qu'à l'autre */
+function membre(v: Vue, a: Pt, b: Pt, ra: number, rb: number, coul: string) {
+  const [ax, ay] = px(v, a), [bx, by] = px(v, b), g = v.g, an = Math.atan2(by - ay, bx - ax); ra *= v.e; rb *= v.e;
+  g.fillStyle = coul; g.beginPath(); g.arc(ax, ay, ra, an + Math.PI / 2, an - Math.PI / 2); g.arc(bx, by, rb, an - Math.PI / 2, an + Math.PI / 2); g.closePath(); g.fill();
+}
+function rond(v: Vue, p: Pt, rx: number, ry: number, rot: number, coul: string) { const [x, y] = px(v, p); v.g.fillStyle = coul; v.g.beginPath(); v.g.ellipse(x, y, rx * v.e, ry * v.e, rot, 0, TAU); v.g.fill(); }
+function fleche(v: Vue, a: Pt, b: Pt, coul: string) {
+  const [ax, ay] = px(v, a), [bx, by] = px(v, b), an = Math.atan2(by - ay, bx - ax), g = v.g;
+  if (Math.hypot(bx - ax, by - ay) < 6) return;
+  g.strokeStyle = g.fillStyle = coul; g.lineWidth = 3; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+  g.beginPath(); g.moveTo(bx + Math.cos(an) * 9, by + Math.sin(an) * 9); g.lineTo(bx + Math.cos(an + 2.4) * 8, by + Math.sin(an + 2.4) * 8); g.lineTo(bx + Math.cos(an - 2.4) * 8, by + Math.sin(an - 2.4) * 8); g.fill();
+}
+function eau(v: Vue, w: number, h: number, avance: number) {
+  const g = v.g, y0 = v.oy - SURFACE * v.e, gr = g.createLinearGradient(0, y0, 0, h);
+  g.fillStyle = "#0a1424"; g.fillRect(0, 0, w, h);
+  gr.addColorStop(0, "#0d5fae"); gr.addColorStop(.35, "#0a3b7c"); gr.addColorStop(1, "#041632");
+  const onde = (x: number) => y0 + Math.sin(x / 38 + avance * 5) * 2.2 + Math.sin(x / 17 + avance * 8) * 1.1;
+  g.fillStyle = gr; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 6) g.lineTo(x, onde(x)); g.lineTo(w, h); g.fill();
+  return () => { g.strokeStyle = "rgba(124,240,255,.75)"; g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= w; x += 6) x ? g.lineTo(x, onde(x)) : g.moveTo(x, onde(x)); g.stroke(); };
+}
+const PEAU = "#f0c3a0", PEAU_LOIN = "#a87c68", MAILLOT = "#0b1020", BONNET = SOLEIL;
+let avance = 0; // distance parcourue, fait défiler le bassin
+
+function dessinerProfil() {
+  const { g, w, h } = preparer($<HTMLCanvasElement>("#c-profil")), e = Math.min(w / 2.75, h / 1.42), v: Vue = { g, e, ox: w / 2 + .5 * e, oy: h * .37 };
+  const surface = eau(v, w, h, avance), S = posture(etat.T);
+  // Repères au fond du bassin : ils défilent à la vitesse instantanée
+  g.fillStyle = "rgba(255,255,255,.1)"; const pas = .5 * e, dec = mod(avance * e, pas);
+  for (let x = -dec; x < w; x += pas) g.fillRect(x, h - 12, pas * .5, 5);
+  g.fillStyle = "rgba(190,240,255,.35)";
+  for (let i = 0; i < 16; i++) { const x = mod(i * 97.3 - avance * e, w), y = v.oy + (.12 + ((i * 37) % 60) / 100) * e; g.beginPath(); g.arc(x, y, 1 + (i % 3) * .7, 0, TAU); g.fill(); }
+  const bras = (b: typeof S.D, loin: boolean) => {
+    const c = b.pousse ? (loin ? "#8fae1c" : SOLEIL) : loin ? PEAU_LOIN : PEAU;
+    membre(v, b.ep, b.co, .056, .042, c); membre(v, b.co, b.po, .041, .027, c); membre(v, b.po, b.ma, .03, .016, c);
+  };
+  const jambe = (j: typeof S.JD, loin: boolean) => { const c = loin ? PEAU_LOIN : PEAU; membre(v, j.h, j.ge, .083, .052, c); membre(v, j.ge, j.ch, .054, .03, c); membre(v, j.ch, j.pi, .032, .013, c); };
+  bras(S.G, true); jambe(S.JG, true);
+  jambe(S.JD, false);
+  membre(v, [-.02, -.01], [S.hanche[0] * .55, S.hanche[1] * .55 - .01], .125, .1, PEAU);
+  membre(v, [S.hanche[0] * .55, S.hanche[1] * .55 - .01], S.hanche, .1, .1, PEAU);
+  membre(v, [S.hanche[0] * .84, S.hanche[1] * .84], vers(S.hanche, 180 - S.pente, .07), .102, .092, MAILLOT);
+  // Tête
+  const haut = etat.defaut === "tete", te: Pt = haut ? [.2, .13] : [.23, .02], s = S.souffle;
+  membre(v, [.03, .01], te, .066, .06, PEAU);
+  rond(v, te, .128, .1, haut ? -.5 : .12, PEAU);
+  const [tx, ty] = px(v, te);
+  g.save(); g.beginPath(); g.ellipse(tx, ty, .131 * e, .103 * e, haut ? -.5 : .12, 0, TAU); g.clip();
+  g.fillStyle = BONNET; g.beginPath();
+  if (haut) g.ellipse(tx - .06 * e, ty - .05 * e, .13 * e, .1 * e, -.5, 0, TAU); else g.ellipse(tx + .02 * e, ty - (.05 + Math.max(0, s) * .03) * e, .15 * e, .085 * e, .1, 0, TAU);
+  g.fill(); g.restore();
+  if (haut) { rond(v, [te[0] + .1, te[1] + .015], .028, .02, 0, MAILLOT); }
+  else if (s > -.3) { const k = Math.max(0, s); rond(v, [te[0] + .05, te[1] - .07 + k * .055], .03, .017 + k * .006, .1, MAILLOT); if (k > .4) rond(v, [te[0] - .045, te[1] - .035], .02, .02 * k, 0, "#7a1f2b"); }
+  // Bulles d'expiration, tant que le visage est dans l'eau
+  if (Math.abs(s) < .3 && !haut) { g.fillStyle = "rgba(220,250,255,.65)"; for (let i = 0; i < 6; i++) { const q = mod(etat.T * 2.4 + i / 6); const [x, y] = px(v, [te[0] - .02 - q * .38, te[1] - .13 + q * .06 + Math.sin(i * 9) * .02]); g.beginPath(); g.arc(x, y, 1.5 + (i % 3), 0, TAU); g.fill(); } }
+  bras(S.D, false);
+  surface();
+  // Force de la main sur l'eau, vers l'arrière
+  for (const b of [S.G, S.D]) { const f = force(b.tau, etat.idc); if (b.pousse) fleche(v, b.ma, [b.ma[0] - f * .24, b.ma[1]], CORAIL); }
+  if (haut) { g.strokeStyle = CORAIL; g.setLineDash([5, 5]); g.lineWidth = 1.5; const [ax, ay] = px(v, [0, -.02]), [bx, by] = px(v, S.JD.ch); g.beginPath(); g.moveTo(ax, ay); g.lineTo(px(v, [S.JD.ch[0], 0])[0], ay); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]); }
+}
+
+function dessinerFace() {
+  const { g, w, h } = preparer($<HTMLCanvasElement>("#c-face")), e = Math.min(w / 1.45, h / 1.42), v: Vue = { g, e, ox: w / 2, oy: h * .37 };
+  const surface = eau(v, w, h, avance), S = posture(etat.T), r = S.roulis * RAD;
+  g.strokeStyle = "rgba(255,255,255,.22)"; g.setLineDash([4, 6]); g.lineWidth = 1; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke(); g.setLineDash([]);
+  // On regarde le nageur arriver : son côté droit est à gauche de l'image
+  if (etat.defaut === "tete") { for (const [k, j] of [[-1, S.JD], [1, S.JG]] as [number, typeof S.JD][]) { membre(v, [k * .08, j.h[1]], [k * .09, j.ge[1]], .08, .055, PEAU_LOIN); membre(v, [k * .09, j.ge[1]], [k * .09, j.ch[1]], .055, .035, PEAU_LOIN); } }
+  else for (const [k, j] of [[-1, S.JD], [1, S.JG]] as [number, typeof S.JD][]) membre(v, [k * .08, j.ge[1]], [k * .08, j.pi[1]], .05, .035, PEAU_LOIN);
+  const [cx, cy] = px(v, [0, -.02]);
+  g.fillStyle = PEAU; g.beginPath(); g.ellipse(cx, cy, .215 * e, .125 * e, -r, 0, TAU); g.fill();
+  const bras = (b: typeof S.D, k: number) => {
+    const c = b.pousse ? SOLEIL : PEAU, ep: Pt = [k * .19 * Math.cos(r), -.19 * Math.sin(r) * -k], co: Pt = [ep[0] + k * b.latC, ep[1] + b.co[1] - b.ep[1]], ma: Pt = [ep[0] + k * b.latM, ep[1] + b.ma[1] - b.ep[1]];
+    membre(v, ep, co, .055, .042, c); membre(v, co, ma, .042, .026, c); rond(v, ma, .036 * (1 + Math.max(0, b.ma[0]) * .5), .036 * (1 + Math.max(0, b.ma[0]) * .5), 0, c);
+  };
+  const loin = S.D.ma[0] < S.G.ma[0];
+  loin ? bras(S.D, -1) : bras(S.G, 1);
+  const te: Pt = [0, etat.defaut === "tete" ? .12 : .01], s = S.souffle, vis = -s * .075;
+  rond(v, te, .098, .115, 0, BONNET);
+  if (etat.defaut === "tete" || Math.abs(s) > .15) {
+    const bas = etat.defaut === "tete" ? .0 : .02;
+    rond(v, [te[0] + vis, te[1] - .035 - bas * .5], .072, .07, 0, PEAU); rond(v, [te[0] + vis - .028, te[1] - .02], .02, .014, 0, MAILLOT); rond(v, [te[0] + vis + .028, te[1] - .02], .02, .014, 0, MAILLOT);
+    rond(v, [te[0] + vis * 1.15, te[1] - .068], .018, .008 + .012 * Math.abs(s), 0, "#7a1f2b");
+  }
+  loin ? bras(S.G, 1) : bras(S.D, -1);
+  surface();
+  g.fillStyle = "#cfe0f5"; g.font = "700 11px JetBrains Mono Variable, monospace"; g.textAlign = "left"; g.fillText(tr("Roulis ", "Roll ") + nb(Math.abs(S.roulis)) + "°", 10, h - 12);
+}
+
+/* Chronologie des deux bras et vitesse instantanée, sur un cycle */
+function dessinerCycle() {
+  const { g, w, h } = preparer($<HTMLCanvasElement>("#c-cycle")), g0 = 44, l = w - g0 - 10, t = mod(etat.T);
+  const { idc } = etat, a = .25 - idc, b = .5 + idc;
+  g.font = "700 11px JetBrains Mono Variable, monospace"; g.textBaseline = "middle";
+  const bande = (y: number, dec: number, nom: string) => {
+    g.fillStyle = "#cfe0f5"; g.textAlign = "left"; g.fillText(nom, 4, y + 8);
+    for (const [d, f, c] of [[0, a, "#24548f"], [a, a + b, SOLEIL], [a + b, 1, "#39424f"]] as [number, number, string][]) for (const k of [-1, 0, 1]) {
+      const x0 = Math.max(0, d - dec + k), x1 = Math.min(1, f - dec + k); if (x1 > x0) { g.fillStyle = c; g.fillRect(g0 + x0 * l, y, (x1 - x0) * l - 1, 16); }
+    }
+  };
+  bande(6, 0, tr("Droit", "Right")); bande(28, .5, tr("Gauche", "Left"));
+  const h0 = 58, h1 = h - 10, min = etat.vit * .65, max = etat.vit * 1.35, y = (x: number) => h1 - ((Math.max(min, Math.min(max, x)) - min) / (max - min)) * (h1 - h0);
+  g.strokeStyle = "rgba(255,255,255,.18)"; g.lineWidth = 1; g.setLineDash([4, 5]); g.beginPath(); g.moveTo(g0, y(etat.vit)); g.lineTo(g0 + l, y(etat.vit)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = DOUX; g.fillText(nb(etat.vit, 2), 4, y(etat.vit)); g.fillText("m/s", 4, y(etat.vit) + 14);
+  g.strokeStyle = LAGON; g.lineWidth = 2.5; g.beginPath(); for (let i = 0; i < N; i++) { const X = g0 + (i / N) * l; i ? g.lineTo(X, y(cycle.v[i])) : g.moveTo(X, y(cycle.v[i])); } g.stroke();
+  g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(g0 + t * l, 2); g.lineTo(g0 + t * l, h1); g.stroke();
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(g0 + t * l, y(vitesse(etat.T)), 4.5, 0, TAU); g.fill();
+}
+
+const NOMS = [tr("Entrée et allonge", "Entry and reach"), tr("Prise d'appui", "Catch"), tr("Traction", "Pull"), tr("Poussée", "Push"), tr("Retour aérien", "Recovery")];
+const phase = (p: number) => (p < .25 ? 0 : p < PRISE ? 1 : p < .55 ? 2 : p < SORTIE ? 3 : 4);
+const curseur = $<HTMLInputElement>("#s-instant");
+function dessinerLabo() {
+  dessinerProfil(); dessinerFace(); dessinerCycle();
+  const p = phase(geste(mod(etat.T), etat.idc));
+  ecrire("o-phase", NOMS[p]); ecrire("o-vinst", nb(vitesse(etat.T), 2) + " m/s");
+  $$("[data-phase]").forEach((e) => e.classList.toggle("actif", Number(e.dataset.phase) === p));
+  if (document.activeElement !== curseur || etat.joue) curseur.value = String(Math.round(mod(etat.T) * 1000));
+}
+function majLabo() {
+  etat.idc = val("s-idc") / 100; etat.cad = val("s-cad"); etat.vit = val("s-vit") / 100;
+  calculer();
+  const i = val("s-idc");
+  ecrire("v-idc", (i > 0 ? "+" : i < 0 ? "−" : "") + Math.abs(i) + " %"); ecrire("v-cad", nb(etat.cad) + tr(" cycles/min", " cycles/min")); ecrire("v-vit", nb(etat.vit, 2) + " m/s");
+  ecrire("o-coord", i <= -2 ? tr("Rattrapé", "Catch-up") : i >= 2 ? tr("Superposition", "Superposition") : tr("Opposition", "Opposition"));
+  ecrire("o-amp", nb((etat.vit * 60) / etat.cad, 2) + " m"); ecrire("o-varia", "± " + nb(cycle.varia * 100, 1) + " %"); ecrire("o-surcout", "+ " + nb(cycle.surcout * 100, 1) + " %"); ecrire("o-pic", nb(cycle.pic) + " N");
+  const moteur = Math.abs(i) < 1 ? "" : nb((Math.abs(i) / 100) * 2 * (60 / etat.cad), 2) + " s";
+  ecrire("o-mort", i < 0 ? tr("Sans propulsion des bras : ", "No arm propulsion for: ") + moteur + tr(" par cycle", " per cycle") : i > 0 ? tr("Les deux bras poussent ensemble : ", "Both arms push together for: ") + moteur + tr(" par cycle", " per cycle") : tr("Un bras prend le relais de l'autre, sans trou.", "One arm takes over from the other, no gap."));
+  dessinerLabo();
+}
+const bJoue = $<HTMLButtonElement>("#b-joue");
+function jouer(oui: boolean) { etat.joue = oui; bJoue.textContent = oui ? tr("⏸ Pause", "⏸ Pause") : tr("▶ Lecture", "▶ Play"); bJoue.setAttribute("aria-pressed", String(oui)); }
+bJoue.addEventListener("click", () => jouer(!etat.joue));
+curseur.addEventListener("input", () => { jouer(false); etat.T = Math.floor(etat.T) + Number(curseur.value) / 1000.001; dessinerLabo(); });
+["s-idc", "s-cad", "s-vit"].forEach((i) => $("#" + i).addEventListener("input", majLabo));
+/** Groupe de boutons à choix unique */
+function choix(nom: string, agir: (v: string) => void) {
+  const bs = $$<HTMLButtonElement>("[data-" + nom + "]");
+  bs.forEach((b) => b.addEventListener("click", () => { bs.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); agir(b.getAttribute("data-" + nom)!); }));
+}
+choix("ralenti", (v) => { etat.vue = Number(v); });
+choix("temps", (v) => { etat.temps = Number(v); majLabo(); });
+choix("souffle", (v) => { etat.souffle = Number(v); dessinerLabo(); });
+choix("defaut", (v) => { etat.defaut = v; $$("[data-fiche]").forEach((f) => (f.hidden = f.dataset.fiche !== v)); dessinerLabo(); });
+const allerLabo = () => $("#ecrans").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "start" });
+// Une carte de phase fige le nageur au milieu de cette phase
+const MILIEU = [.12, .31, .47, .64, .87];
+$$<HTMLButtonElement>("[data-voir-phase]").forEach((b) => b.addEventListener("click", () => {
+  const p = MILIEU[Number(b.dataset.voirPhase)]; let t = 0; while (t < .999 && geste(t, etat.idc) < p) t += .002;
+  jouer(false); etat.T = Math.floor(etat.T) + t; dessinerLabo(); allerLabo();
+}));
+
+/* ——— Résistance de l'eau ——— */
+function majEau() {
+  const v = val("r-vit") / 100, k = val("r-k"), r = val("r-rend") / 100, F = k * v * v, utile = F * v, tot = utile / r;
+  ecrire("rv-vit", nb(v, 2) + " m/s"); ecrire("rv-k", nb(k)); ecrire("rv-rend", nb(r * 100) + " %");
+  ecrire("ro-100", chrono(100 / v)); ecrire("ro-f", nb(F) + " N"); ecrire("ro-kg", tr("comme porter ", "like holding up ") + nb(F / 9.81, 1) + " kg");
+  ecrire("ro-p", nb(tot) + " W"); ecrire("ro-perdu", nb(tot - utile) + tr(" W partent dans les remous", " W lost to swirling water"));
+  const v2 = 100 / (100 / v - 1); ecrire("ro-gain", "+ " + nb(((v2 / v) ** 3 - 1) * 100, 1) + " %");
+  const k2 = k * (v / v2) ** 3; ecrire("ro-gaink", "− " + nb((1 - k2 / k) * 100, 1) + " %");
+  const { g, w, h } = preparer($<HTMLCanvasElement>("#c-eau")), m = { g: 46, d: 12, h: 14, b: 30 }, VM = 2.3, PM = Math.max(400, Math.ceil((k * VM ** 3) / r / 200) * 200);
+  const X = (x: number) => m.g + ((x - .6) / (VM - .6)) * (w - m.g - m.d), Y = (p: number) => h - m.b - (p / PM) * (h - m.h - m.b);
+  g.font = "11px JetBrains Mono Variable, monospace"; g.textBaseline = "middle"; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const p = (PM * i) / 4; g.strokeStyle = "rgba(255,255,255,.09)"; g.beginPath(); g.moveTo(m.g, Y(p)); g.lineTo(w - m.d, Y(p)); g.stroke(); g.fillStyle = DOUX; g.textAlign = "right"; g.fillText(nb(p), m.g - 6, Y(p)); }
+  g.textAlign = "center"; for (const x of [.8, 1.2, 1.6, 2]) g.fillText(nb(x, 1), X(x), h - 14);
+  g.textAlign = "right"; g.fillText("m/s", w - m.d, h - 14); g.textAlign = "left"; g.fillText("watts", m.g + 6, m.h);
+  const trace = (f: (x: number) => number, c: string) => { g.beginPath(); for (let x = .6; x <= VM + .001; x += .02) x > .6 ? g.lineTo(X(x), Y(f(x))) : g.moveTo(X(x), Y(f(x))); g.strokeStyle = c; g.lineWidth = 2.5; g.stroke(); };
+  trace((x) => k * x ** 3, LAGON); trace((x) => (k * x ** 3) / r, SOLEIL);
+  g.strokeStyle = "rgba(255,255,255,.4)"; g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(X(v), h - m.b); g.lineTo(X(v), Y(tot)); g.stroke(); g.setLineDash([]);
+  for (const [p, c] of [[utile, LAGON], [tot, SOLEIL]] as [number, string][]) { g.fillStyle = c; g.beginPath(); g.arc(X(v), Y(p), 6, 0, TAU); g.fill(); }
+}
+["r-vit", "r-k", "r-rend"].forEach((i) => $("#" + i).addEventListener("input", majEau));
+
+/* ——— Course : fréquence × amplitude ——— */
+const course = { dist: 100, t: 0, joue: false };
+const nageur = (n: number) => { const f = val("f" + n), a = val("a" + n) / 100, v = (f * a) / 60; return { f, a, v, temps: course.dist / v }; };
+function majCourse() {
+  const n = [nageur(1), nageur(2)];
+  n.forEach((x, i) => {
+    const k = i + 1, t25 = 25 / x.v, coups = (25 / x.a) * 2;
+    ecrire("vf" + k, nb(x.f) + " cycles/min"); ecrire("va" + k, nb(x.a, 2) + tr(" m par cycle", " m per cycle"));
+    ecrire("t" + k, chrono(x.temps)); ecrire("d" + k, nb(x.v, 2) + tr(" m/s · ", " m/s · ") + nb(coups) + tr(" coups de bras aux 25 m · SWOLF ", " strokes per 25 m · SWOLF ") + nb(t25 + coups));
+  });
+  const [a, b] = n, e = Math.abs(a.temps - b.temps), prem = a.temps < b.temps ? 1 : 2;
+  ecrire("ecart", e < .005 ? tr("Égalité parfaite : deux façons de nager, un seul chrono.", "Dead heat: two ways to swim, one time.") : tr("Couloir ", "Lane ") + prem + tr(" devant de ", " ahead by ") + nb(e, 2) + " s.");
+  const v2 = course.dist / (a.temps - 1); // 1 s de mieux pour le couloir 1
+  ecrire("gagner", tr("Pour gagner 1 s, le couloir 1 doit tourner ", "To gain 1 s, lane 1 must turn over ") + nb(((v2 / a.v) - 1) * a.f, 1) + tr(" cycles/min plus vite, ou avancer de ", " cycles/min faster, or travel ") + nb(((v2 / a.v) - 1) * a.a * 100, 1) + tr(" cm de plus par cycle.", " cm further per cycle."));
+  dessinerCourse();
+}
+function dessinerCourse() {
+  const { g, w, h } = preparer($<HTMLCanvasElement>("#c-course")), m = 14, L = w - 2 * m, hc = h / 2, bassin = 25;
+  g.fillStyle = "#0a3b7c"; g.fillRect(0, 0, w, h);
+  g.fillStyle = "rgba(255,255,255,.07)"; for (let i = 0; i < 2; i++) g.fillRect(m, hc * i + hc / 2 - 3, L, 6);
+  for (let x = 0; x < w; x += 12) { g.fillStyle = (x / 12) % 2 ? "#fff" : CORAIL; g.fillRect(x, hc - 2, 11, 4); }
+  [1, 2].forEach((k) => {
+    const n = nageur(k), d = Math.min(course.dist, n.v * course.t), lg = Math.floor(d / bassin), fini = d >= course.dist;
+    const sens = (fini ? course.dist / bassin - 1 : lg) % 2 ? -1 : 1, q = fini ? 1 : (d - lg * bassin) / bassin, l = Math.max(22, L * .075);
+    const x = m + (sens > 0 ? q : 1 - q) * L, y = hc * (k - .5), c = k === 1 ? SOLEIL : LAGON, ph = (d / n.a) * TAU;
+    g.lineCap = "round"; g.strokeStyle = c; g.lineWidth = 6; g.beginPath(); g.moveTo(x - sens * l, y); g.lineTo(x - sens * 9, y); g.stroke();
+    g.lineWidth = 3; // vue du dessus : un bras devant, l'autre derrière
+    for (const s of [1, -1]) { const cx = x - sens * 12; g.beginPath(); g.moveTo(cx, y + s * 4); g.lineTo(cx + sens * Math.cos(ph + (s > 0 ? 0 : Math.PI)) * 15, y + s * 8); g.stroke(); }
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(x - sens * 4, y, 4.5, 0, TAU); g.fill();
+    g.font = "700 11px JetBrains Mono Variable, monospace"; g.textBaseline = "top"; g.textAlign = "left"; g.fillStyle = "#fff"; g.fillText(k + " · " + nb(d) + " m" + (fini ? " · " + chrono(n.temps) : ""), m, hc * (k - 1) + 8);
+  });
+}
+["f1", "a1", "f2", "a2"].forEach((i) => $("#" + i).addEventListener("input", () => { course.t = 0; course.joue = false; majCourse(); }));
+choix("distance", (v) => { course.dist = Number(v); course.t = 0; course.joue = false; majCourse(); });
+$("#b-course").addEventListener("click", () => { course.t = 0; course.joue = true; if (calme) { course.t = 1e6; course.joue = false; dessinerCourse(); } });
+
+/* Mes chiffres : temps et coups de bras sur 25 m → amplitude, fréquence, SWOLF */
+const poser = (id: string, v: number) => { const e = $<HTMLInputElement>("#" + id); e.value = String(Math.round(Math.max(Number(e.min), Math.min(Number(e.max), v)))); };
+function mesures() {
+  const t = val("m-temps"), c = val("m-coups"), k = val("m-coulee");
+  if (!(t >= 8 && t <= 120 && c >= 4 && c <= 80 && k >= 0 && k <= 15)) return null;
+  const a = (25 - k) / (c / 2), v = 25 / t; return { a, v, f: (v / a) * 60, swolf: t + c };
+}
+function majMesures() {
+  const m = mesures(); ecrire("mo", m ? tr("Environ ", "About ") + nb(m.a, 2) + tr(" m par cycle, ", " m per cycle, ") + nb(m.f) + " cycles/min, " + nb(m.v, 2) + " m/s, SWOLF " + nb(m.swolf) + "." : tr("Vérifie les trois valeurs : elles semblent hors limites.", "Check the three values: they look out of range."));
+  $<HTMLButtonElement>("#b-mesures").disabled = !m;
+}
+["m-temps", "m-coups", "m-coulee"].forEach((i) => $("#" + i).addEventListener("input", majMesures));
+$("#b-mesures").addEventListener("click", () => { const m = mesures(); if (!m) return; poser("f1", m.f); poser("a1", m.a * 100); course.t = 0; course.joue = false; majCourse(); $("#c-course").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "center" }); });
+
+/* ——— Boucle : seules les toiles visibles sont redessinées ——— */
+const vus = new Set<Element>();
+const obs = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? vus.add(e.target) : vus.delete(e.target))));
+obs.observe($("#ecrans")); obs.observe($("#c-course"));
+let avant = performance.now();
+function boucle(now: number) {
+  const dt = Math.min(.05, (now - avant) / 1000); avant = now;
+  if (etat.joue && vus.has($("#ecrans"))) { const d = dt * etat.vue; etat.T += (d * etat.cad) / 60; avance += vitesse(etat.T) * d; dessinerLabo(); }
+  if (course.joue && vus.has($("#c-course"))) {
+    const fin = Math.max(nageur(1).temps, nageur(2).temps); course.t += dt * Math.max(1, fin / 14); // la course tient en 14 s environ
+    if (course.t >= fin) { course.t = fin + 1; course.joue = false; } dessinerCourse();
+  }
+  requestAnimationFrame(boucle);
+}
+const tout = () => { majLabo(); majEau(); majCourse(); majMesures(); };
+jouer(etat.joue); tout(); addEventListener("resize", tout); document.fonts?.ready.then(tout);
+requestAnimationFrame(boucle);

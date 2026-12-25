@@ -79,6 +79,7 @@ Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. P
 | `/console/verifier/<jeton>` | `src/pages/console/verifier/[jeton].astro` | Vérification sur place : un responsable scanne le QR code présenté par le nageur ou son parent, contrôle l'identité et valide. |
 | `/consultation-limitee` | `src/pages/consultation-limitee.astro` | Affichée par le middleware quand la limite de fiches nageurs est atteinte (statut 429). |
 | `/contact` | `src/pages/contact.astro` | Questions fréquentes et formulaire de contact. |
+| `/crawl` | `src/pages/crawl.astro` | Le crawl expliqué : simulateur de nage, phases, défauts, résistance de l'eau, course fréquence × amplitude, éducatifs et sources. |
 | `/desabonnement` | `src/pages/desabonnement.astro` | Désabonnement depuis un e-mail, sans connexion (lien signé). L'ouverture du lien ne désabonne pas : les messageries l'ouvrent parfois toutes seules. Le bouton, ou le « Se désabonner » de la messagerie (POST en un clic), le fait. |
 | `/` | `src/pages/index.astro` | Accueil. |
 | `/inscription` | `src/pages/inscription.astro` | Inscription en ligne : nageur, groupe, dossier. |
@@ -204,6 +205,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | Fichier | Rôle |
 |---|---|
 | `src/scripts/courbe.ts` | Petit traceur de courbes de chronos en SVG (plus haut = plus rapide), partagé par la progression et le comparateur. |
+| `src/scripts/crawl.ts` | Simulateurs de la page « Le crawl » : nageur articulé (profil et face), vitesse dans le cycle, résistance de l'eau, course fréquence × amplitude. Repères : x vers l'avant, y vers le haut, en mètres, épaule à l'origine. Un cycle = un coup de bras droit + un coup de bras gauche. Modèle pédagogique : gestes dessinés à partir de positions clés, vitesse calculée par m·dv/dt = propulsion − K·v². |
 | `src/scripts/passkey.ts` | Passkeys côté navigateur : dialogue avec /api/passkey. |
 
 ## Middleware
