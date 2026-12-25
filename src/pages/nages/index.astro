@@ -1,5 +1,5 @@
 ---
-/** Les 4 nages : présentation, comparaison de la résistance de l'eau et accès aux pages papillon, brasse et crawl (dos à venir). */
+/** Les 4 nages : présentation, comparaison de la résistance de l'eau et accès aux quatre pages. */
 export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import "../../styles/technique.css";
@@ -8,7 +8,7 @@ import { langueDe, traducteur } from "../../lib/i18n";
 const t = traducteur(langueDe(Astro));
 const NAGES = [
   { id: "papillon", n: t("Papillon", "Butterfly"), p: t("Les deux bras ensemble, deux battements par cycle. Tout est dans le rythme.", "Both arms together, two kicks per cycle. It is all about timing.") },
-  { id: "dos", n: t("Dos", "Backstroke"), p: t("La seule nage sur le dos, visage hors de l'eau. La page est en préparation.", "The only stroke on your back, face out of the water. This page is on its way.") },
+  { id: "dos", n: t("Dos", "Backstroke"), p: t("La seule nage sur le dos. La tête ne bouge pas, les épaules tournent autour.", "The only stroke on your back. The head stays still and the shoulders turn around it.") },
   { id: "brasse", n: t("Brasse", "Breaststroke"), p: t("Bras, puis jambes, puis glisse. La nage qui freine le plus, et la plus technique au ciseau.", "Arms, then legs, then glide. The stroke with the most braking, and the most technical kick.") },
   { id: "crawl", n: t("Crawl", "Front crawl"), p: t("Un bras relaie l'autre, sans temps mort. La plus rapide des quatre.", "One arm takes over from the other, with no gap. The fastest of the four.") },
 ];
@@ -17,7 +17,7 @@ const TABLE = [
   [t("Jambes", "Legs"), t("Jointes, deux battements par cycle", "Together, two kicks per cycle"), t("Battements alternés", "Flutter kick"), t("Ciseau, pieds tournés vers l'extérieur", "Whip kick, feet turned out"), t("Battements alternés", "Flutter kick")],
   [t("Respiration", "Breathing"), t("De face, pendant la poussée", "Forward, during the push"), t("Libre, visage dehors", "Free, face out"), t("De face, à chaque cycle", "Forward, every cycle"), t("Sur le côté, avec le roulis", "To the side, with the roll")],
   [t("Virage et arrivée", "Turn and finish"), t("Les deux mains en même temps", "Both hands at the same time"), t("Arrivée sur le dos", "Finish on your back"), t("Les deux mains en même temps", "Both hands at the same time"), t("Une main à l'arrivée", "One hand at the finish")],
-  [t("Le piège classique", "The classic trap"), t("Le deuxième battement en retard", "A late second kick"), t("À venir", "Coming soon"), t("Les genoux sous le ventre", "Knees under the belly"), t("La tête relevée", "Lifting the head")],
+  [t("Le piège classique", "The classic trap"), t("Le deuxième battement en retard", "A late second kick"), t("La main derrière la tête", "Hand behind the head"), t("Les genoux sous le ventre", "Knees under the belly"), t("La tête relevée", "Lifting the head")],
 ];
 ---
 <Base titre={t("Les 4 nages expliquées", "The four strokes explained")} description={t("Papillon, dos, brasse et crawl : comprendre chaque nage avec des simulations, des défauts à repérer et des exercices.", "Butterfly, backstroke, breaststroke and front crawl: understand each stroke with simulations, faults to spot and drills.")}>
@@ -26,9 +26,7 @@ const TABLE = [
 
   <section class="section">
     <div class="conteneur cartes-nages">
-      {NAGES.map((x) => x.id === "dos"
-        ? <div class="nage nage--attente"><div class="nage__vide" aria-hidden="true"></div><h2>{x.n}</h2><p>{x.p}</p><span class="bientot">{t("Bientôt", "Coming soon")}</span></div>
-        : <a class="nage" href={"/nages/" + x.id}><img src={"/nages/" + x.id + ".webp"} alt="" width="1230" height="612" loading="lazy" /><h2>{x.n}</h2><p>{x.p}</p><span class="voir">{t("Ouvrir le simulateur", "Open the simulator")} →</span></a>)}
+      {NAGES.map((x) => <a class="nage" href={"/nages/" + x.id}><img src={"/nages/" + x.id + ".webp"} alt="" width="1230" height="612" loading="lazy" /><h2>{x.n}</h2><p>{x.p}</p><span class="voir">{t("Ouvrir le simulateur", "Open the simulator")} →</span></a>)}
     </div>
   </section>
 
@@ -67,12 +65,10 @@ const TABLE = [
 <style>
   .cartes-nages { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4rem 1.4rem; }
   .nage { color: var(--texte); text-decoration: none; min-width: 0; }
-  .nage img, .nage__vide { width: 100%; height: auto; aspect-ratio: 1230 / 612; border-radius: var(--rayon); }
-  .nage__vide { border: 1px dashed #3a4456; background: var(--ecume); }
+  .nage img { width: 100%; height: auto; aspect-ratio: 1230 / 612; border-radius: var(--rayon); }
   .nage h2 { margin: 1rem 0 .4rem; font-size: clamp(2.2rem, 4vw, 3.2rem); }
   .nage p { margin-bottom: .5rem; max-width: 34rem; }
   .voir { color: var(--soleil); font-weight: 700; } a.nage:hover .voir { text-decoration: underline; }
-  .bientot { color: var(--doux); font-weight: 700; } .nage--attente h2 { color: var(--doux); }
   .barres { display: grid; gap: .9rem; margin-top: 1.4rem; }
   .barres :global(.barre) { display: grid; grid-template-columns: 6.6rem 1fr; align-items: center; gap: .3rem .8rem; }
   .barres :global(.barre i) { display: block; height: 14px; background: var(--lagon); }
@@ -80,5 +76,5 @@ const TABLE = [
   .barres :global(.barre b) { grid-column: 2; font: 700 .95rem var(--chrono); color: #fff; }
   .compare td, .compare th { vertical-align: top; padding: .8rem 1.2rem .8rem 0; min-width: 9.5rem; } .compare tbody th { min-width: 7rem; white-space: normal; font-weight: 700; color: #fff; }
   .compare thead th { color: #fff; font-size: 1.05rem; font-weight: 700; }
-  @media (max-width: 700px) { .cartes-nages { grid-template-columns: 1fr; } .nage__vide { display: none; } }
+  @media (max-width: 700px) { .cartes-nages { grid-template-columns: 1fr; } }
 </style>

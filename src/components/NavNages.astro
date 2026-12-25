@@ -1,5 +1,5 @@
 ---
-/** Passage d'une nage à l'autre, en haut des pages /nages. Le dos n'a pas encore de page. */
+/** Passage d'une nage à l'autre, en haut des pages /nages. */
 import { langueDe, traducteur } from "../lib/i18n";
 const t = traducteur(langueDe(Astro));
 const { actuelle } = Astro.props as { actuelle?: string };
@@ -7,12 +7,11 @@ const NAGES = [["papillon", t("Papillon", "Butterfly")], ["dos", t("Dos", "Backs
 ---
 <nav class="nages" aria-label={t("Les quatre nages", "The four strokes")}>
   <a href="/nages">{t("Les 4 nages", "All 4 strokes")}</a>
-  {NAGES.map(([id, nom]) => id === "dos" ? <span>{nom} <small>{t("bientôt", "soon")}</small></span> : <a href={"/nages/" + id} aria-current={id === actuelle ? "page" : undefined}>{nom}</a>)}
+  {NAGES.map(([id, nom]) => <a href={"/nages/" + id} aria-current={id === actuelle ? "page" : undefined}>{nom}</a>)}
 </nav>
 <style>
   .nages { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.4rem; }
-  .nages a, .nages span { padding: .5rem .9rem; min-height: 42px; border: 1px solid rgba(255,255,255,.28); border-radius: var(--rayon); color: #fff; font-weight: 600; font-size: .95rem; text-decoration: none; background: rgba(6,8,12,.45); }
+  .nages a { padding: .5rem .9rem; min-height: 42px; border: 1px solid rgba(255,255,255,.28); border-radius: var(--rayon); color: #fff; font-weight: 600; font-size: .95rem; text-decoration: none; background: rgba(6,8,12,.45); }
   .nages a:hover { border-color: var(--lagon); }
   .nages a[aria-current] { background: var(--soleil); border-color: var(--soleil); color: var(--abysse); }
-  .nages span { color: #b8cdf0; border-style: dashed; } .nages small { font-weight: 400; }
 </style>

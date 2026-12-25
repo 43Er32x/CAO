@@ -1,0 +1,41 @@
+---
+/** Section « Accélérer les bras suffit-il ? » : deux essais cadence × distance par cycle. Calculs : src/scripts/cadence.ts. */
+import { langueDe, traducteur } from "../lib/i18n";
+interface Props { depart: number[]; exemples: string[][] }
+const t = traducteur(langueDe(Astro));
+const { depart: [ca, da, cb, db], exemples } = Astro.props;
+---
+<section class="section" id="cadence">
+  <div class="conteneur">
+    <h2>{t("Accélérer les bras suffit-il ?", "Is turning over faster enough?")}</h2>
+    <p class="intro">{t("Vitesse = cadence × distance par cycle ÷ 60. Si tu tournes plus vite, tout dépend de la distance que tu gardes. La courbe bleue est la limite à ne pas franchir.", "Speed = stroke rate × distance per cycle ÷ 60. If you turn over faster, everything depends on the distance you keep. The blue curve is the limit not to cross.")}</p>
+    <div class="deux">
+      <div>
+        <canvas id="c-cadence" class="graphe graphe--haut" role="img" aria-label={t("Distance par cycle nécessaire selon la cadence", "Distance per cycle needed against stroke rate")}></canvas>
+        <div class="ligne ligne--allures" style="margin-top:1rem"><span>{t("Exemples", "Examples")}</span><span class="choix">{exemples.map(([v, n]) => <button type="button" class="pastille" data-essai-cadence={v}>{n}</button>)}</span></div>
+        <div class="reglages">
+          <div class="bloc bloc--1"><h3>{t("Essai A", "Swim A")}</h3>
+            <label class="curseur"><span>{t("Cadence", "Stroke rate")} <output id="kv-ca"></output></span><input step="0.1" type="range" id="k-ca" min="24" max="64" value={ca} /></label>
+            <label class="curseur"><span>{t("Distance par cycle", "Distance per cycle")} <output id="kv-da"></output></span><input type="range" id="k-da" min="100" max="300" step="1" value={da} /></label>
+          </div>
+          <div class="bloc bloc--2"><h3>{t("Essai B", "Swim B")}</h3>
+            <label class="curseur"><span>{t("Cadence", "Stroke rate")} <output id="kv-cb"></output></span><input step="0.1" type="range" id="k-cb" min="24" max="64" value={cb} /></label>
+            <label class="curseur"><span>{t("Distance par cycle", "Distance per cycle")} <output id="kv-db"></output></span><input type="range" id="k-db" min="100" max="300" step="1" value={db} /></label>
+          </div>
+        </div>
+      </div>
+      <div>
+        <p class="verdict" id="ko-verdict" style="margin-top:0"></p>
+        <dl class="mesures">
+          <div><dt>{t("A : vitesse et 100 m", "A: speed and 100 m")}</dt><dd id="ko-a"></dd></div>
+          <div><dt>{t("B : vitesse et 100 m", "B: speed and 100 m")}</dt><dd id="ko-b"></dd></div>
+          <div><dt>{t("Seuil pour égaler A, à la cadence de B", "Threshold to match A, at B's rate")}</dt><dd id="ko-seuil"></dd></div>
+          <div><dt>{t("Écart permis par cycle", "Change allowed per cycle")}</dt><dd id="ko-marge"></dd></div>
+        </dl>
+        <p class="note">{t("Le temps sur 100 m ne compte ni le départ, ni les virages, ni les coulées, ni la fatigue.", "The 100 m time leaves out the start, turns, underwater kicks and fatigue.")}</p>
+        <slot />
+      </div>
+    </div>
+  </div>
+</section>
+<script>import "../scripts/cadence";</script>
