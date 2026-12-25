@@ -1,0 +1,16 @@
+---
+/** Bouton « le plus efficace » des simulateurs /nages, phrase de résultat et méthode de calcul. Logique : src/scripts/optimum.ts. */
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const { nom = t("La nage la plus efficace", "Most efficient stroke"), methode } = Astro.props;
+---
+<div class="optimum">
+  <button type="button" class="pastille" id="b-optimum" aria-pressed="true">{nom}</button>
+  <p id="o-optimum" aria-live="polite"></p>
+</div>
+<p class="note expert">{methode ?? t("Réglage calculé par le modèle : le plus rapide à effort égal. Une limite est ajoutée : la main et le pied ne poussent l'eau que sur la longueur du geste. C'est un repère, pas une mesure de ta nage.", "Setting calculated by the model: the fastest at equal effort. One limit is added: hand and foot can only push water over the length of the movement. It is a guide, not a measurement of your stroke.")}</p>
+<style>
+  .optimum { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: 1rem; }
+  .optimum button[aria-pressed="true"] { background: var(--soleil); border-color: var(--soleil); color: #000; }
+  .optimum p { margin: 0; flex: 1 1 18rem; font-weight: 600; }
+</style>

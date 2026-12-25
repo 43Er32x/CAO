@@ -4,6 +4,7 @@
  * Modèle pédagogique : gestes dessinés à partir de positions clés, vitesse calculée par m·dv/dt = propulsion − K·v².
  */
 import { tr, nb, val, ecrire, chrono, calme, RAD, SOLEIL, preparer, courbe, mod, vers, px, membre, rond, fleche, eau, PEAU, choix, poser, TAU, LAGON, CORAIL, DOUX, PEAU_LOIN, MAILLOT, BONNET, $, $$, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import { optimum } from "./optimum";
 /* ——— Morphologie et position : valeurs par défaut = nageur de référence (K = 27) ——— */
 const DEFAUT = { taille: 180, masse: 75, env: 184, epaules: 40, avb: 27, main: 150, doigts: 1.05, coude: 110, roue: 42, rouh: 25, chev: 60, batt: 40, incl: 2.5, fat: 0, ent: 0 };
 type Corps = typeof DEFAUT;
@@ -372,3 +373,21 @@ function boucle(now: number) {
 const tout = () => { majLabo(); majEau(); majResistance(); majCourse(); majMesures(); };
 jouer(etat.joue); tout(); addEventListener("resize", tout); document.fonts?.ready.then(tout);
 requestAnimationFrame(boucle);
+
+/* ——— Nage la plus efficace : à vitesse égale, la dépense la plus basse (poussée, à-coups et mouvements des membres, comptés comme en dos) ——— */
+const COURSE = .75 * 1.4; // durée de poussée d'un bras × vitesse, nageur de référence
+const possible = (idc: number, cad: number) => (.5 + idc) * (60 / cad) * etat.vit <= COURSE * 1.002 * (corps.env / 184);
+const depense = (idc: number, cad: number, temps: number, defaut: string) => { const x = bilan(corps, etat.vit, idc, temps, defaut).P, g = 10 * (cad / 36) ** 2 + 1.2 * temps; return { base: x + g, avec: (s: number) => x * (1 + s) + g }; };
+function meilleure() {
+  const garde = { ...etat }, cas: { i: number; cad: number; temps: number; d: ReturnType<typeof depense> }[] = [];
+  for (let cad = 20; cad <= 65; cad++) for (let i = -15; i <= 8; i++) if (possible(i / 100, cad)) for (const temps of [2, 4, 6]) cas.push({ i, cad, temps, d: depense(i / 100, cad, temps, "") });
+  cas.sort((a, b) => a.d.base - b.d.base); let P = Infinity, m = cas[0];
+  // Les à-coups ne font qu'ajouter : dès que la base dépasse le meilleur total, inutile de continuer
+  for (const x of cas) { if (x.d.base >= P) break; Object.assign(etat, { idc: x.i / 100, cad: x.cad, temps: x.temps, defaut: "" }); calculer(); const p = x.d.avec(cycle.surcout); if (p < P) { P = p; m = x; } }
+  Object.assign(etat, garde); calculer();
+  return m ? { valeurs: { "s-idc": m.i, "s-cad": m.cad }, note: 1 / P, poser: () => $("[data-temps='" + m.temps + "']").click() } : { valeurs: {}, note: 1e-9 };
+}
+optimum({ leviers: ["s-idc", "s-cad"], autres: ["s-vit", ...REGLES.map(([k]) => "c-" + k)], quitte: "[data-allure], [data-temps]", refait: "#b-remise, [data-doigts]", calculer: meilleure, maj: majLabo,
+  actuel: () => ({ note: 1 / depense(etat.idc, etat.cad, etat.temps, etat.defaut).avec(cycle.surcout), possible: !!etat.defaut || possible(etat.idc, etat.cad) }),
+  bon: () => tr("La moins coûteuse à ", "Cheapest at ") + nb(etat.vit, 2) + tr(" m/s : ", " m/s: ") + nb(etat.cad) + tr(" cycles/min, ", " cycles/min, ") + etat.temps + tr(" battements par cycle, coordination ", " kicks per cycle, coordination ") + (etat.idc < 0 ? "−" : "+") + nb(Math.abs(etat.idc * 100)) + " %.",
+  perd: (p) => { const x = 1 / (1 - p) - 1; return tr("Ce réglage demande ", "This setting takes ") + (x < .01 ? tr("moins de 1 %", "less than 1%") : tr("environ ", "about ") + nb(x * 100) + tr(" %", "%")) + tr(" de puissance de plus que la nage la plus efficace, à la même vitesse.", " more power than the most efficient stroke, at the same speed."); } });

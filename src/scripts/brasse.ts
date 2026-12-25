@@ -4,6 +4,7 @@
  * Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras ouverts).
  */
 import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import { chercher, optimum, perdVitesse } from "./optimum";
 
 /* ——— Gestes : bras (0 allongé → 1 allongé), jambes (0 allongées → 1 jointes) ——— */
 type P3 = [number, number, number];
@@ -202,6 +203,15 @@ $$<HTMLButtonElement>("[data-voir-phase]").forEach((b) => b.addEventListener("cl
   jouer(false); t = ts[Math.floor(ts.length / 2)]; dessiner(); $("#ecrans").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "start" });
 }));
 
+/* ——— Nage la plus efficace : glisse, durée du mouvement et départ des jambes ——— */
+const COURSE = 1.1 * 1.22; // durée du mouvement × vitesse, nageur de référence à 140 W
+const course = (q: Reglage, v: number) => q.mouv * v <= COURSE * 1.002 * (q.m.env / 184);
+const regle = (x: Record<string, number>): Reglage => ({ ...r, defaut: "", mouv: x["s-mouv"] / 100, glisse: x["s-glisse"] / 100, dec: x["s-dec"] });
+function meilleure() {
+  const f = (x: Record<string, number>) => { const q = regle(x), v = simuler(q).moy; return course(q, v) ? v : .01 / (q.mouv * v); };
+  const { x, n } = chercher({ "s-mouv": 110, "s-glisse": 45, "s-dec": 0 }, f, [["s-mouv", 75, 160, 5], ["s-glisse", 0, 110, 5], ["s-dec", -30, 10, 2]]); return { valeurs: x, note: n };
+}
+
 /* ——— Coulée : K tiré de Vilas-Boas et al. (2010), ½·ρ·Cd·S pour chaque position ——— */
 const KC = [.5 * 1000 * .458 * .074, .5 * 1000 * .664 * .0784];
 function majCoulee() {
@@ -225,3 +235,6 @@ function boucle(now: number) {
   requestAnimationFrame(boucle);
 }
 jouer(joue); maj(); addEventListener("resize", maj); document.fonts?.ready.then(maj); requestAnimationFrame(boucle);
+
+optimum({ leviers: ["s-mouv", "s-glisse", "s-dec"], autres: ["s-puis", ...REGLES.map(([k]) => "c-" + k)], quitte: "[data-allure]", refait: "#b-remise", calculer: meilleure, actuel: () => ({ note: B.moy, possible: !!r.defaut || course(r, B.moy) }), maj, perd: perdVitesse,
+  bon: () => tr("La plus rapide à ", "Fastest at ") + nb(r.P) + tr(" W : ", " W: ") + nb(r.glisse, 2) + tr(" s de glisse, un cycle de ", " s of glide, a cycle of ") + nb(B.T, 2) + " s, " + nb(B.moy, 2) + " m/s." });

@@ -4,6 +4,7 @@
  * Durées de référence (cycle de 1,50 s) : entrée 0, appui 0,30, traction 0,45, poussée 0,75, sortie 1,10. Battements vers le bas : 0 à 0,30 s et 0,75 à 1,10 s.
  */
 import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import { chercher, optimum, perdVitesse } from "./optimum";
 
 type P3 = [number, number, number];
 const chemin = (t: number[], pts: P3[]) => { const c = [0, 1, 2].map((k) => courbe(t, pts.map((p) => p[k]))); return (x: number): P3 => [c[0](x), c[1](x), c[2](x)]; };
@@ -177,6 +178,14 @@ $$<HTMLButtonElement>("[data-voir-phase]").forEach((b) => b.addEventListener("cl
   jouer(false); tour = 0; t = ts[Math.floor(ts.length / 2)]; dessiner(); $("#ecrans").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "start" });
 }));
 
+/* ——— Nage la plus efficace : cadence, deuxième battement et pause ——— */
+const COURSE = 1.5 * 1.279; // durée des mouvements × vitesse, nageur de référence à 170 W
+const possible = (q: Reglage, v: number) => (duree(q) - q.pause) * v <= COURSE * 1.002 * (q.m.env / 184);
+function meilleure() {
+  const f = (x: Record<string, number>) => { const q: Reglage = { ...r, defaut: "", cad: x["s-cad"], dec: x["s-dec"] / 100, pause: x["s-pause"] / 100 }, v = allure(q); return possible(q, v) ? v : .01 / ((duree(q) - q.pause) * v); };
+  const { x, n } = chercher({ "s-cad": 40, "s-dec": 0, "s-pause": 0 }, f, [["s-cad", 28, 64, 1], ["s-dec", -12, 15, 1], ["s-pause", 0, 40, 5]]); return { valeurs: x, note: n };
+}
+
 /* ——— Variations de vitesse : P = K·v³·(1 + 1,5·a²) ——— */
 const K_PAP = 28.5;
 function majVariation() {
@@ -210,3 +219,6 @@ function boucle(now: number) {
 }
 const tout = () => { maj(); majVariation(); };
 jouer(joue); tout(); majVideo(); addEventListener("resize", tout); document.fonts?.ready.then(tout); requestAnimationFrame(boucle);
+
+optimum({ leviers: ["s-cad", "s-dec", "s-pause"], autres: ["s-puis", ...REGLES.map(([k]) => "c-" + k)], refait: "#b-remise, [data-resp]", calculer: meilleure, actuel: () => ({ note: moyenne, possible: !!r.defaut || possible(r, moyenne) }), maj, perd: perdVitesse,
+  bon: () => tr("La plus rapide à ", "Fastest at ") + nb(r.P) + tr(" W : ", " W: ") + nb(r.cad) + tr(" cycles/min, sans pause devant, ", " cycles/min, no pause in front, ") + nb(moyenne, 2) + " m/s." });

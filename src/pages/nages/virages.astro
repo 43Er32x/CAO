@@ -5,6 +5,7 @@ import Base from "../../layouts/Base.astro";
 import "../../styles/technique.css";
 import Tete from "../../components/Tete.astro";
 import Niveau from "../../components/Niveau.astro";
+import Optimum from "../../components/Optimum.astro";
 import NavNages from "../../components/NavNages.astro";
 import Essentiel from "../../components/Essentiel.astro";
 import { langueDe, traducteur } from "../../lib/i18n";
@@ -83,6 +84,8 @@ const SOURCES = [
         <input type="range" id="s-instant" min="0" max="999" value="0" aria-label={t("Instant du mouvement", "Point in the movement")} />
         <span class="choix" role="group" aria-label={t("Vitesse de lecture", "Playback speed")}><button type="button" class="pastille" data-ralenti="1" aria-pressed="false">×1</button><button type="button" class="pastille" data-ralenti="0.5" aria-pressed="true">×½</button><button type="button" class="pastille" data-ralenti="0.2" aria-pressed="false">×⅕</button></span>
       </div>
+      <Optimum nom={t("Le virage le plus efficace", "Most efficient turn")} methode={t("Seul l'appui au mur est calculé : plus les genoux sont pliés, plus la poussée est longue, mais plus tu perds de temps contre le mur. La force des jambes selon l'angle est une hypothèse. La rotation, elle, est dessinée.", "Only the wall contact is calculated: the more the knees bend, the longer the push, but the more time you lose at the wall. Leg force at each angle is an assumption. The rotation is drawn, not calculated.")} />
+      <label class="curseur expert"><span>{t("Angle des genoux au contact", "Knee angle at contact")} <output id="v-genou"></output></span><input type="range" id="s-genou" min="40" max="150" step="5" value="95" /></label>
       {GENRES.map(([id]) => <ol class="phases" data-liste={id} hidden={id !== "crawl"}>{ETAPES[id].map((e, i) => <li data-i={i}><h3>{e.n}</h3><p>{e.q}</p><button type="button" class="pastille" data-voir-phase={i}>{t("Voir", "See")}</button></li>)}</ol>)}
       <div class="reglages reglages--un">
         <div class="bloc">
@@ -94,7 +97,7 @@ const SOURCES = [
           </div>
         </div>
       </div>
-      <p class="note">{t("Les positions sont dessinées pour montrer l'ordre des gestes. Elles ne viennent pas d'une mesure.", "The positions are drawn to show the order of the movements. They are not measurements.")}</p>
+      <p class="note">{t("Les positions sont dessinées pour montrer l'ordre des gestes. Seul l'angle des genoux au contact est calculé.", "The positions are drawn to show the order of the movements. Only the knee angle at contact is calculated.")}</p>
     </div>
   </section>
 

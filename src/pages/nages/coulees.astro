@@ -5,6 +5,7 @@ import Base from "../../layouts/Base.astro";
 import "../../styles/technique.css";
 import Tete from "../../components/Tete.astro";
 import Niveau from "../../components/Niveau.astro";
+import Optimum from "../../components/Optimum.astro";
 import NavNages from "../../components/NavNages.astro";
 import Essentiel from "../../components/Essentiel.astro";
 import { langueDe, traducteur } from "../../lib/i18n";
@@ -75,11 +76,11 @@ const SOURCES = [
         <input type="range" id="s-instant" min="0" max="999" value="0" aria-label={t("Instant du mouvement", "Point in the movement")} />
         <span class="choix" role="group" aria-label={t("Vitesse de lecture", "Playback speed")}><button type="button" class="pastille" data-ralenti="1" aria-pressed="true">×1</button><button type="button" class="pastille" data-ralenti="0.5" aria-pressed="false">×½</button><button type="button" class="pastille" data-ralenti="0.2" aria-pressed="false">×⅕</button></span>
       </div>
+      <Optimum nom={t("La coulée la plus efficace", "Most efficient underwater phase")} methode={t("Réglage calculé par le modèle : le temps le plus court à 15 m, avec une remontée progressive et une sortie avant 14,5 m. C'est un repère, pas une mesure.", "Setting calculated by the model: the shortest time to 15 m, with a gradual rise and a breakout before 14.5 m. It is a guide, not a measurement.")} />
       <canvas id="c-ligne" class="bassin" role="img" aria-label={t("Trajet de la tête du mur aux 15 mètres", "Path of the head from the wall to 15 metres")}></canvas>
       <p class="legende"><i style="background:var(--lagon)"></i>{t("Glisse", "Glide")} <i style="background:var(--soleil)"></i>{t("Le corps propulse", "The body propels")} <i style="background:#ff8a00"></i>{t("Retour des bras, en brasse", "Arms forward, in breaststroke")} <i style="background:#fff"></i>{t("Remontée", "Rising")} <i style="background:var(--doux)"></i>{t("Nage", "Swimming")}</p>
       <p class="direct"><span>{t("Vitesse", "Speed")} <strong class="chrono" id="o-v">–</strong></span><span>{t("Tête à", "Head at")} <strong class="chrono" id="o-x">–</strong></span><span>{t("Profondeur", "Depth")} <strong class="chrono" id="o-p">–</strong></span></p>
       {TEXTES.map((x) => <p class="large" data-nage-texte={x.id} hidden={x.id !== "crawl"} style="max-width:48rem">{x.x}</p>)}
-      <p class="verdict" id="r-verdict" aria-live="polite"></p>
       <div class="reglages">
         <div class="bloc">
           <h3>{t("Casse la technique", "Break the technique")}</h3>

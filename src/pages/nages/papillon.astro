@@ -8,6 +8,7 @@ import TestBassin from "../../components/TestBassin.astro";
 import SeuilCadence from "../../components/SeuilCadence.astro";
 import Niveau from "../../components/Niveau.astro";
 import Essentiel from "../../components/Essentiel.astro";
+import Optimum from "../../components/Optimum.astro";
 import NavNages from "../../components/NavNages.astro";
 import { langueDe, traducteur } from "../../lib/i18n";
 const t = traducteur(langueDe(Astro));
@@ -91,6 +92,7 @@ const SOURCES = [
         <input type="range" id="s-instant" min="0" max="999" value="0" aria-label={t("Instant du cycle", "Point in the cycle")} />
         <span class="choix" role="group" aria-label={t("Vitesse de lecture", "Playback speed")}><button type="button" class="pastille" data-ralenti="1" aria-pressed="true">×1</button><button type="button" class="pastille" data-ralenti="0.5" aria-pressed="false">×½</button><button type="button" class="pastille" data-ralenti="0.2" aria-pressed="false">×⅕</button></span>
       </div>
+      <Optimum />
       <p class="direct expert"><span>{t("Bras", "Arms")} <strong id="o-phase">–</strong></span><span>{t("Pieds", "Feet")} <strong id="o-pieds">–</strong></span><span>{t("Vitesse à cet instant", "Speed right now")} <strong class="chrono" id="o-vinst">–</strong></span><span>{t("Vitesse moyenne", "Average speed")} <strong class="chrono" id="o-moy">–</strong></span><span>100 m <strong class="chrono" id="o-100">–</strong></span></p>
       <div class="reglages">
         <div class="bloc expert">

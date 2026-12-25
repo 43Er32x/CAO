@@ -3,8 +3,9 @@
  * Le mur est à x = 0, le nageur arrive de la gauche. Angles en degrés, 0 vers le mur, 90 vers le haut. Pendant l'appui, les pieds restent fixés au mur.
  * Les gestes sont des positions clés dessinées à la main, pas des mesures.
  */
-import { $, $$, tr, nb, ecrire, lire, calme, RAD, SOLEIL, preparer, courbe, px, fleche, eau, choix, zone, type Pt, type Vue } from "./nage";
+import { $, $$, tr, nb, ecrire, lire, val, calme, RAD, SOLEIL, preparer, courbe, px, fleche, eau, choix, zone, type Pt, type Vue } from "./nage";
 import { silhouette, LONG } from "./corps";
+import { optimum } from "./optimum";
 
 /** t, bassin x, bassin y, tronc, tête (par rapport au tronc), cuisse, jambe, pied, bras 1, pli 1, bras 2, pli 2, ventre (1 devant, −1 retourné) */
 const vers = (o: Pt, deg: number, l: number): Pt => [o[0] + Math.cos(deg * RAD) * l, o[1] + Math.sin(deg * RAD) * l];
@@ -19,6 +20,23 @@ const GESTES: Record<string, Geste> = {
   dos: { appui: [1.32, 1.62], pieds: -.42, etapes: [0, .42, 1.22, 1.62, 1.95, 2.7], cles: [[0, -2.55, -.13, 0, 0, 180, 180, 180, 90, 0, -180, 0, -1], [.22, -2.2, -.13, 0, 0, 180, 178, 180, 40, 0, -180, 0, -.2], [.42, -1.9, -.13, 0, 0, 180, 178, 180, -20, -15, -180, 0, 1], ...CULBUTE, [1.95, -1.72, -.58, -180, 0, 0, 0, 0, -180, 0, -180, 0, 1], [2.3, -2.45, -.58, -180, 0, -4, 4, 4, -180, 0, -180, 0, 1], [2.7, -3.2, -.5, -180, 0, 4, -4, -4, -180, 0, -180, 0, 1]] },
   mains: { appui: [1.42, 1.8], pieds: -.5, etapes: [0, .5, .72, 1.42, 1.8, 2.9], cles: [[0, -1.95, -.16, 0, 0, 180, 180, 180, 0, 0, 0, 0, 1], [.5, -1.25, -.16, 4, 0, 180, 178, 180, 0, 0, 0, 0, 1], [.72, -1.05, -.26, 22, 0, 205, 120, 130, -30, -30, 4, 0, 1], [1, -.8, -.42, 62, 0, 285, 190, 200, -110, -30, 14, 0, 1], [1.24, -.64, -.46, 104, 0, 352, 268, 330, -165, -20, 75, 40, 1], [1.42, NaN, NaN, 142, 5, 395, 322, 445, -180, 0, 128, 60, 1], [1.6, NaN, NaN, 168, 3, 392, 328, 445, -180, 0, 166, 24, .8], [1.8, NaN, NaN, 180, 0, 362, 358, 400, -180, 0, 180, 0, .3], [2.15, -1.78, -.62, 180, 0, 360, 360, 360, -180, 0, 180, 0, -1], [2.9, -3.2, -.56, 180, 0, 360, 360, 360, -180, 0, 180, 0, -1]] },
 };
+/* ——— Poussée au mur : quel angle de genou fait gagner le plus de temps ? ———
+ * Force F = couple / bras de levier du genou, plafonnée ; le couple est maximal vers 115° et baisse quand le genou se ferme (hypothèse sur la forme et la valeur). Puis glisse à K = 17.
+ * Temps compté de l'arrivée des hanches à une longueur de jambe du mur jusqu'à leur passage à 4 m. */
+const COUPLE = 230, FMAX = 1400, MASSE = 75, EAU = 1.3, ARRIVEE = 1.4, K_COULEE = 17, K_NAGE = 30;
+function pousser(angle: number) {
+  const s = (LONG.cuisse + LONG.jambe) / 2, dt = .002, x0 = 2 * s * Math.sin((angle * RAD) / 2); let x = x0, v = 0, t = 0;
+  while (x < 4 && t < 9) {
+    const k = Math.min(.999, x / (2 * s)), flex = 180 - 2 * Math.asin(k) / RAD, mur = x < 2 * s * .99;
+    const F = mur ? Math.min(FMAX, (COUPLE * Math.exp(-(((flex - 65) / 45) ** 2))) / (s * Math.sqrt(1 - k * k))) : 0;
+    // Une fois parti, le nageur trop lent se remet à nager à sa vitesse d'arrivée
+    v += ((F + (!mur && v < ARRIVEE ? K_NAGE * (ARRIVEE ** 2 - v * v) + K_COULEE * v * v : 0) - K_COULEE * v * v) / (MASSE * (mur ? EAU : 1))) * dt; x += v * dt; t += dt;
+    if (mur && t > 2) break;
+  }
+  return t + (2 * s - x0) / ARRIVEE;
+}
+const ANGLES = Array.from({ length: 23 }, (_, i) => 40 + i * 5), TEMPS = ANGLES.map((a) => pousser(a));
+let genou = 95;
 let genre = "crawl", defaut = "", T = 0, joue = !calme, ralenti = .5, f: ((t: number) => number)[] = [];
 const pieds = () => GESTES[genre].pieds;
 const jambes = (cu: number, ja: number): Pt => [LONG.cuisse * Math.cos(cu * RAD) + LONG.jambe * Math.cos(ja * RAD), LONG.cuisse * Math.sin(cu * RAD) + LONG.jambe * Math.sin(ja * RAD)];
@@ -27,6 +45,8 @@ function preparerGeste() {
   const G = GESTES[genre], [a, b] = G.appui, tour = genre === "mains" ? 360 : 0;
   const cles = G.cles.map((k) => {
     const c = [...k], t = c[0], appui = t >= a && t < b;
+    // Angle du genou choisi, au contact puis pendant la poussée
+    if (appui) { const plie = 180 - (c[5] - tour - (c[6] - tour)), vise = t === a ? genou : (genou + 180) / 2 - 25, fl = 180 - Math.max(vise, t === a ? 0 : genou); if (plie > 0) { c[5] = tour + fl * .57; c[6] = tour - fl * .43; } }
     if (defaut === "loin" && appui) { c[5] = tour + 15; c[6] = tour - 12; }
     if (defaut === "pres" && appui) { c[5] = tour + 74; c[6] = tour - 72; }
     if (defaut === "regard" && t <= (genre === "mains" ? .5 : .72)) c[4] = 42;
@@ -88,3 +108,11 @@ function boucle(now: number) {
   requestAnimationFrame(boucle);
 }
 preparerGeste(); jouer(joue); dessiner(); majPoids(); majVideo(); addEventListener("resize", dessiner); document.fonts?.ready.then(dessiner); requestAnimationFrame(boucle);
+
+/* ——— Virage le plus efficace ——— */
+const angle = () => (defaut === "loin" ? 153 : defaut === "pres" ? 40 : genou), temps = () => pousser(angle());
+function majGenou() { genou = val("s-genou"); ecrire("v-genou", nb(genou) + "°"); preparerGeste(); dessiner(); }
+$("#s-genou").addEventListener("input", majGenou);
+optimum({ leviers: ["s-genou"], autres: [], maj: majGenou, calculer: () => { const m = Math.min(...TEMPS); return { valeurs: { "s-genou": ANGLES[TEMPS.indexOf(m)] }, note: 1 / m }; }, actuel: () => ({ note: 1 / temps(), possible: true }),
+  bon: () => (defaut ? tr("L'appui est bon, mais ce défaut freine avant ou après le mur. Le modèle ne le chiffre pas.", "The wall contact is right, but this fault slows you before or after the wall. The model does not put a figure on it.") : tr("L'appui le plus rapide : genoux pliés à environ ", "Fastest wall contact: knees bent to about ") + nb(genou) + "°."),
+  perd: (p) => { const e = temps() * p; return e < .05 ? tr("Presque aussi rapide : moins de 0,1 s d'écart avec le meilleur appui.", "Almost as fast: less than 0.1 s from the best wall contact.") : tr("Environ ", "About ") + nb(e, 1) + tr(" s perdues par virage, dans le modèle.", " s lost per turn, in the model."); } });

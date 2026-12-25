@@ -4,6 +4,7 @@
  * Durées de référence (cycle de 1,80 s) : entrée 0, début de traction 0,30, fin de poussée 1,00, sortie 1,20, bras à la verticale 1,50. L'autre bras a un demi-cycle d'écart.
  */
 import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, PEAU_LOIN, MAILLOT, BONNET, preparer, courbe, mod, px, membre, rond, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import { optimum, perdVitesse } from "./optimum";
 
 type P3 = [number, number, number];
 const chemin = (t: number[], pts: P3[]) => { const c = [0, 1, 2].map((k) => courbe(t, pts.map((p) => p[k]))); return (x: number): P3 => [c[0](x), c[1](x), c[2](x)]; };
@@ -169,7 +170,7 @@ function maj() {
   r.cad = val("s-cad"); r.P = val("s-puis"); r.delai = val("s-delai") / 100; for (const [k] of REGLES) r.m[k] = val("c-" + k); bilan = simuler(r);
   ecrire("v-cad", nb(r.cad) + " cycles/min"); ecrire("v-puis", nb(r.P) + " W"); ecrire("v-delai", nb(r.delai, 2) + " s"); for (const [k, u] of REGLES) ecrire("cv-" + k, k === "ent" ? ecart(r.m.ent) : nb(r.m[k]) + u);
   const m = bilan.moy, D = duree(r); ecrire("o-moy", nb(m, 2) + " m/s"); ecrire("o-100", autour(100 / m)); ecrire("o-duree", nb(D, 2) + " s"); ecrire("o-entrees", nb(r.cad * 2) + tr(" par minute", " per minute")); ecrire("o-dpc", nb(m * D, 2) + " m"); ecrire("o-stature", nb((m * D) / (r.m.taille / 100), 2) + tr(" × ta taille", " × your height")); ecrire("o-batt", nb(r.temps * r.cad) + tr(" par minute", " per minute")); ecrire("o-bornes", nb(bilan.min, 2) + tr(" à ", " to ") + nb(bilan.max, 2) + " m/s");
-  const base = repere ?? simuler({ ...r, m: { ...CORPS0 }, delai: .2, defaut: "" }).moy, gain = 100 / base - 100 / m, qui = repere ? tr("ton repère", "your saved setting") : tr("le nageur de référence, même cadence", "the reference swimmer, same stroke rate");
+  const base = repere ?? simuler({ ...r, m: { ...CORPS0 }, defaut: "" }).moy, gain = 100 / base - 100 / m, qui = repere ? tr("ton repère", "your saved setting") : tr("le nageur de référence, même cadence", "the reference swimmer, same stroke rate");
   ecrire("co-verdict", ecartCent(gain, qui));
   dessiner();
 }
@@ -187,6 +188,20 @@ $$<HTMLButtonElement>("[data-voir-phase]").forEach((b) => b.addEventListener("cl
   const n = Number(b.dataset.voirPhase), ts = Array.from({ length: 400 }, (_, i) => i / 400).filter((x) => phase(geste(r, x)) === n);
   jouer(false); T = ts[Math.floor(ts.length / 2)]; dessiner(); $("#ecrans").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "start" });
 }));
+
+/* ——— Nage la plus efficace : cadence et relais entre les bras ——— */
+const COURSE = (.5 * 60 / 33 - .2) * 1.309; // durée de poussée d'un bras × vitesse, nageur de référence à 130 W
+const poussee = (q: Reglage) => .5 * duree(q) - q.delai;
+const possible = (q: Reglage, v: number) => poussee(q) * v <= COURSE * 1.002 * (q.m.env / 184);
+/** Pour chaque cadence, le relais le plus court que la longueur du geste permet : c'est toujours le plus rapide */
+function meilleure() {
+  let n = 0, x: Record<string, number> = { "s-cad": 33, "s-delai": 20 }, v = bilan.moy;
+  for (let cad = 24; cad <= 58; cad++) {
+    const base: Reglage = { ...r, defaut: "", cad }; let d = Math.max(0, Math.ceil((.5 * duree(base) - (COURSE * (r.m.env / 184)) / v) * 100));
+    for (let e = 0; e < 8 && d <= 45; e++, d++) { const q = { ...base, delai: d / 100 }, w = simuler(q).moy; if (!possible(q, w)) { v = w; continue; } v = w; if (w > n) { n = w; x = { "s-cad": cad, "s-delai": d }; } break; }
+  }
+  return { valeurs: x, note: n || 1e-9 };
+}
 
 /* ——— Entre deux appuis : v(t) = v0 / [1 + (1 − q)·K·v0·t / m] ——— */
 function majGlisse() {
@@ -209,3 +224,6 @@ function boucle(now: number) {
 }
 const tout = () => { maj(); majGlisse(); };
 jouer(joue); tout(); addEventListener("resize", tout); document.fonts?.ready.then(tout); requestAnimationFrame(boucle);
+
+optimum({ leviers: ["s-cad", "s-delai"], autres: ["s-puis", ...REGLES.map(([k]) => "c-" + k)], refait: "#b-remise, [data-temps]", calculer: meilleure, actuel: () => ({ note: bilan.moy, possible: !!r.defaut || possible(r, bilan.moy) }), maj, perd: perdVitesse,
+  bon: () => tr("La plus rapide à ", "Fastest at ") + nb(r.P) + tr(" W : ", " W: ") + nb(r.cad) + tr(" cycles/min, ", " cycles/min, ") + nb(r.delai, 2) + tr(" s entre deux poussées, ", " s between two pushes, ") + nb(bilan.moy, 2) + " m/s." });
