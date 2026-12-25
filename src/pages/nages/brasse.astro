@@ -1,0 +1,208 @@
+---
+/** La brasse expliquée : simulateur de nage, durée de glisse, coulée, défauts, exercices et test A / B / C à faire au bassin (saisie et version imprimable). */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import "../../styles/technique.css";
+import Tete from "../../components/Tete.astro";
+import TestBassin from "../../components/TestBassin.astro";
+import NavNages from "../../components/NavNages.astro";
+import { langueDe, traducteur } from "../../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const PHASES = [
+  { n: t("Ouverture", "Outsweep"), q: t("Bras allongés, les mains s'écartent un peu plus que les épaules. Le visage est encore dans l'eau.", "Arms extended, the hands move apart to slightly wider than the shoulders. The face is still in the water."), s: t("Tu cherches l'appui sans forcer.", "You look for grip without forcing."), e: t("Ouvrir trop large ou tirer tout de suite vers l'arrière.", "Opening too wide, or pulling straight back.") },
+  { n: t("Ramené des mains", "Insweep"), q: t("Coudes hauts, les avant-bras basculent puis les mains reviennent vite sous le menton. Le buste monte, tu inspires.", "Elbows high, the forearms tip down, then the hands come quickly together under the chin. The chest rises and you breathe in."), s: t("Tu ramasses l'eau devant ta poitrine.", "You gather the water in front of your chest."), e: t("Tirer jusqu'aux hanches : le retour devient long et freine beaucoup.", "Pulling back to the hips: the recovery gets long and creates a lot of drag.") },
+  { n: t("Retour", "Recovery"), q: t("Les mains repartent vers l'avant pendant que les talons montent vers les fesses. C'est le moment où tu ralentis le plus.", "The hands shoot forward while the heels rise towards the buttocks. This is when you slow down most."), s: t("Tu te fais petit et tu passes vite.", "You make yourself small and get through quickly."), e: t("Ramener les genoux sous le ventre : les cuisses font barrage.", "Bringing the knees under the belly: the thighs act as a wall.") },
+  { n: t("Ciseau", "Kick"), q: t("Pieds tournés vers l'extérieur, tu pousses en arrondi vers l'arrière puis tu serres les jambes. Les bras sont déjà devant.", "Feet turned out, you push back in a curve then squeeze the legs together. The arms are already in front."), s: t("L'eau appuie sur la plante et l'intérieur du pied.", "The water presses on the sole and the inside of the foot."), e: t("Pousser avec les pieds pointés, ou avant que les bras soient allongés.", "Kicking with pointed feet, or before the arms are extended.") },
+  { n: t("Glisse", "Glide"), q: t("Corps en flèche, tête entre les bras, pieds joints. Tu souffles.", "Body like an arrow, head between the arms, feet together. You breathe out."), s: t("Tu avances sans rien faire.", "You move forward doing nothing."), e: t("Attendre l'arrêt complet : il faut ensuite tout relancer.", "Waiting until you stop: you then have to get everything moving again.") },
+];
+const DEFAUTS = [
+  { id: "genoux", o: t("Les genoux, trop bas de profil et trop écartés vus du dessus.", "The knees, too low from the side and too wide from above."), n: t("Genoux sous le ventre", "Knees under the belly"), v: t("Tu sens un coup de frein à chaque cycle.", "You feel the brakes come on every cycle."), p: t("Les cuisses descendent et s'écartent : elles arrêtent l'eau de face.", "The thighs drop and spread: they block the water head-on."), x: t("Ciseau sur le dos, mains le long du corps : les talons descendent, les genoux restent sous la surface.", "Kick on your back, hands by your sides: the heels drop, the knees stay below the surface.") },
+  { id: "pieds", o: t("Les pieds pendant le ciseau : ils restent dans l'axe au lieu de s'ouvrir.", "The feet during the kick: they stay in line instead of turning out."), n: t("Pieds pointés", "Pointed feet"), v: t("Tu ciseaux fort sans avancer.", "You kick hard and go nowhere."), p: t("Les pieds fendent l'eau au lieu de la pousser. Regarde-les sur la vue du dessus.", "The feet slice through the water instead of pushing it. Watch them in the top view."), x: t("Assis au bord, fléchis les chevilles et tourne les pieds vers l'extérieur. Refais le geste dans l'eau, lentement.", "Sit on the edge, flex your ankles and turn your feet out. Repeat the movement in the water, slowly.") },
+  { id: "bras", o: t("Les mains, qui passent derrière les épaules.", "The hands, which go past the shoulders."), n: t("Bras trop loin", "Pulling too far"), v: t("Tu cales entre la traction et le ciseau.", "You stall between the pull and the kick."), p: t("Les mains passent derrière les épaules et doivent refaire tout le chemin contre l'eau.", "The hands go past the shoulders and have to travel all the way back against the water."), x: t("Brasse avec un pull-buoy sous le menton ou les coudes toujours visibles devant toi : petits cercles, retour rapide.", "Swim keeping your elbows always in sight in front of you: small circles, fast return.") },
+  { id: "buste", o: t("De profil : le buste, qui se dresse, et le bassin, qui s'enfonce.", "Side view: the chest, which rises, and the hips, which sink."), n: t("Buste qui se cabre", "Chest too high"), v: t("Tu montes et tu redescends, avec le dos qui tire.", "You bob up and down and your back strains."), p: t("Le buste se dresse face à l'eau et les hanches s'enfoncent.", "The chest stands up against the water and the hips sink."), x: t("Regarde l'eau juste devant toi en inspirant, pas le bout du bassin. Pense « vers l'avant », pas « vers le haut ».", "Look at the water just ahead when you breathe, not at the far end of the pool. Think “forward”, not “up”.") },
+  { id: "temps", o: t("Les mains et les pieds ensemble : ils travaillent au même moment.", "The hands and feet together: they work at the same time."), n: t("Tout en même temps", "All at once"), v: t("Ta nage est saccadée, sans vraie glisse.", "Your stroke is jerky, with no real glide."), p: t("Les jambes poussent pendant que les bras tirent : le ciseau arrive bras ouverts et buste relevé.", "The legs push while the arms pull: the kick comes with open arms and a raised chest."), x: t("Deux ciseaux pour un mouvement de bras. Répète : bras, respire, ciseau, glisse.", "Two kicks for one arm stroke. Repeat: pull, breathe, kick, glide.") },
+];
+const EDUCATIFS = [
+  { n: t("2 ciseaux, 1 bras", "2 kicks, 1 pull"), b: t("Rythme", "Timing"), c: t("Un mouvement complet, puis un ciseau de plus bras allongés.", "One full stroke, then one extra kick with arms extended.") },
+  { n: t("Ciseau sur le dos", "Kick on your back"), b: t("Genoux", "Knees"), c: t("Les genoux ne sortent pas de l'eau. Les talons descendent vers le fond.", "The knees stay in the water. The heels drop towards the bottom.") },
+  { n: t("Bras de brasse, battements", "Breast pull, flutter kick"), b: t("Bras", "Arms"), c: t("Battements de crawl et bras de brasse : mains rapides vers l'avant.", "Flutter kick with breaststroke arms: quick hands forward.") },
+  { n: t("Glisse 3 secondes", "3-second glide"), b: t("Alignement", "Alignment"), c: t("Exagère la glisse et vérifie : tête entre les bras, pieds joints.", "Exaggerate the glide and check: head between arms, feet together.") },
+  { n: t("Compter les cycles", "Count your strokes"), b: t("Efficacité", "Efficiency"), c: t("25 m au même temps avec un cycle de moins, puis reviens à ta nage habituelle.", "25 m in the same time with one stroke fewer, then return to your usual stroke.") },
+  { n: t("Coulée seule", "Pull-out only"), b: t("Virage", "Turn"), c: t("Pousse au mur, fais la coulée et note où sort ta tête. Ne force jamais une apnée, et jamais seul.", "Push off, do the pull-out and note where your head surfaces. Never force a breath-hold, and never alone.") },
+];
+const ORDRE = ["A", "B", "C", "B", "C", "A", "C", "A", "B"];
+const ETAPES = [
+  t("150 m faciles pour t'échauffer.", "150 m easy to warm up."),
+  t("9 × 25 m dans l'ordre du tableau, même poussée au mur, effort modéré, même repos (30 s si cela suffit).", "9 × 25 m in the order of the table, same push-off, moderate effort, same rest (30 s if that is enough)."),
+  t("Chronomètre le passage de la tête entre 5 et 20 m, si tu nages déjà à 5 m. Sinon, prends 15 m en pleine nage dans un bassin plus long.", "Time your head from 5 to 20 m, if you are already swimming at 5 m. Otherwise, use 15 m of steady swimming in a longer pool."),
+  t("Si possible, mesure aussi 3 cycles : de la 1re à la 4e ouverture des mains.", "If possible, also time 3 cycles: from the 1st to the 4th hand opening."),
+  t("75 m souples pour finir.", "75 m easy to finish."),
+];
+const CONSIGNES = [
+  { id: "glisse", n: t("Durée de glisse", "Glide duration"), c: t("A : ta nage habituelle. B : tu relances environ 0,10 s plus tôt. C : environ 0,10 s plus tard. Si ta glisse est déjà très brève, teste plutôt l'ouverture.", "A: your usual stroke. B: start the next stroke about 0.10 s earlier. C: about 0.10 s later. If your glide is already very short, test the opening instead.") },
+  { id: "ouverture", n: t("Ouverture des mains", "Hand opening"), c: t("A : ton ouverture habituelle. B : un peu plus étroite. C : un peu plus large.", "A: your usual opening. B: slightly narrower. C: slightly wider.") },
+  { id: "genoux", n: t("Écart des genoux", "Knee width"), c: t("A : ton écart habituel. B : un peu plus serré. C : un peu plus large. Arrête la variante à la moindre douleur au genou.", "A: your usual width. B: slightly narrower. C: slightly wider. Stop the variant at the first sign of knee pain.") },
+];
+const SOURCES = [
+  { u: "https://swimming.org/members/breaststroke-kicking", n: "Swim England", d: t("Conseils sur le ciseau : retour des talons, position des pieds, enchaînement avec les bras.", "Advice on the kick: heel recovery, foot position, linking with the arms.") },
+  { u: "https://www.usms.org/swimmer-magazine/sep-oct-2026/how-to-do-the-breaststroke-pull", n: "U.S. Masters Swimming", d: t("Le mouvement de bras en brasse.", "The breaststroke pull.") },
+  { u: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9177912/", n: t("Nicol et al., 2022", "Nicol and colleagues, 2022"), d: t("Revue de 38 études sur la brasse de haut niveau : gestes, rythme, muscles, forces.", "Review of 38 studies on elite breaststroke: movements, timing, muscles, forces.") },
+  { u: "https://www.thieme-connect.com/products/ejournals/pdf/10.1055/s-2004-830492.pdf", n: t("Leblanc et al., 2005", "Leblanc and colleagues, 2005"), d: t("À trois allures de course, la glisse occupe 18,8 % du cycle chez les nageuses d'élite, contre 31 % chez les moins expertes.", "At three race paces, the glide takes 18.8% of the cycle in elite women, against 31% in less skilled women.") },
+  { u: "https://infoscience.epfl.ch/record/188065?ln=en", n: t("Seifert et al., 2014", "Seifert and colleagues, 2014"), d: t("Huit brasseurs, 3 × 200 m à allure modérée : la coordination choisie librement coûte le moins d'énergie.", "Eight breaststrokers, 3 × 200 m at moderate pace: freely chosen coordination costs the least energy.") },
+  { u: "https://www.sponet.de/sponet/Record/4097263", n: "Sports Biomechanics, 2026", d: t("Pendant le resserrement des jambes, la vitesse du pied est liée à sa force propulsive (r = 0,89). Un lien, pas une preuve de cause.", "As the legs squeeze together, foot speed is linked to its propulsive force (r = 0.89). A link, not proof of cause.") },
+  { u: "https://research.uaeu.ac.ae/en/publications/determination-of-the-drag-coefficient-during-the-first-and-second/", n: t("Vilas-Boas et al., 2010", "Vilas-Boas and colleagues, 2010"), d: t("Six nageurs nationaux : coefficient de traînée de 0,458 bras devant et 0,664 bras le long du corps.", "Six national-level swimmers: drag coefficient of 0.458 with arms in front and 0.664 with arms by the sides.") },
+  { u: "https://experts.mcmaster.ca/scholarly-works/852812", n: t("Genou du brasseur", "Breaststroker's knee"), d: t("Douleurs de genou chez 73 % des spécialistes de brasse étudiés, contre 48 % des autres nageurs.", "Knee pain in 73% of the breaststroke specialists studied, against 48% of other swimmers.") },
+];
+---
+<Base titre={t("La brasse expliquée", "Breaststroke explained")} description={t("Comprendre la brasse avec des simulations : glisse, ciseau, coordination, coulée, défauts, et un test à faire au bassin.", "Understand breaststroke with simulations: glide, kick, timing, pull-out, common faults, and a test to do at the pool.")}>
+  <div class="technique brasse">
+  <Tete surtitre="Technique" titre={t("La brasse,<br/><em>décortiquée.</em>", "Breaststroke,<br/><em>taken apart.</em>")} intro={t("La nage où l'on freine le plus à chaque cycle. Règle la glisse, corrige le ciseau, puis vérifie au bassin.", "The stroke that brakes the most in every cycle. Adjust the glide, fix the kick, then check it at the pool.")}>
+    <nav class="sommaire" aria-label={t("Sur cette page", "On this page")}>
+      <a href="#labo">{t("Simulateur", "Simulator")}</a><a href="#phases">{t("Le cycle", "The cycle")}</a><a href="#glisse">{t("La glisse", "The glide")}</a><a href="#coulee">{t("La coulée", "The pull-out")}</a><a href="#exercices">{t("Exercices", "Drills")}</a><a href="#test">{t("Test au bassin", "Pool test")}</a>
+    </nav>
+    <NavNages actuelle="brasse" />
+  </Tete>
+
+  <section class="section labo" id="labo">
+    <div class="conteneur">
+      <h2>{t("Le simulateur.", "The simulator.")}</h2>
+      <p class="intro">{t("En jaune : ce qui propulse. Les flèches rouges : la poussée sur l'eau. La vitesse n'est pas réglée, elle est calculée à partir de ta puissance et de ton geste.", "Yellow: what is propelling. Red arrows: the push against the water. Speed is not set, it is calculated from your power and your movement.")}</p>
+      <div class="ecrans ecrans--egal" id="ecrans">
+        <figure class="ecran"><canvas id="c-profil" role="img" aria-label={t("Nageur de brasse animé, vu de profil sous l'eau", "Animated breaststroke swimmer, side view under water")}></canvas><figcaption>{t("De profil", "Side view")}</figcaption></figure>
+        <figure class="ecran"><canvas id="c-dessus" role="img" aria-label={t("Le même nageur vu du dessus : ouverture des mains et ciseau", "The same swimmer from above: hand opening and kick")}></canvas><figcaption>{t("Du dessus", "Top view")}</figcaption></figure>
+      </div>
+      <div class="lecture">
+        <button type="button" class="pastille" id="b-joue">{t("⏸ Pause", "⏸ Pause")}</button>
+        <input type="range" id="s-instant" min="0" max="999" value="0" aria-label={t("Instant du cycle", "Point in the cycle")} />
+        <span class="choix" role="group" aria-label={t("Vitesse de lecture", "Playback speed")}><button type="button" class="pastille" data-ralenti="1" aria-pressed="true">×1</button><button type="button" class="pastille" data-ralenti="0.5" aria-pressed="false">×½</button><button type="button" class="pastille" data-ralenti="0.2" aria-pressed="false">×⅕</button></span>
+      </div>
+      <p class="direct"><span>{t("Phase", "Phase")} <strong id="o-phase">–</strong></span><span>{t("Vitesse à cet instant", "Speed right now")} <strong class="chrono" id="o-vinst">–</strong></span><span>{t("Vitesse moyenne", "Average speed")} <strong class="chrono" id="o-moy">–</strong></span><span>100 m <strong class="chrono" id="o-100">–</strong></span></p>
+
+      <div class="reglages">
+        <div class="bloc">
+          <h3>{t("Règle la nage", "Set the stroke")}</h3>
+          <div class="ligne ligne--allures"><span>{t("Exemples", "Examples")}</span><span class="choix"><button type="button" class="pastille" data-allure="125,65,80">{t("Souple", "Easy")}</button><button type="button" class="pastille" data-allure="110,45,160">200 m</button><button type="button" class="pastille" data-allure="95,30,280">100 m</button></span></div>
+          <label class="curseur"><span>{t("Puissance", "Power")} <output id="v-puis"></output></span><input type="range" id="s-puis" min="50" max="500" step="5" value="140" /></label>
+          <label class="curseur"><span>{t("Durée de glisse", "Glide duration")} <output id="v-glisse"></output></span><input type="range" id="s-glisse" min="0" max="110" step="5" value="45" /></label>
+          <label class="curseur"><span>{t("Durée du mouvement, sans la glisse", "Movement time, without the glide")} <output id="v-mouv"></output></span><input type="range" id="s-mouv" min="75" max="160" step="5" value="110" /></label>
+          <label class="curseur"><span>{t("Départ des jambes", "Leg timing")} <output id="v-dec"></output></span><input type="range" id="s-dec" min="-30" max="10" step="2" value="0" /></label>
+        </div>
+        <div class="bloc">
+          <h3>{t("Casse la technique", "Break the technique")}</h3>
+          <div class="choix" role="group" aria-label={t("Défaut à montrer", "Fault to show")}><button type="button" class="pastille" data-defaut="" aria-pressed="true">{t("Aucun défaut", "No fault")}</button>{DEFAUTS.map((d) => <button type="button" class="pastille" data-defaut={d.id} aria-pressed="false">{d.n}</button>)}</div>
+          <div class="fiches" aria-live="polite">
+            <p data-fiche="">{t("Bras, respiration, ciseau, glisse : chaque action attend la précédente. Choisis un défaut pour voir ce qu'il coûte.", "Pull, breathe, kick, glide: each action waits for the one before. Pick a fault to see what it costs.")}</p>
+            {DEFAUTS.map((d) => <dl data-fiche={d.id} hidden><dt class="ou">{t("Où regarder, en orange", "Where to look, in orange")}</dt><dd>{d.o}</dd><dt>{t("Ce que tu ressens", "What you feel")}</dt><dd>{d.v}</dd><dt>{t("Ce qui se passe", "What is going on")}</dt><dd>{d.p}</dd><dt>{t("Comment corriger", "How to fix it")}</dt><dd>{d.x}</dd></dl>)}
+          </div>
+        </div>
+        <div class="bloc bloc--large" id="corps">
+          <h3>{t("Adapte le nageur à ton corps", "Fit the swimmer to your body")}</h3>
+          <div class="trio">
+            <div><h4>{t("Gabarit", "Build")}</h4>
+              <label class="curseur"><span>{t("Taille", "Height")} <output id="cv-taille"></output></span><input type="range" id="c-taille" min="120" max="210" step="1" value="180" /></label>
+              <label class="curseur"><span>{t("Poids", "Weight")} <output id="cv-masse"></output></span><input type="range" id="c-masse" min="25" max="120" step="1" value="75" /></label>
+              <label class="curseur"><span>{t("Envergure", "Arm span")} <output id="cv-env"></output></span><input type="range" id="c-env" min="115" max="225" step="1" value="184" /></label>
+            </div>
+            <div><h4>{t("Bras et buste", "Arms and chest")}</h4>
+              <label class="curseur"><span>{t("Ouverture des mains", "Hand opening")} <output id="cv-ouv"></output></span><input type="range" id="c-ouv" min="60" max="130" step="2" value="96" /><small>{t("Le modèle ne compte que la résistance, pas l'appui gagné : à trancher au bassin.", "The model only counts drag, not the extra grip: decide at the pool.")}</small></label>
+              <label class="curseur"><span>{t("Redressement du buste", "Chest lift")} <output id="cv-buste"></output></span><input type="range" id="c-buste" min="10" max="38" step="1" value="24" /></label>
+            </div>
+            <div><h4>{t("Jambes", "Legs")}</h4>
+              <label class="curseur"><span>{t("Écart des genoux", "Knee width")} <output id="cv-gen"></output></span><input type="range" id="c-gen" min="20" max="80" step="2" value="44" /></label>
+              <label class="curseur"><span>{t("Descente des genoux", "Knee drop")} <output id="cv-desc"></output></span><input type="range" id="c-desc" min="15" max="45" step="1" value="30" /></label>
+              <label class="curseur"><span>{t("Pieds tournés vers l'extérieur", "Feet turned out")} <output id="cv-pied"></output></span><input type="range" id="c-pied" min="0" max="100" step="5" value="90" /></label>
+            </div>
+          </div>
+          <p class="verdict" id="co-verdict"></p>
+          <div class="choix"><button type="button" class="pastille" id="b-repere">{t("Garder ce réglage comme repère", "Save this setting to compare")}</button><button type="button" class="pastille" id="b-remise">{t("Remettre le corps à zéro", "Reset the body")}</button></div>
+          <p class="note">{t("Estimations à lire en comparaison, pas comme une mesure. Ne cherche jamais un écart ou une rotation que tes genoux ne supportent pas.", "Estimates to be read as comparisons, not measurements. Never aim for a width or rotation your knees do not tolerate.")}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--ecume" id="phases">
+    <div class="conteneur">
+      <h2>{t("Un cycle, cinq temps.", "One cycle, five phases.")}</h2>
+      <p class="intro">{t("Contrairement au crawl, bras et jambes propulsent chacun leur tour. Tout l'art est de les enchaîner sans s'arrêter.", "Unlike front crawl, arms and legs propel in turn. The art is linking them without stopping.")}</p>
+      <ol class="phases">
+        {PHASES.map((p, i) => <li data-phase={i}><h3>{p.n}</h3><p>{p.q}</p><p><strong>{t("Sensation :", "Feel:")}</strong> {p.s}</p><p><strong>{t("Piège :", "Trap:")}</strong> {p.e}</p><button type="button" class="pastille" data-voir-phase={i}>{t("Voir cet instant", "See this moment")}</button></li>)}
+      </ol>
+      <div class="deux">
+        <div>
+          <canvas id="c-cycle" class="graphe" role="img" aria-label={t("Actions des bras et des jambes, et vitesse du nageur pendant un cycle", "Arm and leg actions, and swimmer speed over one cycle")}></canvas>
+          <p class="legende"><i style="background:var(--soleil)"></i>{t("Propulsion", "Propulsion")} <i style="background:#39424f"></i>{t("Mouvement", "Movement")} <i style="background:#24548f"></i>{t("Allongé", "Extended")} <i style="background:var(--lagon)"></i>{t("Vitesse", "Speed")}</p>
+        </div>
+        <dl class="mesures">
+          <div><dt>{t("Cadence", "Stroke rate")}</dt><dd id="o-cad"></dd></div>
+          <div><dt>{t("Distance par cycle", "Distance per cycle")}</dt><dd id="o-dpc"></dd></div>
+          <div><dt>{t("Part de glisse", "Glide share")}</dt><dd id="o-part"></dd></div>
+          <div><dt>{t("Vitesse la plus basse", "Lowest speed")}</dt><dd id="o-min"></dd></div>
+          <div><dt>{t("Vitesse la plus haute", "Highest speed")}</dt><dd id="o-max"></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="glisse">
+    <div class="conteneur">
+      <h2>{t("Combien de temps glisser ?", "How long should you glide?")}</h2>
+      <p class="intro">{t("Trop court, tu passes ton temps à freiner. Trop long, tu ralentis et tu dois tout relancer d'un ciseau énorme. La courbe garde ta puissance constante et ne change que la glisse.", "Too short and you spend your time braking. Too long and you slow down and need a huge kick to get going again. The curve keeps your power constant and only changes the glide.")}</p>
+      <div class="deux">
+        <canvas id="c-glisse" class="graphe graphe--haut" role="img" aria-label={t("Vitesse moyenne selon la durée de glisse", "Average speed against glide duration")}></canvas>
+        <div>
+          <p class="verdict" id="o-opt"></p>
+          <p><strong>A</strong> {t("est ton réglage,", "is your setting,")} <strong>B</strong> {t("relance 0,10 s plus tôt,", "restarts 0.10 s earlier,")} <strong>C</strong> {t("0,10 s plus tard.", "0.10 s later.")}</p>
+          <p id="o-abc"></p>
+          <p>{t("Augmente la puissance dans le simulateur : la meilleure glisse raccourcit. C'est aussi ce qu'on observe en course, où le 100 m se nage avec moins de glisse que le 200 m.", "Increase the power in the simulator: the best glide gets shorter. Races show the same thing, with less glide in the 100 m than in the 200 m.")}</p>
+          <p class="note">{t("La position du sommet dépend de la surface de tes pieds et de l'énergie des gestes, deux hypothèses du modèle. Ta nage spontanée reste le meilleur point de départ.", "Where the peak sits depends on the size of your feet and the energy your movements cost, both assumed by the model. Your natural stroke is still the best starting point.")}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--ecume" id="coulee">
+    <div class="conteneur">
+      <h2>{t("La coulée, ta partie la plus rapide.", "The pull-out, your fastest part.")}</h2>
+      <p class="intro">{t("Après le mur, tu vas plus vite qu'en nageant. Règle : attends que ta vitesse retombe près de ton allure de nage, puis agis.", "After the wall, you are faster than when swimming. Rule: wait until your speed drops close to your swimming pace, then act.")}</p>
+      <div class="deux">
+        <div>
+          <label class="curseur"><span>{t("Vitesse en quittant le mur", "Speed leaving the wall")} <output id="kv-v0"></output></span><input type="range" id="k-v0" min="150" max="300" step="5" value="230" /></label>
+          <canvas id="c-coulee" class="graphe" role="img" aria-label={t("Vitesse pendant la coulée selon la position des bras", "Speed during the glide by arm position")}></canvas>
+          <p class="legende"><i style="background:var(--soleil)"></i>{t("Bras devant", "Arms in front")} <i style="background:var(--lagon)"></i>{t("Bras le long du corps", "Arms by the sides")}</p>
+        </div>
+        <div>
+          <dl class="mesures">
+            <div><dt>{t("Ton allure de nage, selon le simulateur", "Your swimming pace, from the simulator")}</dt><dd id="ko-vs"></dd></div>
+            <div><dt>{t("Avant d’y retomber, bras devant", "Before dropping to it, arms in front")}</dt><dd id="ko-0"></dd></div>
+            <div><dt>{t("Le long du corps", "Arms by the sides")}</dt><dd id="ko-1"></dd></div>
+          </dl>
+          <p style="margin-top:1.2rem">{t("Bras devant, tu gardes ta vitesse plus longtemps. La glisse mains aux cuisses doit donc rester courte.", "With arms in front, you hold your speed longer. The glide with hands at the thighs should therefore stay short.")}</p>
+          <p>{t("Ordre : glisse bras devant, une traction jusqu'aux cuisses avec une ondulation, glisse courte, retour des bras près du corps, ciseau, sortie.", "Order: glide with arms in front, one pull to the thighs with one dolphin kick, short glide, arms back close to the body, breaststroke kick, breakout.")}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="exercices">
+    <div class="conteneur">
+      <h2>{t("À toi de jouer.", "Your turn.")}</h2>
+      <div class="grille grille--3 trois">{EDUCATIFS.map((e) => <div><span class="puce">{e.b}</span><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
+      <p class="note">{t("La brasse sollicite l'intérieur du genou. Échauffe-toi, augmente le volume petit à petit, et arrête le ciseau si ça fait mal. Si la douleur revient, parles-en à un médecin.", "Breaststroke loads the inside of the knee. Warm up, build volume gradually, and stop kicking if it hurts. If the pain comes back, talk to a doctor.")}</p>
+    </div>
+  </section>
+
+  <TestBassin cle="cao-brasse-test" distance={15} ordre={ORDRE} consignes={CONSIGNES}
+    intro={t("Compare trois façons de nager, sur 450 m en tout. Un seul paramètre par séance.", "Compare three ways of swimming, over 450 m in total. One parameter per session.")}
+    etapes={ETAPES} />
+
+  <section class="section" id="sources">
+    <div class="conteneur">
+      <h2>{t("D'où viennent les chiffres.", "Where the numbers come from.")}</h2>
+      <p>{t("Le simulateur est un modèle simplifié, fait pour comprendre. Par défaut : un nageur de 1,80 m et 75 kg. Mes hypothèses : 60 % de la poussée vient des jambes, mains et pieds agissent comme des pales qui dérapent davantage quand on force, et chaque mouvement coûte une énergie fixe. Seules les valeurs de la coulée viennent directement de mesures.", "The simulator is a simplified model, built for understanding. By default: a 1.80 m, 75 kg swimmer. Its assumptions: 60% of the push comes from the legs, hands and feet act like paddles that slip more when you push harder, and each movement costs a fixed amount of energy. Only the pull-out values come directly from measurements.")}</p>
+      <ul class="sources">{SOURCES.map((s) => <li><a href={s.u} target="_blank" rel="noopener">{s.n}</a> {s.d}</li>)}</ul>
+    </div>
+  </section>
+  </div>
+</Base>
+<script>import "../../scripts/brasse";</script>

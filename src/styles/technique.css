@@ -72,4 +72,25 @@
   @media (max-width: 700px) { .ecrans { grid-template-columns: 1fr; } .ecran canvas { height: 52vw; min-height: 200px; } .ecran:last-child canvas { height: 230px; } .fiches { min-height: 0; } .champs label { font-size: .88rem; } }
   .ecrans--egal { grid-template-columns: 1fr 1fr; }
   @media (max-width: 700px) { .ecrans--egal { grid-template-columns: 1fr; } .ecrans--egal .ecran:last-child canvas { height: 52vw; min-height: 200px; } }
+  .etapes { max-width: 48rem; padding-left: 1.3rem; } .etapes li { margin-bottom: .5rem; }
+  .quoi { display: block; font-weight: 700; color: #fff; margin-bottom: .8rem; }
+  .quoi select { display: block; width: min(100%, 340px); min-height: 46px; margin-top: .4rem; padding: .4rem .7rem; font: inherit; border: 1px solid #3a4456; border-radius: var(--rayon); }
+  .defile { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: .35rem .5rem .35rem 0; border-bottom: 1px solid var(--trait); }
+  thead th { font-size: .88rem; font-weight: 600; color: var(--doux); }
+  tbody th { white-space: nowrap; font-weight: 400; color: var(--doux); } tbody th b { color: var(--soleil); margin-left: .4rem; }
+  .bilan tbody th { font-weight: 700; color: var(--soleil); } .bilan td { font-family: var(--chrono); color: #fff; white-space: nowrap; }
+  .saisie input { width: 100%; min-width: 4.4rem; min-height: 42px; font: 1rem var(--chrono); padding: .3rem .5rem; border: 1px solid #3a4456; border-radius: var(--rayon); }
+  .saisie td:last-child input { min-width: 11rem; font-family: var(--corps); }
+  .saisie td:nth-child(-n+4) { width: 17%; }
+}
+/* Impression : seulement la fiche de test, en noir sur blanc */
+@media print {
+  body:has(.technique #test) { background: #fff; }
+  body:has(.technique #test) :is(.tete, .sans-papier), body:has(.technique #test) > :not(main), .technique > section:not(#test) { display: none !important; }
+  .technique #test, .technique #test * { color: #000 !important; background: #fff !important; box-shadow: none !important; }
+  .technique #test { padding: 0 !important; } .technique #test h2 { font-size: 26pt; } .technique #test .bloc { border: 0; padding: 0; }
+  .technique #test p, .technique #test li, .technique #test table { font-size: 10pt; } .technique #test input { border: 1px solid #888 !important; min-height: 25px !important; padding-block: 1px; }
+  .technique #test .intro, .technique #test .etapes li { margin-bottom: .2rem; } .technique #test .verdict { font-size: 11pt; margin: .6rem 0; } .technique { zoom: .82; } @page { margin: 10mm; }
 }

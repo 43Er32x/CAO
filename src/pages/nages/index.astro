@@ -1,0 +1,84 @@
+---
+/** Les 4 nages : présentation, comparaison de la résistance de l'eau et accès aux pages papillon, brasse et crawl (dos à venir). */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import "../../styles/technique.css";
+import Tete from "../../components/Tete.astro";
+import { langueDe, traducteur } from "../../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const NAGES = [
+  { id: "papillon", n: t("Papillon", "Butterfly"), p: t("Les deux bras ensemble, deux battements par cycle. Tout est dans le rythme.", "Both arms together, two kicks per cycle. It is all about timing.") },
+  { id: "dos", n: t("Dos", "Backstroke"), p: t("La seule nage sur le dos, visage hors de l'eau. La page est en préparation.", "The only stroke on your back, face out of the water. This page is on its way.") },
+  { id: "brasse", n: t("Brasse", "Breaststroke"), p: t("Bras, puis jambes, puis glisse. La nage qui freine le plus, et la plus technique au ciseau.", "Arms, then legs, then glide. The stroke with the most braking, and the most technical kick.") },
+  { id: "crawl", n: t("Crawl", "Front crawl"), p: t("Un bras relaie l'autre, sans temps mort. La plus rapide des quatre.", "One arm takes over from the other, with no gap. The fastest of the four.") },
+];
+const TABLE = [
+  [t("Bras", "Arms"), t("Ensemble, retour au-dessus de l'eau", "Together, recovery over the water"), t("L'un après l'autre", "One after the other"), t("Ensemble, retour vers l'avant près de la surface", "Together, recovery forward near the surface"), t("L'un après l'autre", "One after the other")],
+  [t("Jambes", "Legs"), t("Jointes, deux battements par cycle", "Together, two kicks per cycle"), t("Battements alternés", "Flutter kick"), t("Ciseau, pieds tournés vers l'extérieur", "Whip kick, feet turned out"), t("Battements alternés", "Flutter kick")],
+  [t("Respiration", "Breathing"), t("De face, pendant la poussée", "Forward, during the push"), t("Libre, visage dehors", "Free, face out"), t("De face, à chaque cycle", "Forward, every cycle"), t("Sur le côté, avec le roulis", "To the side, with the roll")],
+  [t("Virage et arrivée", "Turn and finish"), t("Les deux mains en même temps", "Both hands at the same time"), t("Arrivée sur le dos", "Finish on your back"), t("Les deux mains en même temps", "Both hands at the same time"), t("Une main à l'arrivée", "One hand at the finish")],
+  [t("Le piège classique", "The classic trap"), t("Le deuxième battement en retard", "A late second kick"), t("À venir", "Coming soon"), t("Les genoux sous le ventre", "Knees under the belly"), t("La tête relevée", "Lifting the head")],
+];
+---
+<Base titre={t("Les 4 nages expliquées", "The four strokes explained")} description={t("Papillon, dos, brasse et crawl : comprendre chaque nage avec des simulations, des défauts à repérer et des exercices.", "Butterfly, backstroke, breaststroke and front crawl: understand each stroke with simulations, faults to spot and drills.")}>
+  <div class="technique">
+  <Tete surtitre="Technique" titre={t("Les 4 nages,<br/><em>décortiquées.</em>", "The four strokes,<br/><em>taken apart.</em>")} intro={t("Un simulateur par nage : règle le geste, casse-le, répare-le, puis vérifie dans l'eau.", "One simulator per stroke: adjust it, break it, fix it, then check it in the water.")} />
+
+  <section class="section">
+    <div class="conteneur cartes-nages">
+      {NAGES.map((x) => x.id === "dos"
+        ? <div class="nage nage--attente"><div class="nage__vide" aria-hidden="true"></div><h2>{x.n}</h2><p>{x.p}</p><span class="bientot">{t("Bientôt", "Coming soon")}</span></div>
+        : <a class="nage" href={"/nages/" + x.id}><img src={"/nages/" + x.id + ".webp"} alt="" width="1230" height="612" loading="lazy" /><h2>{x.n}</h2><p>{x.p}</p><span class="voir">{t("Ouvrir le simulateur", "Open the simulator")} →</span></a>)}
+    </div>
+  </section>
+
+  <section class="section section--ecume" id="resistance">
+    <div class="conteneur">
+      <h2>{t("Quelle nage freine le moins ?", "Which stroke has the least drag?")}</h2>
+      <p class="intro">{t("Chaque nage présente une surface différente à l'eau. Donne la même puissance utile aux quatre et compare.", "Each stroke shows the water a different surface. Give all four the same useful power and compare.")}</p>
+      <div class="deux">
+        <div>
+          <label class="curseur"><span>{t("Puissance utile contre l'eau", "Useful power against the water")} <output id="n-p"></output></span><input type="range" id="n-puis" min="20" max="250" step="5" value="75" /></label>
+          <div class="barres" id="n-barres"></div>
+        </div>
+        <div>
+          <p>{t("Le dos a la traînée estimée la plus faible, la brasse la plus forte. Pourtant, c'est le crawl qui va le plus vite en course.", "Backstroke has the lowest estimated drag, breaststroke the highest. Yet front crawl is the fastest in races.")}</p>
+          <p>{t("La différence vient du moteur : en crawl, les bras se relaient et transmettent mieux la force à l'eau.", "The difference is the engine: in front crawl the arms take turns and transfer force to the water better.")}</p>
+          <p class="note">{t("Traînée active estimée à partir de la surface frontale, en newtons pour v en m/s : dos 26,9 × v², papillon 28,5 × v², crawl 30,0 × v², brasse 37,5 × v². Le rendement des bras et des jambes n'est pas compté.", "Active drag estimated from frontal area, in newtons for v in m/s: backstroke 26.9 × v², butterfly 28.5 × v², front crawl 30.0 × v², breaststroke 37.5 × v². Arm and leg efficiency is not included.")} <a href="https://cris.unibo.it/handle/11585/523239" target="_blank" rel="noopener">{t("Gatta et al., 2015", "Gatta and colleagues, 2015")}</a></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="conteneur">
+      <h2>{t("Côte à côte.", "Side by side.")}</h2>
+      <div class="defile"><table class="compare">
+        <thead><tr><td></td>{NAGES.map((x) => <th scope="col">{x.n}</th>)}</tr></thead>
+        <tbody>{TABLE.map(([l, ...x]) => <tr><th scope="row">{l}</th>{x.map((y) => <td>{y}</td>)}</tr>)}</tbody>
+      </table></div>
+      <p class="note">{t("C'est aussi l'ordre du 4 nages individuel : papillon, dos, brasse, puis crawl.", "This is also the order of the individual medley: butterfly, backstroke, breaststroke, then front crawl.")}</p>
+      <p style="margin-top:2rem"><a class="bouton bouton--soleil" href="/activites">{t("Nager avec le club", "Swim with the club")} <span class="fleche">→</span></a></p>
+    </div>
+  </section>
+  </div>
+</Base>
+<script>import "../../scripts/nages";</script>
+<style>
+  .cartes-nages { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4rem 1.4rem; }
+  .nage { color: var(--texte); text-decoration: none; min-width: 0; }
+  .nage img, .nage__vide { width: 100%; height: auto; aspect-ratio: 1230 / 612; border-radius: var(--rayon); }
+  .nage__vide { border: 1px dashed #3a4456; background: var(--ecume); }
+  .nage h2 { margin: 1rem 0 .4rem; font-size: clamp(2.2rem, 4vw, 3.2rem); }
+  .nage p { margin-bottom: .5rem; max-width: 34rem; }
+  .voir { color: var(--soleil); font-weight: 700; } a.nage:hover .voir { text-decoration: underline; }
+  .bientot { color: var(--doux); font-weight: 700; } .nage--attente h2 { color: var(--doux); }
+  .barres { display: grid; gap: .9rem; margin-top: 1.4rem; }
+  .barres :global(.barre) { display: grid; grid-template-columns: 6.6rem 1fr; align-items: center; gap: .3rem .8rem; }
+  .barres :global(.barre i) { display: block; height: 14px; background: var(--lagon); }
+  .barres :global(.barre--1 i) { background: var(--soleil); }
+  .barres :global(.barre b) { grid-column: 2; font: 700 .95rem var(--chrono); color: #fff; }
+  .compare td, .compare th { vertical-align: top; padding: .8rem 1.2rem .8rem 0; min-width: 9.5rem; } .compare tbody th { min-width: 7rem; white-space: normal; font-weight: 700; color: #fff; }
+  .compare thead th { color: #fff; font-size: 1.05rem; font-weight: 700; }
+  @media (max-width: 700px) { .cartes-nages { grid-template-columns: 1fr; } .nage__vide { display: none; } }
+</style>

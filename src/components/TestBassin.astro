@@ -1,0 +1,32 @@
+---
+/** Test à faire au bassin : trois variantes, neuf essais, médianes et verdict, version imprimable. Calculs : src/scripts/test-bassin.ts. */
+import { langueDe, traducteur } from "../lib/i18n";
+interface Props { cle: string; distance: number; intro: string; etapes: string[]; ordre: string[]; consignes: { id: string; n: string; c: string }[] }
+const t = traducteur(langueDe(Astro));
+const { cle, distance, intro, etapes, ordre, consignes } = Astro.props;
+const codes = ordre.slice(0, 3);
+---
+<section class="section section--ecume" id="test">
+  <div class="conteneur">
+    <h2>{t("Le test au bassin.", "The pool test.")}</h2>
+    <p class="intro">{intro}</p>
+    <ol class="etapes">{etapes.map((e) => <li>{e}</li>)}</ol>
+    <div class="bloc" data-test={cle} data-distance={distance} data-variantes={codes.join(",")}>
+      {consignes.length > 1 ? <label class="quoi">{t("Ce que je teste", "What I am testing")}<select id="t-quoi" data-essai>{consignes.map((x) => <option value={x.id}>{x.n}</option>)}</select></label> : null}
+      {consignes.map((x, i) => <p data-consigne={x.id} hidden={i > 0}>{x.c}</p>)}
+      <div class="defile"><table class="saisie">
+        <thead><tr><th scope="col">{t("Essai", "Swim")}</th><th scope="col">{distance} m (s)</th><th scope="col">{t("3 cycles (s)", "3 cycles (s)")}</th><th scope="col">{t("Effort /10", "Effort /10")}</th><th scope="col">{t("Sensation ou gêne", "Feeling or discomfort")}</th></tr></thead>
+        <tbody>{ordre.map((v, i) => { const l = t("essai", "swim") + " " + (i + 1) + ", " + t("variante", "variant") + " " + v; return <tr data-variante={v}><th scope="row">{i + 1} <b>{v}</b></th><td><input type="text" inputmode="decimal" maxlength="6" data-essai data-c="T" aria-label={distance + " m, " + l} /></td><td><input type="text" inputmode="decimal" maxlength="6" data-essai data-c="t" aria-label={"3 cycles, " + l} /></td><td><input type="text" inputmode="decimal" maxlength="4" data-essai data-c="e" aria-label={"Effort, " + l} /></td><td><input type="text" maxlength="80" data-essai data-c="n" aria-label={"Notes, " + l} /></td></tr>; })}</tbody>
+      </table></div>
+      <p class="verdict" id="t-verdict" aria-live="polite"></p>
+      <div class="defile"><table class="bilan">
+        <thead><tr><th scope="col">{t("Variante", "Variant")}</th><th scope="col">{t("Chrono du milieu", "Middle time")}</th><th scope="col">{t("Écart entre essais", "Spread")}</th><th scope="col">{t("Vitesse", "Speed")}</th><th scope="col">{t("Cycles/min", "Cycles/min")}</th><th scope="col">{t("Distance par cycle", "Distance per cycle")}</th><th scope="col">{t("Effort", "Effort")}</th></tr></thead>
+        <tbody>{codes.map((v) => <tr><th scope="row">{v}</th>{["T", "d", "v", "c", "a", "e"].map((k) => <td id={"r-" + v + "-" + k}>–</td>)}</tr>)}</tbody>
+      </table></div>
+      <div class="choix sans-papier"><button type="button" class="pastille" data-imprimer>{t("Imprimer la fiche", "Print the sheet")}</button><button type="button" class="pastille" id="b-effacer">{t("Effacer mes essais", "Clear my swims")}</button></div>
+      <p class="note">{t("Effort : de 0 (repos) à 10 (maximal). En cas de douleur, arrête la variante concernée. Tes essais sont gardés sur cet appareil seulement, le club ne les voit pas.", "Effort: from 0 (rest) to 10 (maximal). If anything hurts, stop that variant. Your swims are kept on this device only, the club cannot see them.")}</p>
+    </div>
+    <p class="sans-papier" style="margin-top:2rem"><a class="bouton bouton--soleil" href="/activites">{t("Nager avec le club", "Swim with the club")} <span class="fleche">→</span></a></p>
+  </div>
+</section>
+<script>import "../scripts/test-bassin";</script>

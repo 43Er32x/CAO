@@ -1,0 +1,246 @@
+---
+/** Le papillon expliqué : simulateur aux deux battements, six temps du cycle, seuil de cadence, variations de vitesse, repères vidéo et test au bassin. */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import "../../styles/technique.css";
+import Tete from "../../components/Tete.astro";
+import TestBassin from "../../components/TestBassin.astro";
+import NavNages from "../../components/NavNages.astro";
+import { langueDe, traducteur } from "../../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const PHASES = [
+  { n: t("Entrée et allonge", "Entry and reach"), h: "0,00 – 0,30", q: t("Les mains entrent dans le prolongement des épaules. La poitrine s'enfonce un peu, le bassin remonte, les pieds fouettent vers le bas : premier battement.", "The hands enter in line with the shoulders. The chest sinks slightly, the hips rise, the feet whip down: first kick."), e: t("Attendre bras tendus : la vitesse tombe.", "Waiting with straight arms: speed drops.") },
+  { n: t("Appui", "Catch"), h: "0,30 – 0,45", q: t("Les mains s'écartent légèrement, doigts vers le bas, coudes au-dessus des poignets. Les pieds remontent.", "The hands move slightly apart, fingers down, elbows above the wrists. The feet rise."), e: t("Appuyer vers le fond : tu montes sans avancer.", "Pressing down: you go up, not forward.") },
+  { n: t("Traction", "Pull"), h: "0,45 – 0,75", q: t("Les mains se rapprochent sous la poitrine sans se toucher. Le haut du corps monte avec elles, le visage suit les épaules.", "The hands come closer under the chest without touching. The upper body rises with them, the face follows the shoulders."), e: t("Lever la tête avant que les épaules montent.", "Lifting the head before the shoulders rise.") },
+  { n: t("Poussée", "Push"), h: "0,75 – 1,10", q: t("Les mains accélèrent vers les hanches pendant le deuxième battement. Inspire dès que la bouche se dégage, menton près de l'eau.", "The hands speed up towards the hips during the second kick. Breathe in as soon as your mouth clears, chin close to the water."), e: t("Battre trop tard : les bras sortent sans aide.", "Kicking too late: the arms exit without help.") },
+  { n: t("Sortie des bras", "Arms exit"), h: "1,10 – 1,30", q: t("Les deux bras passent sur les côtés, épaules relâchées. Le visage retourne vers le fond.", "Both arms swing out to the sides, shoulders relaxed. The face turns back to the bottom."), e: t("Cambrer le dos pour garder la tête dehors.", "Arching the back to keep the head out.") },
+  { n: t("Retour devant", "Back to front"), h: "1,30 – 1,50", q: t("Le visage est déjà dans l'eau, tu souffles. Les bras finissent leur retour, coudes souples, les pieds sont en haut.", "The face is already in the water and you breathe out. The arms finish their recovery with soft elbows, the feet are high."), e: t("Rentrer la tête après les mains.", "Putting the head in after the hands.") },
+];
+const DEFAUTS = [
+  { id: "batt2", o: t("Les pieds, encore en train de descendre quand les mains sortent, et les mains, qui frôlent la surface.", "The feet, still going down as the hands exit, and the hands, which skim the surface."), n: t("2e battement en retard", "Late second kick"), v: t("Les bras accrochent l'eau au retour.", "Your arms catch the water on the recovery."), p: t("Le battement qui devrait aider les bras à sortir arrive quand ils sont déjà partis.", "The kick that should help the arms out comes when they have already left."), x: t("Déclenche-le quand les mains passent sous les épaules. Répète « pousse et bats » en même temps.", "Start it when the hands pass under the shoulders. Repeat “push and kick” together.") },
+  { id: "tete", o: t("La tête, encore dehors quand les mains entrent.", "The head, still out when the hands enter."), n: t("Tête qui rentre tard", "Head in too late"), v: t("La nuque et le bas du dos tirent, le retour est lourd.", "Your neck and lower back strain, the recovery feels heavy."), p: t("La tête haute garde le bassin bas et gêne le passage des bras.", "A high head keeps the hips low and gets in the way of the arms."), x: t("Regarde le fond dès que les bras passent à hauteur d'épaules. Le visage entre avant les mains.", "Look at the bottom as soon as the arms pass the shoulders. The face goes in before the hands.") },
+  { id: "genoux", o: t("Les genoux, qui descendent sous le ventre.", "The knees, which drop below the belly."), n: t("Genoux sous le ventre", "Knees under the belly"), v: t("Tu bats fort mais tu te sens freiné.", "You kick hard but feel held back."), p: t("Le mouvement vient des genoux au lieu du bassin : les cuisses arrêtent l'eau.", "The movement comes from the knees instead of the hips: the thighs block the water."), x: t("Ondulation plus petite, bras devant, jambes proches. Le bassin mène, les pieds suivent.", "Smaller undulation, arms in front, legs close. The hips lead, the feet follow.") },
+  { id: "pause", o: t("Les mains, immobiles devant.", "The hands, motionless in front."), n: t("Pause bras devant", "Pause in front"), v: t("Chaque cycle ressemble à un nouveau départ.", "Every cycle feels like a new start."), p: t("Rien ne pousse pendant l'attente. Il faut ensuite relancer tout le corps.", "Nothing pushes during the wait. You then have to get the whole body moving again."), x: t("Enchaîne l'appui dès la fin du premier battement. Si tu n'y arrives plus, passe en nage facile.", "Go into the catch as soon as the first kick ends. If you can't any more, switch to easy swimming.") },
+  { id: "monte", o: t("De profil : le buste, qui se dresse, et le bassin, qui s'enfonce.", "Side view: the chest, which rises, and the hips, which sink."), n: t("Monter au lieu d'avancer", "Going up, not forward"), v: t("Tu te soulèves beaucoup, tu retombes, tu n'avances pas.", "You rise a lot, drop back, and go nowhere."), p: t("Les mains appuient vers le fond. La flèche rouge ne pointe plus vers les pieds.", "The hands press towards the bottom. The red arrow no longer points to the feet."), x: t("Doigts vers le fond, avant-bras vertical, puis pousse vers tes pieds. Menton au ras de l'eau.", "Fingers down, forearm vertical, then push towards your feet. Chin at water level.") },
+];
+const EDUCATIFS = [
+  { b: t("Ondulation", "Undulation"), n: t("Ondulation bras devant", "Dolphin, arms in front"), c: t("25 m avec palmes si besoin. Le bassin mène, les genoux restent souples.", "25 m, with fins if needed. The hips lead, the knees stay soft.") },
+  { b: t("Rythme", "Timing"), n: t("Un bras", "One arm"), c: t("L'autre bras reste devant. Compte : un battement à l'entrée, un à la sortie.", "The other arm stays in front. Count: one kick at entry, one at exit.") },
+  { b: t("Coordination", "Coordination"), n: "2 - 2 - 2", c: t("Deux cycles bras droit, deux bras gauche, deux complets. Garde le même rythme de jambes.", "Two cycles right arm, two left arm, two full. Keep the same leg rhythm.") },
+  { b: t("Respiration", "Breathing"), n: t("Visage avant les mains", "Face before hands"), c: t("4 cycles par longueur, puis nage facile. Une seule consigne : le visage rentre d'abord.", "4 cycles per length, then easy swimming. One cue only: the face goes in first.") },
+  { b: t("Appui", "Catch"), n: t("Traction sans retour", "Pull, no recovery"), c: t("Traction papillon, puis les mains reviennent sous l'eau. Sens la pression jusqu'à l'avant-bras.", "Butterfly pull, then bring the hands back under water. Feel the pressure up to the forearm.") },
+  { b: t("Endurance", "Endurance"), n: t("15 m propres", "15 clean metres"), c: t("Papillon jusqu'à 15 m, fin de longueur en crawl souple. Arrête-toi avant que le geste se dégrade.", "Butterfly to 15 m, finish the length in easy front crawl. Stop before the stroke falls apart.") },
+];
+const VIDEO = [
+  { m: t("Entrée dans l'eau", "Entry"), p: t("Premier point haut", "First high point"), h: 0, a: 0 },
+  { m: t("Début du trajet vers l'arrière", "Start of the backward move"), p: t("Premier point bas", "First low point"), h: 27, a: 18 },
+  { m: t("Passage sous les épaules", "Passing under the shoulders"), p: t("Second point haut", "Second high point"), h: 45, a: 45 },
+  { m: t("Sortie de l'eau", "Exit"), p: t("Second point bas", "Second low point"), h: 66, a: 66 },
+];
+const ORDRE = [t("H", "U"), t("P", "E"), t("T", "L"), t("P", "E"), t("T", "L"), t("H", "U"), t("T", "L"), t("H", "U"), t("P", "E")];
+const CONSIGNES = [{ id: "batt2", n: t("Deuxième battement", "Second kick"), c: t("H : ta nage habituelle. P : deuxième battement un peu plus tôt. T : un peu plus tard. Un décalage de 0,05 s suffit, soit trois images à 60 images/s : vérifie-le sur la vidéo.", "U: your usual stroke. E: second kick slightly earlier. L: slightly later. A 0.05 s shift is enough, or three frames at 60 frames/s: check it on video.") }];
+const ETAPES = [
+  t("150 m faciles pour t'échauffer.", "150 m easy to warm up."),
+  t("9 × 25 m dans l'ordre du tableau, effort modéré, 30 à 45 s de repos, même poussée au mur et même respiration. Si c'est trop dur, passe en nage facile après 15 m.", "9 × 25 m in the order of the table, moderate effort, 30 to 45 s rest, same push-off and same breathing. If it is too hard, switch to easy swimming after 15 m."),
+  t("Nage en surface dès les 5 m et chronomètre le passage de la tête de 5 à 15 m.", "Be swimming at the surface by 5 m and time your head from 5 to 15 m."),
+  t("En vidéo, mesure 3 cycles : de la 1re à la 4e entrée des mains.", "On video, time 3 cycles: from the 1st to the 4th hand entry."),
+  t("Dans la dernière colonne, note si les bras reviennent facilement.", "In the last column, note whether the arms recover easily."),
+  t("75 m faciles pour finir. Allège ou arrête la série si le geste se dégrade ou fait mal.", "75 m easy to finish. Ease off or stop the set if the stroke falls apart or hurts."),
+];
+const SOURCES = [
+  { u: "https://www.thieme-connect.de/products/ejournals/pdf/10.1055/s-2005-865658.pdf", n: t("Chollet et al., 2006", "Chollet and colleagues, 2006"), d: t("14 nageurs de haut niveau : quatre repères entre bras et pieds. Quand la vitesse monte, la cadence augmente et la distance par cycle diminue.", "14 elite swimmers: four markers between arms and feet. As speed rises, stroke rate goes up and distance per cycle goes down.") },
+  { u: "https://www.thieme-connect.com/products/ejournals/pdf/10.1055/s-0029-1243640.pdf", n: t("Seifert, Chollet et Sanders, 2010", "Seifert, Chollet and Sanders, 2010"), d: t("12 nageurs de haut niveau : effet de l'inspiration sur la coordination.", "12 elite swimmers: effect of breathing on coordination.") },
+  { u: "https://www.frontiersin.org/journals/sports-and-active-living/articles/10.3389/fspor.2025.1613966/full", n: t("Yamakawa et al., 2025", "Yamakawa and colleagues, 2025"), d: t("Deux fréquences respiratoires comparées chez des nageuses de niveau national.", "Two breathing frequencies compared in national-level female swimmers.") },
+  { u: "https://core.ac.uk/download/153405749.pdf", n: t("Barbosa et al., 2005", "Barbosa and colleagues, 2005"), d: t("5 nageurs nationaux sur 200 m : une vitesse plus variable va avec un coût énergétique plus élevé. Un lien, pas une preuve de cause.", "5 national-level swimmers over 200 m: more variable speed goes with a higher energy cost. A link, not proof of cause.") },
+  { u: "https://www.sponet.de/sponet/Record/4027206?lng=en", n: t("De Jesus et al., 2012", "De Jesus and colleagues, 2012"), d: t("7 nageuses sur 100 m : dans la dernière longueur, les pieds bougent plus et la vitesse baisse quand même.", "7 female swimmers over 100 m: in the last length the feet move more, yet speed still drops.") },
+  { u: "https://cris.unibo.it/handle/11585/523239", n: t("Gatta et al., 2015", "Gatta and colleagues, 2015"), d: t("Surface frontale dans les quatre nages, d'où l'estimation de 28,5 × v² pour le papillon.", "Frontal area in the four strokes, giving the estimate of 28.5 × v² for butterfly.") },
+  { u: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11531034/", n: t("Hsu et al., 2024", "Hsu and colleagues, 2024"), d: t("Revue sur le tronc et les douleurs lombaires chez les nageurs.", "Review of the trunk and lower back pain in swimmers.") },
+  { u: "https://www.usms.org/fitness-and-training/guides/butterfly/timing", n: "U.S. Masters Swimming", d: t("Le rôle des deux battements, à l'entrée et à la sortie des mains.", "The role of the two kicks, at hand entry and hand exit.") },
+  { u: "https://swimming.org/members/butterfly-body-position", n: "Swim England", d: t("Position du corps et ondulation.", "Body position and undulation.") },
+];
+---
+<Base titre={t("Le papillon expliqué", "Butterfly explained")} description={t("Comprendre le papillon avec des simulations : deux battements, respiration, cadence, variations de vitesse, analyse vidéo et test au bassin.", "Understand butterfly with simulations: two kicks, breathing, stroke rate, speed variation, video analysis and a pool test.")}>
+  <div class="technique papillon">
+  <Tete surtitre="Technique" titre={t("Le papillon,<br/><em>geste par geste.</em>", "Butterfly,<br/><em>move by move.</em>")} intro={t("Deux battements pour un mouvement de bras. Quand ils tombent au bon moment, les bras sortent presque seuls.", "Two kicks for one arm stroke. When they land at the right time, the arms almost lift themselves out.")}>
+    <nav class="sommaire" aria-label={t("Sur cette page", "On this page")}>
+      <a href="#labo">{t("Simulateur", "Simulator")}</a><a href="#phases">{t("Le cycle", "The cycle")}</a><a href="#cadence">{t("La cadence", "Stroke rate")}</a><a href="#variation">{t("La régularité", "Steadiness")}</a><a href="#video">{t("Ta vidéo", "Your video")}</a><a href="#exercices">{t("Exercices", "Drills")}</a><a href="#test">{t("Test au bassin", "Pool test")}</a>
+    </nav>
+    <NavNages actuelle="papillon" />
+  </Tete>
+
+  <section class="section labo" id="labo">
+    <div class="conteneur">
+      <h2>{t("Le simulateur.", "The simulator.")}</h2>
+      <p class="intro">{t("Premier battement quand les mains entrent, deuxième quand elles sortent. En jaune : ce qui propulse. Flèches rouges : la poussée sur l'eau.", "First kick as the hands enter, second as they exit. Yellow: what is propelling. Red arrows: the push against the water.")}</p>
+      <div class="ecrans ecrans--egal" id="ecrans">
+        <figure class="ecran"><canvas id="c-profil" role="img" aria-label={t("Nageur de papillon animé, vu de profil", "Animated butterfly swimmer, side view")}></canvas><figcaption>{t("De profil", "Side view")}</figcaption></figure>
+        <figure class="ecran"><canvas id="c-dessus" role="img" aria-label={t("Le même nageur vu du dessus : trajet des mains et retour des bras", "The same swimmer from above: hand path and arm recovery")}></canvas><figcaption>{t("Du dessus", "Top view")}</figcaption></figure>
+      </div>
+      <div class="lecture">
+        <button type="button" class="pastille" id="b-joue">{t("⏸ Pause", "⏸ Pause")}</button>
+        <input type="range" id="s-instant" min="0" max="999" value="0" aria-label={t("Instant du cycle", "Point in the cycle")} />
+        <span class="choix" role="group" aria-label={t("Vitesse de lecture", "Playback speed")}><button type="button" class="pastille" data-ralenti="1" aria-pressed="true">×1</button><button type="button" class="pastille" data-ralenti="0.5" aria-pressed="false">×½</button><button type="button" class="pastille" data-ralenti="0.2" aria-pressed="false">×⅕</button></span>
+      </div>
+      <p class="direct"><span>{t("Bras", "Arms")} <strong id="o-phase">–</strong></span><span>{t("Pieds", "Feet")} <strong id="o-pieds">–</strong></span><span>{t("Vitesse à cet instant", "Speed right now")} <strong class="chrono" id="o-vinst">–</strong></span><span>{t("Vitesse moyenne", "Average speed")} <strong class="chrono" id="o-moy">–</strong></span><span>100 m <strong class="chrono" id="o-100">–</strong></span></p>
+      <div class="reglages">
+        <div class="bloc">
+          <h3>{t("Règle la nage", "Set the stroke")}</h3>
+          <label class="curseur"><span>{t("Puissance", "Power")} <output id="v-puis"></output></span><input type="range" id="s-puis" min="70" max="500" step="5" value="170" /></label>
+          <label class="curseur"><span>{t("Cadence", "Stroke rate")} <output id="v-cad"></output></span><input type="range" id="s-cad" min="28" max="64" step="1" value="40" /></label>
+          <label class="curseur"><span>{t("Deuxième battement", "Second kick")} <output id="v-dec"></output></span><input type="range" id="s-dec" min="-12" max="15" step="1" value="0" /></label>
+          <label class="curseur"><span>{t("Pause bras devant", "Pause in front")} <output id="v-pause"></output></span><input type="range" id="s-pause" min="0" max="40" step="5" value="0" /></label>
+          <div class="ligne"><span id="l-resp">{t("Inspirer tous les", "Breathe every")}</span><span class="choix" role="group" aria-labelledby="l-resp">{[1, 2, 3].map((n) => <button type="button" class="pastille" data-resp={n} aria-pressed={String(n === 1)}>{n}</button>)}<span>{t("cycles", "cycles")}</span></span></div>
+        </div>
+        <div class="bloc">
+          <h3>{t("Casse la technique", "Break the technique")}</h3>
+          <div class="choix" role="group" aria-label={t("Défaut à montrer", "Fault to show")}><button type="button" class="pastille" data-defaut="" aria-pressed="true">{t("Aucun défaut", "No fault")}</button>{DEFAUTS.map((d) => <button type="button" class="pastille" data-defaut={d.id} aria-pressed="false">{d.n}</button>)}</div>
+          <div class="fiches" aria-live="polite">
+            <p data-fiche="">{t("L'ondulation part du buste, passe par le bassin et finit aux pieds. Choisis un défaut pour voir ce qui se dérègle.", "The undulation starts at the chest, passes through the hips and ends at the feet. Pick a fault to see what goes wrong.")}</p>
+            {DEFAUTS.map((d) => <dl data-fiche={d.id} hidden><dt class="ou">{t("Où regarder, en orange", "Where to look, in orange")}</dt><dd>{d.o}</dd><dt>{t("Ce que tu ressens", "What you feel")}</dt><dd>{d.v}</dd><dt>{t("Ce qui se passe", "What is going on")}</dt><dd>{d.p}</dd><dt>{t("Comment corriger", "How to fix it")}</dt><dd>{d.x}</dd></dl>)}
+          </div>
+        </div>
+        <div class="bloc bloc--large" id="corps">
+          <h3>{t("Adapte le nageur à ton corps", "Fit the swimmer to your body")}</h3>
+          <div class="trio">
+            <div><h4>{t("Gabarit", "Build")}</h4>
+              <label class="curseur"><span>{t("Taille", "Height")} <output id="cv-taille"></output></span><input type="range" id="c-taille" min="120" max="210" step="1" value="180" /></label>
+              <label class="curseur"><span>{t("Poids", "Weight")} <output id="cv-masse"></output></span><input type="range" id="c-masse" min="25" max="120" step="1" value="75" /></label>
+              <label class="curseur"><span>{t("Envergure", "Arm span")} <output id="cv-env"></output></span><input type="range" id="c-env" min="115" max="225" step="1" value="184" /></label>
+            </div>
+            <div><h4>{t("Bras", "Arms")}</h4>
+              <label class="curseur"><span>{t("Écart des mains à l'entrée", "Hand width at entry")} <output id="cv-mains"></output></span><input type="range" id="c-mains" min="20" max="80" step="2" value="40" /><small>{t("Repère de départ : l'axe des épaules, en pointillés sur la vue du dessus.", "Starting point: in line with the shoulders, dotted on the top view.")}</small></label>
+            </div>
+            <div><h4>{t("Jambes", "Legs")}</h4>
+              <label class="curseur"><span>{t("Amplitude de l'ondulation", "Undulation size")} <output id="cv-amp"></output></span><input type="range" id="c-amp" min="50" max="150" step="5" value="100" /></label>
+              <label class="curseur"><span>{t("Extension des chevilles", "Ankle extension")} <output id="cv-chev"></output></span><input type="range" id="c-chev" min="20" max="75" step="1" value="60" /></label>
+            </div>
+          </div>
+          <p class="verdict" id="co-verdict"></p>
+          <div class="choix"><button type="button" class="pastille" id="b-repere">{t("Garder ce réglage comme repère", "Save this setting to compare")}</button><button type="button" class="pastille" id="b-remise">{t("Remettre le corps à zéro", "Reset the body")}</button></div>
+          <p class="note">{t("Estimations à lire en comparaison, pas comme une mesure. L'écart des mains change l'image, presque pas la vitesse : à juger dans l'eau.", "Estimates to be read as comparisons, not measurements. Hand width changes the picture, hardly the speed: judge it in the water.")}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--ecume" id="phases">
+    <div class="conteneur">
+      <h2>{t("Un cycle, six temps.", "One cycle, six phases.")}</h2>
+      <p class="intro">{t("Les durées sont données pour 40 cycles par minute, soit 1,50 s par cycle. Elles changent avec l'allure.", "Timings are given for 40 cycles per minute, or 1.50 s per cycle. They change with pace.")}</p>
+      <ol class="phases">
+        {PHASES.map((p, i) => <li data-phase={i}><h3>{p.n}</h3><p class="chrono petit">{t(p.h, p.h.replaceAll(",", "."))} s</p><p>{p.q}</p><p><strong>{t("Piège :", "Trap:")}</strong> {p.e}</p><button type="button" class="pastille" data-voir-phase={i}>{t("Voir cet instant", "See this moment")}</button></li>)}
+      </ol>
+      <div class="deux">
+        <div>
+          <canvas id="c-cycle" class="graphe" role="img" aria-label={t("Actions des bras et des pieds, et vitesse du nageur pendant un cycle", "Arm and foot actions, and swimmer speed over one cycle")}></canvas>
+          <p class="legende"><i style="background:var(--soleil)"></i>{t("Propulsion", "Propulsion")} <i style="background:#24548f"></i>{t("Allonge et appui", "Reach and catch")} <i style="background:#39424f"></i>{t("Retour ou remontée", "Recovery or upbeat")} <i style="background:var(--lagon)"></i>{t("Vitesse", "Speed")}</p>
+        </div>
+        <dl class="mesures">
+          <div><dt>{t("Durée d'un cycle", "Cycle time")}</dt><dd id="o-duree"></dd></div>
+          <div><dt>{t("Distance par cycle", "Distance per cycle")}</dt><dd id="o-dpc"></dd></div>
+          <div><dt>{t("Soit", "That is")}</dt><dd id="o-stature"></dd></div>
+          <div><dt>{t("Vitesse la plus basse", "Lowest speed")}</dt><dd id="o-min"></dd></div>
+          <div><dt>{t("Vitesse la plus haute", "Highest speed")}</dt><dd id="o-max"></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="cadence">
+    <div class="conteneur">
+      <h2>{t("Accélérer les bras suffit-il ?", "Is turning over faster enough?")}</h2>
+      <p class="intro">{t("Vitesse = cadence × distance par cycle ÷ 60. Si tu tournes plus vite, tout dépend de la distance que tu gardes. La courbe bleue est la limite à ne pas franchir.", "Speed = stroke rate × distance per cycle ÷ 60. If you turn over faster, everything depends on the distance you keep. The blue curve is the limit not to cross.")}</p>
+      <div class="deux">
+        <div>
+          <canvas id="c-cadence" class="graphe graphe--haut" role="img" aria-label={t("Distance par cycle nécessaire selon la cadence", "Distance per cycle needed against stroke rate")}></canvas>
+          <div class="ligne ligne--allures" style="margin-top:1rem"><span>{t("Exemples", "Examples")}</span><span class="choix"><button type="button" class="pastille" data-essai-cadence="40,180,44,170">{t("B plus rapide", "B faster")}</button><button type="button" class="pastille" data-essai-cadence="40,180,44,155">{t("B moins rapide", "B slower")}</button></span></div>
+          <div class="reglages">
+            <div class="bloc bloc--1"><h3>{t("Essai A", "Swim A")}</h3>
+              <label class="curseur"><span>{t("Cadence", "Stroke rate")} <output id="kv-ca"></output></span><input type="range" id="k-ca" min="28" max="64" step="1" value="40" /></label>
+              <label class="curseur"><span>{t("Distance par cycle", "Distance per cycle")} <output id="kv-da"></output></span><input type="range" id="k-da" min="100" max="260" step="1" value="180" /></label>
+            </div>
+            <div class="bloc bloc--2"><h3>{t("Essai B", "Swim B")}</h3>
+              <label class="curseur"><span>{t("Cadence", "Stroke rate")} <output id="kv-cb"></output></span><input type="range" id="k-cb" min="28" max="64" step="1" value="44" /></label>
+              <label class="curseur"><span>{t("Distance par cycle", "Distance per cycle")} <output id="kv-db"></output></span><input type="range" id="k-db" min="100" max="260" step="1" value="170" /></label>
+            </div>
+          </div>
+        </div>
+        <div>
+          <p class="verdict" id="ko-verdict" style="margin-top:0"></p>
+          <dl class="mesures">
+            <div><dt>{t("A : vitesse et 100 m", "A: speed and 100 m")}</dt><dd id="ko-a"></dd></div>
+            <div><dt>{t("B : vitesse et 100 m", "B: speed and 100 m")}</dt><dd id="ko-b"></dd></div>
+            <div><dt>{t("Seuil pour égaler A, à la cadence de B", "Threshold to match A, at B's rate")}</dt><dd id="ko-seuil"></dd></div>
+            <div><dt>{t("Écart permis par cycle", "Change allowed per cycle")}</dt><dd id="ko-marge"></dd></div>
+          </dl>
+          <p class="note">{t("Le temps sur 100 m ne compte ni le départ, ni les virages, ni les coulées, ni la fatigue.", "The 100 m time leaves out the start, turns, underwater kicks and fatigue.")}</p>
+          <p><strong>{t("Pour le 100 m :", "For the 100 m:")}</strong> {t("essaie une cadence un peu plus haute et vérifie que le retour des bras reste fluide.", "try a slightly higher rate and check that the arm recovery stays fluid.")}</p>
+          <p><strong>{t("Pour le 200 m :", "For the 200 m:")}</strong> {t("mesure aussi en fin de série. Si la distance par cycle s'effondre, choisis une cadence que tu tiens plus longtemps.", "measure at the end of the set too. If distance per cycle collapses, pick a rate you can hold for longer.")}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--ecume" id="variation">
+    <div class="conteneur">
+      <h2>{t("Les à-coups se paient.", "Surging costs you.")}</h2>
+      <p class="intro">{t("Deux nageurs, même vitesse moyenne : celui qui accélère et ralentit le plus dépense davantage, car les pics coûtent plus que les creux ne rapportent.", "Two swimmers, same average speed: the one who surges most spends more, because peaks cost more than dips give back.")}</p>
+      <div class="deux">
+        <div>
+          <canvas id="c-variation" class="graphe" role="img" aria-label={t("Vitesse qui oscille autour de sa moyenne", "Speed oscillating around its average")}></canvas>
+          <label class="curseur"><span>{t("Variation de vitesse", "Speed variation")} <output id="ev-a"></output></span><input type="range" id="e-a" min="0" max="50" step="1" value="20" /></label>
+          <label class="curseur"><span>{t("Vitesse moyenne", "Average speed")} <output id="ev-v"></output></span><input type="range" id="e-v" min="80" max="190" step="1" value="120" /></label>
+        </div>
+        <dl class="mesures">
+          <div><dt>{t("Puissance à vitesse constante", "Power at constant speed")}</dt><dd id="eo-0"></dd></div>
+          <div><dt>{t("Puissance avec les à-coups", "Power with surging")}</dt><dd id="eo-1"></dd></div>
+          <div><dt>{t("Surcoût", "Extra cost")}</dt><dd id="eo-2"></dd></div>
+          <div><dt>{t("Vitesse", "Speed range")}</dt><dd id="eo-4"></dd></div>
+          <div><dt>{t("Énergie de mouvement qui va et vient", "Kinetic energy swing")}</dt><dd id="eo-3"></dd></div>
+        </dl>
+      </div>
+      <p class="note">{t("Calcul avec une traînée de 28,5 × v². Ce sont des watts contre l'eau, pas des calories. Une vitesse constante est impossible en papillon : garde l'ondulation, et supprime surtout les pauses bras devant.", "Calculated with drag of 28.5 × v². These are watts against the water, not calories. Constant speed is impossible in butterfly: keep the undulation, and mainly remove pauses with the arms in front.")}</p>
+    </div>
+  </section>
+
+  <section class="section" id="video">
+    <div class="conteneur">
+      <h2>{t("Analyse ta vidéo.", "Analyse your video.")}</h2>
+      <p class="intro">{t("Filme-toi de profil à 60 images par seconde, avec l'accord du bassin. Suis une cheville et note le numéro d'image de chaque repère. Les valeurs affichées sont un exemple.", "Film yourself from the side at 60 frames per second, with the pool's permission. Follow one ankle and note the frame number of each marker. The values shown are an example.")}</p>
+      <div class="bloc">
+        <div class="champs">
+          <label>{t("Images par seconde", "Frames per second")}<input type="number" id="vf" data-video min="10" max="240" value="60" inputmode="numeric" /></label>
+          <label>{t("Entrée des mains suivante (image)", "Next hand entry (frame)")}<input type="number" id="vn" data-video min="0" value="90" inputmode="numeric" /></label>
+        </div>
+        <div class="defile"><table class="saisie">
+          <thead><tr><th scope="col">{t("Mains", "Hands")}</th><th scope="col">Image</th><th scope="col">{t("Cheville", "Ankle")}</th><th scope="col">Image</th><th scope="col">{t("Écart", "Gap")}</th></tr></thead>
+          <tbody>{VIDEO.map((x, i) => <tr><td class="nom">{i + 1}. {x.m}</td><td><input type="number" id={"vh" + (i + 1)} data-video value={x.h} inputmode="numeric" aria-label={"Image, " + x.m} /></td><td class="nom">{x.p}</td><td><input type="number" id={"va" + (i + 1)} data-video value={x.a} inputmode="numeric" aria-label={"Image, " + x.p} /></td><td class="chrono" id={"vo" + (i + 1)}>–</td></tr>)}</tbody>
+        </table></div>
+        <p id="vc" style="margin-top:1rem"></p>
+        <p class="verdict" id="vd" aria-live="polite"></p>
+        <p class="note">{t("Un signe + veut dire que les pieds arrivent après les mains. Au repère 2, un écart négatif correspond à ta glisse : elle raccourcit quand l'allure monte. La cheville montre où est le pied, pas la force qu'il produit.", "A + sign means the feet arrive after the hands. At marker 2, a negative gap is your glide: it gets shorter as pace rises. The ankle shows where the foot is, not the force it produces.")}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--ecume" id="exercices">
+    <div class="conteneur">
+      <h2>{t("À toi de jouer.", "Your turn.")}</h2>
+      <div class="grille grille--3 trois">{EDUCATIFS.map((e) => <div><span class="puce">{e.b}</span><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
+      <p class="note">{t("Le papillon sollicite les épaules et le bas du dos. Ne cambre pas pour sortir la tête, et termine en nage facile dès que le retour des bras se dégrade. En cas de douleur, arrête ; si elle revient, parles-en à un médecin.", "Butterfly loads the shoulders and lower back. Do not arch to lift your head, and finish in easy swimming as soon as your arm recovery falls apart. If it hurts, stop; if the pain comes back, talk to a doctor.")}</p>
+    </div>
+  </section>
+
+  <TestBassin cle="cao-papillon-test" distance={10} ordre={ORDRE} consignes={CONSIGNES} etapes={ETAPES}
+    intro={t("Teste le moment de ton deuxième battement, sur 450 m en tout. Ne change rien d'autre.", "Test the timing of your second kick, over 450 m in total. Change nothing else.")} />
+
+  <section class="section" id="sources">
+    <div class="conteneur">
+      <h2>{t("D'où viennent les chiffres.", "Where the numbers come from.")}</h2>
+      <p>{t("Les études portent sur de petits groupes de nageurs entraînés. Le simulateur est un modèle simplifié : par défaut un nageur de 1,80 m et 75 kg, avec 65 % de la poussée donnée aux bras. Cette part, l'effet d'un battement en retard sur le retour des bras et la perte de poussée quand l'ondulation est petite sont des hypothèses.", "The studies cover small groups of trained swimmers. The simulator is a simplified model: by default a 1.80 m, 75 kg swimmer, with 65% of the push given to the arms. That share, the effect of a late kick on the arm recovery and the loss of push when the undulation is small are assumptions.")}</p>
+      <ul class="sources">{SOURCES.map((s) => <li><a href={s.u} target="_blank" rel="noopener">{s.n}</a> {s.d}</li>)}</ul>
+    </div>
+  </section>
+  </div>
+</Base>
+<script>import "../../scripts/papillon";</script>

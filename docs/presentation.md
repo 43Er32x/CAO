@@ -9,8 +9,7 @@ resume: "Ce que fait le site, pour qui, et le vocabulaire utilisé."
 ## Ce que fait le site
 
 - **Vitrine du club** : activités, club, calendrier, partenaires, contact et questions fréquentes, en français et en anglais (`/en/…`).
-- **La brasse expliquée** (`/brasse`) : mêmes simulateurs pour la brasse, plus la durée de glisse, la coulée et un test A / B / C au bassin, imprimable. Les essais saisis restent dans le navigateur (`localStorage`).
-- **Le crawl expliqué** (`/crawl`) : simulateurs pédagogiques (nageur, coordination, résistance de l'eau, course), défauts et exercices. Tout est calculé dans le navigateur, rien n'est enregistré.
+- **Les 4 nages** (`/nages`) : une page par nage (`/nages/papillon`, `/nages/brasse`, `/nages/crawl` ; le dos est à venir) avec simulateur, défauts, exercices et sources. Papillon et brasse ont aussi un test au bassin, imprimable. Tout est calculé dans le navigateur ; les essais saisis y restent (`localStorage`). `/crawl` et `/brasse` redirigent vers les nouvelles adresses.
 - **Résultats sportifs** : fiches des nageurs, records du club, classements, relais et actualités tirés chaque nuit des données publiques de la FFN.
 - **Inscription en ligne** : choix du groupe, dossier, test de niveau, liste d'attente et suivi.
 - **Mon espace** : fiche liée, nageurs suivis, inscriptions, commandes, agenda, messages, notifications, sécurité.

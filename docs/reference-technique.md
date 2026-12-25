@@ -31,7 +31,7 @@ Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. P
 | `/boutique/commander` | `src/pages/boutique/commander.ts` | Transforme le panier en commande. |
 | `/boutique/image/<fichier>` | `src/pages/boutique/image/[fichier].ts` | Photos des articles de la boutique (envoyées depuis la console). En .jpg : la même image, pour les e-mails. |
 | `/boutique` | `src/pages/boutique/index.astro` | Boutique : articles et panier. |
-| `/brasse` | `src/pages/brasse.astro` | La brasse expliquée : simulateur de nage, durée de glisse, coulée, défauts, exercices et test A / B / C à faire au bassin (saisie et version imprimable). |
+| `/brasse` | `src/pages/brasse.astro` | Ancienne adresse : renvoie vers /nages/brasse. |
 | `/calendrier` | `src/pages/calendrier.astro` | Calendrier des compétitions. |
 | `/club` | `src/pages/club.astro` | Présentation du club. |
 | `/competition` | `src/pages/competition.astro` | Natation course : chiffres, classements et résultats du club. |
@@ -80,7 +80,7 @@ Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. P
 | `/console/verifier/<jeton>` | `src/pages/console/verifier/[jeton].astro` | Vérification sur place : un responsable scanne le QR code présenté par le nageur ou son parent, contrôle l'identité et valide. |
 | `/consultation-limitee` | `src/pages/consultation-limitee.astro` | Affichée par le middleware quand la limite de fiches nageurs est atteinte (statut 429). |
 | `/contact` | `src/pages/contact.astro` | Questions fréquentes et formulaire de contact. |
-| `/crawl` | `src/pages/crawl.astro` | Le crawl expliqué : simulateur de nage, phases, défauts, résistance de l'eau, course fréquence × amplitude, éducatifs et sources. |
+| `/crawl` | `src/pages/crawl.astro` | Ancienne adresse : renvoie vers /nages/crawl. |
 | `/desabonnement` | `src/pages/desabonnement.astro` | Désabonnement depuis un e-mail, sans connexion (lien signé). L'ouverture du lien ne désabonne pas : les messageries l'ouvrent parfois toutes seules. Le bouton, ou le « Se désabonner » de la messagerie (POST en un clic), le fait. |
 | `/` | `src/pages/index.astro` | Accueil. |
 | `/inscription` | `src/pages/inscription.astro` | Inscription en ligne : nageur, groupe, dossier. |
@@ -89,6 +89,10 @@ Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. P
 | `/inscriptions` | `src/pages/inscriptions.astro` | Informations pratiques sur les inscriptions. |
 | `/mcp` | `src/pages/mcp/index.ts` | Point d'accès MCP unique : https://cao.getyourunicorn.com/mcp Authentification par clé API (créée dans Mon espace → Assistant IA) : - en-tête « Authorization: Bearer cao_… » (recommandé) ou « X-API-Key: cao_… » ; - à défaut, paramètre « ?cle=cao_… » pour les applis qui ne permettent pas d'ajouter un en-tête. |
 | `/mentions-legales` | `src/pages/mentions-legales.astro` | Mentions légales. |
+| `/nages/brasse` | `src/pages/nages/brasse.astro` | La brasse expliquée : simulateur de nage, durée de glisse, coulée, défauts, exercices et test A / B / C à faire au bassin (saisie et version imprimable). |
+| `/nages/crawl` | `src/pages/nages/crawl.astro` | Le crawl expliqué : simulateur de nage, phases, défauts, résistance de l'eau, course fréquence × amplitude, éducatifs et sources. |
+| `/nages` | `src/pages/nages/index.astro` | Les 4 nages : présentation, comparaison de la résistance de l'eau et accès aux pages papillon, brasse et crawl (dos à venir). |
+| `/nages/papillon` | `src/pages/nages/papillon.astro` | Le papillon expliqué : simulateur aux deux battements, six temps du cycle, seuil de cadence, variations de vitesse, repères vidéo et test au bassin. |
 | `/nageurs/<iuf>` | `src/pages/nageurs/[iuf].astro` | Fiche publique d'un nageur. |
 | `/nageurs/<iuf>/visuel.png` | `src/pages/nageurs/[iuf]/visuel.png.ts` | Image à partager d'un nageur. |
 | `/nageurs/badges` | `src/pages/nageurs/badges.astro` | Explication des badges. |
@@ -176,10 +180,12 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/LabelFFN.astro` | Label fédéral FFN obtenu par le club (niveau Bronze). Rendu maison aux couleurs du site, sans reprendre le visuel officiel. |
 | `src/components/MesMessages.astro` | Mes échanges avec le club, intégrés à l'onglet « Messages » de Mon espace (?msg=ID ouvre une conversation). |
 | `src/components/MonAgenda.astro` | Mon espace → Agenda : horaires d'entraînement des groupes de la saison, convocations aux compétitions (réponse présent/absent), qualifications FFN, abonnement iCal. |
+| `src/components/NavNages.astro` | Passage d'une nage à l'autre, en haut des pages /nages. Le dos n'a pas encore de page. |
 | `src/components/Objectifs.astro` | Fiche nageur : objectifs avec jauge, visibles par tous. Réservés aux comptes liés (gere) : fixer, retirer, convocations, objectifs restés privés. |
 | `src/components/OngletsBoutique.astro` | Onglets de la console boutique : commandes & stock / tableau de bord des ventes |
 | `src/components/Partage.astro` | Partage d'un résultat : réseaux, lien, et visuel (téléchargeable ou partagé directement depuis un téléphone). |
 | `src/components/Progression.astro` | Progression d'un nageur depuis son tout premier chrono FFN : une courbe par épreuve et bassin, au choix, sur 1 an, 5 ans ou depuis le début. Points = toutes les courses ; ligne = record personnel à date. |
+| `src/components/TestBassin.astro` | Test à faire au bassin : trois variantes, neuf essais, médianes et verdict, version imprimable. Calculs : src/scripts/test-bassin.ts. |
 | `src/components/Tete.astro` | En-tête de page : surtitre, titre et introduction. |
 | `src/components/Validation.astro` | Champ manquant ou mal rempli : message du site à côté du champ, à la place de la bulle du navigateur. Rien à ajouter aux formulaires. Facultatif sur un champ : data-erreur="Message précis" (sinon le title est utilisé pour un format imposé). |
 | `src/components/VisiteConsole.astro` | Visite guidée de la console, selon le rôle : proposée à la première visite, relançable depuis le menu (bouton [data-guide-ouvrir]) ou avec ?guide=1. |
@@ -205,11 +211,14 @@ Les pages publiques existent aussi en anglais sous `/en`.
 
 | Fichier | Rôle |
 |---|---|
-| `src/scripts/brasse.ts` | Simulateurs de la page « La brasse » : nageur articulé (profil et dessus), vitesse dans le cycle, durée de glisse à puissance égale, coulée, test A / B / C au bassin. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés. Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé,… |
+| `src/scripts/brasse.ts` | Simulateurs de la page « La brasse » : nageur articulé (profil et dessus), vitesse dans le cycle, durée de glisse à puissance égale, coulée. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés. Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras ouverts). |
 | `src/scripts/courbe.ts` | Petit traceur de courbes de chronos en SVG (plus haut = plus rapide), partagé par la progression et le comparateur. |
 | `src/scripts/crawl.ts` | Simulateurs de la page « Le crawl » : nageur articulé (profil et face), vitesse dans le cycle, résistance de l'eau, course fréquence × amplitude. Repères : x vers l'avant, y vers le haut, en mètres, épaule à l'origine. Un cycle = un coup de bras droit + un coup de bras gauche. Modèle pédagogique : gestes dessinés à partir de positions clés, vitesse calculée par m·dv/dt = propulsion − K·v². |
 | `src/scripts/nage.ts` | Outils communs aux simulateurs de nage (crawl et brasse) : textes FR / EN, toiles, interpolation des gestes, dessin du corps et de l'eau, boutons à choix. |
+| `src/scripts/nages.ts` | Accueil des 4 nages : vitesse à puissance utile égale, v = (P / K)^(1/3), avec la traînée estimée de chaque nage (Gatta et al., 2015). |
+| `src/scripts/papillon.ts` | Simulateurs de la page « Le papillon » : nageur articulé (profil et dessus), deux battements par cycle, seuil de cadence, variations de vitesse, repères vidéo. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres ; surface de l'eau à z = 0. Le geste est dessiné à partir de positions clés. Durées de référence (cycle de 1,50 s) : entrée 0, appui 0,30, traction 0,45, poussée 0,75, sortie 1,10.… |
 | `src/scripts/passkey.ts` | Passkeys côté navigateur : dialogue avec /api/passkey. |
+| `src/scripts/test-bassin.ts` | Test à trois variantes au bassin (brasse, papillon) : neuf passages, médianes, verdict. La saisie reste sur l'appareil. |
 
 ## Middleware
 

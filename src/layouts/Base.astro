@@ -28,7 +28,7 @@ const NAV = [
 ];
 // « Actus » est remplacé dans l'en-tête par le centre de notifications (cloche) ; le pied de page garde le lien
 // « Boutique » est aussi une icône dans l'en-tête ; le pied de page garde les liens texte
-const NAV_PIED = [...NAV.slice(0, 5), { href: "/actualites", libelle: t("Actus", "News") }, { href: "/boutique", libelle: t("Boutique", "Shop") }, ...NAV.slice(5), { href: "/calendrier", libelle: t("Calendrier", "Calendar") }, { href: "/crawl", libelle: t("Le crawl expliqué", "Front crawl explained") }, { href: "/brasse", libelle: t("La brasse expliquée", "Breaststroke explained") }, { href: "/contact", libelle: "Contact" }];
+const NAV_PIED = [...NAV.slice(0, 5), { href: "/actualites", libelle: t("Actus", "News") }, { href: "/boutique", libelle: t("Boutique", "Shop") }, ...NAV.slice(5), { href: "/calendrier", libelle: t("Calendrier", "Calendar") }, { href: "/nages", libelle: t("Les 4 nages", "The four strokes") }, { href: "/contact", libelle: "Contact" }];
 // Sélecteur de langue : lien absolu vers la version française (le middleware préfixe les liens relatifs en /en)
 // Thème festif (Noël, Halloween…) réglé dans la console ; ?fete=xxx pour un aperçu ; pas dans la console
 // (désactivés par le visiteur dans Mon espace, sauf aperçu demandé explicitement)
