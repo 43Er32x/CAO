@@ -1,0 +1,28 @@
+---
+/** Accueil de la préparation physique : quatre portes vers le renforcement, le souffle, l'apnée, les rappels et la course. Les anciens liens (?seance=, ?souffle=) sont renvoyés vers la bonne page. */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import "../../styles/technique.css";
+import "../../styles/preparation.css";
+import Tete from "../../components/Tete.astro";
+import { langueDe, traducteur } from "../../lib/i18n";
+const t = traducteur(langueDe(Astro));
+
+/* Anciens rappels, déjà dans des agendas : ?seance=a et ?souffle=calme ouvraient une partie de cette page */
+const q = Astro.url.searchParams, seance = q.get("seance"), souffle = q.get("souffle"), en = langueDe(Astro) === "en" ? "/en" : "";
+if (seance === "a" || seance === "b") return Astro.redirect(en + "/preparation/renforcement?seance=" + seance + "#seance", 301);
+if (souffle === "apnee") return Astro.redirect(en + "/preparation/apnee#apnee", 301);
+if (souffle === "calme" || souffle === "long") return Astro.redirect(en + "/preparation/souffle?souffle=" + souffle + "#souffle", 301);
+---
+<Base titre={t("Préparation physique", "Dry-land training")} description={t("Musculation, gainage, épaules, souplesse et respiration : les exercices à sec utiles aux nageurs, montrés par un mannequin animé.", "Strength, core, shoulders, mobility and breathing: useful dry-land exercises for swimmers, shown by an animated figure.")}>
+  <div class="technique asec">
+  <Tete surtitre={t("Préparation physique", "Dry-land training")} titre={t("Progresser<br/><em>à sec.</em>", "Get better<br/><em>on dry land.</em>")} intro={t("Force, gainage, épaules, souplesse et souffle : tout ce que tu peux travailler hors de l'eau, et à quoi ça sert dedans.", "Strength, core, shoulders, mobility and breathing: everything you can work on out of the water, and what it does for you in it.")}>
+  </Tete>
+  <section class="section"><div class="conteneur"><div class="portes">
+      <a class="porte porte--soleil" href="/preparation/renforcement"><h2>{t("Renforcement", "Strength")}</h2><p>{t("30 exercices montrés par le mannequin, avec l'erreur à éviter, et deux séances par semaine selon ton but.", "30 exercises shown by the animated figure, with the mistake to avoid, and two sessions a week to match your goal.")}</p><span>{t("Exercices et séance", "Exercises and session")} →</span></a>
+      <a class="porte porte--lagon" href="/preparation/souffle"><h2>{t("Souffle", "Breathing")}</h2><p>{t("Te calmer avant une course, souffler plus longtemps. Sans jamais bloquer, à tout âge.", "Calm down before a race, breathe out for longer. Never holding your breath, for all ages.")}</p><span>{t("Respirer", "Breathe")} →</span></a>
+      <a class="porte porte--corail" href="/preparation/apnee"><h2>{t("Apnée", "Breath-holding")}</h2><p>{t("Des blocages courts, au sec et jamais seul. Pas avant 12 ans. Lis les règles d'abord.", "Short holds, on dry land and never alone. Not under 12. Read the rules first.")}</p><span>{t("Règles et minuteur", "Rules and timer")} →</span></a>
+      <a class="porte porte--blanc" href="/preparation/rappels"><h2>{t("Rappels et course", "Reminders and races")}</h2><p>{t("Ta semaine organisée autour de tes jours de piscine, et 8 minutes pour rester prêt avant une course.", "Your week planned around your swimming days, and 8 minutes to stay ready before a race.")}</p><span>{t("Organiser ma semaine", "Plan my week")} →</span></a>
+  </div></div></section>
+  </div>
+</Base>

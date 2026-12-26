@@ -52,11 +52,11 @@ export function rappelsDus(reglages, faits, ici = heureParis()) {
 }
 export function texteRappel(q, { but, jeune }, langue = "fr") {
   const en = langue === "en", base = (en ? "/en" : "") + "/preparation", k = q === "forceB" ? 1 : 0;
-  if (q === "calme") return { titre: en ? "🌙 3 minutes to calm down" : "🌙 3 minutes pour te calmer", texte: en ? "Breathe in for 4 seconds, out for 6. Then off to sleep." : "Inspire 4 secondes, souffle 6. Puis au lit.", lien: base + "?souffle=calme#souffle" };
-  if (q === "long") return { titre: en ? "💨 Long breaths out" : "💨 Souffle long", texte: en ? "Ten breaths: in for 4 seconds, out for 8. Two minutes." : "Dix respirations : inspire 4 secondes, souffle 8. Deux minutes.", lien: base + "?souffle=long#souffle" };
-  if (q === "apnee") return { titre: en ? "🫁 Gentle breath-hold" : "🫁 Apnée douce", texte: en ? "Only with someone next to you, sitting or lying down, never in water. Tired or just eaten? Skip it." : "Seulement avec quelqu'un à côté, assis ou allongé, jamais dans l'eau. Fatigué ou tu sors de table ? Passe ton tour.", lien: base + "?souffle=apnee#apnee" };
+  if (q === "calme") return { titre: en ? "🌙 3 minutes to calm down" : "🌙 3 minutes pour te calmer", texte: en ? "Breathe in for 4 seconds, out for 6. Then off to sleep." : "Inspire 4 secondes, souffle 6. Puis au lit.", lien: base + "/souffle?souffle=calme#souffle" };
+  if (q === "long") return { titre: en ? "💨 Long breaths out" : "💨 Souffle long", texte: en ? "Ten breaths: in for 4 seconds, out for 8. Two minutes." : "Dix respirations : inspire 4 secondes, souffle 8. Deux minutes.", lien: base + "/souffle?souffle=long#souffle" };
+  if (q === "apnee") return { titre: en ? "🫁 Gentle breath-hold" : "🫁 Apnée douce", texte: en ? "Only with someone next to you, sitting or lying down, never in water. Tired or just eaten? Skip it." : "Seulement avec quelqu'un à côté, assis ou allongé, jamais dans l'eau. Fatigué ou tu sors de table ? Passe ton tour.", lien: base + "/apnee#apnee" };
   const nom = SEANCES[but][en ? "en" : "fr"][k], l = k ? "B" : "A";
-  return { titre: `💪 ${en ? "Session" : "Séance"} ${l}${en ? ": " : " : "}${nom}`, texte: (en ? "The timer guides you. Any pain? Stop." : "Le chrono te guide. Une douleur ? Tu arrêtes.") + (jeune ? (en ? " With a trained adult nearby." : " Avec un adulte formé à côté.") : ""), lien: `${base}?seance=${l.toLowerCase()}#seance` };
+  return { titre: `💪 ${en ? "Session" : "Séance"} ${l}${en ? ": " : " : "}${nom}`, texte: (en ? "The timer guides you. Any pain? Stop." : "Le chrono te guide. Une douleur ? Tu arrêtes.") + (jeune ? (en ? " With a trained adult nearby." : " Avec un adulte formé à côté.") : ""), lien: `${base}/renforcement?seance=${l.toLowerCase()}#seance` };
 }
 
 export function reglerRappels(sub, r, langue) {

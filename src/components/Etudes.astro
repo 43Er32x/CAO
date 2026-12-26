@@ -1,0 +1,14 @@
+---
+/** Études citées en bas des pages /preparation : une ligne par sujet, avec les liens DOI. Le texte placé dans la balise s'affiche en note. */
+import { langueDe, traducteur } from "../lib/i18n";
+interface Props { preuves: { n: string; x: string; s: string[][] }[]; classe?: string }
+const t = traducteur(langueDe(Astro)), { preuves, classe = "" } = Astro.props;
+---
+<section class={"section " + classe} id="sources">
+  <div class="conteneur">
+    <h2>{t("Ce que disent les études.", "What the studies say.")}</h2>
+    <p class="intro">{t("Souvent de petits groupes : ce sont des tendances, pas des promesses. Résumés lus sur PubMed.", "Often small groups: these are trends, not promises. Abstracts read on PubMed.")}</p>
+    <dl class="preuves">{preuves.map((p) => <div><dt>{p.n}</dt><dd>{p.x} {p.s.map(([n, d], i) => <>{i ? ", " : ""}<a href={"https://doi.org/" + d} target="_blank" rel="noopener">{n}</a></>)}</dd></div>)}</dl>
+    <p class="note"><slot /></p>
+  </div>
+</section>

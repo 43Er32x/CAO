@@ -1,6 +1,6 @@
 /** Rappels de préparation physique : place les exercices dans la semaine selon les jours de piscine et l'heure du coucher, puis abonne l'appareil ou crée un fichier d'agenda. */
 import { $, $$, tr, EN, ecrire } from "./nage";
-import { profil, reglerProfil, titreSeance } from "./seance";
+import { lireProfil, garderProfil, titreSeance } from "./profil";
 
 type Ligne = { q: string; j: number[]; h: string };
 const CLE = "cao-rappels", boite = $("#rappels"), JOURS = EN ? ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] : ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
@@ -109,7 +109,7 @@ $("#r-agenda").addEventListener("click", () => {
   const J = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"], ici = new Date(), propre = (s: string) => s.replace(/([,;\\])/g, "\\$1"), L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//CAO Natation//Preparation//FR"];
   for (const x of liste()) {
     const d = new Date(ici); while (!x.j.includes(d.getDay() || 7) || (d.toDateString() === ici.toDateString() && min(x.h) <= ici.getHours() * 60 + ici.getMinutes())) d.setDate(d.getDate() + 1);
-    const lien = location.origin + (EN ? "/en" : "") + "/preparation" + (x.q.startsWith("force") ? "?seance=" + x.q.slice(-1).toLowerCase() + "#seance" : "?souffle=" + x.q + (x.q === "apnee" ? "#apnee" : "#souffle")), jeuneMot = jeune() && x.q.startsWith("force") ? tr("Avec un adulte formé à côté. ", "With a trained adult nearby. ") : "", mot = x.q === "apnee" ? tr("Jamais seul, jamais dans l'eau. ", "Never alone, never in water. ") : jeuneMot;
+    const lien = location.origin + (EN ? "/en" : "") + "/preparation/" + (x.q.startsWith("force") ? "renforcement?seance=" + x.q.slice(-1).toLowerCase() + "#seance" : x.q === "apnee" ? "apnee#apnee" : "souffle?souffle=" + x.q + "#souffle"), jeuneMot = jeune() && x.q.startsWith("force") ? tr("Avec un adulte formé à côté. ", "With a trained adult nearby. ") : "", mot = x.q === "apnee" ? tr("Jamais seul, jamais dans l'eau. ", "Never alone, never in water. ") : jeuneMot;
     L.push("BEGIN:VEVENT", "UID:cao-" + x.q + "@cao.getyourunicorn.com", "DTSTAMP:" + ici.toISOString().replace(/[-:]|\.\d+/g, ""), "DTSTART:" + d.getFullYear() + deux(d.getMonth() + 1) + deux(d.getDate()) + "T" + x.h.replace(":", "") + "00", "DURATION:PT" + (x.q.startsWith("force") ? 30 : 10) + "M", "RRULE:FREQ=WEEKLY;BYDAY=" + x.j.map((k) => J[k - 1]).join(","), "SUMMARY:" + propre(nomDe(x.q)), "DESCRIPTION:" + propre(mot + lien), "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + propre(nomDe(x.q)), "TRIGGER:PT0M", "END:VALARM", "END:VEVENT");
   }
   const a = document.createElement("a"), u = URL.createObjectURL(new Blob([L.concat("END:VCALENDAR", "").join("\r\n")], { type: "text/calendar" })); a.href = u; a.download = tr("rappels-cao.ics", "cao-reminders.ics"); a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
@@ -123,9 +123,9 @@ $$("[data-piscine]").forEach((b) => b.addEventListener("click", () => { bascule(
 $$("[data-frequence]").forEach((s) => s.addEventListener("change", () => { proposer(); change(); }));
 $("#r-proposer").addEventListener("click", () => { proposer(); change(); });
 lignes.forEach((l) => { const q = l.dataset.rappel!; caseDe(q).addEventListener("change", change); creneaux(q).forEach((z) => { heureDe(z).addEventListener("change", change); boutons(z).forEach((b) => b.addEventListener("click", () => { if (q === "force") boutons(z).forEach((x) => x.setAttribute("aria-pressed", String(x === b))); else bascule(b); change(); })); }); });
-age.addEventListener("change", () => { reglerProfil("age", age.value); change(); }); but.addEventListener("change", () => { reglerProfil("but", but.value); change(); });
-const suivre = () => { age.value = profil().age; but.value = profil().but; }; addEventListener("cao-profil", () => { const avant = age.value + but.value; suivre(); if (age.value + but.value !== avant) change(); });
-suivre(); if (!reprendre()) proposer(); peindre();
+age.addEventListener("change", () => { garderProfil({ age: age.value }); change(); }); but.addEventListener("change", () => { garderProfil({ but: but.value }); change(); });
+const connu0 = lireProfil(); if (connu0.age) age.value = connu0.age; if (connu0.but) but.value = connu0.but;
+if (!reprendre()) proposer(); peindre();
 /* Cet appareil a-t-il déjà des rappels ? L'adresse de notification peut avoir changé : on la remet à jour */
 if (compatible && endpoint && Notification.permission === "granted") void navigator.serviceWorker.getRegistration().then(async (r) => {
   const sub = await r?.pushManager.getSubscription(), connu = (await api("PUT", { endpoint })).reglages; if (!sub) return;

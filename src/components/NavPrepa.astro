@@ -1,0 +1,12 @@
+---
+/** Passage d'une page à l'autre, en haut des pages /preparation : renforcement, souffle, apnée, rappels et course. */
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const { actuelle } = Astro.props as { actuelle?: string };
+const PAGES = [["renforcement", t("Renforcement", "Strength")], ["souffle", t("Souffle", "Breathing")], ["apnee", t("Apnée", "Breath-holding")], ["rappels", t("Rappels et course", "Reminders and races")]];
+---
+<nav class="nages" aria-label={t("Préparation physique", "Dry-land training")}>
+  <a href="/preparation">{t("À sec", "Overview")}</a>
+  {PAGES.map(([id, nom]) => <a href={"/preparation/" + id} aria-current={id === actuelle ? "page" : undefined}>{nom}</a>)}
+</nav>
+<script>import "../scripts/niveau";</script>

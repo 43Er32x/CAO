@@ -1,0 +1,59 @@
+/* Pages /preparation : démonstration des exercices, séance, minuteurs, cartes de l'accueil. Tout est limité à .asec */
+.asec {
+  .nages { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.4rem; }
+  .nages a { padding: .5rem .9rem; min-height: 42px; border: 1px solid rgba(255,255,255,.28); border-radius: var(--rayon); color: #fff; font-weight: 600; font-size: .95rem; text-decoration: none; background: rgba(6,8,12,.45); }
+  @media (max-width: 700px) { .nages { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(50% - 50vw); padding-inline: 1.25rem; } .nages a { flex: none; white-space: nowrap; } }
+  .nages a:hover { border-color: var(--lagon); }
+  .nages a[aria-current] { background: var(--soleil); border-color: var(--soleil); color: var(--abysse); }
+  .filtres { display: grid; gap: .7rem; margin: 1.6rem 0 1.2rem; }
+  .demo { display: grid; grid-template-columns: 1.5fr 1fr; gap: 2rem; align-items: start; }
+  .demo__image { position: relative; min-width: 0; } .demo__image canvas { display: block; width: 100%; height: clamp(260px, 40vw, 440px); border-radius: var(--rayon); }
+  .demo__boutons { position: absolute; right: .7rem; top: .7rem; display: flex; gap: .4rem; } .demo__boutons [aria-pressed="true"] { background: #ff9d2e; border-color: #ff9d2e; color: #14100a; }
+  .demo__fiche { min-height: 24rem; } .demo__fiche h3 { font-size: 1.9rem; margin-bottom: .8rem; }
+  .demo__fiche dl { margin: 0; } .demo__fiche dt { font-weight: 700; color: #fff; } .demo__fiche dt.faute { color: #ff9d2e; } .demo__fiche dd { margin: 0 0 .9rem; }
+  .liste { margin-top: 1.4rem; }
+  .question { margin-bottom: 1.6rem; } .question h3 { margin-bottom: .6rem; }
+  .verdict { margin-top: 0 !important; }
+  .s-liste { list-style: none; margin: 0; padding: 0; }
+  .s-liste li { display: grid; grid-template-columns: 1fr auto; gap: .1rem 1rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid var(--trait); }
+  .s-liste strong { color: #fff; } .s-liste span { grid-column: 1; color: var(--doux); } .s-liste button { grid-column: 2; grid-row: 1 / 3; }
+  .minuteur .dit { margin: 1rem 0; } .minuteur canvas { display: block; width: 100%; height: 300px; margin: 1rem 0; } .minuteur .bouton:disabled { opacity: .4; cursor: not-allowed; }
+  .pret { display: flex; gap: .7rem; align-items: flex-start; cursor: pointer; } .pret input { width: 24px; height: 24px; flex: none; accent-color: var(--soleil); }
+  .jamais { border-color: var(--corail, #ff2a3d); } .jamais h3 { color: #ff6b78; } .jamais ul { padding-left: 1.2rem; } .jamais li { margin-bottom: .6rem; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .suite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin-top: 3rem; padding-top: 1.8rem; border-top: 1px solid var(--trait); } .suite p { margin: 0; max-width: 40rem; }
+  .preuves { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem 2.4rem; margin: 2rem 0 0; } .preuves dt { font-weight: 700; color: #fff; } .preuves dd { margin: .3rem 0 0; }
+  @media (max-width: 860px) { .demo__boutons { position: static; margin-top: .6rem; } .demo, .preuves { grid-template-columns: 1fr; } .demo { gap: 1.2rem; } .demo__fiche { min-height: 23rem; } .demo__image canvas { height: 62vw; min-height: 240px; } }
+  .genres { margin: 1.4rem 0 0; } .questions { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2rem; margin-top: 1.6rem; }
+  .fiche-tete { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem 1rem; } .fiche-tete h3 { font-size: 1.7rem; margin: 0; } .fiche-tete p { margin: 0; font-weight: 700; color: #fff; }
+  .chrono-seance { scroll-margin-top: 90px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 1.6rem; align-items: center; margin-top: 1.6rem; padding: 1.2rem; background: var(--surface); border: 2px solid var(--soleil); border-radius: var(--rayon); }
+  .chrono-seance[data-etat="repos"] { border-color: var(--lagon); } .chrono-seance canvas { display: block; width: 100%; height: clamp(200px, 30vw, 340px); border-radius: var(--rayon); } .chrono-seance > div { min-width: 0; } .chrono-seance:has(canvas[hidden]) { grid-template-columns: 1fr; }
+  .chrono-seance h3 { font-size: 2rem; margin: 0; } .ch-etape { color: var(--doux); margin: 0; } .ch-temps { font: 700 clamp(2rem, 6vw, 3.4rem) var(--chrono); color: #fff; margin: .6rem 0 1rem; line-height: 1.1; } .chrono-seance .pret { margin-top: 1rem; }
+  .sans-minuteur { display: grid; gap: 1.2rem; margin: 1rem 0 1.4rem; } .sans-minuteur h4 { margin: .5rem 0 .2rem; font-size: 1.3rem; } .sans-minuteur p { margin: 0; }
+  .fin { margin-top: 1.6rem; } .conseil { color: #ff9d2e; } .conseil:empty, .minuteur__fin:empty { display: none; } #carnet .pastille { margin-top: 1rem; } .titre-suite { margin-top: 3rem; font-size: 1.7rem; } .papier { display: none; }
+  @media (max-width: 860px) { .questions, .chrono-seance { grid-template-columns: 1fr; } }
+  .lien-rappels { display: inline-flex; align-items: center; text-decoration: none; }
+  /* Téléphone : les exercices défilent sur une ligne au-dessus du mannequin, qui reste visible quand on change */
+  @media screen and (max-width: 700px) {
+    .atelier { display: flex; flex-direction: column; } .atelier .liste { order: -1; margin: 0 0 .9rem; }
+    .filtres { gap: .5rem; margin: 1.1rem 0 .7rem; } .filtres .choix, .atelier .liste { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(50% - 50vw); padding-inline: 1.25rem; } .filtres .pastille, .atelier .liste .pastille { flex: none; white-space: nowrap; }
+    .filtres .pastille { min-height: 40px; font-size: .86rem; padding: .3rem .75rem; } .atelier .liste [aria-pressed="true"] { scroll-margin-inline: 1.25rem; }
+    .demo__fiche { min-height: 0; } .demo__fiche h3 { font-size: 1.6rem; } .demo__boutons { display: grid; grid-template-columns: 1fr 1fr; }
+    .question { margin-bottom: 1.1rem; } .question .choix, .genres { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; } .question .pastille, .genres .pastille { padding-inline: .5rem; line-height: 1.25; }
+    .chrono-seance { padding: .9rem; gap: .9rem; scroll-margin-top: calc(var(--hauteur-nav, 0px) + .5rem); } .chrono-seance h3 { font-size: 1.6rem; } .chrono-seance .choix { display: grid; grid-template-columns: 1fr 1fr; } .chrono-seance #ch-suite { grid-column: 1 / -1; justify-content: center; }
+    .sans-papier { display: grid; grid-template-columns: 1fr 1fr; } .sans-papier .bouton { grid-column: 1 / -1; justify-content: center; } .sans-papier .pastille { justify-content: center; }
+    .minuteur canvas { height: 250px; } .minuteur .bouton { width: 100%; justify-content: center; } .minuteur > .choix { display: grid; grid-template-columns: 1fr 1fr; } .minuteur > .choix .pastille { padding-inline: .3rem; line-height: 1.2; }
+    .preuves { gap: 1.2rem; }
+  }
+  /* Accueil : une carte par page, chacune sa couleur */
+  .portes { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+  .porte { display: flex; flex-direction: column; gap: .5rem; padding: 1.5rem 1.4rem; background: var(--surface); border: 1px solid var(--trait); border-top: 4px solid var(--p); border-radius: var(--rayon); color: var(--texte); text-decoration: none; }
+  .porte:hover, .porte:focus-visible { border-color: var(--p); } .porte h2 { margin: 0; font-size: clamp(1.9rem, 3.4vw, 2.7rem); color: var(--p); } .porte p { margin: 0; } .porte span { margin-top: auto; padding-top: .5rem; color: #fff; font-weight: 700; }
+  .porte--soleil { --p: var(--soleil); } .porte--lagon { --p: var(--lagon); } .porte--corail { --p: #ff6b78; } .porte--blanc { --p: #fff; }
+  @media (max-width: 700px) { .portes { grid-template-columns: 1fr; gap: .8rem; } .porte { padding: 1.1rem 1.05rem; } }
+}
+@media print {
+  @page { margin: 14mm; } html:has(.asec), body:has(.asec) { background: #fff !important; } body:has(.asec) > :not(main), .asec > :not(#seance) { display: none !important; }
+  .asec #seance { padding: 0; } .asec #seance .conteneur > :not(.deux), .asec #seance .deux > :not(#fiche-papier), .asec .sans-papier, .asec .s-liste button { display: none !important; }
+  .asec #seance .deux { display: block; margin: 0; } .asec #fiche-papier { border: 0; padding: 0; background: #fff; } #fiche-papier, #fiche-papier * { color: #000 !important; box-shadow: none; } .asec .s-liste li { display: flex; justify-content: space-between; padding: .3rem 0; border-color: #bbb; } #fiche-papier .note { margin: .8rem 0; max-width: none; } .asec .papier { display: table; margin-top: 1rem; } .asec .papier td { height: 2rem; border: 1px solid #888; } .asec .papier th { border: 1px solid #888; padding: .3rem; }
+}

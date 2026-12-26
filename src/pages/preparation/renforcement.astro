@@ -1,12 +1,14 @@
 ---
-/** À sec : tout ce qu'un nageur peut faire hors de l'eau. Exercices animés, séance sur mesure, respiration et apnée au sol, rappels, semaine type et études. */
+/** Renforcement à sec : exercices animés, quatre règles, séance prête ou sur mesure avec chrono et carnet, plan sur 12 semaines et études. */
 export const prerender = false;
-import Base from "../layouts/Base.astro";
-import "../styles/technique.css";
-import Tete from "../components/Tete.astro";
-import Niveau from "../components/Niveau.astro";
-import Rappels from "../components/Rappels.astro";
-import { langueDe, traducteur } from "../lib/i18n";
+import Base from "../../layouts/Base.astro";
+import "../../styles/technique.css";
+import "../../styles/preparation.css";
+import Tete from "../../components/Tete.astro";
+import NavPrepa from "../../components/NavPrepa.astro";
+import Niveau from "../../components/Niveau.astro";
+import Etudes from "../../components/Etudes.astro";
+import { langueDe, traducteur } from "../../lib/i18n";
 const t = traducteur(langueDe(Astro));
 /** mat : 0 sans matériel, 1 élastique, 2 salle. min : âge minimum. n : nom, q : utilité dans l'eau, f : comment faire, e : erreur, d : plus dur */
 const EXOS: { id: string; fam: string; mat: number; min?: number; n: string; q: string; f: string; e: string; d: string }[] = [
@@ -58,28 +60,6 @@ const CHOIX = [
 ];
 const GENRES = [["debut", t("Je débute", "Beginner")], ["regulier", t("Je nage régulièrement", "Regular swimmer")], ["compet", t("Je fais des compétitions", "Competitive swimmer")], ["mesure", t("Sur mesure", "Made to measure")]];
 const RESSENTI = [["facile", t("Facile", "Easy")], ["bien", t("Bien", "Good")], ["dur", t("Dur", "Hard")], ["mal", t("J'ai eu mal", "It hurt")]];
-const SOUFFLES = [
-  { id: "calme", n: t("Se calmer", "Calm down"), x: t("Inspire 4 secondes, souffle 6 secondes, pendant 3 minutes. Avant une course ou pour s'endormir.", "Breathe in for 4 seconds, out for 6, for 3 minutes. Before a race or to fall asleep.") },
-  { id: "long", n: t("Souffle long", "Long breath out"), x: t("Inspire 4 secondes par le nez, souffle 8 secondes lèvres pincées, comme sous l'eau en crawl. Dix fois.", "Breathe in for 4 seconds through your nose, out for 8 through pursed lips, as underwater in front crawl. Ten times.") },
-];
-const SANS_MINUTEUR = [
-  { b: t("2 min", "2 min"), n: t("Par le ventre", "Belly breathing"), c: t("Allongé, une main sur le ventre : elle monte quand tu inspires par le nez, elle redescend quand tu souffles.", "Lying down, one hand on your belly: it rises as you breathe in through your nose and falls as you breathe out.") },
-  { b: t("5 fois", "5 times"), n: t("Le verre à bulles", "Bubble glass"), c: t("Souffle dans une paille plongée dans un verre d'eau : des bulles petites et régulières, sans forcer. Parfait pour les plus jeunes.", "Blow through a straw into a glass of water: small, steady bubbles, without forcing. Great for younger swimmers.") },
-  { b: t("3 à 5 min", "3 to 5 min"), n: t("La marche rythmée", "Rhythm walk"), c: t("Inspire sur 2 pas, souffle sur 6, puis 8, puis 10. Sans jamais bloquer.", "Breathe in for 2 steps, out for 6, then 8, then 10. Never hold your breath.") },
-];
-const JAMAIS = [
-  t("Assis ou allongé, jamais debout. Jamais dans l'eau, ni dans le bain, ni en conduisant.", "Sitting or lying down, never standing. Never in the water, in the bath or while driving."),
-  t("Avec quelqu'un à côté qui sait ce que tu fais. Avant 18 ans, avec un adulte ; avant 15 ans, avec ton entraîneur.", "With someone next to you who knows what you are doing. Under 18, with an adult; under 15, with your coach."),
-  t("Pas de respirations rapides avant : deux respirations calmes, puis tu bloques. Respirer vite retarde l'envie de respirer, pas le manque d'oxygène.", "No fast breathing beforehand: two calm breaths, then hold. Breathing fast delays the urge to breathe, not the lack of oxygen."),
-  t("Jamais au maximum, jamais de record, pas de pince-nez, pas de blocage poumons vides.", "Never to your maximum, no records, no nose clip, no holds on empty lungs."),
-  t("Respire dès que l'envie devient forte. Tête qui tourne, fourmillements ou vue trouble : c'est fini pour aujourd'hui.", "Breathe as soon as the urge gets strong. Dizziness, tingling or blurred vision: you are done for today."),
-  t("Demande d'abord à un médecin en cas de grossesse, d'épilepsie, de malaise passé, ou de problème de cœur, de tension ou de poumons.", "Ask a doctor first if you are pregnant, have epilepsy, have fainted before, or have a heart, blood pressure or lung condition."),
-];
-const COURSE = [
-  { b: "3 min", n: t("Réchauffe", "Warm up"), c: t("Marche vive ou petits sauts, puis enfile une veste chaude.", "Brisk walk or small hops, then put on a warm jacket.") },
-  { b: "4 min", n: t("Réveille", "Wake up"), c: t("Cercles de bras, 10 tirages légers à l'élastique, 8 squats, 5 bras et jambe opposés par côté.", "Arm circles, 10 light band pulls, 8 squats, 5 dead bugs per side.") },
-  { b: "1 min", n: t("Allume", "Switch on"), c: t("Trois sauts vifs avec une vraie pause entre chaque. Puis deux respirations lentes.", "Three sharp jumps with a real pause between each. Then two slow breaths.") },
-];
 const CYCLE = [
   [t("Semaines 1 à 4", "Weeks 1 to 4"), t("Apprendre", "Learn"), t("2 ou 3 séries de 10 à 12, charge légère, gestes lents.", "2 or 3 sets of 10 to 12, light weight, slow movements.")],
   [t("Semaines 5 à 8", "Weeks 5 to 8"), t("Devenir fort", "Get strong"), t("3 séries de 6 à 8, charge plus lourde, 2 minutes de repos.", "3 sets of 6 to 8, heavier weight, 2 minutes of rest.")],
@@ -101,25 +81,16 @@ const PREUVES = [
   { n: t("Sauts", "Jumps"), x: t("Une synthèse trouve un effet sur le départ, mais pas assez de preuves pour le virage. Vers 13 ans, huit semaines de sauts ont fait gagner 0,59 s sur les 5,5 premiers mètres, contre 0,21 s sans. Vers 14 ans, six semaines ont amélioré le 50 et le 400 m, pas les battements seuls.", "A review finds an effect on the start, but not enough evidence for the turn. At about 13, eight weeks of jumps gained 0.59 s over the first 5.5 metres, against 0.21 s without. At about 14, six weeks improved the 50 and 400 m, but not kicking alone."), s: [["Yu Kwok, 2021", "10.52082/jssm.2021.564"], ["Bishop, 2009", "10.1519/JSC.0b013e3181b866d0"], ["Potdevin, 2011", "10.1519/JSC.0b013e3181fef720"]] },
   { n: t("Épaules", "Shoulders"), x: t("Renforcer les rotateurs externes et l'arrière des omoplates, et étirer les pectoraux pendant 6 à 8 semaines, peut réduire les douleurs. Seize semaines d'élastique ont rendu les rotateurs externes de jeunes nageurs plus forts et mieux équilibrés ; les blessures n'étaient pas mesurées. Aucun facteur de risque n'a de preuve forte.", "Strengthening the external rotators and shoulder blade muscles, and stretching the chest for 6 to 8 weeks, can reduce pain. Sixteen weeks of band work made young swimmers' external rotators stronger and better balanced; injuries were not measured. No risk factor has strong evidence."), s: [["Yoma, 2022", "10.1123/jsr.2021-0403"], ["Batalha, 2015", "10.1080/17461391.2015.1051132"], ["McKenzie, 2023", "10.1111/sms.14454"]] },
   { n: t("Chevilles", "Ankles"), x: t("Chevilles bloquées par une bande : ondulation plus lente, 1,13 au lieu de 1,20 m/s. Les assouplir davantage n'a rien changé de net. La force de certains muscles de la cheville, elle, allait avec la vitesse.", "Ankles restricted with tape: slower dolphin kick, 1.13 instead of 1.20 m/s. Stretching them further made no clear difference. The strength of some ankle muscles did go with speed."), s: [["Kuhn, 2022", "10.3389/fspor.2022.948034"], ["Willems, 2014", "10.1016/j.humov.2014.05.004"]] },
-  { n: t("Avant la course", "Before the race"), x: t("Une veste chauffante et des exercices à sec pendant l'attente : 0,8 % de mieux au 100 m chez 25 nageurs d'élite. L'étude teste les deux ensemble.", "A heated jacket plus dry-land exercises while waiting: 0.8% better over 100 m in 25 elite swimmers. The study tested both together."), s: [["McGowan, 2017", "10.1080/02640414.2016.1223329"]] },
   { n: t("Jeunes", "Young swimmers"), x: t("Les organismes spécialisés acceptent la musculation chez l'enfant quand elle est adaptée et encadrée.", "Specialist bodies support strength training for children when it is suitable and supervised."), s: [["Faigenbaum, 2009", "10.1519/JSC.0b013e31819df407"], ["Lloyd, 2014", "10.1136/bjsports-2013-092952"]] },
-  { n: t("Apnée", "Breath-holding"), x: t("L'apnée nagée, sous surveillance, donne des résultats trop faibles pour conclure sur le chrono. Trois mois d'apnée chez quatre nageurs n'ont pas amélioré leur 50 m. À sec, deux semaines allongent l'apnée de 44 s, mais l'oxygène du sang descend alors jusqu'à 72 % : d'où nos plafonds.", "Supervised breath-hold swimming gives results too weak to settle the effect on times. Three months of breath-hold training in four swimmers did not improve their 50 m. On land, two weeks lengthen holds by 44 s, but blood oxygen then drops to 72%: hence our limits."), s: [["Mulder, 2022", "10.23736/S0022-4707.21.12549-6"], ["Lemaître, 2009", "10.1519/JSC.0b013e3181b073a8"], ["Engan, 2013", "10.1111/j.1600-0838.2011.01391.x"]] },
-  { n: t("Danger de l'apnée", "Breath-hold danger"), x: t("Respirer trop vite avant de bloquer fait descendre l'oxygène plus bas. Un plongeur seul chez lui a perdu connaissance à sec, avec un pince-nez, après ce type de respiration.", "Breathing too fast before a hold makes oxygen drop lower. A diver training alone on land passed out, wearing a nose clip, after breathing that way."), s: [["Pernett, 2023", "10.1007/s00421-023-05202-7"], ["Valdivia-Valdivia, 2021", "10.28920/dhm51.2.210-215"]] },
-  { n: t("Muscles de l'inspiration", "Breathing muscles"), x: t("Ils se renforcent avec un appareil. Un essai sur 16 nageurs de club trouve 1,7 % de mieux au 100 m. Une synthèse de 14 études ne voit pas de gain net du 50 au 200 m, mais un gain possible en endurance.", "They get stronger with a device. One trial in 16 club swimmers found 1.7% better over 100 m. A review of 14 studies sees no clear gain from 50 to 200 m, but a possible gain in endurance."), s: [["Kilding, 2010", "10.1007/s00421-009-1228-x"], ["Chen, 2026", "10.3389/fphys.2026.1770925"]] },
 ];
 ---
-<Base titre={t("Préparation physique", "Dry-land training")} description={t("Musculation, gainage, épaules, souplesse et respiration : les exercices à sec utiles aux nageurs, montrés par un mannequin animé.", "Strength, core, shoulders, mobility and breathing: useful dry-land exercises for swimmers, shown by an animated figure.")}>
+<Base titre={t("Renforcement", "Strength training")} description={t("Musculation, gainage, épaules et souplesse : les exercices à sec utiles aux nageurs, montrés par un mannequin animé.", "Strength, core, shoulders and mobility: useful dry-land exercises for swimmers, shown by an animated figure.")}>
   <div class="technique asec">
-  <Tete surtitre={t("Préparation physique", "Dry-land training")} titre={t("Progresser<br/><em>à sec.</em>", "Get better<br/><em>on dry land.</em>")} intro={t("Force, gainage, épaules, souplesse et souffle : tout ce que tu peux travailler hors de l'eau, et à quoi ça sert dedans.", "Strength, core, shoulders, mobility and breathing: everything you can work on out of the water, and what it does for you in it.")}>
-    <nav class="parties" aria-label={t("Sur cette page", "On this page")}>
-      <div class="partie--soleil"><p class="partie__t"><span class="partie__n" aria-hidden="true">1</span> {t("Renforcement", "Strength")}</p><a href="#exercices">{t("Exercices", "Exercises")}</a><a href="#seance">{t("Ma séance", "My session")}</a></div>
-      <div class="partie--lagon"><p class="partie__t"><span class="partie__n" aria-hidden="true">2</span> {t("Souffle et apnée", "Breathing")}</p><a href="#souffle">{t("Le souffle", "Breathing")}</a><a href="#apnee">{t("L'apnée douce", "Breath-holding")}</a></div>
-      <div class="partie--blanc"><p class="partie__t"><span class="partie__n" aria-hidden="true">3</span> {t("S'organiser", "Planning")}</p><a href="#rappels">{t("Mes rappels", "My reminders")}</a><a href="#course">{t("Avant la course", "Before a race")}</a><a class="expert" href="#semaine">{t("Sur 12 semaines", "Over 12 weeks")}</a><a class="expert" href="#sources">{t("Les études", "The studies")}</a></div>
-    </nav>
+  <Tete surtitre={t("Préparation physique", "Dry-land training")} titre={t("Le<br/><em>renforcement.</em>", "Strength<br/><em>training.</em>")} intro={t("Force, gainage, épaules et souplesse : les gestes utiles dans l'eau, et deux séances par semaine.", "Strength, core, shoulders and mobility: movements that help in the water, and two sessions a week.")}>
+    <NavPrepa actuelle="renforcement" />
     <Niveau />
   </Tete>
 
-  <div class="partie partie--soleil" id="renforcement"><div class="conteneur"><span class="partie__n" aria-hidden="true">1</span><p class="partie__t">{t("Renforcement", "Strength")}</p><p class="partie__d">{t("Force, gainage, épaules et souplesse. Deux fois par semaine.", "Strength, core, shoulders and mobility. Twice a week.")}</p></div></div>
   <section class="section" id="exercices">
     <div class="conteneur">
       <h2>{t("Les exercices.", "The exercises.")}</h2>
@@ -151,7 +122,6 @@ const PREUVES = [
       <ol class="phases">{REGLES.map((r) => <li><h3>{r.n}</h3><p>{r.q}</p></li>)}</ol>
     </div>
   </section>
-
   <section class="section" id="seance">
     <div class="conteneur">
       <h2>{t("Ta séance.", "Your session.")}</h2>
@@ -175,7 +145,7 @@ const PREUVES = [
           <div class="fiche-tete"><h3 id="s-nom"></h3><p id="s-total" aria-live="polite"></p></div>
           <ol class="s-liste" id="s-liste"></ol>
           <p class="note" id="s-note"></p>
-          <div class="choix sans-papier"><button type="button" class="bouton bouton--soleil" id="s-lancer">{t("Lancer le chrono", "Start the timer")} <span class="fleche">→</span></button><button type="button" class="pastille" id="s-papier">{t("Imprimer", "Print")}</button><a class="pastille lien-rappels" href="#rappels">{t("Me le rappeler", "Remind me")}</a></div>
+          <div class="choix sans-papier"><button type="button" class="bouton bouton--soleil" id="s-lancer">{t("Lancer le chrono", "Start the timer")} <span class="fleche">→</span></button><button type="button" class="pastille" id="s-papier">{t("Imprimer", "Print")}</button><a class="pastille lien-rappels" href="/preparation/rappels">{t("Me le rappeler", "Remind me")}</a></div>
           <table class="papier"><thead><tr><th>{t("Date", "Date")}</th><th>{t("Séries faites", "Sets done")}</th><th>{t("Ressenti", "How it felt")}</th></tr></thead><tbody>{Array.from({ length: 8 }, () => <tr><td></td><td></td><td></td></tr>)}</tbody></table>
         </div>
         <div>
@@ -187,71 +157,6 @@ const PREUVES = [
         </div>
       </div>
       <p class="note">{t("Avant 15 ans : poids du corps et élastique léger, avec un adulte formé. Les dosages sont des repères généraux, pas un programme médical : ton entraîneur peut les adapter. Si une épaule, le dos ou un genou te fait déjà mal, vois d'abord un médecin ou un kiné.", "Under 15: body weight and a light band, with a trained adult. The amounts are general guides, not a medical programme: your coach can adjust them. If a shoulder, your back or a knee already hurts, see a doctor or physiotherapist first.")}</p>
-    </div>
-  </section>
-
-  <div class="partie partie--lagon" id="respirer"><div class="conteneur"><span class="partie__n" aria-hidden="true">2</span><p class="partie__t">{t("Souffle et apnée", "Breathing")}</p><p class="partie__d">{t("Assis ou allongé, au calme. Le souffle pour tous, l'apnée sous conditions.", "Sitting or lying down, somewhere quiet. Breathing for everyone, breath-holding under conditions.")}</p></div></div>
-  <section class="section section--ecume" id="souffle">
-    <div class="conteneur">
-      <h2>{t("Le souffle.", "Breathing.")}</h2>
-      <p class="intro">{t("Souffler longtemps et rester calme, sans jamais bloquer. À tout âge.", "Breathe out for longer and stay calm, never holding your breath. For all ages.")}</p>
-      <div class="deux deux--souffle">
-        <div class="minuteur">
-          <div class="choix" role="group" aria-label={t("Exercice de respiration", "Breathing exercise")}>{SOUFFLES.map((s, i) => <button type="button" class="pastille" data-souffle={s.id} aria-pressed={i ? "false" : "true"}>{s.n}</button>)}</div>
-          {SOUFFLES.map((s, i) => <p class="dit" data-dit={s.id} hidden={i > 0}>{s.x}</p>)}
-          <canvas id="c-souffle" role="img" aria-label={t("Cercle qui grandit à l'inspiration et rétrécit à l'expiration", "Circle that grows as you breathe in and shrinks as you breathe out")}></canvas>
-          <p class="sr" id="souffle-dit" aria-live="polite"></p>
-          <p class="minuteur__fin" id="souffle-fin"></p>
-          <button type="button" class="bouton bouton--soleil" id="b-souffle">{t("Démarrer", "Start")}</button>
-        </div>
-        <div>
-          <h3>{t("Sans minuteur", "No timer needed")}</h3>
-          <div class="sans-minuteur">{SANS_MINUTEUR.map((e) => <div><span class="puce">{e.b}</span><h4>{e.n}</h4><p>{e.c}</p></div>)}</div>
-          <p class="note">{t("Et pour lier souffle et position :", "And to link breathing and position:")} <button type="button" class="pastille" data-voir="battements">{t("Voir la coulée au sol", "Watch the floor underwater kick")}</button></p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="apnee">
-    <div class="conteneur">
-      <h2>{t("L'apnée douce.", "Gentle breath-holding.")}</h2>
-      <p class="intro">{t("Une coulée ne dure que quelques secondes. Souvent, c'est l'envie de respirer qui te fait remonter trop tôt. Ici, tu apprends à rester calme, pas à tenir longtemps.", "An underwater phase only lasts a few seconds. Often it is the urge to breathe that brings you up too early. Here you learn to stay calm, not to hold for long.")}</p>
-      <div class="deux deux--apnee">
-        <div class="bloc jamais">
-          <h3>{t("L'apnée peut tuer.", "Breath-holding can kill.")}</h3>
-          <p>{t("On peut perdre connaissance sans l'avoir senti venir.", "You can pass out without any warning.")}</p>
-          <ul>{JAMAIS.map((x) => <li>{x}</li>)}</ul>
-          <p>{t("Pour aller plus loin, passe par un club d'apnée avec un encadrant. Dans l'eau, voir aussi", "To go further, join a freediving club with an instructor. For the water, see also")} <a href="/nages/coulees">{t("les coulées", "underwater phases")}</a>.</p>
-        </div>
-        <div class="minuteur">
-          <p class="alerte"><strong>{t("Lis d'abord les règles en rouge.", "Read the rules in red first.")}</strong></p>
-          <p class="dit">{t("Cinq blocages courts, chacun après une respiration normale et calme.", "Five short holds, each after normal, calm breathing.")}</p>
-          <div class="question"><h3>{t("Ton âge", "Your age")}</h3><div class="choix" role="group" aria-label={t("Ton âge", "Your age")}><button type="button" class="pastille" data-apnee-age="enfant" aria-pressed="false">{t("Moins de 12 ans", "Under 12")}</button><button type="button" class="pastille" data-apnee-age="ado" aria-pressed="false">{t("12 à 14 ans", "12 to 14")}</button><button type="button" class="pastille" data-apnee-age="grand" aria-pressed="false">{t("15 ans et plus", "15 and over")}</button></div></div>
-          <p id="apnee-non" class="alerte" hidden>{t("Pas d'apnée avant 12 ans. Fais plutôt le souffle long ou le verre à bulles.", "No breath-holding under 12. Do the long breath out or the bubble glass instead.")}</p>
-          <div id="apnee-oui" hidden>
-            <p id="apnee-coach" hidden>{t("À ton âge, seulement avec ton entraîneur.", "At your age, only with your coach.")}</p>
-            <label class="curseur"><span>{t("Durée du blocage", "Length of hold")} <output id="o-tenue">15 s</output></span><input type="range" id="r-tenue" min="5" max="20" step="5" value="15" /><small>{t("Prends la moitié de ce que tu tiens sans forcer. Le curseur s'arrête à 20 s avant 15 ans, à 40 s ensuite.", "Use half of what you can hold without forcing. The slider stops at 20 s under 15, and at 40 s after that.")}</small></label>
-            <label class="pret"><input type="checkbox" id="r-pret" /> <span>{t("Je suis au sec, assis ou allongé, et quelqu'un est à côté de moi.", "I am on dry land, sitting or lying down, and someone is next to me.")}</span></label>
-            <canvas id="c-apnee" role="img" aria-label={t("Cercle qui guide la respiration et le blocage", "Circle that guides your breathing and the hold")}></canvas>
-            <p class="sr" id="apnee-dit" aria-live="polite"></p>
-            <p class="minuteur__fin" id="apnee-fin"></p>
-            <button type="button" class="bouton bouton--soleil" id="b-apnee">{t("Démarrer", "Start")}</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <div class="partie partie--blanc" id="organiser"><div class="conteneur"><span class="partie__n" aria-hidden="true">3</span><p class="partie__t">{t("S'organiser", "Planning")}</p><p class="partie__d">{t("Tes rappels de la semaine et ta routine avant une course.", "Your weekly reminders and your routine before a race.")}</p></div></div>
-  <Rappels />
-
-  <section class="section" id="course">
-    <div class="conteneur">
-      <h2>{t("Avant la course.", "Before a race.")}</h2>
-      <p class="intro">{t("Après l'échauffement dans l'eau, l'attente te refroidit. Ces 8 minutes te gardent prêt.", "After your pool warm-up, waiting cools you down. These 8 minutes keep you ready.")}</p>
-      <div class="grille grille--3 trois">{COURSE.map((e) => <div><span class="puce">{e.b}</span><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
-      <p class="note">{t("Essaie cette routine à l'entraînement avant de l'utiliser en compétition.", "Try this routine in training before using it at a meet.")}</p>
       <div class="simple suite"><p>{t("Dans la version complète : un plan sur 12 semaines, d'autres activités utiles et les études.", "In the full version: a 12-week plan, other useful activities and the studies.")}</p><button type="button" class="bouton bouton--soleil" data-niveau-choix="expert" data-vers="semaine" aria-pressed="false">{t("Ouvrir la version complète", "Open the full version")} <span class="fleche">→</span></button></div>
     </div>
   </section>
@@ -271,68 +176,7 @@ const PREUVES = [
     </div>
   </section>
 
-  <section class="section section--ecume expert" id="sources">
-    <div class="conteneur">
-      <h2>{t("Ce que disent les études.", "What the studies say.")}</h2>
-      <p class="intro">{t("Souvent de petits groupes : ce sont des tendances, pas des promesses. Résumés lus sur PubMed.", "Often small groups: these are trends, not promises. Abstracts read on PubMed.")}</p>
-      <dl class="preuves">{PREUVES.map((p) => <div><dt>{p.n}</dt><dd>{p.x} {p.s.map(([n, d], i) => <>{i ? ", " : ""}<a href={"https://doi.org/" + d} target="_blank" rel="noopener">{n}</a></>)}</dd></div>)}</dl>
-      <p class="note">{t("Le choix des exercices, les dosages, les âges, les plafonds d'apnée, le plan et la routine d'avant-course sont des repères d'entraînement courants. Aucune étude ne les a testés tels quels.", "The choice of exercises, amounts, ages, breath-hold limits, plan and pre-race routine are common training guides. No study has tested them exactly as shown.")}</p>
-    </div>
-  </section>
+  <Etudes preuves={PREUVES} classe="section--ecume expert">{t("Le choix des exercices, les dosages, les âges et le plan sont des repères d'entraînement courants. Aucune étude ne les a testés tels quels.", "The choice of exercises, amounts, ages and plan are common training guides. No study has tested them exactly as shown.")}</Etudes>
   </div>
 </Base>
-<script>import "../scripts/preparation"; import "../scripts/seance"; import "../scripts/souffle";</script>
-<style>
-  .filtres { display: grid; gap: .7rem; margin: 1.6rem 0 1.2rem; }
-  .demo { display: grid; grid-template-columns: 1.5fr 1fr; gap: 2rem; align-items: start; }
-  .demo__image { position: relative; min-width: 0; } .demo__image canvas { display: block; width: 100%; height: clamp(260px, 40vw, 440px); border-radius: var(--rayon); }
-  .demo__boutons { position: absolute; right: .7rem; top: .7rem; display: flex; gap: .4rem; } .demo__boutons [aria-pressed="true"] { background: #ff9d2e; border-color: #ff9d2e; color: #14100a; }
-  .demo__fiche { min-height: 24rem; } .demo__fiche h3 { font-size: 1.9rem; margin-bottom: .8rem; }
-  .demo__fiche dl { margin: 0; } .demo__fiche dt { font-weight: 700; color: #fff; } .demo__fiche dt.faute { color: #ff9d2e; } .demo__fiche dd { margin: 0 0 .9rem; }
-  .liste { margin-top: 1.4rem; }
-  .question { margin-bottom: 1.6rem; } .question h3 { margin-bottom: .6rem; }
-  .verdict { margin-top: 0 !important; }
-  .s-liste { list-style: none; margin: 0; padding: 0; }
-  .s-liste :global(li) { display: grid; grid-template-columns: 1fr auto; gap: .1rem 1rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid var(--trait); }
-  .s-liste :global(strong) { color: #fff; } .s-liste :global(span) { grid-column: 1; color: var(--doux); } .s-liste :global(button) { grid-column: 2; grid-row: 1 / 3; }
-  .minuteur .dit { margin: 1rem 0; } .minuteur canvas { display: block; width: 100%; height: 300px; margin: 1rem 0; } .minuteur .bouton:disabled { opacity: .4; cursor: not-allowed; }
-  .pret { display: flex; gap: .7rem; align-items: flex-start; cursor: pointer; } .pret input { width: 24px; height: 24px; flex: none; accent-color: var(--soleil); }
-  .jamais { border-color: var(--corail, #ff2a3d); } .jamais h3 { color: #ff6b78; } .jamais ul { padding-left: 1.2rem; } .jamais li { margin-bottom: .6rem; }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .suite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin-top: 3rem; padding-top: 1.8rem; border-top: 1px solid var(--trait); } .suite p { margin: 0; max-width: 40rem; }
-  .preuves { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem 2.4rem; margin: 2rem 0 0; } .preuves dt { font-weight: 700; color: #fff; } .preuves dd { margin: .3rem 0 0; }
-  @media (max-width: 860px) { .demo__boutons { position: static; margin-top: .6rem; } .demo, .preuves { grid-template-columns: 1fr; } .demo { gap: 1.2rem; } .demo__fiche { min-height: 23rem; } .demo__image canvas { height: 62vw; min-height: 240px; } }
-  .genres { margin: 1.4rem 0 0; } .questions { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2rem; margin-top: 1.6rem; }
-  .fiche-tete { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem 1rem; } .fiche-tete h3 { font-size: 1.7rem; margin: 0; } .fiche-tete p { margin: 0; font-weight: 700; color: #fff; }
-  .chrono-seance { scroll-margin-top: 90px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 1.6rem; align-items: center; margin-top: 1.6rem; padding: 1.2rem; background: var(--surface); border: 2px solid var(--soleil); border-radius: var(--rayon); }
-  .chrono-seance[data-etat="repos"] { border-color: var(--lagon); } .chrono-seance canvas { display: block; width: 100%; height: clamp(200px, 30vw, 340px); border-radius: var(--rayon); } .chrono-seance > div { min-width: 0; } .chrono-seance:has(canvas[hidden]) { grid-template-columns: 1fr; }
-  .chrono-seance h3 { font-size: 2rem; margin: 0; } .ch-etape { color: var(--doux); margin: 0; } .ch-temps { font: 700 clamp(2rem, 6vw, 3.4rem) var(--chrono); color: #fff; margin: .6rem 0 1rem; line-height: 1.1; } .chrono-seance .pret { margin-top: 1rem; }
-  /* Trois parties, une couleur chacune : la même en haut de page et sur le bandeau qui ouvre la partie */
-  .partie--soleil { --p: var(--soleil); } .partie--lagon { --p: var(--lagon); } .partie--blanc { --p: #fff; }
-  .partie__n { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--p); color: var(--abysse); font: 800 1rem/1 var(--corps); font-style: normal; } .partie__t { margin: 0; font: italic 900 1.5rem/1 var(--titre); text-transform: uppercase; color: var(--p); }
-  .parties { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.8rem; max-width: 60rem; } .parties > div { display: flex; flex-wrap: wrap; gap: 0 1.2rem; align-content: start; padding: 1rem 1.1rem .6rem; background: rgba(6,8,12,.72); border: 1px solid var(--trait); border-top: 3px solid var(--p); border-radius: var(--rayon); }
-  .parties .partie__t { flex: 1 0 100%; display: flex; align-items: center; gap: .5rem; margin-bottom: .3rem; } .parties a { color: #fff; font-weight: 600; padding: .4rem 0; }
-  .partie { background: var(--surface); border-top: 4px solid var(--p); scroll-margin-top: 110px; } .partie .conteneur { display: grid; grid-template-columns: auto auto 1fr; gap: .3rem 1rem; align-items: center; padding-block: 1.1rem; } .partie .partie__t { font-size: clamp(1.7rem, 3vw, 2.3rem); } .partie__d { margin: 0; color: var(--texte); }
-  .sans-minuteur { display: grid; gap: 1.2rem; margin: 1rem 0 1.4rem; } .sans-minuteur h4 { margin: .5rem 0 .2rem; font-size: 1.3rem; } .sans-minuteur p { margin: 0; }
-  .fin { margin-top: 1.6rem; } .conseil { color: #ff9d2e; } .conseil:empty, .minuteur__fin:empty { display: none; } #carnet .pastille { margin-top: 1rem; } .titre-suite { margin-top: 3rem; font-size: 1.7rem; } .papier { display: none; }
-  @media (max-width: 860px) { .questions, .chrono-seance { grid-template-columns: 1fr; } }
-  .lien-rappels { display: inline-flex; align-items: center; text-decoration: none; }
-  /* Téléphone : les exercices défilent sur une ligne au-dessus du mannequin, qui reste visible quand on change */
-  @media screen and (max-width: 700px) {
-    .atelier { display: flex; flex-direction: column; } .atelier .liste { order: -1; margin: 0 0 .9rem; }
-    .filtres { gap: .5rem; margin: 1.1rem 0 .7rem; } .filtres .choix, .atelier .liste { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(50% - 50vw); padding-inline: 1.25rem; } .filtres .pastille, .atelier .liste .pastille { flex: none; white-space: nowrap; }
-    .filtres .pastille { min-height: 40px; font-size: .86rem; padding: .3rem .75rem; } .atelier .liste [aria-pressed="true"] { scroll-margin-inline: 1.25rem; }
-    .demo__fiche { min-height: 0; } .demo__fiche h3 { font-size: 1.6rem; } .demo__boutons { display: grid; grid-template-columns: 1fr 1fr; }
-    .question { margin-bottom: 1.1rem; } .question .choix, .genres { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; } .question .pastille, .genres .pastille { padding-inline: .5rem; line-height: 1.25; }
-    .chrono-seance { padding: .9rem; gap: .9rem; scroll-margin-top: calc(var(--hauteur-nav, 0px) + .5rem); } .chrono-seance h3 { font-size: 1.6rem; } .chrono-seance .choix { display: grid; grid-template-columns: 1fr 1fr; } .chrono-seance #ch-suite { grid-column: 1 / -1; justify-content: center; }
-    .sans-papier { display: grid; grid-template-columns: 1fr 1fr; } .sans-papier .bouton { grid-column: 1 / -1; justify-content: center; } .sans-papier .pastille { justify-content: center; }
-    .minuteur canvas { height: 250px; } .minuteur .bouton { width: 100%; justify-content: center; } .minuteur > .choix { display: grid; grid-template-columns: 1fr 1fr; } .minuteur > .choix .pastille { padding-inline: .3rem; line-height: 1.2; }
-    .parties { grid-template-columns: 1fr; gap: .6rem; } .parties > div { padding: .7rem 1rem .4rem; } .parties a { padding: .55rem 0; } .partie .conteneur { grid-template-columns: auto 1fr; gap: .1rem .8rem; } .partie__d { grid-column: 1 / -1; }
-    .preuves { gap: 1.2rem; }
-  }
-  @media print {
-    @page { margin: 14mm; } :global(body:has(.asec)) { background: #fff; } :global(body:has(.asec) > :not(main)), :global(.asec > :not(#seance)) { display: none !important; }
-    #seance { padding: 0; } #seance .conteneur > :not(.deux), #seance .deux > :not(#fiche-papier), .sans-papier, .s-liste :global(button) { display: none !important; }
-    #seance .deux { display: block; margin: 0; } #fiche-papier { border: 0; padding: 0; background: #fff; } #fiche-papier, #fiche-papier :global(*) { color: #000 !important; box-shadow: none; } .s-liste :global(li) { display: flex; justify-content: space-between; padding: .3rem 0; border-color: #bbb; } #fiche-papier .note { margin: .8rem 0; max-width: none; } .papier { display: table; margin-top: 1rem; } .papier td { height: 2rem; border: 1px solid #888; } .papier th { border: 1px solid #888; padding: .3rem; }
-  }
-</style>
+<script>import "../../scripts/preparation"; import "../../scripts/seance";</script>

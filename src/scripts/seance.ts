@@ -2,6 +2,7 @@
 import { $, $$, tr, nb, calme, choix, ecrire } from "./nage";
 import { dessinerExo, duree } from "./exos";
 import { montrer, nomExo, infoExo } from "./preparation";
+import { lireProfil, garderProfil, titreSeance } from "./profil";
 
 /** s : séries ; q : répétitions ou secondes (tenu) ; c : des deux côtés ; r : repos en secondes */
 type Item = { id: string; s: number; q: number; tenu?: boolean; c?: boolean; r: number };
@@ -13,13 +14,12 @@ const PRETES: Record<string, Seance> = {
   compet: { nom: tr("Je fais des compétitions", "Competitive swimmer"), items: [i("saut", 3, 5, 45), i("longueur", 3, 4, 45), i("coude", 3, 8, 60), i("pompes", 3, 10, 45), i("creux", 3, 30, 30, T), i("laterale", 2, 30, 30, { ...T, ...C }), i("pointe", 2, 15, 20, C), i("rotation", 2, 15, 30, C), i("ecarte", 2, 15, 30)], note: tr("Les sauts d'abord, en baskets, sur un sol sec, et avant de nager. Avant 15 ans, fais valider la séance par ton entraîneur.", "Jumps first, in trainers, on a dry floor, and before you swim. Under 15, have your coach approve the session.") },
 };
 /* Sur mesure : pour chaque but, deux séances différentes à faire dans la semaine, sans exercice en commun, par ordre de priorité. Le matériel et l'âge minimum viennent des boutons de la page. */
-const BUTS: Record<string, { a: string[]; b: string[]; na: string; nb: string }> = {
-  general: { na: tr("pousser et gainer", "push and brace"), nb: tr("tirer et tourner", "pull and rotate"), a: ["squat", "tractions", "pompes", "planche", "rotation", "pont", "insecte", "mollets", "omoplates", "lancer"], b: ["fente", "tirage", "rowing", "laterale", "creux", "y", "charniere", "chien", "ecarte", "pointe", "chat"] },
-  vite: { na: tr("force", "strength"), nb: tr("sauts et vitesse", "jumps and speed"), a: ["squat", "tractions", "charniere", "tirage", "pompes", "creux", "rotation", "pont", "mollets", "omoplates"], b: ["saut", "lancer", "longueur", "fente", "coude", "laterale", "pointe", "ecarte", "planche", "insecte"] },
-  epaules: { na: tr("stabiliser", "steady"), nb: tr("ouvrir", "open up"), a: ["rotation", "omoplates", "rowing", "planche", "coude", "insecte", "pectoraux", "pont"], b: ["ecarte", "y", "visage", "fleche", "chien", "laterale", "chat", "pompes"] },
-  souple: { na: tr("haut du corps", "upper body"), nb: tr("bas du corps", "lower body"), a: ["fleche", "pectoraux", "chat", "y", "insecte", "omoplates"], b: ["chevilles", "hanche", "pointe", "pont", "chien", "mollets"] },
+const BUTS: Record<string, { a: string[]; b: string[] }> = {
+  general: { a: ["squat", "tractions", "pompes", "planche", "rotation", "pont", "insecte", "mollets", "omoplates", "lancer"], b: ["fente", "tirage", "rowing", "laterale", "creux", "y", "charniere", "chien", "ecarte", "pointe", "chat"] },
+  vite: { a: ["squat", "tractions", "charniere", "tirage", "pompes", "creux", "rotation", "pont", "mollets", "omoplates"], b: ["saut", "lancer", "longueur", "fente", "coude", "laterale", "pointe", "ecarte", "planche", "insecte"] },
+  epaules: { a: ["rotation", "omoplates", "rowing", "planche", "coude", "insecte", "pectoraux", "pont"], b: ["ecarte", "y", "visage", "fleche", "chien", "laterale", "chat", "pompes"] },
+  souple: { a: ["fleche", "pectoraux", "chat", "y", "insecte", "omoplates"], b: ["chevilles", "hanche", "pointe", "pont", "chien", "mollets"] },
 };
-export const titreSeance = (but: string, jour: string) => { const B = BUTS[but] ?? BUTS.general; return jour === "b" ? B.nb : B.na; };
 const DOUXS = ["fleche", "chevilles", "hanche", "pectoraux", "chat"], TENUS = ["planche", "creux", "laterale"], VIFS = ["saut", "longueur", "lancer"], CHARGES = ["tractions", "rowing", "charniere", "squat"], PETITS = ["rotation", "visage", "y", "omoplates", "coude", "ecarte", "pointe"], COTES = ["fente", "hanche", "pectoraux", "rotation", "rowing", "laterale", "pointe"];
 const reg = { age: "15", but: "general", equip: "0", duree: "30", jour: "a" } as Record<string, string>;
 function dose(id: string): Item {
@@ -51,11 +51,9 @@ function afficher() {
 }
 choix("genre", (x) => { genre = x; afficher(); });
 /* Le profil (âge, but, matériel, temps) reste sur l'appareil et sert aussi aux rappels */
-const PROFIL = "cao-asec-profil";
-for (const c of ["age", "but", "equip", "duree", "jour"]) choix("s-" + c, (x) => { reg[c] = x; afficher(); if (c !== "jour") { const { jour, ...p } = reg; try { localStorage.setItem(PROFIL, JSON.stringify(p)); } catch { /* le choix vaut pour cette visite */ } dispatchEvent(new Event("cao-profil")); } });
-export const profil = () => ({ age: reg.age, but: reg.but });
-export const reglerProfil = (c: string, v: string) => $$("[data-s-" + c + "]").find((b) => b.getAttribute("data-s-" + c) === v)?.click();
-try { const p = JSON.parse(localStorage.getItem(PROFIL) ?? "{}"); for (const c of ["age", "but", "equip", "duree"]) if (p[c]) reglerProfil(c, String(p[c])); } catch { /* profil illisible : valeurs de départ */ }
+for (const c of ["age", "but", "equip", "duree", "jour"]) choix("s-" + c, (x) => { reg[c] = x; afficher(); if (c !== "jour") garderProfil({ [c]: x }); });
+const reglerProfil = (c: string, v: string) => $$("[data-s-" + c + "]").find((b) => b.getAttribute("data-s-" + c) === v)?.click();
+const connu = lireProfil(); for (const c of ["age", "but", "equip", "duree"] as const) if (connu[c]) reglerProfil(c, String(connu[c]));
 
 /* ——— Chrono ——— une liste d'étapes : effort minuté, effort à valider soi-même, ou repos */
 type Etape = { quoi: "chauffe" | "effort" | "repos"; id?: string; titre: string; sous: string; sec?: number };

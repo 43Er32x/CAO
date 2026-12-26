@@ -1,0 +1,63 @@
+---
+/** Apnée douce à sec : règles de sécurité d'abord, puis minuteur selon l'âge (aucune apnée avant 12 ans). */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import "../../styles/technique.css";
+import "../../styles/preparation.css";
+import Tete from "../../components/Tete.astro";
+import NavPrepa from "../../components/NavPrepa.astro";
+import Etudes from "../../components/Etudes.astro";
+import { langueDe, traducteur } from "../../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const JAMAIS = [
+  t("Assis ou allongé, jamais debout. Jamais dans l'eau, ni dans le bain, ni en conduisant.", "Sitting or lying down, never standing. Never in the water, in the bath or while driving."),
+  t("Avec quelqu'un à côté qui sait ce que tu fais. Avant 18 ans, avec un adulte ; avant 15 ans, avec ton entraîneur.", "With someone next to you who knows what you are doing. Under 18, with an adult; under 15, with your coach."),
+  t("Pas de respirations rapides avant : deux respirations calmes, puis tu bloques. Respirer vite retarde l'envie de respirer, pas le manque d'oxygène.", "No fast breathing beforehand: two calm breaths, then hold. Breathing fast delays the urge to breathe, not the lack of oxygen."),
+  t("Jamais au maximum, jamais de record, pas de pince-nez, pas de blocage poumons vides.", "Never to your maximum, no records, no nose clip, no holds on empty lungs."),
+  t("Respire dès que l'envie devient forte. Tête qui tourne, fourmillements ou vue trouble : c'est fini pour aujourd'hui.", "Breathe as soon as the urge gets strong. Dizziness, tingling or blurred vision: you are done for today."),
+  t("Demande d'abord à un médecin en cas de grossesse, d'épilepsie, de malaise passé, ou de problème de cœur, de tension ou de poumons.", "Ask a doctor first if you are pregnant, have epilepsy, have fainted before, or have a heart, blood pressure or lung condition."),
+];
+const PREUVES = [
+  { n: t("Apnée", "Breath-holding"), x: t("L'apnée nagée, sous surveillance, donne des résultats trop faibles pour conclure sur le chrono. Trois mois d'apnée chez quatre nageurs n'ont pas amélioré leur 50 m. À sec, deux semaines allongent l'apnée de 44 s, mais l'oxygène du sang descend alors jusqu'à 72 % : d'où nos plafonds.", "Supervised breath-hold swimming gives results too weak to settle the effect on times. Three months of breath-hold training in four swimmers did not improve their 50 m. On land, two weeks lengthen holds by 44 s, but blood oxygen then drops to 72%: hence our limits."), s: [["Mulder, 2022", "10.23736/S0022-4707.21.12549-6"], ["Lemaître, 2009", "10.1519/JSC.0b013e3181b073a8"], ["Engan, 2013", "10.1111/j.1600-0838.2011.01391.x"]] },
+  { n: t("Danger de l'apnée", "Breath-hold danger"), x: t("Respirer trop vite avant de bloquer fait descendre l'oxygène plus bas. Un plongeur seul chez lui a perdu connaissance à sec, avec un pince-nez, après ce type de respiration.", "Breathing too fast before a hold makes oxygen drop lower. A diver training alone on land passed out, wearing a nose clip, after breathing that way."), s: [["Pernett, 2023", "10.1007/s00421-023-05202-7"], ["Valdivia-Valdivia, 2021", "10.28920/dhm51.2.210-215"]] },
+];
+---
+<Base titre={t("L'apnée douce", "Gentle breath-holding")} description={t("Apnée au sec pour nageurs : les règles de sécurité, l'âge minimum et un minuteur de blocages courts.", "Dry-land breath-holding for swimmers: safety rules, minimum age and a timer for short holds.")}>
+  <div class="technique asec">
+  <Tete surtitre={t("Préparation physique", "Dry-land training")} titre={t("L'apnée<br/><em>douce.</em>", "Gentle<br/><em>breath-holding.</em>")} intro={t("Une coulée ne dure que quelques secondes. Souvent, c'est l'envie de respirer qui te fait remonter trop tôt. Ici, tu apprends à rester calme, pas à tenir longtemps.", "An underwater phase only lasts a few seconds. Often it is the urge to breathe that brings you up too early. Here you learn to stay calm, not to hold for long.")}>
+    <NavPrepa actuelle="apnee" />
+  </Tete>
+
+  <section class="section" id="apnee">
+    <div class="conteneur">
+      <h2>{t("Les règles, puis le minuteur.", "The rules, then the timer.")}</h2>
+      <div class="deux deux--apnee">
+        <div class="bloc jamais">
+          <h3>{t("L'apnée peut tuer.", "Breath-holding can kill.")}</h3>
+          <p>{t("On peut perdre connaissance sans l'avoir senti venir.", "You can pass out without any warning.")}</p>
+          <ul>{JAMAIS.map((x) => <li>{x}</li>)}</ul>
+          <p>{t("Pour aller plus loin, passe par un club d'apnée avec un encadrant. Dans l'eau, voir aussi", "To go further, join a freediving club with an instructor. For the water, see also")} <a href="/nages/coulees">{t("les coulées", "underwater phases")}</a>.</p>
+        </div>
+        <div class="minuteur">
+          <p class="alerte"><strong>{t("Lis d'abord les règles en rouge.", "Read the rules in red first.")}</strong></p>
+          <p class="dit">{t("Cinq blocages courts, chacun après une respiration normale et calme.", "Five short holds, each after normal, calm breathing.")}</p>
+          <div class="question"><h3>{t("Ton âge", "Your age")}</h3><div class="choix" role="group" aria-label={t("Ton âge", "Your age")}><button type="button" class="pastille" data-apnee-age="enfant" aria-pressed="false">{t("Moins de 12 ans", "Under 12")}</button><button type="button" class="pastille" data-apnee-age="ado" aria-pressed="false">{t("12 à 14 ans", "12 to 14")}</button><button type="button" class="pastille" data-apnee-age="grand" aria-pressed="false">{t("15 ans et plus", "15 and over")}</button></div></div>
+          <p id="apnee-non" class="alerte" hidden>{t("Pas d'apnée avant 12 ans. Fais plutôt le souffle long ou le verre à bulles.", "No breath-holding under 12. Do the long breath out or the bubble glass instead.")} <a href="/preparation/souffle">{t("Voir le souffle", "See breathing")}</a></p>
+          <div id="apnee-oui" hidden>
+            <p id="apnee-coach" hidden>{t("À ton âge, seulement avec ton entraîneur.", "At your age, only with your coach.")}</p>
+            <label class="curseur"><span>{t("Durée du blocage", "Length of hold")} <output id="o-tenue">15 s</output></span><input type="range" id="r-tenue" min="5" max="20" step="5" value="15" /><small>{t("Prends la moitié de ce que tu tiens sans forcer. Le curseur s'arrête à 20 s avant 15 ans, à 40 s ensuite.", "Use half of what you can hold without forcing. The slider stops at 20 s under 15, and at 40 s after that.")}</small></label>
+            <label class="pret"><input type="checkbox" id="r-pret" /> <span>{t("Je suis au sec, assis ou allongé, et quelqu'un est à côté de moi.", "I am on dry land, sitting or lying down, and someone is next to me.")}</span></label>
+            <canvas id="c-apnee" role="img" aria-label={t("Cercle qui guide la respiration et le blocage", "Circle that guides your breathing and the hold")}></canvas>
+            <p class="sr" id="apnee-dit" aria-live="polite"></p>
+            <p class="minuteur__fin" id="apnee-fin"></p>
+            <button type="button" class="bouton bouton--soleil" id="b-apnee">{t("Démarrer", "Start")}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <Etudes preuves={PREUVES} classe="section--ecume">{t("Les âges et les plafonds d'apnée sont des repères de prudence. Aucune étude ne les a testés tels quels.", "The ages and breath-hold limits are cautious guides. No study has tested them exactly as shown.")}</Etudes>
+  </div>
+</Base>
+<script>import "../../scripts/apnee";</script>

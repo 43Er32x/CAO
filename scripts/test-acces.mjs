@@ -31,7 +31,7 @@ const CONSOLE_COACH = ["", "tests", "competitions", "messagerie", "liaisons", "a
 try {
   for (let k = 0; k < 50 && !journal.includes("listening"); k++) await new Promise((r) => setTimeout(r, 100));
   // ——— Visiteur : base neuve, chaque page se charge (et crée ses tables) ———
-  for (const p of ["/", "/compte", "/boutique", "/inscriptions", "/inscription", "/contact", "/nageurs", "/competition", "/confidentialite", "/activites", "/calendrier", "/nages", "/nages/papillon", "/nages/dos", "/nages/brasse", "/nages/crawl", "/nages/coulees", "/nages/virages", "/nages/regles", "/preparation", "/actualites"]) t("base neuve " + p, (await code(null, p)) === 200, await code(null, p));
+  for (const p of ["/", "/compte", "/boutique", "/inscriptions", "/inscription", "/contact", "/nageurs", "/competition", "/confidentialite", "/activites", "/calendrier", "/nages", "/nages/papillon", "/nages/dos", "/nages/brasse", "/nages/crawl", "/nages/coulees", "/nages/virages", "/nages/regles", "/preparation", "/preparation/renforcement", "/preparation/souffle", "/preparation/apnee", "/preparation/rappels", "/actualites"]) t("base neuve " + p, (await code(null, p)) === 200, await code(null, p));
   for (const p of [...CONSOLE_COACH, ...CONSOLE_ADMIN]) { const s = await code(null, "/console/" + p); t("visiteur /console/" + p + " refusé", s === 302 || s === 403, s); }
   for (const p of ["/compte/nageurs", "/compte/securite", "/compte/commandes", "/compte/inscriptions"]) { const s = await code(null, p); t("visiteur " + p + " redirigé", s === 302 || s === 301, s); }
   await mcp(null, {}); await code(null, "/api/panier");
@@ -423,7 +423,7 @@ try {
     const R = m.verifierRappels(reg([...F, { q: "calme", j: [1, 2, 7], h: "22:00" }]).reglages), lundi = (min) => ({ jour: 1, date: "2026-12-28", min });
     t("rappels : au bon moment, une seule fois", m.rappelsDus(R, {}, lundi(1079)).length === 0 && m.rappelsDus(R, {}, lundi(1080)).join() === "forceA" && m.rappelsDus(R, { forceA: "2026-12-28" }, lundi(1081)).length === 0 && m.rappelsDus(R, {}, lundi(1095)).length === 0 && m.rappelsDus(R, {}, lundi(1320)).join() === "calme");
     t("rappels : heure de Paris, été comme hiver", m.heureParis(new Date("2026-07-06T16:00:00Z")).min === 1080 && m.heureParis(new Date("2026-12-28T17:00:00Z")).min === 1080 && m.heureParis(new Date("2026-12-27T23:30:00Z")).jour === 1);
-    t("rappels : séances A et B différentes", m.texteRappel("forceA", R).titre !== m.texteRappel("forceB", R).titre && m.texteRappel("forceB", R).lien === "/preparation?seance=b#seance");
+    t("rappels : séances A et B différentes", m.texteRappel("forceA", R).titre !== m.texteRappel("forceB", R).titre && m.texteRappel("forceB", R).lien === "/preparation/renforcement?seance=b#seance");
     t("rappels : arrêt, tout est effacé", (await api("DELETE", { endpoint: sub.endpoint })).j?.ok === true && val("SELECT COUNT(*) FROM rappels") === 0); }
 
   // ——— Version anglaise : aucune page publique ou privée ne garde de texte français ———

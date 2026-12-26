@@ -29,3 +29,5 @@ new IntersectionObserver((l) => l.forEach((e) => (e.isIntersecting ? vus.add(e.t
 let avant = performance.now();
 function boucle(now: number) { const dt = Math.min(.1, (now - avant) / 1000); avant = now; if (joue && vus.has(toile)) { temps += dt; dessiner(); } requestAnimationFrame(boucle); }
 addEventListener("resize", dessiner); montrer("squat"); requestAnimationFrame(boucle);
+/* Un lien peut ouvrir un exercice précis (?exo=battements) */
+const voulu = new URLSearchParams(location.search).get("exo"); if (voulu && puces.some((b) => b.dataset.exo === voulu)) montrer(voulu);

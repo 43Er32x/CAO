@@ -1,0 +1,41 @@
+---
+/** Rappels de la semaine (renforcement, souffle, apnée) et routine de 8 minutes avant une course. */
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import "../../styles/technique.css";
+import "../../styles/preparation.css";
+import Tete from "../../components/Tete.astro";
+import NavPrepa from "../../components/NavPrepa.astro";
+import Rappels from "../../components/Rappels.astro";
+import Etudes from "../../components/Etudes.astro";
+import { langueDe, traducteur } from "../../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const COURSE = [
+  { b: "3 min", n: t("Réchauffe", "Warm up"), c: t("Marche vive ou petits sauts, puis enfile une veste chaude.", "Brisk walk or small hops, then put on a warm jacket.") },
+  { b: "4 min", n: t("Réveille", "Wake up"), c: t("Cercles de bras, 10 tirages légers à l'élastique, 8 squats, 5 bras et jambe opposés par côté.", "Arm circles, 10 light band pulls, 8 squats, 5 dead bugs per side.") },
+  { b: "1 min", n: t("Allume", "Switch on"), c: t("Trois sauts vifs avec une vraie pause entre chaque. Puis deux respirations lentes.", "Three sharp jumps with a real pause between each. Then two slow breaths.") },
+];
+const PREUVES = [
+  { n: t("Avant la course", "Before the race"), x: t("Une veste chauffante et des exercices à sec pendant l'attente : 0,8 % de mieux au 100 m chez 25 nageurs d'élite. L'étude teste les deux ensemble.", "A heated jacket plus dry-land exercises while waiting: 0.8% better over 100 m in 25 elite swimmers. The study tested both together."), s: [["McGowan, 2017", "10.1080/02640414.2016.1223329"]] },
+];
+---
+<Base titre={t("Rappels et course", "Reminders and races")} description={t("Organise ta semaine à sec autour de tes jours de piscine, reçois des rappels et garde-toi prêt avant une course.", "Plan your dry-land week around your swimming days, get reminders and stay ready before a race.")}>
+  <div class="technique asec">
+  <Tete surtitre={t("Préparation physique", "Dry-land training")} titre={t("S'organiser<br/><em>à sec.</em>", "Plan your<br/><em>dry-land week.</em>")} intro={t("Tes rappels de la semaine et ta routine avant une course.", "Your weekly reminders and your routine before a race.")}>
+    <NavPrepa actuelle="rappels" />
+  </Tete>
+
+  <Rappels />
+
+  <section class="section" id="course">
+    <div class="conteneur">
+      <h2>{t("Avant la course.", "Before a race.")}</h2>
+      <p class="intro">{t("Après l'échauffement dans l'eau, l'attente te refroidit. Ces 8 minutes te gardent prêt.", "After your pool warm-up, waiting cools you down. These 8 minutes keep you ready.")}</p>
+      <div class="grille grille--3 trois">{COURSE.map((e) => <div><span class="puce">{e.b}</span><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
+      <p class="note">{t("Essaie cette routine à l'entraînement avant de l'utiliser en compétition.", "Try this routine in training before using it at a meet.")}</p>
+    </div>
+  </section>
+
+  <Etudes preuves={PREUVES} classe="section--ecume">{t("La routine d'avant-course est un repère courant. Aucune étude ne l'a testée telle quelle.", "The pre-race routine is a common guide. No study has tested it exactly as shown.")}</Etudes>
+  </div>
+</Base>

@@ -107,7 +107,11 @@ Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. P
 | `/nageurs/photo/<fichier>` | `src/pages/nageurs/photo/[fichier].ts` | Photo de profil d'un nageur majeur dont la fiche est liée à son compte (et non masquée). |
 | `/notifications` | `src/pages/notifications.astro` | Centre de notifications : les dernières notifications du club selon les thèmes choisis (non lues mises en avant). |
 | `/partenaires` | `src/pages/partenaires.astro` | Partenaires du club. |
-| `/preparation` | `src/pages/preparation.astro` | À sec : tout ce qu'un nageur peut faire hors de l'eau. Exercices animés, séance sur mesure, respiration et apnée au sol, rappels, semaine type et études. |
+| `/preparation/apnee` | `src/pages/preparation/apnee.astro` | Apnée douce à sec : règles de sécurité d'abord, puis minuteur selon l'âge (aucune apnée avant 12 ans). |
+| `/preparation` | `src/pages/preparation/index.astro` | Accueil de la préparation physique : quatre portes vers le renforcement, le souffle, l'apnée, les rappels et la course. Les anciens liens (?seance=, ?souffle=) sont renvoyés vers la bonne page. |
+| `/preparation/rappels` | `src/pages/preparation/rappels.astro` | Rappels de la semaine (renforcement, souffle, apnée) et routine de 8 minutes avant une course. |
+| `/preparation/renforcement` | `src/pages/preparation/renforcement.astro` | Renforcement à sec : exercices animés, quatre règles, séance prête ou sur mesure avec chrono et carnet, plan sur 12 semaines et études. |
+| `/preparation/souffle` | `src/pages/preparation/souffle.astro` | Souffle : minuteur de respiration sans blocage (se calmer, souffle long) et exercices sans minuteur, à tout âge. |
 
 Les pages publiques existent aussi en anglais sous `/en`.
 
@@ -183,6 +187,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/Confirmation.astro` | Fenêtre de confirmation du site, à la place de celle du navigateur. Pour un formulaire ou un bouton : data-confirmer="Question ? Précision." (facultatif : data-confirmer-oui="Texte du bouton"). Depuis un script : await window.caoConfirmer("Question ?", { oui, danger }). |
 | `src/components/Eau.astro` | Fond animé : lumière sous l'eau (caustiques) en WebGL, avec repli en dégradé CSS. De temps en temps, un nageur passe en coulée. |
 | `src/components/Essentiel.astro` | Version simple d'une nage : quatre points à retenir, trois exercices, puis l'accès à la version complète. |
+| `src/components/Etudes.astro` | Études citées en bas des pages /preparation : une ligne par sujet, avec les liens DOI. Le texte placé dans la balise s'affiche en note. |
 | `src/components/FicheFFN.astro` | Relier un profil inscrit à sa fiche FFN : proposition du même nom, ou numéro de licence à saisir / corriger |
 | `src/components/GlisseEnPlus.astro` | « 0,20 s de glisse en plus, ça rapporte ? » (brasse) : ralentissement après le ciseau selon trois résistances. Calculs : src/scripts/video-brasse.ts. |
 | `src/components/Guide.astro` | Moteur de visite guidée pas à pas (site et console) : bulle, projecteur sur l'élément, ouverture du menu sur téléphone. La page fournit la fenêtre d'accueil (dialog [data-guide-accueil]), les illustrations (template[data-illu]) et les étapes. |
@@ -192,6 +197,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/MesureAxe.astro` | Axe d'entrée des mains (dos, crawl) : écarts mesurés sur une vidéo, convertis en centimètres. Calculs : src/scripts/mesure-axe.ts. |
 | `src/components/MonAgenda.astro` | Mon espace → Agenda : horaires d'entraînement des groupes de la saison, convocations aux compétitions (réponse présent/absent), qualifications FFN, abonnement iCal. |
 | `src/components/NavNages.astro` | Passage d'une page à l'autre, en haut des pages /nages : les quatre nages, les coulées, les virages et les règles. |
+| `src/components/NavPrepa.astro` | Passage d'une page à l'autre, en haut des pages /preparation : renforcement, souffle, apnée, rappels et course. |
 | `src/components/Niveau.astro` | Choix entre la version simple (par défaut) et la version complète des pages /nages. Le contenu avancé porte la classe « expert ». Logique : src/scripts/niveau.ts. |
 | `src/components/Objectifs.astro` | Fiche nageur : objectifs avec jauge, visibles par tous. Réservés aux comptes liés (gere) : fixer, retirer, convocations, objectifs restés privés. |
 | `src/components/OngletsBoutique.astro` | Onglets de la console boutique : commandes & stock / tableau de bord des ventes |
@@ -228,6 +234,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 
 | Fichier | Rôle |
 |---|---|
+| `src/scripts/apnee.ts` | Page « Apnée douce » : minuteur de blocages courts, plafonné selon l'âge. L'âge et la case « quelqu'un est à côté de moi » sont obligatoires. |
 | `src/scripts/brasse.ts` | Simulateurs de la page « La brasse » : nageur articulé (profil, dessus et derrière), vitesse dans le cycle, durée de glisse à puissance égale, coulée. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés. Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras… |
 | `src/scripts/cadence.ts` | Seuil de cadence (papillon, dos, crawl, brasse) : quelle distance par cycle garder pour aller plus vite en tournant plus vite. |
 | `src/scripts/corps.ts` | Silhouette de profil commune aux simulateurs de coulée et de virage : articulations en mètres, dessin du plus loin au plus proche. |
@@ -238,17 +245,19 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/scripts/exos.ts` | Exercices à sec : postures de chaque exercice, défauts à éviter et dessin du mannequin, de profil ou de face. Utilisé par preparation.ts et seance.ts. |
 | `src/scripts/mannequin.ts` | Mannequin commun aux simulateurs /nages : membres galbés, mains, pieds, buste, tête de profil ou de face, avec volume et contour. Tout est en mètres, y vers le haut. « sens » : +1 ventre vers le fond (nageur vers la droite), -1 sur le dos, valeurs intermédiaires quand le corps vrille. Le jaune est réservé à ce qui propulse : le bonnet est blanc. |
 | `src/scripts/mesure-axe.ts` | Axe d'entrée des mains, lu sur une vidéo du dessus (dos, crawl). |
+| `src/scripts/minuteur.ts` | Minuteur de respiration : un cercle qui grandit et rétrécit, un bouton et des messages lus à voix haute. Utilisé par souffle.ts et apnee.ts ; aucun temps n'est enregistré. |
 | `src/scripts/nage.ts` | Outils communs aux simulateurs de nage (crawl et brasse) : textes FR / EN, toiles, interpolation des gestes, dessin du corps et de l'eau, boutons à choix. |
 | `src/scripts/niveau.ts` | Version simple ou complète des pages /nages. Le choix reste sur l'appareil ; un lien direct vers une partie avancée ouvre la version complète. |
 | `src/scripts/optimum.ts` | Réglage de référence des simulateurs : cherche les réglages les plus efficaces, les pose, donne la plage que le modèle ne départage pas et dit ce que coûte un autre réglage. Limite des nages à bras complets : pendant la poussée, la main ne peut reculer par rapport au corps que d'une longueur donnée par le bras. Elle recule de la vitesse du corps, plus une part du dérapage dans l'eau. |
 | `src/scripts/papillon.ts` | Simulateurs de la page « Le papillon » : nageur articulé (profil et dessus), deux battements par cycle, variations de vitesse, repères vidéo. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres ; surface de l'eau à z = 0. Le geste est dessiné à partir de positions clés. Durées de référence (cycle de 1,50 s) : entrée 0, appui 0,30, traction 0,45, poussée 0,75, sortie 1,10. Battements vers le bas :… |
 | `src/scripts/passkey.ts` | Passkeys côté navigateur : dialogue avec /api/passkey. |
 | `src/scripts/preparation.ts` | Page « Préparation physique » : choix et démonstration des exercices, avec le geste juste ou l'erreur à éviter. |
+| `src/scripts/profil.ts` | Profil de préparation physique (âge, but, matériel, temps), gardé sur l'appareil et partagé entre les pages renforcement et rappels ; noms des séances A et B de chaque but. |
 | `src/scripts/rappels.ts` | Rappels de préparation physique : place les exercices dans la semaine selon les jours de piscine et l'heure du coucher, puis abonne l'appareil ou crée un fichier d'agenda. |
 | `src/scripts/regles.ts` | Quiz de la page « Les règles de course » : une réponse par situation, la règle s'affiche, puis le score. |
 | `src/scripts/relais.ts` | Relais entre les deux bras, lu sur une vidéo de profil (dos, crawl). |
 | `src/scripts/seance.ts` | Séances de la page « Préparation physique » : trois séances prêtes ou sur mesure, chrono qui enchaîne efforts et repos, carnet gardé sur l'appareil. |
-| `src/scripts/souffle.ts` | Minuteurs de respiration et d'apnée douce de la page « Préparation physique ». Le blocage est plafonné selon l'âge et aucun temps n'est enregistré. |
+| `src/scripts/souffle.ts` | Page « Souffle » : deux exercices de respiration sans blocage. |
 | `src/scripts/test-bassin.ts` | Test à trois variantes au bassin (brasse, papillon) : neuf passages, médianes, verdict. La saisie reste sur l'appareil. |
 | `src/scripts/video-brasse.ts` | Page « La brasse » : délai entre pieds joints et ouverture des mains, écart des mains lu sur une photo, et gain de 0,20 s de glisse en plus. |
 | `src/scripts/virages.ts` | Simulateur de la page « Les virages » : culbute de crawl, culbute de dos, virages à deux mains de papillon et de brasse, de profil. Le mur est à x = 0, le nageur arrive de la gauche. Angles en degrés, 0 vers le mur, 90 vers le haut. Pendant l'appui, les pieds restent fixés au mur. Les gestes sont des positions clés dessinées à la main, pas des mesures. |
