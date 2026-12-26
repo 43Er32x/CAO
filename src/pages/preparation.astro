@@ -61,7 +61,6 @@ const RESSENTI = [["facile", t("Facile", "Easy")], ["bien", t("Bien", "Good")], 
 const SOUFFLES = [
   { id: "calme", n: t("Se calmer", "Calm down"), x: t("Inspire 4 secondes, souffle 6 secondes, pendant 3 minutes. Avant une course ou pour s'endormir.", "Breathe in for 4 seconds, out for 6, for 3 minutes. Before a race or to fall asleep.") },
   { id: "long", n: t("Souffle long", "Long breath out"), x: t("Inspire 4 secondes par le nez, souffle 8 secondes lèvres pincées, comme sous l'eau en crawl. Dix fois.", "Breathe in for 4 seconds through your nose, out for 8 through pursed lips, as underwater in front crawl. Ten times.") },
-  { id: "apnee", n: t("Apnée douce", "Gentle breath-hold"), x: t("Cinq blocages courts, chacun après une respiration normale et calme.", "Five short holds, each after normal, calm breathing.") },
 ];
 const SANS_MINUTEUR = [
   { b: t("2 min", "2 min"), n: t("Par le ventre", "Belly breathing"), c: t("Allongé, une main sur le ventre : elle monte quand tu inspires par le nez, elle redescend quand tu souffles.", "Lying down, one hand on your belly: it rises as you breathe in through your nose and falls as you breathe out.") },
@@ -112,10 +111,15 @@ const PREUVES = [
 <Base titre={t("Préparation physique", "Dry-land training")} description={t("Musculation, gainage, épaules, souplesse et respiration : les exercices à sec utiles aux nageurs, montrés par un mannequin animé.", "Strength, core, shoulders, mobility and breathing: useful dry-land exercises for swimmers, shown by an animated figure.")}>
   <div class="technique asec">
   <Tete surtitre={t("Préparation physique", "Dry-land training")} titre={t("Progresser<br/><em>à sec.</em>", "Get better<br/><em>on dry land.</em>")} intro={t("Force, gainage, épaules, souplesse et souffle : tout ce que tu peux travailler hors de l'eau, et à quoi ça sert dedans.", "Strength, core, shoulders, mobility and breathing: everything you can work on out of the water, and what it does for you in it.")}>
-    <nav class="sommaire" aria-label={t("Sur cette page", "On this page")}><a href="#exercices">{t("Exercices", "Exercises")}</a><a href="#seance">{t("Ma séance", "My session")}</a><a href="#souffle">{t("Souffle et apnée", "Breathing")}</a><a href="#rappels">{t("Mes rappels", "My reminders")}</a><a href="#course">{t("Avant la course", "Before a race")}</a><a class="expert" href="#semaine">{t("Sur 12 semaines", "Over 12 weeks")}</a><a class="expert" href="#sources">{t("Les études", "The studies")}</a></nav>
+    <nav class="parties" aria-label={t("Sur cette page", "On this page")}>
+      <div class="partie--soleil"><p class="partie__t"><span class="partie__n" aria-hidden="true">1</span> {t("Renforcement", "Strength")}</p><a href="#exercices">{t("Exercices", "Exercises")}</a><a href="#seance">{t("Ma séance", "My session")}</a></div>
+      <div class="partie--lagon"><p class="partie__t"><span class="partie__n" aria-hidden="true">2</span> {t("Souffle et apnée", "Breathing")}</p><a href="#souffle">{t("Le souffle", "Breathing")}</a><a href="#apnee">{t("L'apnée douce", "Breath-holding")}</a></div>
+      <div class="partie--blanc"><p class="partie__t"><span class="partie__n" aria-hidden="true">3</span> {t("S'organiser", "Planning")}</p><a href="#rappels">{t("Mes rappels", "My reminders")}</a><a href="#course">{t("Avant la course", "Before a race")}</a><a class="expert" href="#semaine">{t("Sur 12 semaines", "Over 12 weeks")}</a><a class="expert" href="#sources">{t("Les études", "The studies")}</a></div>
+    </nav>
     <Niveau />
   </Tete>
 
+  <div class="partie partie--soleil" id="renforcement"><div class="conteneur"><span class="partie__n" aria-hidden="true">1</span><p class="partie__t">{t("Renforcement", "Strength")}</p><p class="partie__d">{t("Force, gainage, épaules et souplesse. Deux fois par semaine.", "Strength, core, shoulders and mobility. Twice a week.")}</p></div></div>
   <section class="section" id="exercices">
     <div class="conteneur">
       <h2>{t("Les exercices.", "The exercises.")}</h2>
@@ -186,45 +190,63 @@ const PREUVES = [
     </div>
   </section>
 
+  <div class="partie partie--lagon" id="respirer"><div class="conteneur"><span class="partie__n" aria-hidden="true">2</span><p class="partie__t">{t("Souffle et apnée", "Breathing")}</p><p class="partie__d">{t("Assis ou allongé, au calme. Le souffle pour tous, l'apnée sous conditions.", "Sitting or lying down, somewhere quiet. Breathing for everyone, breath-holding under conditions.")}</p></div></div>
   <section class="section section--ecume" id="souffle">
     <div class="conteneur">
-      <h2>{t("Le souffle et l'apnée.", "Breathing and breath-holding.")}</h2>
-      <p class="intro">{t("Une coulée ne dure que quelques secondes. Souvent, c'est l'envie de respirer qui te fait remonter trop tôt. Ici, tu apprends à rester calme, pas à tenir longtemps.", "An underwater phase only lasts a few seconds. Often it is the urge to breathe that brings you up too early. Here you learn to stay calm, not to hold for long.")}</p>
+      <h2>{t("Le souffle.", "Breathing.")}</h2>
+      <p class="intro">{t("Souffler longtemps et rester calme, sans jamais bloquer. À tout âge.", "Breathe out for longer and stay calm, never holding your breath. For all ages.")}</p>
       <div class="deux deux--souffle">
         <div class="minuteur">
           <div class="choix" role="group" aria-label={t("Exercice de respiration", "Breathing exercise")}>{SOUFFLES.map((s, i) => <button type="button" class="pastille" data-souffle={s.id} aria-pressed={i ? "false" : "true"}>{s.n}</button>)}</div>
           {SOUFFLES.map((s, i) => <p class="dit" data-dit={s.id} hidden={i > 0}>{s.x}</p>)}
-          <div id="zone-apnee" hidden>
-            <p class="alerte"><strong>{t("Lis d'abord les règles en rouge.", "Read the rules in red first.")}</strong></p>
-            <div class="question"><h3>{t("Ton âge", "Your age")}</h3><div class="choix" role="group" aria-label={t("Ton âge", "Your age")}><button type="button" class="pastille" data-apnee-age="enfant" aria-pressed="false">{t("Moins de 12 ans", "Under 12")}</button><button type="button" class="pastille" data-apnee-age="ado" aria-pressed="false">{t("12 à 14 ans", "12 to 14")}</button><button type="button" class="pastille" data-apnee-age="grand" aria-pressed="false">{t("15 ans et plus", "15 and over")}</button></div></div>
-            <p id="apnee-non" hidden>{t("Pas d'apnée avant 12 ans. Fais plutôt le souffle long ou le verre à bulles.", "No breath-holding under 12. Do the long breath out or the bubble glass instead.")}</p>
-            <div id="apnee-oui" hidden>
-              <p id="apnee-coach" hidden>{t("À ton âge, seulement avec ton entraîneur.", "At your age, only with your coach.")}</p>
-              <label class="curseur"><span>{t("Durée du blocage", "Length of hold")} <output id="o-tenue">15 s</output></span><input type="range" id="r-tenue" min="5" max="20" step="5" value="15" /><small>{t("Prends la moitié de ce que tu tiens sans forcer. Le curseur s'arrête à 20 s avant 15 ans, à 40 s ensuite.", "Use half of what you can hold without forcing. The slider stops at 20 s under 15, and at 40 s after that.")}</small></label>
-              <label class="pret"><input type="checkbox" id="r-pret" /> <span>{t("Je suis au sec, assis ou allongé, et quelqu'un est à côté de moi.", "I am on dry land, sitting or lying down, and someone is next to me.")}</span></label>
-            </div>
-          </div>
           <canvas id="c-souffle" role="img" aria-label={t("Cercle qui grandit à l'inspiration et rétrécit à l'expiration", "Circle that grows as you breathe in and shrinks as you breathe out")}></canvas>
           <p class="sr" id="souffle-dit" aria-live="polite"></p>
-          <p id="souffle-fin"></p>
+          <p class="minuteur__fin" id="souffle-fin"></p>
           <button type="button" class="bouton bouton--soleil" id="b-souffle">{t("Démarrer", "Start")}</button>
         </div>
+        <div>
+          <h3>{t("Sans minuteur", "No timer needed")}</h3>
+          <div class="sans-minuteur">{SANS_MINUTEUR.map((e) => <div><span class="puce">{e.b}</span><h4>{e.n}</h4><p>{e.c}</p></div>)}</div>
+          <p class="note">{t("Et pour lier souffle et position :", "And to link breathing and position:")} <button type="button" class="pastille" data-voir="battements">{t("Voir la coulée au sol", "Watch the floor underwater kick")}</button></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="apnee">
+    <div class="conteneur">
+      <h2>{t("L'apnée douce.", "Gentle breath-holding.")}</h2>
+      <p class="intro">{t("Une coulée ne dure que quelques secondes. Souvent, c'est l'envie de respirer qui te fait remonter trop tôt. Ici, tu apprends à rester calme, pas à tenir longtemps.", "An underwater phase only lasts a few seconds. Often it is the urge to breathe that brings you up too early. Here you learn to stay calm, not to hold for long.")}</p>
+      <div class="deux deux--apnee">
         <div class="bloc jamais">
           <h3>{t("L'apnée peut tuer.", "Breath-holding can kill.")}</h3>
           <p>{t("On peut perdre connaissance sans l'avoir senti venir.", "You can pass out without any warning.")}</p>
           <ul>{JAMAIS.map((x) => <li>{x}</li>)}</ul>
           <p>{t("Pour aller plus loin, passe par un club d'apnée avec un encadrant. Dans l'eau, voir aussi", "To go further, join a freediving club with an instructor. For the water, see also")} <a href="/nages/coulees">{t("les coulées", "underwater phases")}</a>.</p>
         </div>
+        <div class="minuteur">
+          <p class="alerte"><strong>{t("Lis d'abord les règles en rouge.", "Read the rules in red first.")}</strong></p>
+          <p class="dit">{t("Cinq blocages courts, chacun après une respiration normale et calme.", "Five short holds, each after normal, calm breathing.")}</p>
+          <div class="question"><h3>{t("Ton âge", "Your age")}</h3><div class="choix" role="group" aria-label={t("Ton âge", "Your age")}><button type="button" class="pastille" data-apnee-age="enfant" aria-pressed="false">{t("Moins de 12 ans", "Under 12")}</button><button type="button" class="pastille" data-apnee-age="ado" aria-pressed="false">{t("12 à 14 ans", "12 to 14")}</button><button type="button" class="pastille" data-apnee-age="grand" aria-pressed="false">{t("15 ans et plus", "15 and over")}</button></div></div>
+          <p id="apnee-non" class="alerte" hidden>{t("Pas d'apnée avant 12 ans. Fais plutôt le souffle long ou le verre à bulles.", "No breath-holding under 12. Do the long breath out or the bubble glass instead.")}</p>
+          <div id="apnee-oui" hidden>
+            <p id="apnee-coach" hidden>{t("À ton âge, seulement avec ton entraîneur.", "At your age, only with your coach.")}</p>
+            <label class="curseur"><span>{t("Durée du blocage", "Length of hold")} <output id="o-tenue">15 s</output></span><input type="range" id="r-tenue" min="5" max="20" step="5" value="15" /><small>{t("Prends la moitié de ce que tu tiens sans forcer. Le curseur s'arrête à 20 s avant 15 ans, à 40 s ensuite.", "Use half of what you can hold without forcing. The slider stops at 20 s under 15, and at 40 s after that.")}</small></label>
+            <label class="pret"><input type="checkbox" id="r-pret" /> <span>{t("Je suis au sec, assis ou allongé, et quelqu'un est à côté de moi.", "I am on dry land, sitting or lying down, and someone is next to me.")}</span></label>
+            <canvas id="c-apnee" role="img" aria-label={t("Cercle qui guide la respiration et le blocage", "Circle that guides your breathing and the hold")}></canvas>
+            <p class="sr" id="apnee-dit" aria-live="polite"></p>
+            <p class="minuteur__fin" id="apnee-fin"></p>
+            <button type="button" class="bouton bouton--soleil" id="b-apnee">{t("Démarrer", "Start")}</button>
+          </div>
+        </div>
       </div>
-      <h3 class="titre-suite">{t("Sans minuteur", "No timer needed")}</h3>
-      <div class="grille grille--3 trois">{SANS_MINUTEUR.map((e) => <div><span class="puce">{e.b}</span><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
-      <p class="note">{t("Et pour lier souffle et position :", "And to link breathing and position:")} <button type="button" class="pastille" data-voir="battements">{t("Voir la coulée au sol", "Watch the floor underwater kick")}</button></p>
     </div>
   </section>
 
+  <div class="partie partie--blanc" id="organiser"><div class="conteneur"><span class="partie__n" aria-hidden="true">3</span><p class="partie__t">{t("S'organiser", "Planning")}</p><p class="partie__d">{t("Tes rappels de la semaine et ta routine avant une course.", "Your weekly reminders and your routine before a race.")}</p></div></div>
   <Rappels />
 
-  <section class="section section--ecume" id="course">
+  <section class="section" id="course">
     <div class="conteneur">
       <h2>{t("Avant la course.", "Before a race.")}</h2>
       <p class="intro">{t("Après l'échauffement dans l'eau, l'attente te refroidit. Ces 8 minutes te gardent prêt.", "After your pool warm-up, waiting cools you down. These 8 minutes keep you ready.")}</p>
@@ -234,7 +256,7 @@ const PREUVES = [
     </div>
   </section>
 
-  <section class="section expert" id="semaine">
+  <section class="section section--ecume expert" id="semaine">
     <div class="conteneur">
       <h2>{t("Sur 12 semaines.", "Over 12 weeks.")}</h2>
       <table class="compare compare--pile"><thead><tr><th scope="col">{t("Quand", "When")}</th><th scope="col">{t("But", "Goal")}</th><th scope="col">{t("Comment", "How")}</th></tr></thead><tbody>{CYCLE.map(([a, b, c]) => <tr><th scope="row">{a}</th><td>{b}</td><td>{c}</td></tr>)}</tbody></table>
@@ -242,14 +264,14 @@ const PREUVES = [
     </div>
   </section>
 
-  <section class="section section--ecume expert" id="autres">
+  <section class="section expert" id="autres">
     <div class="conteneur">
       <h2>{t("Et aussi.", "And also.")}</h2>
       <div class="grille grille--3 trois">{AUTRES.map((e) => <div><h3>{e.n}</h3><p>{e.c}</p></div>)}</div>
     </div>
   </section>
 
-  <section class="section expert" id="sources">
+  <section class="section section--ecume expert" id="sources">
     <div class="conteneur">
       <h2>{t("Ce que disent les études.", "What the studies say.")}</h2>
       <p class="intro">{t("Souvent de petits groupes : ce sont des tendances, pas des promesses. Résumés lus sur PubMed.", "Often small groups: these are trends, not promises. Abstracts read on PubMed.")}</p>
@@ -285,8 +307,15 @@ const PREUVES = [
   .chrono-seance { scroll-margin-top: 90px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 1.6rem; align-items: center; margin-top: 1.6rem; padding: 1.2rem; background: var(--surface); border: 2px solid var(--soleil); border-radius: var(--rayon); }
   .chrono-seance[data-etat="repos"] { border-color: var(--lagon); } .chrono-seance canvas { display: block; width: 100%; height: clamp(200px, 30vw, 340px); border-radius: var(--rayon); } .chrono-seance > div { min-width: 0; } .chrono-seance:has(canvas[hidden]) { grid-template-columns: 1fr; }
   .chrono-seance h3 { font-size: 2rem; margin: 0; } .ch-etape { color: var(--doux); margin: 0; } .ch-temps { font: 700 clamp(2rem, 6vw, 3.4rem) var(--chrono); color: #fff; margin: .6rem 0 1rem; line-height: 1.1; } .chrono-seance .pret { margin-top: 1rem; }
-  .fin { margin-top: 1.6rem; } .conseil { color: #ff9d2e; } .conseil:empty, #souffle-fin:empty { display: none; } #carnet .pastille { margin-top: 1rem; } .titre-suite { margin-top: 3rem; font-size: 1.7rem; } .papier { display: none; }
-  @media (max-width: 860px) { .questions, .chrono-seance { grid-template-columns: 1fr; } .deux--souffle .jamais { order: -1; } }
+  /* Trois parties, une couleur chacune : la même en haut de page et sur le bandeau qui ouvre la partie */
+  .partie--soleil { --p: var(--soleil); } .partie--lagon { --p: var(--lagon); } .partie--blanc { --p: #fff; }
+  .partie__n { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--p); color: var(--abysse); font: 800 1rem/1 var(--corps); font-style: normal; } .partie__t { margin: 0; font: italic 900 1.5rem/1 var(--titre); text-transform: uppercase; color: var(--p); }
+  .parties { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.8rem; max-width: 60rem; } .parties > div { display: flex; flex-wrap: wrap; gap: 0 1.2rem; align-content: start; padding: 1rem 1.1rem .6rem; background: rgba(6,8,12,.72); border: 1px solid var(--trait); border-top: 3px solid var(--p); border-radius: var(--rayon); }
+  .parties .partie__t { flex: 1 0 100%; display: flex; align-items: center; gap: .5rem; margin-bottom: .3rem; } .parties a { color: #fff; font-weight: 600; padding: .4rem 0; }
+  .partie { background: var(--surface); border-top: 4px solid var(--p); scroll-margin-top: 110px; } .partie .conteneur { display: grid; grid-template-columns: auto auto 1fr; gap: .3rem 1rem; align-items: center; padding-block: 1.1rem; } .partie .partie__t { font-size: clamp(1.7rem, 3vw, 2.3rem); } .partie__d { margin: 0; color: var(--texte); }
+  .sans-minuteur { display: grid; gap: 1.2rem; margin: 1rem 0 1.4rem; } .sans-minuteur h4 { margin: .5rem 0 .2rem; font-size: 1.3rem; } .sans-minuteur p { margin: 0; }
+  .fin { margin-top: 1.6rem; } .conseil { color: #ff9d2e; } .conseil:empty, .minuteur__fin:empty { display: none; } #carnet .pastille { margin-top: 1rem; } .titre-suite { margin-top: 3rem; font-size: 1.7rem; } .papier { display: none; }
+  @media (max-width: 860px) { .questions, .chrono-seance { grid-template-columns: 1fr; } }
   .lien-rappels { display: inline-flex; align-items: center; text-decoration: none; }
   /* Téléphone : les exercices défilent sur une ligne au-dessus du mannequin, qui reste visible quand on change */
   @media screen and (max-width: 700px) {
@@ -297,8 +326,9 @@ const PREUVES = [
     .question { margin-bottom: 1.1rem; } .question .choix, .genres { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; } .question .pastille, .genres .pastille { padding-inline: .5rem; line-height: 1.25; }
     .chrono-seance { padding: .9rem; gap: .9rem; scroll-margin-top: calc(var(--hauteur-nav, 0px) + .5rem); } .chrono-seance h3 { font-size: 1.6rem; } .chrono-seance .choix { display: grid; grid-template-columns: 1fr 1fr; } .chrono-seance #ch-suite { grid-column: 1 / -1; justify-content: center; }
     .sans-papier { display: grid; grid-template-columns: 1fr 1fr; } .sans-papier .bouton { grid-column: 1 / -1; justify-content: center; } .sans-papier .pastille { justify-content: center; }
-    .minuteur canvas { height: 250px; } .minuteur > .bouton { width: 100%; justify-content: center; } .minuteur > .choix { display: grid; grid-template-columns: repeat(3, 1fr); } .minuteur > .choix .pastille { padding-inline: .3rem; line-height: 1.2; }
-    .deux--souffle .jamais { order: 0; } .preuves { gap: 1.2rem; }
+    .minuteur canvas { height: 250px; } .minuteur .bouton { width: 100%; justify-content: center; } .minuteur > .choix { display: grid; grid-template-columns: 1fr 1fr; } .minuteur > .choix .pastille { padding-inline: .3rem; line-height: 1.2; }
+    .parties { grid-template-columns: 1fr; gap: .6rem; } .parties > div { padding: .7rem 1rem .4rem; } .parties a { padding: .55rem 0; } .partie .conteneur { grid-template-columns: auto 1fr; gap: .1rem .8rem; } .partie__d { grid-column: 1 / -1; }
+    .preuves { gap: 1.2rem; }
   }
   @media print {
     @page { margin: 14mm; } :global(body:has(.asec)) { background: #fff; } :global(body:has(.asec) > :not(main)), :global(.asec > :not(#seance)) { display: none !important; }

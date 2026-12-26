@@ -248,7 +248,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/scripts/regles.ts` | Quiz de la page « Les règles de course » : une réponse par situation, la règle s'affiche, puis le score. |
 | `src/scripts/relais.ts` | Relais entre les deux bras, lu sur une vidéo de profil (dos, crawl). |
 | `src/scripts/seance.ts` | Séances de la page « Préparation physique » : trois séances prêtes ou sur mesure, chrono qui enchaîne efforts et repos, carnet gardé sur l'appareil. |
-| `src/scripts/souffle.ts` | Minuteur de respiration et d'apnée douce de la page « Préparation physique ». Le blocage est plafonné selon l'âge et aucun temps n'est enregistré. |
+| `src/scripts/souffle.ts` | Minuteurs de respiration et d'apnée douce de la page « Préparation physique ». Le blocage est plafonné selon l'âge et aucun temps n'est enregistré. |
 | `src/scripts/test-bassin.ts` | Test à trois variantes au bassin (brasse, papillon) : neuf passages, médianes, verdict. La saisie reste sur l'appareil. |
 | `src/scripts/video-brasse.ts` | Page « La brasse » : délai entre pieds joints et ouverture des mains, écart des mains lu sur une photo, et gain de 0,20 s de glisse en plus. |
 | `src/scripts/virages.ts` | Simulateur de la page « Les virages » : culbute de crawl, culbute de dos, virages à deux mains de papillon et de brasse, de profil. Le mur est à x = 0, le nageur arrive de la gauche. Angles en degrés, 0 vers le mur, 90 vers le haut. Pendant l'appui, les pieds restent fixés au mur. Les gestes sont des positions clés dessinées à la main, pas des mesures. |
