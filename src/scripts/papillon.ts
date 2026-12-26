@@ -3,7 +3,7 @@
  * Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres ; surface de l'eau à z = 0. Le geste est dessiné à partir de positions clés.
  * Durées de référence (cycle de 1,50 s) : entrée 0, appui 0,30, traction 0,45, poussée 0,75, sortie 1,10. Battements vers le bas : 0 à 0,30 s et 0,75 à 1,10 s.
  */
-import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, preparer, courbe, mod, px, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, preparer, courbe, mod, px, fleche, eau, choix, zone, figer, type Pt, type Vue, ecartCent, autour } from "./nage";
 import * as M from "./mannequin";
 import { chercher, optimum, perdVitesse, proche, trajetMax, OBLIQUE, MARGE_TRAJET } from "./optimum";
 
@@ -40,12 +40,19 @@ function jambes(q: Reglage, p: number) {
 /** Bras qui accrochent la surface au retour quand le deuxième battement arrive trop tard */
 const accroche = (q: Reglage) => Math.max(0, Math.min(1, retard(q) / .12));
 const respire = (q: Reglage, n: number) => mod(n, q.resp) === 0;
+/** Défauts visibles mais non chiffrés : le modèle les ignore */
+const VUS = new Set(["alterne", "croise", "coude", "souseau"]);
+const DECALE = .24; // part du cycle entre les deux pieds, défaut « Pieds qui alternent »
+/** Bras qui revient sous la surface : trajet plus bas et plus près du corps */
+const sousEau = (x: P3, p: number): P3 => { const k = p > .7 ? Math.sin((Math.PI * (p - .7)) / .3) : 0; return [x[0], x[1] * (1 - .55 * k), x[2] - .38 * k]; };
 function pose(q: Reglage, p: number, souffle: boolean) {
   const { m, defaut } = q, kb = (m.env - 40) / 144, h = m.taille / 180, am = (m.amp / 100) * (defaut === "genoux" ? 1.35 : 1), J = jambes(q, p), en = p > .4 && p < .95 ? Math.sin((Math.PI * (p - .4)) / .55) : 0;
   const zb = -.1 + (ZBASSIN(p) + .1) * am - (defaut === "monte" ? .07 * en : 0), ze = -.05 + (ZEPAULE(p) + .05) * (.6 + .4 * am) + (souffle ? .025 * en : -.02 * en) + (defaut === "monte" ? .16 * en : 0);
   const ha: Pt = [0, zb], dz = Math.max(-.4, Math.min(.4, ze - zb)), ep: Pt = [Math.sqrt((.56 * h) ** 2 - dz * dz), ze];
   const ma = MAIN(p), co = COUDE(p), entree = Math.max(0, 1 - Math.min(p, 1 - p) / .25), plus = (m.mains - 40) / 200;
   ma[1] += plus * entree; co[1] += plus * .5 * entree;
+  if (defaut === "croise") { ma[1] -= .24 * entree; co[1] -= .08 * entree; }
+  if (defaut === "coude" && p > .18 && p < .6) { const k = Math.sin((Math.PI * (p - .18)) / .42); co[0] -= .13 * k; co[2] -= .16 * k; ma[0] += .1 * k; ma[2] += .1 * k; }
   if (p > .7 && p < 1) { const a = Math.sin((Math.PI * (p - .7)) / .3) * accroche(q); ma[2] -= .13 * a; co[2] -= .09 * a; }
   if (defaut === "monte" && p > .2 && p < .5) ma[0] += .1 * Math.sin((Math.PI * (p - .2)) / .3);
   for (const x of [ma, co]) { x[0] *= kb; x[2] *= kb; }
@@ -69,6 +76,7 @@ const recul = (q: Reglage, p: number, b: boolean) => { const x = pose(q, p, b); 
 /** traj : recul des mains par rapport au corps pendant la poussée, en mètres */
 type Bilan = { v: Float32Array; moy: number; min: number; max: number; traj: number };
 function simuler(q: Reglage, souffle: boolean): Bilan {
+  if (VUS.has(q.defaut)) q = { ...q, defaut: "" };
   const T = duree(q), dt = T / N, z = () => new Float32Array(N), fb = z(), fp = z(), K = z(), xm = z(), dv = z(), v = z();
   for (let i = 0; i < N; i++) { const p = position(q, i * dt); fb[i] = pousseBras(p); fp[i] = poussePieds(jambes(q, p)); K[i] = freinage(q, p, souffle); xm[i] = recul(q, p, souffle); }
   for (let i = 0; i < N; i++) dv[i] = (xm[(i + 4) % N] - xm[(i + N - 4) % N]) / (8 * dt);
@@ -94,8 +102,9 @@ function dessinerProfil() {
   g.fillStyle = "rgba(255,255,255,.1)"; for (let x = -mod(avance * e, .5 * e); x < w; x += .5 * e) g.fillRect(x, h - 12, .25 * e, 5);
   g.fillStyle = "rgba(190,240,255,.35)"; for (let i = 0; i < 16; i++) { g.beginPath(); g.arc(mod(i * 97.3 - avance * e, w), v.oy + (.12 + ((i * 37) % 60) / 100) * e, 1 + (i % 3) * .7, 0, TAU); g.fill(); }
   const p = position(r, t), fb = pousseBras(p), fp = poussePieds(S.J), B3 = (x: P3): Pt => [S.ep[0] + x[0], S.ep[1] + x[2]], dec = (q: Pt, l: boolean): Pt => (l ? [q[0] + .018, q[1] + .018] : q);
-  const bras = (l: boolean) => M.bras(v, dec(S.ep, l), dec(B3(S.co), l), dec(B3(S.ma), l), { coul: l ? M.LOIN : PEAU, avant: M.effort(fb, l) });
-  const jambe = (l: boolean) => M.jambe(v, dec(S.ha, l), dec(S.gen, l), dec(S.che, l), dec(S.ort, l), { coul: l ? M.LOIN : PEAU, bas: M.effort(fp, l) });
+  const sous = (x: P3, l: boolean) => (d === "souseau" && !l ? sousEau(x, p) : x), S2 = d === "alterne" ? pose(r, mod(p + DECALE), respire(r, tour)) : S, dz = S.ha[1] - S2.ha[1], J2 = (q: Pt): Pt => [q[0], q[1] + dz];
+  const bras = (l: boolean) => M.bras(v, dec(S.ep, l), dec(B3(sous(S.co, l)), l), dec(B3(sous(S.ma, l)), l), { coul: l ? M.LOIN : PEAU, avant: M.effort(fb, l) });
+  const jambe = (l: boolean) => { const L = l ? S2 : S; M.jambe(v, dec(S.ha, l), dec(J2(L.gen), l), dec(J2(L.che), l), dec(J2(L.ort), l), { coul: l ? M.LOIN : PEAU, bas: M.effort(poussePieds(L.J), l) }); };
   bras(true); jambe(true); jambe(false);
   const mi: Pt = [S.ep[0] * .5, (S.ha[1] + S.ep[1]) / 2 + .012], n = (Math.max(-8, S.pente * .4) + S.tete) * RAD, te: Pt = [S.ep[0] + .22 * Math.cos(n), S.ep[1] + .22 * Math.sin(n)], haut = S.tete > 10;
   M.cou(v, [S.ep[0] + .02, S.ep[1]], te); M.buste(v, S.ep, mi, S.ha); M.tete(v, te, 6 + S.pente * .3 + S.tete * 1.7, { bouche: Math.max(0, Math.min(1, (S.tete - 8) / 14)) });
@@ -104,6 +113,9 @@ function dessinerProfil() {
   const pied: Pt = [(S.che[0] + S.ort[0]) / 2, (S.che[1] + S.ort[1]) / 2];
   if (d === "batt2") { zone(v, pied, .14); if (p > .66) zone(v, B3(S.ma), .11); }
   if (d === "tete") zone(v, te, .17);
+  if (d === "alterne") { zone(v, pied, .13); zone(v, J2([(S2.che[0] + S2.ort[0]) / 2, (S2.che[1] + S2.ort[1]) / 2]), .13); }
+  if (d === "coude" && p > .2 && p < .58) zone(v, B3(S.co), .12);
+  if (d === "souseau" && p > .73 && p < .97) zone(v, B3(sousEau(S.ma, p)), .13);
   if (d === "genoux") zone(v, S.gen, .14);
   if (d === "pause") zone(v, B3(S.ma), .12);
   if (d === "monte") { zone(v, mi, .19); zone(v, S.ha, .13); }
@@ -117,12 +129,13 @@ function dessinerDessus() {
   g.fillStyle = "rgba(255,255,255,.1)"; for (let x = -mod(avance * e, .5 * e); x < w; x += .5 * e) g.fillRect(x, h / 2 - 5, .25 * e, 10);
   g.strokeStyle = "rgba(255,255,255,.22)"; g.setLineDash([4, 6]); g.lineWidth = 1; for (const s of [1, -1]) { g.beginPath(); g.moveTo(px(v, [S.ep[0], 0])[0], h / 2 + s * l * e); g.lineTo(w, h / 2 + s * l * e); g.stroke(); } g.setLineDash([]); // axes des épaules
   for (const s of [1, -1]) M.jambe(v, [0, s * .08], [S.gen[0], s * .07], [S.che[0], s * .055], [S.ort[0], s * .05], { bas: M.effort(fp), dessus: true });
-  const E = (q: P3, s: number): Pt => [S.ep[0] + q[0], s * q[1]], bras = () => { for (const s of [1, -1]) M.bras(v, [S.ep[0], s * (l - .03)], E(S.co, s), E(S.ma, s), { avant: M.effort(fb), paume: 1, pouce: s }); };
+  const E = (q0: P3, s: number): Pt => { const q = d === "souseau" && s > 0 ? sousEau(q0, p) : q0; return [S.ep[0] + q[0], s * q[1]]; }, bras = () => { for (const s of [1, -1]) M.bras(v, [S.ep[0], s * (l - .03)], E(S.co, s), E(S.ma, s), { avant: M.effort(fb), paume: 1, pouce: s }); };
   // Sous le corps pendant la poussée, au-dessus pendant le retour
   const dessous = p > .3 && p < .72; if (dessous) bras(); M.busteDessus(v, S.ep[0], 0, l, false); if (!dessous) bras();
   M.teteDessus(v, S.ep[0] + .22, { leve: Math.max(0, Math.min(1, (S.tete - 6) / 14)) });
   for (const s of [1, -1]) {
-    if (d === "pause" || (d === "batt2" && p > .66)) zone(v, E(S.ma, s), .12);
+    if (d === "pause" || (d === "batt2" && p > .66) || (d === "croise" && (p < .14 || p > .93)) || (d === "souseau" && s > 0 && p > .73 && p < .97)) zone(v, E(S.ma, s), .12);
+    if (d === "coude" && p > .2 && p < .58) zone(v, E(S.co, s), .11);
     if (fb > .1) { const m = E(S.ma, s); fleche(v, m, [m[0] - fb * .2, m[1]], CORAIL); }
   }
   if (d === "tete") zone(v, [S.ep[0] + .22, 0], .17); if (d === "batt2") zone(v, [(S.che[0] + S.ort[0]) / 2, 0], .16); if (d === "genoux") for (const s of [1, -1]) zone(v, [S.gen[0], s * .07], .1);
@@ -146,6 +159,9 @@ function dessiner() {
   $$("[data-phase]").forEach((e) => e.classList.toggle("actif", Number(e.dataset.phase) === f));
   if (document.activeElement !== curseur || joue) curseur.value = String(Math.round((t / T()) * 999));
 }
+
+/* Instant du cycle où chaque défaut se voit le mieux */
+figer({ batt2: .77, tete: .02, genoux: .98, pause: .2, monte: .62, alterne: .3, croise: .02, coude: .36, souseau: .85 }, (p) => { jouer(false); let i = 0; while (i < 799 && position(r, (i / 800) * T()) < p) i++; t = (i / 800) * T(); dessiner(); });
 
 /* ——— Réglages ——— */
 const REGLES: [keyof Corps, string][] = [["taille", " cm"], ["masse", " kg"], ["env", " cm"], ["mains", " cm"], ["amp", " %"], ["chev", "°"]];

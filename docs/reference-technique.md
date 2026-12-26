@@ -92,7 +92,7 @@ Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. P
 | `/mcp` | `src/pages/mcp/index.ts` | Point d'accès MCP unique : https://cao.getyourunicorn.com/mcp Authentification par clé API (créée dans Mon espace → Assistant IA) : - en-tête « Authorization: Bearer cao_… » (recommandé) ou « X-API-Key: cao_… » ; - à défaut, paramètre « ?cle=cao_… » pour les applis qui ne permettent pas d'ajouter un en-tête. |
 | `/mentions-legales` | `src/pages/mentions-legales.astro` | Mentions légales. |
 | `/nages/brasse` | `src/pages/nages/brasse.astro` | La brasse expliquée : simulateur de nage, analyse de ta vidéo, cadence, durée de glisse, coulée, défauts, exercices et test A / B / C à faire au bassin (saisie et version imprimable). |
-| `/nages/coulees` | `src/pages/nages/coulees.astro` | Les coulées expliquées dans les quatre nages : simulateur du mur aux 15 m, profondeur, moment d'agir, règles par nage, exercices et sécurité. |
+| `/nages/coulees` | `src/pages/nages/coulees.astro` | Les coulées expliquées dans les quatre nages : simulateur du mur à la reprise de nage, profondeur, moment d'agir, règles par nage, exercices et sécurité. |
 | `/nages/crawl` | `src/pages/nages/crawl.astro` | Le crawl expliqué : simulateur de nage, phases, défauts, résistance de l'eau, course fréquence × amplitude, éducatifs et sources. |
 | `/nages/dos` | `src/pages/nages/dos.astro` | Le dos expliqué : simulateur aux deux bras alternés, six temps du cycle, axe d'entrée des mains, roulis, relais entre les bras, cadence et test au bassin. |
 | `/nages` | `src/pages/nages/index.astro` | Les 4 nages : présentation, comparaison du frein et du rendement et accès aux quatre pages. |
@@ -228,7 +228,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 
 | Fichier | Rôle |
 |---|---|
-| `src/scripts/brasse.ts` | Simulateurs de la page « La brasse » : nageur articulé (profil et dessus), vitesse dans le cycle, durée de glisse à puissance égale, coulée. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés. Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras ouverts). |
+| `src/scripts/brasse.ts` | Simulateurs de la page « La brasse » : nageur articulé (profil, dessus et derrière), vitesse dans le cycle, durée de glisse à puissance égale, coulée. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés. Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras… |
 | `src/scripts/cadence.ts` | Seuil de cadence (papillon, dos, crawl, brasse) : quelle distance par cycle garder pour aller plus vite en tournant plus vite. |
 | `src/scripts/corps.ts` | Silhouette de profil commune aux simulateurs de coulée et de virage : articulations en mètres, dessin du plus loin au plus proche. |
 | `src/scripts/coulees.ts` | Simulateur de la page « Les coulées » : de la poussée au mur (ou de l'entrée dans l'eau) jusqu'aux 15 m, dans les quatre nages. Modèle : M·dv/dt = −K·v² en glisse ; K dépend de la profondeur (Tor et al.) et de la position. Ondulations : 2,5·(Kréf·vk² − K·v²), vk baissant de 1,5 % par ondulation : l'ondulation devient alors utile sous 1,29 × vk, soit environ 2,1 m/s pour vk = 1,60 m/s, des nageurs nationaux (Lyttle… |
@@ -251,7 +251,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/scripts/souffle.ts` | Minuteur de respiration et d'apnée douce de la page « Préparation physique ». Le blocage est plafonné selon l'âge et aucun temps n'est enregistré. |
 | `src/scripts/test-bassin.ts` | Test à trois variantes au bassin (brasse, papillon) : neuf passages, médianes, verdict. La saisie reste sur l'appareil. |
 | `src/scripts/video-brasse.ts` | Page « La brasse » : délai entre pieds joints et ouverture des mains, écart des mains lu sur une photo, et gain de 0,20 s de glisse en plus. |
-| `src/scripts/virages.ts` | Simulateur de la page « Les virages » : culbute de crawl, culbute de dos, virage à deux mains (papillon et brasse), de profil. Le mur est à x = 0, le nageur arrive de la gauche. Angles en degrés, 0 vers le mur, 90 vers le haut. Pendant l'appui, les pieds restent fixés au mur. Les gestes sont des positions clés dessinées à la main, pas des mesures. |
+| `src/scripts/virages.ts` | Simulateur de la page « Les virages » : culbute de crawl, culbute de dos, virages à deux mains de papillon et de brasse, de profil. Le mur est à x = 0, le nageur arrive de la gauche. Angles en degrés, 0 vers le mur, 90 vers le haut. Pendant l'appui, les pieds restent fixés au mur. Les gestes sont des positions clés dessinées à la main, pas des mesures. |
 
 ## Middleware
 

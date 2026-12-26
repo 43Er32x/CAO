@@ -17,7 +17,8 @@ const cycle = t("cycle", "cycle");
     <ol class="phases">
       {INSTANTS.map((x) => <li><h3>{x.n}</h3><p>{x.c}</p><button type="button" class="pastille" data-voir-moment={x.m}>{t("Voir sur le simulateur", "See it in the simulator")}</button></li>)}
     </ol>
-    <p class="large" style="margin-top:1.6rem">{t("Mains encore sous le menton quand les pieds poussent ? Lance-les plus tôt, sans ciseler plus fort, et sens si chaque ciseau te porte plus loin.", "Hands still under your chin when the feet push? Send them forward earlier, without kicking harder, and feel whether each kick carries you further.")}</p>
+    <p class="verdict" id="o-mains" aria-live="polite"></p>
+    <p class="large" style="margin-top:1.6rem">{t("Mains encore sous le menton quand les pieds poussent ? Lance-les plus tôt, sans pousser plus fort des jambes, et sens si chaque ciseau te porte plus loin.", "Hands still under your chin when the feet push? Send them forward earlier, without kicking harder, and feel whether each kick carries you further.")}</p>
 
     <h3 class="titre-seances">{t("Mesure ta glisse", "Measure your glide")}</h3>
     <p class="large">{t("Note le numéro de l'image où les pieds finissent de se rejoindre, puis celui où les mains recommencent à s'écarter.", "Note the frame number where the feet finish coming together, then the one where the hands start to open again.")}</p>

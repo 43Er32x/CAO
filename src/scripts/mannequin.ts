@@ -77,11 +77,13 @@ function doigts(v: Vue, po: Pt, ma: Pt, long: number, p: number, k: number) {
 
 const L_JAMBE: Larg = [[0, .098, .088], [.3, .085, .088], [.7, .062, .07], [1, .05, .055], [1.3, .062, .043], [1.6, .048, .037], [1.92, .032, .03], [2, .032, .03]];
 const L_JAMBE_DESSUS: Larg = [[0, .08, .08], [.35, .076, .076], [.8, .056, .056], [1, .052, .052], [1.3, .055, .055], [1.9, .033, .033], [2, .032, .032]];
-type Jambe = { coul?: string; bas?: string; sens?: number; dessus?: boolean; short?: boolean; k?: number };
+type Jambe = { coul?: string; bas?: string; sens?: number; dessus?: boolean; short?: boolean; k?: number; derriere?: boolean };
 /** Jambe complète : hanche, genou, cheville, bout du pied. Mollet côté dos, cuissard sur le haut de la cuisse */
 export function jambe(v: Vue, ha: Pt, ge: Pt, ch: Pt, or: Pt, o: Jambe = {}) {
   const { coul = PEAU, bas = coul, sens = 1, dessus = false, short = true, k = 1 } = o, l = dessus ? L_JAMBE_DESSUS : L_JAMBE, P = [ha, ge, ch];
   const cuisse = [tube(v, P, l, coul, { sens, a: 1.04, k })]; const collant = short ? [tube(v, P, l.map(([s, a, b]) => [s, a + .003, b + .003]), coul === LOIN ? TISSU_LOIN : TISSU, { sens, a: .42, trait: false, k })] : [];
+  // Vu de derrière, le tibia et le pied sont plus près de nous que la cuisse
+  if (o.derriere) { peindre(v, cuisse); peindre(v, collant); peindre(v, [tube(v, P, l, bas, { sens, de: 1, k }), pied(v, ch, or, bas, 0, k)]); return; }
   peindre(v, [pied(v, ch, or, bas, dessus ? 0 : sens, k), ...cuisse, tube(v, P, l, bas, { sens, de: bas === coul ? .97 : .88, k })]); peindre(v, collant);
 }
 function pied(v: Vue, ch: Pt, or: Pt, coul: string, sens: number, k: number): Piece {

@@ -4,7 +4,7 @@
  * l'ondulation devient alors utile sous 1,29 × vk, soit environ 2,1 m/s pour vk = 1,60 m/s, des nageurs nationaux (Lyttle et Blanksby : 1,9 à 2,2 m/s). x = position de la tête.
  * En surface, la nage fournit une puissance constante : au-dessus de l'allure de nage, elle pousse moins et le nageur ralentit au moins autant qu'en glisse.
  */
-import { $, $$, tr, nb, val, lire, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, ORANGE, preparer, fleche, eau, choix, poser, zone, type Pt, type Vue } from "./nage";
+import { $, $$, tr, nb, val, lire, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, ORANGE, preparer, fleche, eau, choix, poser, zone, figer, type Pt, type Vue } from "./nage";
 import { silhouette, plier, LONG } from "./corps";
 import { chercher, optimum } from "./optimum";
 
@@ -13,15 +13,18 @@ const vague = (p: number) => .75 + .25 * Math.exp(-Math.max(0, p) / .32); // 1 e
 const K_REF = (K0 * vague(.5)) / vague(.75), USURE = .015; // chaque ondulation perd 1,5 % de vitesse (hypothèse)
 const NAGE: Record<string, { vs: number; vk: number; D: number }> = { papillon: { vs: 150, vk: 140, D: 7 }, dos: { vs: 135, vk: 130, D: 7 }, brasse: { vs: 115, vk: 140, D: 9 }, crawl: { vs: 155, vk: 140, D: 6 } };
 type Q = { n: string; dep: boolean; v0: number; prof: number; decl: number; vk: number; D: number; vs: number; defaut: string };
+const ATTENTE = .6; // secondes sans pousser, défaut « Pause à la sortie »
 type Pas = { x: number; v: number; y: number; ph: number; p: number };
 /** ph : 0 glisse, 1 ondulations, 2 remontée, 3 nage ; en brasse 4 traction, 5 glisse mains aux cuisses, 6 retour des bras, 7 ciseau */
 type Course = { pas: Pas[]; t15: number; sortie: number; vSortie: number; coups: number };
 let q: Q = { n: "crawl", dep: false, v0: 2.3, prof: .5, decl: 2.1, vk: 1.4, D: 6, vs: 1.55, defaut: "" };
+/** Position de la tête au début du calcul : pieds au mur, plongeon, ou départ de dos dans l'eau, plus court (hypothèse) */
+const debut = (s: Q) => (s.dep ? (s.n === "dos" ? 3 : 3.5) : 1.75);
 const lisse = (u: number) => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k); };
 const cloche = (u: number) => (u > 0 && u < 1 ? (Math.PI / 2) * Math.sin(Math.PI * u) : 0);
 
 function parcourir(s: Q, D: number): Course {
-  const br = s.n === "brasse", x0 = s.dep ? 3.5 : 1.75, prof = s.defaut === "surface" ? .12 : s.prof, y0 = s.dep ? .35 : .45, decl = s.defaut === "tot" ? 99 : s.decl;
+  const br = s.n === "brasse", x0 = debut(s), prof = s.defaut === "surface" ? .12 : s.prof, y0 = s.dep ? .35 : .45, decl = s.defaut === "tot" ? 99 : s.defaut === "long" ? s.decl * .62 : s.decl, deux = s.defaut === "deux";
   const mont = Math.min(D - x0 - .3, Math.max(.8, prof * (s.defaut === "raide" ? 1.1 : 3.4))), forme = (s.defaut === "tete" ? 1.25 : 1) * (s.defaut === "bras" ? 1.3 : 1);
   const fond = (z: number) => (z >= D ? .06 : z > D - mont ? prof + (.06 - prof) * lisse((z - D + mont) / mont) : y0 + (prof - y0) * lisse((z - x0) / 1.8));
   const pas: Pas[] = []; let x = x0, v = s.v0, ph = 0, dep = 0, sortie = 0, vSortie = 0, ondule = 0;
@@ -33,17 +36,17 @@ function parcourir(s: Q, D: number): Course {
       if (br) {
         if (ph === 0 && v <= decl) va(4);
         else if (ph === 4) { p = e / .65; F *= 1.6; F += 130 * cloche(p); if (p >= 1) va(5); }
-        else if (ph === 5) { F *= K_CUISSES / K0; p = e / .3; if (p >= 1) va(6); }
+        else if (ph === 5) { F *= K_CUISSES / K0; p = e / (deux ? .5 : .3); if (p >= 1) va(6); }
         else if (ph === 6) { p = e / .55; F *= 1.55 + .8 * Math.sin(Math.PI * Math.min(1, p)); if (p >= 1) va(7); }
         else if (ph === 7) { p = e / .6; F += 95 * cloche(p / .7); if (p >= 1) { va(3); sortie = x; vSortie = v; } }
       } else {
         if (v <= decl && !ondule) ondule = t || DT;
-        if (ondule) { p = (t - ondule) * FREQ; F = 2.5 * (K_REF * (s.vk * Math.max(.5, 1 - USURE * p)) ** 2 - K * v * v); }
+        if (ondule) { p = (t - ondule) * FREQ; F = 2.5 * (K_REF * (s.vk * (s.defaut === "genoux" ? .85 : 1) * Math.max(.5, 1 - USURE * p)) ** 2 - K * v * v); }
         ph = x > D - mont ? 2 : ondule ? 1 : 0;
         if (x >= D) { va(3); sortie = x; vSortie = v; }
       }
     }
-    if (ph === 3) { F = K_NAGE * (s.vs * s.vs * Math.min(1, s.vs / v) - v * v); p = t - dep; }
+    if (ph === 3) { const at = s.defaut === "attente" ? ATTENTE : 0; F = K_NAGE * ((t - dep < at ? 0 : s.vs * s.vs * Math.min(1, s.vs / v)) - v * v); p = Math.max(0, t - dep - at); }
     pas.push({ x, v, y, ph, p }); v = Math.max(.1, v + (F / M) * DT); x += (v * DT) / Math.hypot(1, (fond(x + .05) - y) / .05); // descendre et remonter allonge le chemin
   }
   return { pas, t15: pas.length * DT, sortie: sortie || 15, vSortie: vSortie || v, coups: ondule ? Math.floor((pas.filter((a) => a.ph === 1 || a.ph === 2).length * DT) * FREQ) : 0 };
@@ -60,16 +63,17 @@ const TRACTION: Pt[] = [[1.2, 0], [1, -.24], [.62, -.42], [.2, -.3], [-.12, -.13
 const CHEVILLE: Pt[] = [[-.86, 0], [-.66, .13], [-.68, -.05], [-.86, 0]];
 function corps(o: Pt, an: number, s: Pas) {
   const dos = q.n === "dos", nage = s.ph === 3, P = (a: number, b: number): Pt => [o[0] + a * Math.cos(an) - b * Math.sin(an), o[1] + a * Math.sin(an) + b * Math.cos(an)];
-  const br = q.n === "brasse", amp = br ? (s.ph === 4 && s.p < .7 ? 1 : 0) : s.ph === 1 || s.ph === 2 ? 1 : nage ? (q.n === "papillon" ? .8 : .35) : 0, w = br ? s.p / .7 : nage ? s.p * 2 : s.p, sens = dos ? -1 : 1;
+  const br = q.n === "brasse", amp = br ? ((s.ph === 4 && s.p < .7) || (s.ph === 5 && q.defaut === "deux") ? 1 : 0) : s.ph === 1 || s.ph === 2 ? 1 : nage ? (q.n === "papillon" ? .8 : .35) : 0, w = br ? (s.ph === 5 ? s.p : s.p / .7) : nage ? s.p * 2 : s.p, sens = dos ? -1 : 1;
   const u = (a: number) => sens * amp * (.012 + .2 * (Math.max(0, 1.2 - a) / 2.25) ** 2.2) * Math.sin(TAU * w - 2.4 * (1.2 - a)), pt = (a: number, b = 0): Pt => P(a, b * sens + u(a));
   const ha = pt(0), ep = pt(LONG.tronc), te = pt(LONG.tronc + .2, q.defaut === "tete" && !nage ? .11 : -.015), ecart = q.defaut === "bras" && !nage ? .2 : 0;
   let ge = pt(-.44), ch = pt(-.86), or = pt(-1.05, -.02), mains: Pt[] = [pt(1.225, ecart), pt(1.225, -ecart)], sc = [ecart || (br && nage) ? -1 : 1, br && nage ? -1 : 1];
+  if (q.defaut === "genoux" && amp && !nage) { const k = .45 + .55 * Math.max(0, Math.sin(TAU * w)); ge = pt(-.38, -.2 * k); ch = pt(-.76, .02 + .06 * k); or = pt(-.94, .06 * k - .02); }
   if (br && s.ph === 4) mains = [0, 1].map(() => { const m = chemin(TRACTION, s.p); return P(m[0], m[1]); });
   if (br && s.ph === 5) mains = [P(-.12, -.13), P(-.12, -.13)];
   if (br && s.ph === 6) mains = [0, 1].map(() => { const m = chemin(RETOUR, s.p); return P(m[0], m[1]); });
   const jb = br ? (s.ph === 6 ? s.p * .34 : s.ph === 7 ? .34 + s.p * .66 : 0) : 0;
   if (jb) { const m = chemin(CHEVILLE, jb), j = plier(ha, P(m[0], m[1]), LONG.cuisse, LONG.jambe, 1); ge = j.co; ch = j.ma; const f = jb > .25 && jb < .8; or = [ch[0] + (f ? -.05 : -.18), ch[1] + (f ? .17 : 0)]; }
-  if (nage) {
+  if (nage && !(q.defaut === "attente" && s.p === 0)) {
     if (br) { const c = (s.p / 1.2) % 1, m = c < .4 ? chemin([[1.2, 0], [.95, -.25], [.6, -.3], [.75, -.12], [1.2, 0]], c / .4) : [1.2, 0] as Pt; mains = [P(m[0], m[1]), P(m[0], m[1])]; }
     else mains = [0, 1].map((k) => { const a = -TAU * (s.p / (q.n === "papillon" ? 1.15 : 1.25) + (q.n === "papillon" ? 0 : k / 2)) * (dos ? -1 : 1), l = .7 - .12 * Math.max(0, -Math.sin(a)); return [ep[0] + Math.cos(a) * l, ep[1] + Math.sin(a) * l] as Pt; });
   }
@@ -83,8 +87,9 @@ function dessinerGros() {
   const c = corps([s.x - .72, -s.y - .06], an, s); silhouette(v, c); surface();
   if (s.ph !== 3) {
     const d = q.defaut;
-    if (d === "tete") zone(v, c.te, .2); if (d === "bras") zone(v, c.bras[0].ma, .3); if (d === "tot") zone(v, c.ch, .28); if (d === "surface") zone(v, [c.ep[0] - .1, -.02], .24); if (d === "raide" && (s.ph === 2 || s.ph === 6 || s.ph === 7)) zone(v, c.ep, .28);
+    if (d === "tete") zone(v, c.te, .2); if (d === "bras") zone(v, c.bras[0].ma, .3); if (d === "tot") zone(v, c.ch, .28); if (d === "surface") zone(v, [c.ep[0] - .1, -.02], .24); if (d === "long" && tard(s)) zone(v, c.ge, .3); if (d === "genoux" && (s.ph === 1 || s.ph === 2 || (s.ph === 4 && s.p < .7))) zone(v, c.ge, .24); if (d === "deux" && s.ph === 5) zone(v, c.ch, .28); if (d === "raide" && (s.ph === 2 || s.ph === 6 || s.ph === 7)) zone(v, c.ep, .28);
   }
+  if (q.defaut === "attente" && s.ph === 3 && s.p === 0) zone(v, c.bras[0].ma, .3);
   fleche(v, [c.te[0] + .1, -1.18], [c.te[0] + .1 + s.v * .32, -1.18], s.v > q.vs ? SOLEIL : LAGON);
 }
 const COUL: Record<number, string> = { 0: LAGON, 1: SOLEIL, 2: "#fff", 3: DOUX, 4: SOLEIL, 5: LAGON, 6: ORANGE, 7: SOLEIL };
@@ -128,8 +133,11 @@ bJoue.addEventListener("click", () => jouer(!joue));
 curseur.addEventListener("input", () => { jouer(false); T = (Number(curseur.value) / 1000) * C.t15; dessiner(); });
 ["s-v0", "s-prof", "s-decl", "s-vk", "s-dist", "s-vs"].forEach((i) => $("#" + i).addEventListener("input", maj));
 choix("ralenti", (v) => { ralenti = Number(v); });
-choix("nage", (v) => { q.n = v; const n = NAGE[v]; poser("s-vs", n.vs); poser("s-vk", mesure() ?? n.vk); poser("s-dist", (n.D + (q.dep ? 2 : 0)) * 10); poser("s-decl", v === "brasse" ? 160 : v === "dos" ? 195 : 210); T = 0; maj(); refaire(); });
-choix("mur", (v) => { q.dep = v === "depart"; poser("s-v0", q.dep ? 320 : 230); poser("s-prof", q.dep ? 90 : 50); poser("s-dist", (NAGE[q.n].D + (q.dep ? 2 : 0)) * 10); T = 0; maj(); refaire(); });
+/** Le dos part dans l'eau : ni la même vitesse, ni la même profondeur qu'après un plongeon */
+const bDepart = $("[data-mur='depart']"), PLONGEON = bDepart.textContent || "", DANS_EAU = $("#n-depart").textContent || "";
+function poserDepart() { const dos = q.n === "dos"; bDepart.textContent = dos ? DANS_EAU : PLONGEON; poser("s-v0", q.dep ? (dos ? 280 : 320) : 230); poser("s-prof", q.dep ? (dos ? 70 : 90) : 50); }
+choix("nage", (v) => { q.n = v; if (v !== "brasse" && q.defaut === "deux") $("[data-defaut='']").click(); poserDepart(); const n = NAGE[v]; poser("s-vs", n.vs); poser("s-vk", mesure() ?? n.vk); poser("s-dist", (n.D + (q.dep ? 2 : 0)) * 10); poser("s-decl", v === "brasse" ? 160 : v === "dos" ? 195 : 210); T = 0; maj(); refaire(); });
+choix("mur", (v) => { q.dep = v === "depart"; poserDepart(); poser("s-dist", (NAGE[q.n].D + (q.dep ? 2 : 0)) * 10); T = 0; maj(); refaire(); });
 choix("defaut", (v) => { q.defaut = v; $$("[data-fiche]").forEach((f) => (f.hidden = f.dataset.fiche !== v)); T = 0; maj(); });
 /* Boutons « Voir le geste » : 0 glisse, 1 ondulations ou traction, 2 remontée, 3 reprise de nage */
 $$<HTMLButtonElement>("[data-voir-phase]").forEach((b) => b.addEventListener("click", () => {
@@ -150,7 +158,7 @@ jouer(joue); maj(); addEventListener("resize", dessiner); document.fonts?.ready.
  * Au moins 0,5 m de profondeur, comme le recommandent Tor et al., remontée progressive, sortie avant 14,5 m, et pas de sortie tant que la vitesse dépasse l'allure de nage.
  * Sous 0,05 s d'écart, le modèle ne sait pas trancher : on garde alors 0,5 m de profondeur et on affiche une plage de sortie. */
 const MARGE = .05;
-const pente0 = (x: Q, D: number) => (x.prof * 3.4) / Math.max(.1, D - (x.dep ? 3.5 : 1.75) - .3);
+const pente0 = (x: Q, D: number) => (x.prof * 3.4) / Math.max(.1, D - debut(x) - .3);
 const tropVite = (s: Q, r: Course) => s.n !== "brasse" && s.D < 14.5 && r.vSortie > s.vs * 1.02;
 let ideal = { prof: 0, D: 0, decl: 0, de: 0, a: 0 };
 function meilleure() {
@@ -166,7 +174,7 @@ function meilleure() {
   return { valeurs: b.x, note: b.n };
 }
 const egal = () => tr("Aussi rapide : moins de 0,05 s d'écart avec la meilleure coulée, le modèle ne tranche pas.", "Just as fast: less than 0.05 s from the best underwater phase, too close for the model to call.");
-const petitDefaut = () => tr("Dans cette coulée, ce défaut coûte moins de 0,05 s d'après le modèle. ", "In this underwater phase, this fault costs less than 0.05 s in the model. ") + (q.defaut === "tot" ? tr("Il pèse plus quand tu pars vite, après un plongeon par exemple.", "It matters more when you start fast, after a dive for example.") : tr("Il pèse plus quand tu restes longtemps sous l'eau.", "It matters more when you stay under for longer."));
+const petitDefaut = () => q.defaut === "deux" ? tr("Ici, le chrono ne compte pas : c'est une faute de règlement.", "Time does not matter here: it breaks the rules.") : tr("Dans cette coulée, ce défaut coûte moins de 0,05 s d'après le modèle. ", "In this underwater phase, this fault costs less than 0.05 s in the model. ") + (q.defaut === "tot" ? tr("Il pèse plus quand tu pars vite, après un plongeon par exemple.", "It matters more when you start fast, after a dive for example.") : tr("Il pèse plus quand tu restes longtemps sous l'eau.", "It matters more when you stay under for longer."));
 const avertir = () => (tropVite(q, C) && !q.defaut ? tr("Tu sors à ", "You surface at ") + nb(C.vSortie, 2) + tr(" m/s, plus vite que tu ne nages. Reste en flèche : ta vitesse doit d'abord retomber à ton allure de nage.", " m/s, faster than you swim. Hold the arrow: let your speed drop to your swimming speed first.") : "");
 const refaire = optimum({ leviers: ["s-dist", "s-prof", "s-decl"], autres: ["s-v0", "s-vk", "s-vs"], calculer: meilleure, maj, actuel: () => ({ note: 1 / C.t15, possible: true }), nul: petitDefaut,
   bon: () => {
@@ -175,4 +183,9 @@ const refaire = optimum({ leviers: ["s-dist", "s-prof", "s-decl"], autres: ["s-v
     const ou = br ? tr("sortie vers ", "breakout at about ") + nb(C.sortie, 1) + " m" : ideal.a > ideal.de ? tr("sortie entre ", "breakout between ") + nb(ideal.de, 1) + tr(" et ", " and ") + nb(ideal.a, 1) + tr(" m (moins de 0,05 s d'écart)", " m (less than 0.05 s apart)") : tr("sortie vers ", "breakout at about ") + nb(ideal.D, 1) + " m";
     return tr("La plus rapide jusqu'à 15 m : ", "Fastest to 15 m: ") + nb(q.prof, 1) + tr(" m de profondeur, ", " m deep, ") + ou + (br ? "." : tr(", pour des ondulations à ", ", for dolphin kicks at ") + nb(q.vk, 2) + " m/s." + (q.vk < q.vs ? tr(" Elles sont plus lentes que ta nage : ne reste pas longtemps dessous.", " They are slower than your swimming: do not stay under for long.") : ""));
   },
-  perd: (p) => { const e = C.t15 * p; return avertir() || (e < MARGE ? (q.defaut ? petitDefaut() : egal()) : tr("Environ ", "About ") + nb(e, 1) + tr(" s de plus que la meilleure coulée, à 15 m.", " s slower than the best underwater phase, at 15 m.")); } });
+  perd: (p) => { const e = C.t15 * p; return avertir() || (q.defaut === "deux" ? petitDefaut() : e < MARGE ? (q.defaut ? petitDefaut() : egal()) : tr("Environ ", "About ") + nb(e, 1) + tr(" s de plus que la meilleure coulée, à 15 m.", " s slower than the best underwater phase, at 15 m.")); } });
+/** Toujours immobile alors qu'il fallait déjà agir */
+function tard(p: Pas) { return (p.ph === 0 || p.ph === 2) && p.p === 0 && p.v < q.decl * .9; }
+/* Instant où chaque défaut se voit : numéro de phase, puis part de la phase */
+const VOIR: Record<string, (p: Pas) => boolean> = { tete: (p) => p.ph === 0, bras: (p) => p.ph === 0, tot: (p) => p.ph === (q.n === "brasse" ? 4 : 1), surface: (p) => p.ph !== 3, raide: (p) => p.ph === (q.n === "brasse" ? 7 : 2), long: tard, genoux: (p) => (q.n === "brasse" ? p.ph === 4 && p.p > .1 && p.p < .3 : (p.ph === 1 || p.ph === 2) && Math.sin(TAU * p.p) > .85), attente: (p) => p.ph === 3 && p.p === 0, deux: (p) => p.ph === 5 };
+figer(Object.fromEntries(Object.keys(VOIR).map((k) => [k, 0])), () => { const is = C.pas.map((p, i) => (VOIR[q.defaut]?.(p) ? i : -1)).filter((i) => i >= 0); if (!is.length) return; jouer(false); T = is[Math.floor(is.length / 2)] * DT; curseur.value = String(Math.round((T / C.t15) * 999)); dessiner(); });

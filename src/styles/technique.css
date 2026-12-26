@@ -61,6 +61,9 @@
   .petit, .mesures dd.petit { font-size: .88rem; color: var(--doux); font-family: var(--corps); font-weight: 400; margin: 0; }
   .mesures dd.petit { grid-column: 1 / -1; }
   .trois { margin-top: 2.2rem; } .trois h3 { margin-top: .6rem; } .trois p { margin: 0; }
+  .alerte { border-left: 4px solid #ff8a00; background: rgba(255,138,0,.08); padding: 1.2rem 1.4rem; max-width: 56rem; } .alerte h2 { font-size: 1.6rem; margin-bottom: .5rem; } .alerte p { margin: 0; } .alerte p + p { margin-top: .7rem; }
+  .securite { padding-block: 2rem 0; }
+  .technique .arriere { margin-top: 1.2rem; } .technique .arriere canvas { height: 190px; min-height: 0; } #b-fige { margin-top: 1rem; }
   .note { margin-top: 1.6rem; color: var(--doux); max-width: 48rem; }
   .verdict { margin: 1.4rem 0 .3rem; font-size: 1.25rem; font-weight: 700; color: #fff; }
   .mienne { margin-top: 2rem; }

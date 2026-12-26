@@ -3,7 +3,7 @@
  * Repères : x vers l'avant, y sur le côté, z vers le haut, en mètres ; surface de l'eau à z = 0. Un cycle = deux mouvements de bras.
  * Durées de référence (cycle de 1,80 s) : entrée 0, début de traction 0,30, fin de poussée 1,00, sortie 1,20, bras à la verticale 1,50. L'autre bras a un demi-cycle d'écart.
  */
-import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, preparer, courbe, mod, px, fleche, eau, choix, zone, type Pt, type Vue, ecartCent, autour } from "./nage";
+import { $, $$, tr, nb, val, ecrire, calme, RAD, TAU, SOLEIL, LAGON, CORAIL, DOUX, PEAU, preparer, courbe, mod, px, fleche, eau, choix, zone, figer, type Pt, type Vue, ecartCent, autour } from "./nage";
 import * as M from "./mannequin";
 import { optimum, perdVitesse, proche, membresW, trajetMax, OBLIQUE, MARGE_TRAJET } from "./optimum";
 
@@ -34,13 +34,17 @@ function geste(q: Reglage, tau: number) {
   if (x < a + b + h) return FIN + .02;
   return FIN + ((x - a - b - h) / (reste - a)) * (1 - FIN);
 }
-const roulis = (q: Reglage, x: number) => (q.defaut === "plat" ? 6 : q.m.roul) * Math.cos(TAU * (x - .23)); // > 0 : épaule du bras suivi vers le fond
-const pied = (q: Reglage, x: number, s: number) => mod((q.temps / 2) * x + (s > 0 ? 0 : .5));
+/** Défauts visibles mais non chiffrés : le modèle les ignore */
+const VUS = new Set(["bouge", "exces", "large", "arret"]);
+const roulis = (q: Reglage, x: number) => (q.defaut === "plat" ? 6 : q.defaut === "exces" ? 68 : q.m.roul) * Math.cos(TAU * (x - .23)); // > 0 : épaule du bras suivi vers le fond
+/** Jambes figées pendant 40 % de chaque demi-cycle, autour de l'entrée d'une main */
+const FIGE = .4, fige = (x: number) => mod(x * 2) < FIGE;
+const pied = (q: Reglage, x: number, s: number) => { const y = q.defaut === "arret" ? (Math.floor(x * 2) + Math.max(0, (mod(x * 2) - FIGE) / (1 - FIGE))) / 2 : x; return mod((q.temps / 2) * y + (s > 0 ? 0 : .5)); };
 /** s = 1 : côté suivi (le plus proche sur la vue de profil), -1 : l'autre */
 function unBras(q: Reglage, x: number, s: number, ze: number, xe: number) {
   const { m, defaut } = q, p = geste(q, x + (s > 0 ? 0 : .5)), L = (m.env - 40) / 200, k = L / .72, rl = roulis(q, x) * s * RAD, l = .2 * (m.taille / 180);
   const ep: P3 = [xe, l * Math.cos(rl), ze - l * .8 * Math.sin(rl)], h = (defaut === "tendu" ? TENDU : MAIN)(p), w = Math.max(0, 1 - Math.min(p, 1 - p) / .2);
-  h[1] += (m.ent / 100 + (defaut === "croise" ? -.27 : 0)) * w;
+  h[1] += (m.ent / 100 + (defaut === "croise" ? -.27 : defaut === "large" ? .34 : 0)) * w;
   if (defaut === "plat" && p > .1 && p < .6) h[2] *= .7;
   const v = h.map((a) => a * k) as P3, d = Math.hypot(...v), a = .43 * L, b = .57 * L, D = Math.min(d, (a + b) * .999), u = v.map((z) => z / d) as P3;
   // Coude : triangle bras / avant-bras, pointe vers le fond et l'extérieur
@@ -55,7 +59,7 @@ function pose(q: Reglage, x: number) {
     const suite = (o: Pt, deg: number, l: number): Pt => [o[0] - Math.cos(deg * RAD) * l, o[1] - Math.sin(deg * RAD) * l], h0: Pt = [0, zb - .06 * Math.sin(roulis(q, x) * .6 * RAD) * s], ge = suite(h0, cu, .44 * h), ch = suite(ge, ti, .42 * h);
     return { f, h0, ge, ch, or: suite(ch, pi, .21 * h) };
   };
-  return { ha, ep: [xe, ze] as Pt, A: unBras(q, x, 1, ze, xe), B: unBras(q, x, -1, ze, xe), JA: jambe(1), JB: jambe(-1), tete: (assis ? [xe + .17, .09] : [xe + .23, -.025]) as Pt, r: roulis(q, x) };
+  return { ha, ep: [xe, ze] as Pt, A: unBras(q, x, 1, ze, xe), B: unBras(q, x, -1, ze, xe), JA: jambe(1), JB: jambe(-1), bouge: defaut === "bouge" ? .1 * Math.sin(TAU * (x - .23)) : 0, tete: (assis ? [xe + .17, .09] : [xe + .23, -.025]) as Pt, r: roulis(q, x) };
 }
 
 /* ——— Physique ——— */
@@ -70,6 +74,7 @@ function appui(q: Reglage) { const e = q.m.ent / 100 + (q.defaut === "croise" ? 
 /** traj : recul de la main par rapport au corps pendant la poussée, en mètres */
 type Bilan = { v: Float32Array; moy: number; min: number; max: number; traj: number };
 function simuler(q: Reglage): Bilan {
+  if (VUS.has(q.defaut)) q = { ...q, defaut: "" };
   const Tc = duree(q), dt = Tc / N, z = () => new Float32Array(N), fa = z(), fb = z(), fp = z(), xm = z(), v = z(), K = freinage(q), part = PART[q.temps];
   for (let i = 0; i < N; i++) { const x = i / N, S = pose(q, x); fa[i] = pousseBras(S.A.p); fb[i] = pousseBras(S.B.p); fp[i] = poussePied(S.JA.f) + poussePied(S.JB.f); xm[i] = .035 * (S.A.co[0] + S.A.ma[0] + S.B.co[0] + S.B.ma[0]) * .7; }
   const sb = fa.reduce((a, b) => a + b, 0) * dt * 2, sp = fp.reduce((a, b) => a + b, 0) * dt, pb = PALE * appui(q), pp = PALE_PIED * Math.max(.35, Math.min(1.2, .35 + (.65 * (q.m.chev - 20)) / 40)), gestes = membresW(60 / Tc, q.temps);
@@ -103,6 +108,9 @@ function dessinerProfil() {
   bras(S.A, false); surface();
   if (d === "assis") { zone(v, te, .17); zone(v, S.ha, .15); }
   if (d === "genoux") for (const j of [S.JA, S.JB]) if (j.f < .5) zone(v, j.ge, .13);
+  if (d === "arret" && fige(T)) for (const j of [S.JA, S.JB]) zone(v, j.ch, .13);
+  if (d === "bouge") zone(v, te, .17);
+  if (d === "exces") zone(v, S.ep, .17);
   for (const b of [S.A, S.B]) {
     if (d === "tendu" && b.p > .1 && b.p < FIN) zone(v, X(b.co), .11);
     if (d === "cuisse" && b.p > .5 && b.p < .62) zone(v, X(b.ma), .12);
@@ -114,18 +122,21 @@ function dessinerProfil() {
 function dessinerDessus() {
   const { g, w, h } = preparer($<HTMLCanvasElement>("#c-dessus")), e = Math.min(w / 2.62, h / 1.5) / grand(), v: Vue = { g, e, ox: w / 2 - .12 * e, oy: h / 2 }, S = pose(r, T), d = r.defaut, l = .2 * (r.m.taille / 180);
   const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#0a3b7c"); gr.addColorStop(.5, "#0d5fae"); gr.addColorStop(1, "#0a3b7c"); g.fillStyle = gr; g.fillRect(0, 0, w, h); lignes(g, e, w, h / 2 - 5, 10);
-  g.strokeStyle = "rgba(255,255,255,.3)"; g.setLineDash([4, 6]); g.lineWidth = 1; for (const s of [1, -1]) { g.beginPath(); g.moveTo(px(v, [S.ep[0], 0])[0], h / 2 + s * l * e); g.lineTo(w, h / 2 + s * l * e); g.stroke(); } g.setLineDash([]);
+  g.strokeStyle = "rgba(255,255,255,.3)"; g.setLineDash([4, 6]); g.lineWidth = 1; for (const s of [1, -1]) { g.beginPath(); g.moveTo(px(v, [S.ep[0], 0])[0], h / 2 + s * l * e); g.lineTo(w, h / 2 + s * l * e); g.stroke(); }
+  g.strokeStyle = LAGON; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke(); g.setLineDash([]); // axe du corps, et axe de chaque épaule
   // Le bras suivi est en bas, comme sur la vue de profil
   const X = (q: P3, s: number): Pt => [q[0], -s * q[1]], bras = (b: typeof S.A, s: number) => M.bras(v, X(b.ep, s), X(b.co, s), X(b.ma, s), { avant: M.effort(pousseBras(b.p)), paume: 1, pouce: s });
   const deux: [typeof S.A, number][] = [[S.A, 1], [S.B, -1]], air = (b: typeof S.A) => b.p > SORTIE - .02;
   for (const [b, s] of deux) if (!air(b)) bras(b, s);
   for (const [j, s] of [[S.JA, 1], [S.JB, -1]] as [typeof S.JA, number][]) M.jambe(v, [0, -s * .08], [j.ge[0], -s * .075], [j.ch[0], -s * .07], [j.or[0], -s * .065], { bas: M.effort(poussePied(j.f)), dessus: true });
-  M.busteDessus(v, S.ep[0], 0, l * (.75 + .25 * Math.cos(S.r * RAD)), true); const t0 = S.tete[0]; M.teteDessus(v, t0, { face: true });
+  M.busteDessus(v, S.ep[0], 0, l * (.75 + .25 * Math.cos(S.r * RAD)), true); const t0 = S.tete[0]; M.teteDessus({ ...v, oy: v.oy - S.bouge * e }, t0, { face: true });
   for (const [b, s] of deux) if (air(b)) bras(b, s);
   for (const [b, s] of deux) {
     const m = X(b.ma, s), f = pousseBras(b.p); if (f > .1) fleche(v, m, [m[0] - f * .2, m[1]], CORAIL);
     if (d === "croise" && (b.p < .12 || b.p > .93)) zone(v, m, .12); if (d === "cuisse" && b.p > .5 && b.p < .62) zone(v, m, .12); if (d === "tendu" && b.p > .1 && b.p < FIN) zone(v, X(b.co, s), .1); if (d === "plat" && b.p > .56) zone(v, X(b.ep, s), .12);
   }
+  if (d === "bouge") zone(v, [t0, S.bouge], .17); if (d === "arret" && fige(T)) for (const [j, s] of [[S.JA, 1], [S.JB, -1]] as [typeof S.JA, number][]) zone(v, [j.ch[0], -s * .07], .1);
+  if (d === "exces" || d === "large") for (const [b, s] of deux) { if (d === "exces") zone(v, X(b.ep, s), .11); else if (b.p < .14 || b.p > .92) zone(v, X(b.ma, s), .13); }
   if (d === "assis") zone(v, [t0, 0], .16); if (d === "genoux") { if (S.JA.f < .5) zone(v, [S.JA.ge[0], -.07], .1); else zone(v, [S.JB.ge[0], .07], .1); }
 }
 function dessinerFace() {
@@ -134,8 +145,11 @@ function dessinerFace() {
   const c: Pt = [0, S.ep[1]]; for (const [b, s] of [[S.A, 1], [S.B, -1]] as [typeof S.A, number][]) if (b.p > .3 && b.p < .8) bras(b, s);
   M.busteFace(v, c, .21 * (r.m.taille / 180), .125, rl * .9); g.strokeStyle = LAGON; g.lineWidth = 3; const [x1, y1] = px(v, X(S.A.ep, 1)), [x2, y2] = px(v, X(S.B.ep, -1)); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
   for (const [b, s] of [[S.A, 1], [S.B, -1]] as [typeof S.A, number][]) if (!(b.p > .3 && b.p < .8)) bras(b, s);
-  M.teteFace(v, [0, S.tete[1]], null);
-  surface(); if (d === "plat") for (const [b, s] of [[S.A, 1], [S.B, -1]] as [typeof S.A, number][]) if (b.p > .56) zone(v, X(b.ep, s), .12);
+  M.teteFace(v, [S.bouge, S.tete[1]], null);
+  g.setLineDash([4, 6]); g.lineWidth = 1; g.strokeStyle = LAGON; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke(); g.strokeStyle = "rgba(255,255,255,.3)"; for (const s of [1, -1]) { const x = w / 2 + s * .2 * (r.m.taille / 180) * e; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } g.setLineDash([]);
+  surface(); if (d === "bouge") zone(v, [S.bouge, S.tete[1]], .16); if (d === "exces") for (const [b, s] of [[S.A, 1], [S.B, -1]] as [typeof S.A, number][]) zone(v, X(b.ep, s), .12);
+  if (d === "large") for (const [b, s] of [[S.A, 1], [S.B, -1]] as [typeof S.A, number][]) if (b.p < .14 || b.p > .92) zone(v, X(b.ma, s), .11);
+  if (d === "plat") for (const [b, s] of [[S.A, 1], [S.B, -1]] as [typeof S.A, number][]) if (b.p > .56) zone(v, X(b.ep, s), .12);
   if (d === "croise") for (const [b, s] of [[S.A, 1], [S.B, -1]] as [typeof S.A, number][]) if (b.p < .12 || b.p > .93) zone(v, X(b.ma, s), .11);
 }
 const police = (g: CanvasRenderingContext2D) => { g.font = "700 11px JetBrains Mono Variable, monospace"; g.textBaseline = "middle"; };
@@ -158,6 +172,10 @@ function dessiner() {
   $$("[data-phase]").forEach((e) => e.classList.toggle("actif", Number(e.dataset.phase) === f));
   if (document.activeElement !== curseur || joue) curseur.value = String(Math.round(mod(T) * 999));
 }
+
+/* Instant où chaque défaut se voit le mieux : position du bras suivi, ou part du cycle pour la tête, le roulis et les jambes */
+const BRAS_A: Record<string, number> = { croise: .03, large: .03, tendu: .33, cuisse: .575, plat: .8, genoux: -1, assis: -1, bouge: -1, exces: -1, arret: -1 };
+figer(BRAS_A, (p) => { jouer(false); if (p < 0) T = ({ bouge: .48, exces: .23, arret: .1, genoux: .08 } as Record<string, number>)[r.defaut] ?? .3; else { let i = 0; while (i < 799 && geste(r, i / 800) < p) i++; T = i / 800; } dessiner(); });
 
 /* ——— Réglages ——— */
 const REGLES: [keyof Corps, string][] = [["taille", " cm"], ["masse", " kg"], ["env", " cm"], ["ent", " cm"], ["roul", "°"], ["chev", "°"]];

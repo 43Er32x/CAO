@@ -16,16 +16,23 @@ const NAGES = [
 /** Gatta et al. (2015) : traînée K (N pour v en m/s) et rendement à 1,5 m/s. À dépense égale, v suit (rendement / K)^(1/3) ; crawl = 100. */
 const VITESSES = [[t("Crawl", "Front crawl"), 30, .058], [t("Papillon", "Butterfly"), 28.5, .052], [t("Dos", "Backstroke"), 26.9, .038], [t("Brasse", "Breaststroke"), 37.5, .035]].map(([n, K, r]: any) => ({ n, frein: Math.round(100 * Math.cbrt(30 / K)), tout: Math.round(100 * Math.cbrt((r / K) / (.058 / 30))) }));
 const COURSE = [
-  { id: "coulees", n: t("Les coulées", "Underwater phases"), p: t("Du mur aux 15 m, dans les quatre nages : quand glisser, quand onduler, quand sortir.", "From the wall to 15 m, in all four strokes: when to glide, when to kick, when to surface."), v: t("Ouvrir le simulateur", "Open the simulator") },
+  { id: "coulees", n: t("Les coulées", "Underwater phases"), p: t("Du mur à la reprise de nage : quand glisser, quand onduler, quand sortir.", "From the wall to the first strokes: when to glide, when to kick, when to surface."), v: t("Ouvrir le simulateur", "Open the simulator") },
   { id: "virages", n: t("La culbute et les virages", "Flip turns and open turns"), p: t("Crawl, dos, papillon et brasse : chaque virage au ralenti, étape par étape.", "Front crawl, backstroke, butterfly and breaststroke: every turn in slow motion, step by step."), v: t("Voir les virages", "See the turns") },
   { id: "regles", n: t("Les règles de course", "Race rules"), p: t("Ce que dit le règlement FFN : départ, nages, arrivée, relais. Avec un quiz.", "What the French federation rules say: start, strokes, finish, relays. With a quiz."), v: t("Lire les règles", "Read the rules") },
 ];
 const TABLE = [
   [t("Bras", "Arms"), t("Ensemble, retour au-dessus de l'eau", "Together, recovery over the water"), t("L'un après l'autre", "One after the other"), t("Ensemble, retour vers l'avant près de la surface", "Together, recovery forward near the surface"), t("L'un après l'autre", "One after the other")],
   [t("Jambes", "Legs"), t("Jointes, deux battements par cycle", "Together, two kicks per cycle"), t("Battements alternés", "Flutter kick"), t("Ciseau, pieds tournés vers l'extérieur", "Whip kick, feet turned out"), t("Battements alternés", "Flutter kick")],
-  [t("Respiration", "Breathing"), t("De face, pendant la poussée", "Forward, during the push"), t("Libre, visage dehors", "Free, face out"), t("De face, à chaque cycle", "Forward, every cycle"), t("Sur le côté, avec le roulis", "To the side, with the roll")],
-  [t("Virage et arrivée", "Turn and finish"), t("Les deux mains en même temps", "Both hands at the same time"), t("Arrivée sur le dos", "Finish on your back"), t("Les deux mains en même temps", "Both hands at the same time"), t("Une main à l'arrivée", "One hand at the finish")],
+  [t("Respiration", "Breathing"), t("De face, pendant la poussée", "Forward, during the push"), t("Libre, visage dehors", "Free, face out"), t("De face, quand le buste se dégage", "Forward, as the chest rises"), t("Sur le côté, avec le roulis", "To the side, with the roll")],
   [t("Le piège classique", "The classic trap"), t("Le deuxième battement en retard", "A late second kick"), t("La main derrière la tête", "Hand behind the head"), t("Les genoux sous le ventre", "Knees under the belly"), t("La tête relevée", "Lifting the head")],
+];
+/** Ce que le règlement FFN impose : édition du 18 mai 2026, articles 5 à 9, et note aux officiels du 10 août 2026 */
+const IMPOSE = [
+  [t("Position", "Position"), t("Sur le ventre, y compris dès la sortie du mur après un virage", "On your front, including as soon as you leave the wall after a turn"), t("Départ dans l'eau. Sur le dos hors virage, roulis de moins de 90°", "In-water start. On your back except at turns, roll under 90°"), t("Sur le ventre avant tout coup de pied et dès la première traction", "On your front before any kick and from the first pull"), t("Libre", "Free")],
+  [t("Jambes", "Legs"), t("Les deux pieds ensemble, jamais en alternance. Deux battements par cycle, c'est un conseil", "Both feet together, never alternating. Two kicks per cycle is advice"), t("Libres", "Free"), t("Les deux jambes ensemble, un ciseau par mouvement de bras", "Both legs together, one kick per arm stroke"), t("Libres", "Free")],
+  [t("Tête", "Head"), t("Hors de l'eau au plus tard à 15 m", "Out by 15 m at the latest"), t("Hors de l'eau au plus tard à 15 m, position libre", "Out by 15 m at the latest, any position"), t("Une partie coupe la surface à chaque cycle. Respirer n'est pas obligatoire", "Part of it breaks the surface every cycle. Breathing is not required"), t("Hors de l'eau au plus tard à 15 m", "Out by 15 m at the latest")],
+  [t("Virage", "Turn"), t("Deux mains en même temps, séparées", "Both hands at once, not stacked"), t("Toucher le mur, puis le quitter sur le dos", "Touch the wall, then leave it on your back"), t("Deux mains en même temps, séparées", "Both hands at once, not stacked"), t("Une partie du corps touche le mur", "Any part of the body touches the wall")],
+  [t("Arrivée", "Finish"), t("Deux mains en même temps, séparées", "Both hands at once, not stacked"), t("Sur le dos", "On your back"), t("Deux mains en même temps, séparées", "Both hands at once, not stacked"), t("Une partie du corps suffit", "Any part of the body will do")],
 ];
 ---
 <Base titre={t("Les 4 nages expliquées", "The four strokes explained")} description={t("Papillon, dos, brasse et crawl : comprendre chaque nage avec des simulations, des défauts à repérer et des exercices.", "Butterfly, backstroke, breaststroke and front crawl: understand each stroke with simulations, faults to spot and drills.")}>
@@ -50,14 +57,14 @@ const TABLE = [
   <section class="section" id="resistance">
     <div class="conteneur">
       <h2>{t("Pourquoi le crawl va le plus vite.", "Why front crawl is fastest.")}</h2>
-      <p class="intro">{t("À effort égal, deux choses comptent : ce que l'eau freine, et la part de ton énergie qui te fait vraiment avancer.", "At equal effort, two things count: how much the water holds you back, and how much of your energy really moves you forward.")}</p>
+      <p class="intro">{t("À dépense d'énergie égale, deux choses comptent : ce que l'eau freine, et la part de ton énergie qui te fait vraiment avancer.", "For the same energy spent, two things count: how much the water holds you back, and how much of your energy really moves you forward.")}</p>
       <div class="deux">
         <div>
           <div class="barres">{VITESSES.map((x) => <div class="barre"><span>{x.n}</span><i style={"width:" + x.frein * 0.9 + "%"}></i><b>{x.frein}</b><i class="plein" style={"width:" + x.tout * 0.9 + "%"}></i><b>{x.tout}</b></div>)}</div>
           <p class="legende"><i style="background:var(--lagon)"></i>{t("Si seul le frein comptait", "If only drag counted")} <i style="background:var(--soleil)"></i>{t("Frein et rendement", "Drag and efficiency")}</p>
         </div>
         <div>
-          <p>{t("Vitesse estimée à dépense d'énergie égale, avec le crawl à 100. En bleu, le dos semble gagner. En jaune, l'ordre des courses revient : crawl, papillon, dos, brasse.", "Estimated speed for the same energy spent, with front crawl at 100. In blue, backstroke seems to win. In yellow, the race order comes back: front crawl, butterfly, backstroke, breaststroke.")}</p>
+          <p>{t("Vitesse estimée à puissance métabolique égale, avec les hypothèses de l'étude, et le crawl à 100. Un même effort ressenti ne garantit pas cette égalité. En bleu, le dos semble gagner. En jaune, l'ordre des courses revient : crawl, papillon, dos, brasse.", "Estimated speed at equal metabolic power, with the study's assumptions, and front crawl at 100. The same perceived effort does not guarantee this. In blue, backstroke seems to win. In yellow, the race order comes back: front crawl, butterfly, backstroke, breaststroke.")}</p>
           <p>{t("En crawl, une plus grande part de l'énergie sert à avancer. Le relais des bras ne suffit pas à l'expliquer : le dos alterne aussi ses bras, avec un rendement plus bas. Ces mesures constatent l'écart, elles n'en donnent pas la cause.", "In front crawl, a larger share of the energy goes into moving forward. Arms taking turns is not enough to explain it: backstroke alternates its arms too, with a lower efficiency. These measurements show the gap, not its cause.")}</p>
           <div class="expert">
             <p class="note">{t("Traînée estimée d'après la surface de face, en newtons pour v en m/s : dos 26,9 × v², papillon 28,5 × v², crawl 30,0 × v², brasse 37,5 × v². Rendement à 1,5 m/s : 3,8 %, 5,2 %, 5,8 % et 3,5 %. La vitesse suit la racine cubique du rendement divisé par la traînée.", "Drag estimated from frontal area, in newtons for v in m/s: backstroke 26.9 × v², butterfly 28.5 × v², front crawl 30.0 × v², breaststroke 37.5 × v². Efficiency at 1.5 m/s: 3.8%, 5.2%, 5.8% and 3.5%. Speed follows the cube root of efficiency divided by drag.")} <a href="https://doi.org/10.1016/j.humov.2014.06.010" target="_blank" rel="noopener">{t("Gatta et al., 2015", "Gatta and colleagues, 2015")}</a></p>
@@ -77,7 +84,13 @@ const TABLE = [
         <thead><tr><td></td>{NAGES.map((x) => <th scope="col">{x.n}</th>)}</tr></thead>
         <tbody>{TABLE.map(([l, ...x]) => <tr><th scope="row">{l}</th>{x.map((y) => <td>{y}</td>)}</tr>)}</tbody>
       </table></div>
-      <p class="note">{t("C'est aussi l'ordre du 4 nages individuel : papillon, dos, brasse, puis crawl.", "This is also the order of the individual medley: butterfly, backstroke, breaststroke, then front crawl.")}</p>
+      <h3 class="titre-seances">{t("Obligatoire en course", "Required in a race")}</h3>
+      <p>{t("Au-dessus, des conseils. Ici, des règles : les oublier peut te faire disqualifier.", "Above, advice. Here, rules: forgetting them can get you disqualified.")}</p>
+      <div class="defile"><table class="compare compare--pile">
+        <thead><tr><td></td>{NAGES.map((x) => <th scope="col">{x.id === "crawl" ? t("Nage libre, presque toujours du crawl", "Freestyle, almost always front crawl") : x.n}</th>)}</tr></thead>
+        <tbody>{IMPOSE.map(([l, ...x]) => <tr><th scope="row">{l}</th>{x.map((y) => <td>{y}</td>)}</tr>)}</tbody>
+      </table></div>
+      <p class="note">{t("Ordre du 4 nages individuel : papillon, dos, brasse, nage libre. En relais 4 nages : dos, brasse, papillon, nage libre. À l'arrivée seulement, en papillon, en dos et en nage libre, tu peux être entièrement sous l'eau une fois la tête passée à 5 m du mur.", "Individual medley order: butterfly, backstroke, breaststroke, freestyle. Medley relay: backstroke, breaststroke, butterfly, freestyle. At the finish only, in butterfly, backstroke and freestyle, you may be fully under water once your head is within 5 m of the wall.")} <a href="/nages/regles">{t("Toutes les règles", "All the rules")}</a></p>
       <p style="margin-top:2rem"><a class="bouton bouton--soleil" href="/activites">{t("Nager avec le club", "Swim with the club")} <span class="fleche">→</span></a></p>
     </div>
   </section>

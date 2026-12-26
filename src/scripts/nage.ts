@@ -66,6 +66,12 @@ export function choix(nom: string, agir: (v: string) => void) {
   const bs = $$<HTMLButtonElement>("[data-" + nom + "]");
   bs.forEach((b) => b.addEventListener("click", () => { bs.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); agir(b.getAttribute("data-" + nom)!); }));
 }
+/** Bouton « Figer sur le défaut » : arrête l'animation à l'instant où le défaut se voit le mieux */
+export function figer(quand: Record<string, number>, aller: (x: number) => void) {
+  const b = $<HTMLButtonElement>("#b-fige"); let d = "";
+  $$("[data-defaut]").forEach((e) => e.addEventListener("click", () => { d = e.dataset.defaut ?? ""; b.hidden = !(d in quand); }));
+  b.addEventListener("click", () => { aller(quand[d]); $("#ecrans").scrollIntoView({ behavior: calme ? "auto" : "smooth", block: "start" }); });
+}
 export const poser = (id: string, v: number) => { const e = $<HTMLInputElement>("#" + id); e.value = String(Math.round(Math.max(Number(e.min), Math.min(Number(e.max), v)))); };
 /** Zone à observer quand un défaut est montré : cercle orange, posé par-dessus le nageur */
 export const ORANGE = "#ff8a00";
