@@ -75,7 +75,7 @@ const TABLES = {
   mails: "File d'envoi et trace des e-mails", mcp_jetons: "Empreintes des clés d'assistant IA", mcp_journal: "Appels d'IA aux outils de la console", membres: "Personnes inscrites par un compte",
   messages_contact: "Messages du formulaire de contact", mouvements_stock: "Historique du stock", nageurs: "Fiches FFN", notifications: "Notifications envoyées ou affichées", objectifs: "Temps visés",
   paniers: "Panier enregistré d'un compte", passkeys: "Clés publiques des passkeys", payeurs: "Comptes qui ont inscrit un nageur, à confirmer", perfs: "Meilleures performances FFN", produits: "Articles de la boutique",
-  profils: "Compléments publics d'une fiche : photo, bio, liens", progres: "Records personnels battus", qualifs: "Qualifications publiées par la FFN", records_notifies: "Records du club déjà annoncés",
+  profils: "Compléments publics d'une fiche : photo, bio, liens", progres: "Records personnels battus", qualifs: "Qualifications publiées par la FFN", records_notifies: "Records du club déjà annoncés", rappels: "Rappels d'exercices choisis par un appareil : adresse de notification, jours et heures",
   reglages: "Réglages du site et marqueurs internes", relais: "Relais du club", relais_lus: "Compétitions dont les relais ont été lus", relais_membres: "Nageurs et temps d'un relais",
   reponses_contact: "Réponses aux messages de contact", sessions: "Appareils connectés (empreinte du jeton)", stocks: "Stock physique par taille ou couleur", suivis: "Nageurs suivis par un compte", synchros: "Journal des synchronisations FFN",
 };

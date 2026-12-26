@@ -333,7 +333,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `profils` | Compléments publics d'une fiche : photo, bio, liens | `src/lib/liaisons.mjs` |
 | `progres` | Records personnels battus | `src/lib/db.mjs` |
 | `qualifs` | Qualifications publiées par la FFN | `src/lib/db.mjs` |
-| `rappels` |  | `src/lib/rappels.mjs` |
+| `rappels` | Rappels d'exercices choisis par un appareil : adresse de notification, jours et heures | `src/lib/rappels.mjs` |
 | `records_notifies` | Records du club déjà annoncés | `src/lib/notifs.mjs` |
 | `reglages` | Réglages du site et marqueurs internes | `src/lib/actus-club.mjs` |
 | `relais` | Relais du club | `src/lib/relais.mjs` |
