@@ -5,9 +5,17 @@
  */
 import { px, PEAU, SOLEIL, LAGON, TAU, type Pt, type Vue } from "./nage";
 
-export const LOIN = "#a07a72", BONNET = "#12151b", BORD = "rgba(206,218,236,.85)", TISSU = "#1a2440", TISSU_LOIN = "#121a30", CONTOUR = "rgba(38,16,24,.6)";
+export const LOIN = "#a07a72", TISSU = "#1a2440", TISSU_LOIN = "#121a30", CONTOUR = "rgba(38,16,24,.6)";
 /** Logo du bonnet (même dessin que le bonnet silicone de la boutique). Une fois chargé, les toiles arrêtées se redessinent */
-const LOGO = new Image(); LOGO.onload = () => dispatchEvent(new Event("resize")); LOGO.src = "/nages/logo-bonnet.png";
+const LOGO = new Image(); let logo: HTMLCanvasElement | null = null;
+LOGO.onload = () => {
+  // Le logo épouse l'arrondi du crâne : ses bords se resserrent et descendent, comme sur un bonnet porté
+  const c = document.createElement("canvas"), g = c.getContext("2d")!, N = 158, L = 316, A = 1.05; c.width = L; c.height = 150; g.imageSmoothingQuality = "high";
+  const X = (i: number) => (Math.sin((i / N - .5) * 2 * A) / Math.sin(A) + 1) * L / 2;
+  for (let i = 0; i < N; i++) g.drawImage(LOGO, (i / N) * LOGO.naturalWidth, 0, LOGO.naturalWidth / N, LOGO.naturalHeight, X(i), 30 * (1 - Math.cos((i / N - .5) * 2 * A)) / (1 - Math.cos(A)), X(i + 1) - X(i) + .4, 120);
+  logo = c; dispatchEvent(new Event("resize"));
+};
+LOGO.src = "/nages/logo-bonnet.png";
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const entre = (a: Pt, b: Pt, k: number): Pt => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
 /** Mélange de deux couleurs #rrggbb */
@@ -110,6 +118,20 @@ export function buste(v: Vue, ep: Pt, mi: Pt, ha: Pt, o: { sens?: number; k?: nu
 /** Cou, à dessiner avant le buste */
 export const cou = (v: Vue, ep: Pt, te: Pt) => peindre(v, [tube(v, [ep, te], [[0, .07, .07], [.5, .055, .055], [1, .055, .055]], PEAU)]);
 
+/** Matière du bonnet : silicone noir satiné, éclairé par la surface, avec un reflet de l'eau dessous. c : centre du crâne */
+function silicone(v: Vue, forme: Path2D, c: Pt) {
+  const g = v.g, [x, y] = px(v, c), e = v.e, f = g.createRadialGradient(x + .015 * e, y - .075 * e, 0, x, y - .01 * e, .15 * e);
+  f.addColorStop(0, "#465063"); f.addColorStop(.4, "#212732"); f.addColorStop(.78, "#0e1117"); f.addColorStop(1, "#06080b");
+  g.fillStyle = f; g.fill(forme); g.save(); g.clip(forme);
+  const haut = (a: number, bas: string) => { const d = g.createLinearGradient(0, y - .12 * e, 0, y + .12 * e); d.addColorStop(0, `rgba(222,233,250,${a})`); d.addColorStop(.45, `rgba(222,233,250,${a * .12})`); d.addColorStop(1, bas); return d; };
+  // Bande brillante parallèle au sommet, puis arête fine
+  g.save(); g.translate(0, .026 * e); g.strokeStyle = haut(.13, "rgba(0,0,0,0)"); g.lineWidth = .026 * e; g.stroke(forme); g.strokeStyle = haut(.34, "rgba(0,0,0,0)"); g.lineWidth = .007 * e; g.stroke(forme); g.restore();
+  g.strokeStyle = haut(.85, "rgba(70,150,215,.5)"); g.lineWidth = Math.max(1.6, .009 * e); g.stroke(forme);
+  g.restore();
+}
+/** Tête entièrement couverte, vue de face ou de derrière */
+export const bonnetRond = (v: Vue, c: Pt, rx: number, ry: number) => silicone(v, lisser(v, Array.from({ length: 16 }, (_, i): Pt => [c[0] + Math.cos((i / 16) * TAU) * rx, c[1] + Math.sin((i / 16) * TAU) * ry])), c);
+
 /** Tête. deg : direction du sommet du crâne ; tourne : 0 = profil, 1 = visage vers nous, -1 = visage de l'autre côté ; bouche : 0 fermée, 1 ouverte */
 export function tete(v: Vue, c: Pt, deg: number, o: { sens?: number; tourne?: number; bouche?: number; k?: number } = {}) {
   const { sens = 1, tourne = 0, bouche = 0, k = 1.04 } = o, a = (deg * Math.PI) / 180, s = sens < 0 ? -1 : 1, t = Math.abs(tourne), g = v.g;
@@ -118,23 +140,26 @@ export function tete(v: Vue, c: Pt, deg: number, o: { sens?: number; tourne?: nu
   const PT: [number, number, number, number][] = [[.128, .01, .128, 0], [.112, .062, .112, .055], [.065, .092, .065, .082], [.034, .09, .034, .086], [.012, .103, .012, .087], [-.008, .121, -.01, .086], [-.02, .1, -.025, .083], [-.038, .104, -.045, .076], [-.056, .096, -.065, .066], [-.082, .096, -.095, .045], [-.104, .075, -.112, 0], [-.088, .03, -.095, -.045], [-.07, -.02, -.065, -.066], [-.06, -.07, -.025, -.083], [.01, -.105, .01, -.087], [.075, -.092, .065, -.082], [.116, -.045, .112, -.055]];
   const p = lisser(v, PT.map(([x, y, fx, fy]) => q(lerp(x, fx, t), lerp(y, fy, t)))); volume(v, p, PEAU, [q(-.06, 0), q(.1, 0)], .1);
   g.save(); g.clip(p);
-  // Bonnet : du front à la nuque ; il couvre tout quand le visage est de l'autre côté
-  const front = tourne < 0 ? lerp(.062, -.09, t) : .062, nuque = lerp(-.055, tourne < 0 ? -.07 : .05, t);
-  const bon = new Path2D(); bon.moveTo(...Q(front, .16)); bon.quadraticCurveTo(...Q(lerp(.035, tourne < 0 ? -.085 : .075, t), 0), ...Q(nuque, -.16)); bon.lineTo(...Q(.2, -.16)); bon.lineTo(...Q(.2, .16)); bon.closePath();
-  g.fillStyle = BONNET; g.fill(bon); g.strokeStyle = "rgba(206,218,236,.3)"; g.lineWidth = .006 * v.e; g.stroke(bon);
-  // Liseré clair : le bonnet noir reste lisible sur le fond sombre, dans l'eau comme dehors
-  g.save(); g.clip(bon); g.strokeStyle = BORD; g.lineWidth = Math.max(1.6, .014 * v.e); g.stroke(p);
-  const large = Math.cos((t * Math.PI) / 2);
-  if (LOGO.complete && LOGO.naturalWidth && large > .3) { const [X, Y] = Q(.052, -.022 - .05 * t), l = .148 * k * v.e; g.translate(X, Y); g.rotate(Math.PI / 2 - a); g.scale(large, 1); g.drawImage(LOGO, -l / 2, -l * .19, l, l * .38); }
-  g.restore();
   g.strokeStyle = "rgba(60,30,60,.16)"; g.lineWidth = .05 * v.e; g.beginPath(); const bas = s > 0 ? -.1 : .1; g.moveTo(...Q(.1, -bas)); g.lineTo(...Q(-.03, -bas)); if (Math.abs(Math.sin(a)) < .5) g.stroke();
+  if (tourne > -.45 && t < .5) { const [X, Y] = Q(-.014, -.012); g.fillStyle = "rgba(150,85,70,.55)"; g.beginPath(); g.ellipse(X, Y, .02 * v.e, .012 * v.e, -a, 0, TAU); g.fill(); } // oreille, à moitié sous le bonnet
+  // Bonnet : du front à la nuque ; il couvre tout quand le visage est de l'autre côté
+  const dos = tourne < 0, H = [lerp(.085, dos ? -.09 : .062, t), lerp(-.01, dos ? -.085 : .075, t), lerp(-.055, dos ? -.07 : .05, t)];
+  const ourlet = (d: number) => { const c = new Path2D(); c.moveTo(...Q(H[0] + d, .16)); c.quadraticCurveTo(...Q(H[1] + d, 0), ...Q(H[2] + d, -.16)); return c; };
+  g.strokeStyle = "rgba(45,15,25,.3)"; g.lineWidth = .02 * v.e; g.stroke(ourlet(-.004)); g.restore();
+  // Le silicone a une épaisseur : il dépasse un peu du crâne
+  const bon = ourlet(0); bon.lineTo(...Q(.25, -.2)); bon.lineTo(...Q(.25, .2)); bon.closePath(); g.save(); g.clip(bon);
+  silicone(v, lisser(v, PT.map(([x, y, fx, fy]) => q(.02 + (lerp(x, fx, t) - .02) * 1.05, lerp(y, fy, t) * 1.05))), q(.03, 0));
+  g.clip(lisser(v, PT.map(([x, y, fx, fy]) => q(.02 + (lerp(x, fx, t) - .02) * 1.05, lerp(y, fy, t) * 1.05))));
+  g.strokeStyle = "rgba(170,188,214,.5)"; g.lineWidth = Math.max(1, .005 * v.e); g.stroke(ourlet(.009)); // bourrelet du bord
+  const large = Math.cos((t * Math.PI) / 2);
+  if (logo && large > .3) { const [X, Y] = Q(.071, -.012 - .05 * t), l = .138 * k * v.e; g.translate(X, Y); g.rotate(Math.PI / 2 - a); g.scale(large, 1); g.imageSmoothingQuality = "high"; g.drawImage(logo, -l / 2, -l * .2, l, l * .475); }
+  g.restore(); g.save(); g.clip(p);
   if (tourne > -.45) {
     const y = lerp(.082, .036, t), ell = (x: number, f: number, rx: number, ry: number, coul: string) => { const [X, Y] = Q(x, f); g.fillStyle = coul; g.beginPath(); g.ellipse(X, Y, rx * v.e, ry * v.e, -a, 0, TAU); g.fill(); };
-    g.strokeStyle = "#0b1020"; g.lineWidth = .012 * v.e; g.beginPath(); g.moveTo(...Q(.03, y)); g.lineTo(...Q(.022, -.12)); g.stroke();
+    g.strokeStyle = "#05070b"; g.lineWidth = .013 * v.e; g.beginPath(); g.moveTo(...Q(.03, y)); g.quadraticCurveTo(...Q(.03, -.02), ...Q(.018, -.12)); g.stroke(); g.strokeStyle = "#4b5a70"; g.lineWidth = .007 * v.e; g.stroke();
     ell(.03, y, .021, lerp(.022, .027, t), "#0b1020"); ell(.034, y + .003, .009, .011, "rgba(0,224,255,.75)");
     if (t > .35) { ell(.03, -y, .021, .027, "#0b1020"); ell(.034, -y + .003, .009, .011, "rgba(0,224,255,.75)"); g.strokeStyle = "rgba(120,60,50,.6)"; g.lineWidth = .008 * v.e; g.beginPath(); g.moveTo(...Q(.015, 0)); g.lineTo(...Q(-.02, .012)); g.stroke(); }
     const by = lerp(.098, 0, t); ell(-.052, by, .006 + .017 * bouche, lerp(.018, .026, t), bouche > .15 ? "#6d1522" : "#b0605a");
-    if (t < .5) ell(-.012, -.012, .02, .012, "rgba(150,85,70,.55)"); // oreille
   }
   g.restore();
 }
@@ -162,11 +187,9 @@ export function busteFace(v: Vue, c: Pt, l: number, ep: number, r: number, coul 
 /** Tête de face. vis : décalage du visage sur le côté ; leve : visage relevé vers nous ; null : seul le bonnet se voit */
 export function teteFace(v: Vue, c: Pt, vis: number | null, leve = 0, bouche = 0) {
   const g = v.g, o = lisser(v, Array.from({ length: 16 }, (_, i): Pt => [c[0] + Math.cos((i / 16) * TAU) * .1, c[1] + Math.sin((i / 16) * TAU) * .118])), ell = (x: number, y: number, rx: number, ry: number, s: string) => { const [X, Y] = px(v, [c[0] + x, c[1] + y]); g.fillStyle = s; g.beginPath(); g.ellipse(X, Y, rx * v.e, ry * v.e, 0, 0, TAU); g.fill(); };
-  volume(v, o, BONNET, [c, [c[0] + .001, c[1]]], .1); g.save(); g.clip(o);
-  g.strokeStyle = BORD; g.lineWidth = Math.max(1.6, .014 * v.e); g.stroke(o);
-  g.strokeStyle = "rgba(206,218,236,.35)"; g.lineWidth = .01 * v.e; g.beginPath(); g.moveTo(...px(v, [c[0] - (vis ?? 0) * .6, c[1] + .13])); g.lineTo(...px(v, [c[0] - (vis ?? 0) * .3, c[1] - (vis === null ? .13 : 0)])); g.stroke();
+  bonnetRond(v, c, .103, .121); g.save(); g.clip(o);
   if (vis !== null) {
-    const y = -.175 + .14 * leve; ell(vis, y, .08, .08, PEAU);
+    const y = -.175 + .14 * leve; ell(vis, y, .087, .087, "rgba(170,188,214,.45)"); ell(vis, y, .083, .083, "#0b0e13"); ell(vis, y, .08, .08, PEAU);
     for (const s of [1, -1]) { ell(vis + s * .031, y + .036, .023, .017, "#0b1020"); ell(vis + s * .031 - .004, y + .04, .009, .006, "rgba(0,224,255,.75)"); }
     ell(vis, y + .008, .009, .014, "rgba(150,85,70,.55)"); ell(vis, y - .028, .022, .007 + .014 * bouche, bouche > .15 ? "#6d1522" : "#b0605a");
   }
