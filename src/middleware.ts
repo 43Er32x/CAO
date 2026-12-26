@@ -7,6 +7,8 @@ import { reseau, estBloquee } from "./lib/journal-auth.mjs";
 // Charge dès le démarrage la vérification des échéances de paiement (toutes les 10 min)
 import "./lib/notifs-dossier.mjs";
 import "./lib/notifs-boutique.mjs";
+// Rappels de préparation physique (souffle, apnée, renforcement) : vérifiés chaque minute
+import "./lib/rappels.mjs";
 import { demarrerMails } from "./lib/mails.mjs";
 demarrerMails();
 

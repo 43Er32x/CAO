@@ -73,7 +73,7 @@ const TABLE = [
   <section class="section section--ecume">
     <div class="conteneur">
       <h2>{t("Côte à côte.", "Side by side.")}</h2>
-      <div class="defile"><table class="compare">
+      <div class="defile"><table class="compare compare--pile">
         <thead><tr><td></td>{NAGES.map((x) => <th scope="col">{x.n}</th>)}</tr></thead>
         <tbody>{TABLE.map(([l, ...x]) => <tr><th scope="row">{l}</th>{x.map((y) => <td>{y}</td>)}</tr>)}</tbody>
       </table></div>

@@ -411,6 +411,21 @@ try {
   t("visite guidée : étapes selon le rôle", vN.includes("cao-guide-console-v1-" + id.nova) && !vN.includes("Donner un accès") && vA.includes("Donner un accès"));
   }
 
+  // ——— Rappels de préparation physique ———
+  { const api = async (method, corps, origine = B) => { const r = await fetch(B + "/api/rappels", { method, headers: { "content-type": "application/json", "cf-connecting-ip": "10.0.7.7", ...(origine ? { origin: origine } : {}) }, body: JSON.stringify(corps) }); return { s: r.status, j: await r.json().catch(() => null) }; };
+    const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/essai-rappels", keys: { p256dh: "B".repeat(87), auth: "a".repeat(22) } }, F = [{ q: "forceA", j: [1], h: "18:00" }, { q: "forceB", j: [4], h: "18:00" }], reg = (liste, o = {}) => ({ abonnement: sub, reglages: { but: "vite", jeune: false, liste, ...o }, langue: "fr" });
+    t("rappels : autre site refusé", (await api("POST", reg(F), "https://pirate.example")).s === 403);
+    t("rappels : adresse hors services de notification refusée", (await api("POST", { ...reg(F), abonnement: { ...sub, endpoint: "https://127.0.0.1/interne" } })).s === 400);
+    t("rappels : deux séances jamais deux jours de suite", (await api("POST", reg([F[0], { ...F[1], j: [2] }]))).s === 400 && (await api("POST", reg([F[0], { ...F[1], j: [7] }]))).s === 400 && (await api("POST", reg([F[0]]))).s === 400);
+    t("rappels : pas d'apnée avant 15 ans", (await api("POST", reg([{ q: "apnee", j: [3], h: "18:30" }], { jeune: true }))).s === 400);
+    t("rappels : enregistrés puis relus", (await api("POST", reg([...F, { q: "calme", j: [1, 2, 7], h: "22:00" }]))).s === 200 && (await api("PUT", { endpoint: sub.endpoint })).j?.reglages?.liste?.length === 3);
+    process.env.CAO_DB = base; const m = await import("../src/lib/rappels.mjs"); clearInterval(globalThis.__caoRappelsPrepa);
+    const R = m.verifierRappels(reg([...F, { q: "calme", j: [1, 2, 7], h: "22:00" }]).reglages), lundi = (min) => ({ jour: 1, date: "2026-12-28", min });
+    t("rappels : au bon moment, une seule fois", m.rappelsDus(R, {}, lundi(1079)).length === 0 && m.rappelsDus(R, {}, lundi(1080)).join() === "forceA" && m.rappelsDus(R, { forceA: "2026-12-28" }, lundi(1081)).length === 0 && m.rappelsDus(R, {}, lundi(1095)).length === 0 && m.rappelsDus(R, {}, lundi(1320)).join() === "calme");
+    t("rappels : heure de Paris, été comme hiver", m.heureParis(new Date("2026-07-06T16:00:00Z")).min === 1080 && m.heureParis(new Date("2026-12-28T17:00:00Z")).min === 1080 && m.heureParis(new Date("2026-12-27T23:30:00Z")).jour === 1);
+    t("rappels : séances A et B différentes", m.texteRappel("forceA", R).titre !== m.texteRappel("forceB", R).titre && m.texteRappel("forceB", R).lien === "/preparation?seance=b#seance");
+    t("rappels : arrêt, tout est effacé", (await api("DELETE", { endpoint: sub.endpoint })).j?.ok === true && val("SELECT COUNT(*) FROM rappels") === 0); }
+
   // ——— Version anglaise : aucune page publique ou privée ne garde de texte français ———
   { // Asynchrone : bloquer plusieurs secondes ferait réutiliser une connexion déjà fermée par le serveur
     const { execFile } = await import("node:child_process"), { promisify } = await import("node:util");

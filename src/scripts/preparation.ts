@@ -8,6 +8,7 @@ const dessiner = () => dessinerExo(toile, exo, temps, faux);
 const montrerErreur = (x: boolean) => { faux = x; erreur.setAttribute("aria-pressed", String(x)); erreur.textContent = x ? tr("Voir le bon geste", "Show it done right") : tr("Voir l'erreur", "Show the mistake"); if (calme) temps = duree(exo) * .45; dessiner(); };
 export function montrer(id: string, bouger = false) {
   exo = id; temps = calme ? duree(id) * .45 : 0; erreur.hidden = !aFaute(id); puces.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.exo === id))); $$("[data-fiche]").forEach((f) => { f.hidden = f.dataset.fiche !== id; });
+  const puce = puces.find((b) => b.dataset.exo === id)!, bande = puce.parentElement!; if (bande.scrollWidth > bande.clientWidth) { const a = bande.getBoundingClientRect(), b = puce.getBoundingClientRect(); bande.scrollBy({ left: b.left - a.left - (a.width - b.width) / 2, behavior: calme ? "auto" : "smooth" }); }
   ecrire("nom-exo", nomExo(id)); montrerErreur(false); if (bouger) { fam = mat = "tout"; for (const n of ["famille", "materiel"]) $$("[data-" + n + "]").forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-" + n) === "tout"))); filtrer(); $("#exercices").scrollIntoView({ behavior: calme ? "auto" : "smooth" }); }
 }
 export const nomExo = (id: string) => puces.find((b) => b.dataset.exo === id)!.textContent!;

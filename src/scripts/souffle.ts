@@ -33,3 +33,5 @@ pret.addEventListener("change", () => { accord(); if (!pret.checked) arreter(); 
 depart.addEventListener("click", () => { if (marche) return arreter(); preparerSuite(); ecrire("souffle-fin", ""); marche = true; debut = performance.now(); depart.textContent = tr("Arrêter", "Stop"); requestAnimationFrame(boucle); });
 function boucle(now: number) { if (!marche) return; peindre(Math.max(now, debut)); requestAnimationFrame(boucle); }
 addEventListener("resize", () => peindre(performance.now())); accord(); peindre(performance.now());
+/* Un rappel ouvre directement le bon exercice (?souffle=calme, long ou apnee) */
+const demande = new URLSearchParams(location.search).get("souffle"); $$("[data-souffle]").find((b) => b.dataset.souffle === demande)?.click();

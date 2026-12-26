@@ -27,6 +27,7 @@ Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. P
 | `/api/panier` | `src/pages/api/panier.ts` | Panier synchronisé entre les appareils du compte : GET → { maj, lignes }, PUT { maj, lignes } (le plus récent gagne). |
 | `/api/passkey` | `src/pages/api/passkey.ts` | Passkeys, en JSON : { action: "options-connexion" \| "connexion" \| "options-ajout" \| "ajout", reponse?, nom? }. Connexion : sans compte (passkey seule) ou en étape « mfa » (second facteur après le mot de passe). Ajout : compte connecté, ou étape « config » (premier facteur imposé après le mot de passe). |
 | `/api/preferences` | `src/pages/api/preferences.ts` | Préférences d'affichage du compte connecté (thèmes de fête). |
+| `/api/rappels` | `src/pages/api/rappels.ts` | Rappels de préparation physique d'un appareil : POST { abonnement, reglages, langue } enregistre, POST { essai } envoie un essai, PUT { endpoint } lit, DELETE { endpoint } arrête. |
 | `/boutique/commande/<ref>` | `src/pages/boutique/commande/[ref].astro` | Suivi d'une commande et QR code de retrait. |
 | `/boutique/commande/<ref>/paiement` | `src/pages/boutique/commande/[ref]/paiement.astro` | Page de paiement d'une commande de la boutique. En démonstration : imitation d'une page de paiement sécurisée (carte de test), aucune donnée bancaire n'est conservée ni transmise ; seuls les 4 derniers chiffres sont notés. En production, cette étape est remplacée par la redirection vers le prestataire (HelloAsso). |
 | `/boutique/commander` | `src/pages/boutique/commander.ts` | Transforme le panier en commande. |
@@ -106,7 +107,7 @@ Page générée par `scripts/generer-doc.mjs` : ne pas la modifier à la main. P
 | `/nageurs/photo/<fichier>` | `src/pages/nageurs/photo/[fichier].ts` | Photo de profil d'un nageur majeur dont la fiche est liée à son compte (et non masquée). |
 | `/notifications` | `src/pages/notifications.astro` | Centre de notifications : les dernières notifications du club selon les thèmes choisis (non lues mises en avant). |
 | `/partenaires` | `src/pages/partenaires.astro` | Partenaires du club. |
-| `/preparation` | `src/pages/preparation.astro` | À sec : tout ce qu'un nageur peut faire hors de l'eau. Exercices animés, séance sur mesure, respiration et apnée au sol, semaine type et études. |
+| `/preparation` | `src/pages/preparation.astro` | À sec : tout ce qu'un nageur peut faire hors de l'eau. Exercices animés, séance sur mesure, respiration et apnée au sol, rappels, semaine type et études. |
 
 Les pages publiques existent aussi en anglais sous `/en`.
 
@@ -160,6 +161,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/lib/passkeys.mjs` | Passkeys (WebAuthn) : ajout à un compte, connexion sans mot de passe, ou second facteur après le mot de passe. |
 | `src/lib/payeurs.mjs` | Confirmation des payeurs : le nageur s'il a un compte, sinon l'entraîneur de son groupe ; un responsable dans tous les cas. |
 | `src/lib/precommandes.mjs` | Précommandes de la boutique : liste et récapitulatif de la console, export CSV (mêmes filtres). |
+| `src/lib/rappels.mjs` | Rappels de la page « Préparation physique » : souffle, apnée douce et deux séances de renforcement par semaine. Chaque appareil garde ses propres rappels (jours et heures de Paris), sans compte. L'envoi passe par Web Push, une fois par jour et par rappel. Ils n'entrent pas dans le centre de notifications : un rappel de la veille n'a plus d'intérêt. |
 | `src/lib/relais-ffn.mjs` | Relais de l'actualité fédérale : articles de ffnatation.fr (natation, eau libre, fédération) et calendrier des compétitions diffusées en direct sur liveffn.com (tous niveaux, toute la France). Lecture de pages publiques : en cas d'échec on garde la dernière version connue, sinon la section se masque. |
 | `src/lib/relais.mjs` | Relais du CAO : équipes (épreuve, phase, place, temps) et relayeurs dans l'ordre, avec le temps de chacun. Lus sur l'extranat : page des résultats du club (liste des relais) puis page de chaque épreuve (composition, temps par relayeur). |
 | `src/lib/sso.mjs` | Connexion par Google, Apple, Microsoft et Facebook (OAuth 2.0 / OpenID Connect, flux « code » avec state, PKCE et nonce). Un fournisseur n'apparaît que si ses identifiants sont définis dans l'environnement : CAO_GOOGLE_ID, CAO_GOOGLE_SECRET · CAO_MICROSOFT_ID, CAO_MICROSOFT_SECRET · CAO_FACEBOOK_ID, CAO_FACEBOOK_SECRET CAO_APPLE_ID (Services ID), CAO_APPLE_EQUIPE (Team ID), CAO_APPLE_CLE_ID (Key ID), CAO_APPLE_CLE… |
@@ -196,6 +198,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/Optimum.astro` | Bouton du réglage de référence des simulateurs /nages, phrase de résultat et méthode de calcul. Logique : src/scripts/optimum.ts. |
 | `src/components/Partage.astro` | Partage d'un résultat : réseaux, lien, et visuel (téléchargeable ou partagé directement depuis un téléphone). |
 | `src/components/Progression.astro` | Progression d'un nageur depuis son tout premier chrono FFN : une courbe par épreuve et bassin, au choix, sur 1 an, 5 ans ou depuis le début. Points = toutes les courses ; ligne = record personnel à date. |
+| `src/components/Rappels.astro` | Rappels de préparation physique : souffle, apnée douce et deux séances différentes par semaine, au bon moment de la journée. Calculs et envoi : src/scripts/rappels.ts. |
 | `src/components/RelaisBras.astro` | Relais entre les bras (dos, crawl) : délai entre deux appuis lu sur une vidéo. Calculs : src/scripts/relais.ts. |
 | `src/components/SeuilCadence.astro` | Section « Accélérer les bras suffit-il ? » : deux essais cadence × distance par cycle. Calculs : src/scripts/cadence.ts. |
 | `src/components/TestBassin.astro` | Test à faire au bassin : trois variantes, neuf essais, médianes et verdict, version imprimable. Calculs : src/scripts/test-bassin.ts. |
@@ -241,6 +244,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/scripts/papillon.ts` | Simulateurs de la page « Le papillon » : nageur articulé (profil et dessus), deux battements par cycle, variations de vitesse, repères vidéo. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres ; surface de l'eau à z = 0. Le geste est dessiné à partir de positions clés. Durées de référence (cycle de 1,50 s) : entrée 0, appui 0,30, traction 0,45, poussée 0,75, sortie 1,10. Battements vers le bas :… |
 | `src/scripts/passkey.ts` | Passkeys côté navigateur : dialogue avec /api/passkey. |
 | `src/scripts/preparation.ts` | Page « Préparation physique » : choix et démonstration des exercices, avec le geste juste ou l'erreur à éviter. |
+| `src/scripts/rappels.ts` | Rappels de préparation physique : place les exercices dans la semaine selon les jours de piscine et l'heure du coucher, puis abonne l'appareil ou crée un fichier d'agenda. |
 | `src/scripts/regles.ts` | Quiz de la page « Les règles de course » : une réponse par situation, la règle s'affiche, puis le score. |
 | `src/scripts/relais.ts` | Relais entre les deux bras, lu sur une vidéo de profil (dos, crawl). |
 | `src/scripts/seance.ts` | Séances de la page « Préparation physique » : trois séances prêtes ou sur mesure, chrono qui enchaîne efforts et repos, carnet gardé sur l'appareil. |
@@ -329,6 +333,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `profils` | Compléments publics d'une fiche : photo, bio, liens | `src/lib/liaisons.mjs` |
 | `progres` | Records personnels battus | `src/lib/db.mjs` |
 | `qualifs` | Qualifications publiées par la FFN | `src/lib/db.mjs` |
+| `rappels` |  | `src/lib/rappels.mjs` |
 | `records_notifies` | Records du club déjà annoncés | `src/lib/notifs.mjs` |
 | `reglages` | Réglages du site et marqueurs internes | `src/lib/actus-club.mjs` |
 | `relais` | Relais du club | `src/lib/relais.mjs` |

@@ -36,7 +36,7 @@ if (!db.prepare("SELECT 1 FROM reglages WHERE cle = 'theme_admin_init'").get()) 
   db.prepare("UPDATE abonnements SET themes = themes || ',admin' WHERE compte_id IS NOT NULL AND themes NOT LIKE '%admin%'").run();
   db.prepare("INSERT OR REPLACE INTO reglages (cle, valeur) VALUES ('theme_admin_init', datetime('now'))").run();
 }
-const SITE = "https://cao.getyourunicorn.com";
+export const SITE = "https://cao.getyourunicorn.com";
 
 export function clesVapid() {
   const lire = (k) => db.prepare("SELECT valeur FROM reglages WHERE cle = ?").get(k)?.valeur;
@@ -53,7 +53,7 @@ const themesValides = (t) => [...new Set((Array.isArray(t) ? t : []).filter((x) 
 
 /** Seuls les services de notification des navigateurs sont acceptés (sinon le serveur enverrait des requêtes vers n'importe quelle adresse) */
 const PUSH_HOTES = ["fcm.googleapis.com", "android.googleapis.com", ".push.apple.com", ".push.services.mozilla.com", ".notify.windows.com"];
-const serviceDePush = (e) => { try { const u = new URL(e); return u.protocol === "https:" && !u.port && PUSH_HOTES.some((h) => h.startsWith(".") ? u.hostname.endsWith(h) : u.hostname === h); } catch { return false; } };
+export const serviceDePush = (e) => { try { const u = new URL(e); return u.protocol === "https:" && !u.port && PUSH_HOTES.some((h) => h.startsWith(".") ? u.hostname.endsWith(h) : u.hostname === h); } catch { return false; } };
 /** Enregistre (ou met à jour) un abonnement du navigateur */
 export function abonner(sub, themes, compteId = null) {
   const e = String(sub?.endpoint ?? ""), p = String(sub?.keys?.p256dh ?? ""), a = String(sub?.keys?.auth ?? "");

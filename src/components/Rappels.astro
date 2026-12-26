@@ -1,0 +1,66 @@
+---
+/** Rappels de préparation physique : souffle, apnée douce et deux séances différentes par semaine, au bon moment de la journée. Calculs et envoi : src/scripts/rappels.ts. */
+import { clesVapid } from "../lib/notifs.mjs";
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro)), { pub } = clesVapid();
+const JOURS = [t("Lundi", "Monday"), t("Mardi", "Tuesday"), t("Mercredi", "Wednesday"), t("Jeudi", "Thursday"), t("Vendredi", "Friday"), t("Samedi", "Saturday"), t("Dimanche", "Sunday")];
+const fois = (n: number) => (n === 7 ? t("Tous les jours", "Every day") : n === 1 ? t("1 fois par semaine", "Once a week") : n + t(" fois par semaine", " times a week"));
+const LIGNES = [
+  { q: "force", n: t("Renforcement", "Strength"), x: t("Deux séances différentes, avec au moins un jour entre les deux.", "Two different sessions, with at least one day in between."), f: [], d: 2, on: true },
+  { q: "calme", n: t("Se calmer", "Calm down"), x: t("Trois minutes, une demi-heure avant de dormir.", "Three minutes, half an hour before sleep."), f: [3, 5, 7], d: 5, on: true },
+  { q: "long", n: t("Souffle long", "Long breath out"), x: t("Deux minutes en fin de journée, loin d'un repas.", "Two minutes late in the day, away from meals."), f: [2, 3, 5], d: 3, on: false },
+  { q: "apnee", n: t("Apnée douce", "Gentle breath-hold"), x: t("Avant le dîner, si possible un jour sans piscine et sans renforcement.", "Before dinner, on a day without swimming or strength work if possible."), f: [1, 2, 3], d: 2, on: false },
+];
+---
+<section class="section" id="rappels" data-cle={pub}>
+  <div class="conteneur">
+    <h2>{t("Tes rappels.", "Your reminders.")}</h2>
+    <p class="intro">{t("Dis quand tu nages et quand tu dors. La page place chaque exercice au bon moment de ta semaine, puis ton téléphone te prévient.", "Say when you swim and when you sleep. The page puts each exercise at the right time of your week, then your phone tells you.")}</p>
+    <div class="deux">
+      <div>
+        <div class="question"><h3 id="r-nage">{t("Tes jours de piscine", "Your swimming days")}</h3><div class="jours" role="group" aria-labelledby="r-nage">{JOURS.map((j, i) => <button type="button" class="pastille" data-piscine={i + 1} aria-pressed="false" aria-label={j}>{j[0]}</button>)}</div></div>
+        <div class="reperes">
+          <label>{t("Tu nages vers", "You swim at about")}<input type="time" id="r-eau" value="19:00" /></label>
+          <label>{t("Tu te couches vers", "You go to bed at about")}<input type="time" id="r-lit" value="22:30" /></label>
+          <label>{t("Ton âge", "Your age")}<select id="r-age"><option value="8">{t("8 à 11 ans", "8 to 11")}</option><option value="12">{t("12 à 14 ans", "12 to 14")}</option><option value="15" selected>{t("15 à 17 ans", "15 to 17")}</option><option value="18">{t("Adulte", "Adult")}</option></select></label>
+          <label>{t("Ton but", "Your goal")}<select id="r-but"><option value="general">{t("Être complet", "All-round")}</option><option value="vite">{t("Départs et sprint", "Starts and sprint")}</option><option value="epaules">{t("Protéger mes épaules", "Look after my shoulders")}</option><option value="souple">{t("Gagner en souplesse", "Get more mobile")}</option></select></label>
+        </div>
+        {LIGNES.map((l) => <div class="rappel" data-rappel={l.q}>
+          <label class="rappel__tete"><input type="checkbox" data-actif checked={l.on} /><span><strong>{l.n}</strong><small>{l.x}</small></span></label>
+          <div class="rappel__corps" data-corps hidden={!l.on}>
+            {l.f.length ? <label class="frequence">{t("Combien ?", "How often?")}<select data-frequence>{l.f.map((n) => <option value={n} selected={n === l.d}>{fois(n)}</option>)}</select></label> : null}
+            {(l.q === "force" ? ["A", "B"] : [""]).map((s) => <div class="creneau" data-creneau={s}>
+              {s ? <p><b>{t("Séance ", "Session ") + s}</b> <span data-nom-seance={s.toLowerCase()}></span></p> : null}
+              <div class="jours" role="group" aria-label={l.n + (s ? " " + s : "") + t(" : jours", ": days")}>{JOURS.map((j, i) => <button type="button" class="pastille" data-jour={i + 1} aria-pressed="false" aria-label={j}>{j[0]}</button>)}</div>
+              <label class="heure">{t("À", "At")}<input type="time" data-heure aria-label={l.n + (s ? " " + s : "") + t(" : heure", ": time")} /></label>
+            </div>)}
+          </div>
+          {l.q === "apnee" ? <p class="alerte-apnee" id="r-apnee-non" hidden>{t("Avant 15 ans, l'apnée se fait avec ton entraîneur : pas de rappel sur le téléphone.", "Under 15, breath-holding is done with your coach: no phone reminder.")}</p> : null}
+        </div>)}
+        <button type="button" class="pastille" id="r-proposer">{t("Reproposer les meilleurs moments", "Suggest the best times again")}</button>
+      </div>
+      <div class="bloc semaine-type">
+        <h3>{t("Ta semaine", "Your week")}</h3>
+        <ol id="r-semaine"></ol>
+        <p id="r-alerte" class="alerte-apnee" role="status"></p>
+        <div class="actions"><button type="button" class="bouton bouton--soleil" id="r-activer">{t("Activer mes rappels", "Turn on my reminders")}</button><button type="button" class="pastille" id="r-essai" hidden>{t("Recevoir un essai", "Send me a test")}</button><button type="button" class="pastille" id="r-agenda">{t("Ajouter à mon agenda", "Add to my calendar")}</button><button type="button" class="pastille" id="r-stop" hidden>{t("Arrêter les rappels", "Stop the reminders")}</button></div>
+        <p id="r-etat" role="status" aria-live="polite"></p>
+        <p class="petit">{t("Heures de Paris. Le site ne garde que l'adresse de notification de cet appareil, tes jours, tes heures, ton but et si tu as moins de 15 ans. Tout s'efface quand tu arrêtes.", "Paris time. The site only keeps this device's notification address, your days, times, goal and whether you are under 15. Everything is erased when you stop.")}</p>
+      </div>
+    </div>
+    <p class="note">{t("Ces moments sont des repères pratiques, pas un résultat d'étude. Apnée : jamais seul, jamais dans l'eau, jamais juste après un repas ou un entraînement dur. Si tu es malade ou épuisé, ignore le rappel.", "These times are practical guides, not a study result. Breath-holding: never alone, never in water, never right after a meal or hard training. If you are ill or exhausted, ignore the reminder.")}</p>
+  </div>
+</section>
+<script>import "../scripts/rappels";</script>
+<style>
+  .question h3 { margin-bottom: .6rem; }
+  .jours { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; max-width: 26rem; } .jours .pastille { min-width: 0; padding: .3rem 0; min-height: 44px; } .jours [aria-pressed="true"] { background: var(--soleil); border-color: var(--soleil); color: var(--abysse); }
+  .reperes { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; margin: 1.2rem 0; } .reperes label, .frequence, .heure { font-size: .92rem; color: var(--doux); }
+  input[type="time"], select { display: block; width: 100%; min-width: 0; min-height: 46px; margin-top: .25rem; padding: .4rem .7rem; font: 600 1rem var(--corps); color: var(--texte); background: var(--surface-2); border: 1px solid #3a4456; border-radius: var(--rayon); color-scheme: dark; }
+  .rappel { border-top: 1px solid var(--trait); padding: 1rem 0; } .rappel__tete { display: flex; gap: .8rem; align-items: flex-start; cursor: pointer; } .rappel__tete input { width: 26px; height: 26px; flex: none; accent-color: var(--soleil); } .rappel__tete strong { color: #fff; font-size: 1.1rem; } .rappel__tete small { display: block; color: var(--doux); font-size: .92rem; line-height: 1.45; }
+  .rappel__corps { display: grid; gap: .9rem; margin-top: .9rem; } .creneau { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem; gap: .4rem .9rem; align-items: end; } .creneau p { grid-column: 1 / -1; margin: 0; } .creneau b { color: #fff; } .frequence select { max-width: 26rem; }
+  .semaine-type ol { list-style: none; margin: 0; padding: 0; } .semaine-type :global(li) { display: grid; grid-template-columns: 5.6rem 1fr; gap: .2rem .8rem; padding: .55rem 0; border-bottom: 1px solid var(--trait); } .semaine-type :global(li b) { color: #fff; } .semaine-type :global(li span) { display: block; } .semaine-type :global(li .eau) { color: var(--lagon); } .semaine-type :global(li .rien) { color: var(--doux); }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.2rem 0 .8rem; } .actions :disabled { opacity: .45; cursor: not-allowed; } .alerte-apnee { color: #ff9d2e; margin: .8rem 0 0; } #r-alerte:empty, #r-etat:empty { display: none; } #r-etat { color: #fff; font-weight: 600; }
+  @media (max-width: 480px) { .creneau { grid-template-columns: 1fr; } .heure { display: flex; align-items: center; gap: .8rem; } .heure input { margin: 0; } .jours { max-width: none; } .actions > * { width: 100%; justify-content: center; } }
+  @media print { #rappels { display: none; } }
+</style>

@@ -19,3 +19,12 @@ boutons.forEach((b) => b.addEventListener("click", () => {
 document.querySelectorAll<HTMLButtonElement>("[data-defaut]").forEach((b) => b.addEventListener("click", () => {
   const e = document.querySelector<HTMLElement>("#ecrans"); if (e && e.scrollWidth > e.clientWidth + 20) e.scrollTo({ left: b.dataset.defaut === "croise" ? e.scrollWidth : 0, behavior: "smooth" });
 }));
+
+/* Sur téléphone, le bandeau des pages glisse de côté : la page ouverte est amenée au milieu */
+const bandeau = document.querySelector<HTMLElement>(".nages"), ici = bandeau?.querySelector<HTMLElement>("[aria-current]");
+if (bandeau && ici) { const a = bandeau.getBoundingClientRect(), b = ici.getBoundingClientRect(); bandeau.scrollLeft += b.left - a.left - (a.width - b.width) / 2; }
+/* Tableaux affichés en fiches sur téléphone : chaque case reprend le titre de sa colonne */
+document.querySelectorAll<HTMLTableElement>(".saisie, .bilan, .compare--pile").forEach((t) => {
+  const titres = [...(t.tHead?.rows[0]?.cells ?? [])].map((c) => c.textContent!.trim());
+  [...t.tBodies].forEach((b) => [...b.rows].forEach((l) => [...l.cells].forEach((c, i) => { if (c.tagName === "TD" && !c.dataset.l && titres[i]) c.dataset.l = titres[i]; })));
+});

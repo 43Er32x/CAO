@@ -16,8 +16,12 @@
   .pastille:hover { border-color: var(--lagon); }
   .pastille:disabled { opacity: .45; cursor: not-allowed; }
   .choix .pastille[aria-pressed="true"] { background: var(--soleil); border-color: var(--soleil); color: var(--abysse); }
-  .direct { display: flex; flex-wrap: wrap; gap: .3rem 2rem; color: var(--doux); }
-  .direct strong { color: #fff; margin-left: .3rem; }
+  /* Valeurs en direct : cases fixes, pour que la page ne bouge pas quand un texte change de longueur pendant l'animation */
+  .direct { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); gap: .5rem 1.4rem; color: var(--doux); }
+  .direct span { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; line-height: 1.35; }
+  .direct strong { color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.6; height: 1.6em; }
+  h2, h3 { text-wrap: balance; } p, li, dd { text-wrap: pretty; }
+  .methode { margin-top: 1rem; color: var(--doux); max-width: 48rem; } .methode summary { cursor: pointer; padding: .6rem 0; font-weight: 600; color: var(--lagon); } .methode .note { margin: .3rem 0 1rem; }
   .reglages { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin-top: 1.4rem; }
   .bloc { background: var(--surface); border: 1px solid var(--trait); border-radius: var(--rayon); padding: 1.4rem; min-width: 0; }
   .bloc h3 { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
@@ -47,8 +51,9 @@
   .conteneur.deux { margin-top: 0; }
   .graphe { width: 100%; height: 230px; } .graphe--haut { height: 270px; margin-top: 1rem; }
   .bassin { width: 100%; height: 150px; border-radius: var(--rayon); }
-  .legende { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; font-size: .88rem; color: var(--doux); margin-top: .6rem; }
-  .legende i { width: 14px; height: 10px; } .legende i:not(:first-child) { margin-left: .8rem; }
+  /* La pastille de couleur reste collée au premier mot de son texte, même en fin de ligne */
+  .legende { font-size: .88rem; line-height: 1.75; color: var(--doux); margin-top: .6rem; }
+  .legende i { padding: 0 7px; margin-right: .45rem; font-size: .6em; vertical-align: .15em; } .legende i::after { content: "\2060"; } .legende i:not(:first-child) { margin-left: .8rem; }
   .mesures { margin: 0; }
   .mesures > div { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; align-items: baseline; padding: .75rem 0; border-bottom: 1px solid var(--trait); }
   .mesures dt { color: var(--doux); line-height: 1.35; }
@@ -88,7 +93,7 @@
 }
 /* Téléphone : le simulateur reste en haut pendant les réglages ; la deuxième vue s'obtient en glissant sur le côté */
 @media (max-width: 860px) {
-  .technique .ecrans { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; position: sticky; top: var(--haut-ecrans, 0px); z-index: 5; margin-inline: calc(50% - 50vw); padding: .5rem 1rem; background: var(--abysse); scroll-margin-top: 0; }
+  .technique .ecrans { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; position: sticky; top: var(--hauteur-nav, 0px); transition: top .3s ease; z-index: 5; margin-inline: calc(50% - 50vw); padding: .5rem 1rem; background: var(--abysse); scroll-margin-top: 0; }
   .technique .ecrans .ecran { flex: 0 0 88%; scroll-snap-align: center; } .technique .ecrans .ecran:only-child { flex-basis: 100%; }
   .technique .ecrans .ecran canvas, .technique .ecrans .ecran:last-child canvas { height: clamp(130px, 25vh, 210px) !important; min-height: 0; }
 }
@@ -103,6 +108,39 @@
     .compare--pile tr { padding: .8rem 0; } .compare--pile td, .compare--pile tbody th { padding: .3rem 0; border: 0; }
     .compare--pile tbody th { font-size: 1.1rem; } .compare--pile td::before { content: attr(data-l); display: block; font-size: .85rem; color: var(--doux); }
   }
+}
+/* Téléphone : moins de vide, listes à glisser, boutons alignés, tableaux de saisie en fiches */
+@media screen and (max-width: 700px) {
+  .technique {
+    .tete { padding: 7rem 0 3.4rem; }
+    .section { padding: 2.7rem 0; }
+    .deux { gap: 1.5rem; margin-top: 1.4rem; }
+    .bloc { padding: 1.15rem 1.05rem; } .bloc > :last-child { margin-bottom: 0; }
+    .sommaire { flex-wrap: nowrap; gap: 1.3rem; overflow-x: auto; scrollbar-width: none; margin-inline: calc(50% - 50vw); padding-inline: 1.25rem; -webkit-mask: linear-gradient(90deg, #000 88%, transparent); mask: linear-gradient(90deg, #000 88%, transparent); }
+    .sommaire a { white-space: nowrap; flex: none; padding: .65rem 0; } .sommaire::after { content: ""; flex: 0 0 1.5rem; }
+    input[type="range"] { height: 42px; touch-action: pan-y; } .curseur { margin-bottom: .55rem; }
+    .lecture { gap: .6rem; } .lecture #s-instant { flex: 1 1 150px; min-width: 0; } .lecture .choix { flex: 1 1 100%; flex-wrap: nowrap; } .lecture .choix .pastille { flex: 1; }
+    .direct { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem .7rem; font-size: .84rem; } .direct strong { font-size: .98rem; }
+    .direct span:has(strong:not(.chrono)) { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; align-items: baseline; gap: .5rem; } .direct strong:not(.chrono) { flex: 1; min-width: 0; }
+    .choix:has([data-defaut]) { display: grid; grid-template-columns: 1fr 1fr; } .choix [data-defaut] { padding: .45rem .5rem; line-height: 1.25; } .choix [data-defaut=""] { grid-column: 1 / -1; }
+    .phases:not(.essentiel) { display: flex; gap: .8rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 1.25rem; scrollbar-width: none; margin-inline: calc(50% - 50vw); padding-inline: 1.25rem; margin-top: 1.3rem; }
+    .phases:not(.essentiel) li { flex: 0 0 82%; scroll-snap-align: start; background: var(--surface); border: 1px solid var(--trait); border-top: 3px solid var(--trait-hex); border-radius: var(--rayon); padding: 1rem; }
+    .phases:not(.essentiel) li.actif { border-top-color: var(--soleil); }
+    .deux + h3, .bloc + h3 { margin-top: 1.7rem; }
+    .phases.essentiel { gap: 1.3rem; margin-top: 1.2rem; }
+    .champs { grid-template-columns: 1fr 1fr; }
+    .mesures > div { grid-template-columns: minmax(0, 1fr) auto; } .mesures dd { font-size: 1.08rem; max-width: 58vw; } .mesures dd.petit { max-width: none; }
+    .verdict { font-size: 1.12rem; }
+    .saisie, .saisie tbody, .bilan, .bilan tbody { display: block; } .saisie thead, .bilan thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .saisie tr, .bilan tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem .6rem; align-items: end; padding: .9rem 0; border-bottom: 1px solid var(--trait); }
+    .saisie :is(th, td), .bilan :is(th, td) { display: block; width: auto !important; min-width: 0; padding: 0; border: 0; white-space: normal; }
+    .saisie tbody th, .bilan tbody th { grid-column: 1 / -1; font-weight: 700; color: #fff; }
+    .saisie td::before, .bilan td::before { content: attr(data-l); display: block; font: 400 .8rem/1.3 var(--corps); color: var(--doux); margin-bottom: .2rem; }
+    .saisie td.nom { grid-column: span 2; align-self: center; } .saisie td.nom::before, .saisie td.nom + td::before { content: none; } .saisie td.chrono { align-self: end; color: #fff; }
+    .saisie td input, .saisie td:last-child input { min-width: 0; width: 100%; min-height: 46px; font-size: 1rem; } .saisie td:last-child:has(input) { grid-column: 1 / -1; }
+  }
+  /* Comparaison des nages : deux par ligne dans chaque fiche */
+  .technique .compare--pile tr { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem 1rem; } .technique .compare--pile tbody th { grid-column: 1 / -1; } .technique .compare--trois tr { grid-template-columns: .8fr 1fr 1fr; align-items: end; }
 }
 /* Version simple par défaut : le contenu avancé (.expert) n'apparaît que dans la version complète */
 .technique:not([data-niveau="expert"]) {

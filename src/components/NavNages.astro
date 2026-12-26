@@ -12,6 +12,7 @@ const NAGES = [["papillon", t("Papillon", "Butterfly")], ["dos", t("Dos", "Backs
 <style>
   .nages { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.4rem; }
   .nages a { padding: .5rem .9rem; min-height: 42px; border: 1px solid rgba(255,255,255,.28); border-radius: var(--rayon); color: #fff; font-weight: 600; font-size: .95rem; text-decoration: none; background: rgba(6,8,12,.45); }
+  @media (max-width: 700px) { .nages { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(50% - 50vw); padding-inline: 1.25rem; } .nages a { flex: none; white-space: nowrap; } }
   .nages a:hover { border-color: var(--lagon); }
   .nages a[aria-current] { background: var(--soleil); border-color: var(--soleil); color: var(--abysse); }
 </style>

@@ -99,7 +99,10 @@ const themeLibelle = (k: string, l: string) => t(l, THEMES_EN[k] ?? l);
       b("maj").addEventListener("click", abonner);
       b("couper").addEventListener("click", async () => {
         const r = enr ?? (await navigator.serviceWorker.ready); const sub = await r.pushManager.getSubscription();
-        if (sub) { await envoyer("DELETE", { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+        if (sub) { await envoyer("DELETE", { endpoint: sub.endpoint }).catch(() => {});
+          // Les rappels de préparation physique passent par le même abonnement du navigateur : on le garde s'ils sont actifs
+          const { reglages } = await fetch("/api/rappels", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) }).then((x) => x.json()).catch(() => ({ reglages: null }));
+          if (!reglages) await sub.unsubscribe(); }
         afficher(false); dire(en ? "Unsubscribed: you won't receive any more notifications." : "Désabonné : vous ne recevrez plus de notifications.");
       });
     }

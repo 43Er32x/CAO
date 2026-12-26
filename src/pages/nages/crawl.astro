@@ -325,7 +325,7 @@ const SOURCES = [
       <h2>{t("Deux ou six battements ?", "Two kicks or six?")}</h2>
       <p class="intro">{t("Quand une main entre, le pied opposé descend. À six battements, tu ajoutes deux petites descentes entre les deux principales.", "When one hand enters, the opposite foot goes down. With six kicks, you add two small downbeats between the two main ones.")}</p>
       <div class="deux">
-        <div class="defile"><table class="compare">
+        <div class="defile"><table class="compare compare--pile compare--trois">
           <thead><tr><th scope="col">{t("Instant", "Time")}</th><th scope="col">{t("Main qui entre", "Hand entering")}</th><th scope="col">{t("2 temps : pied qui descend", "2-beat: foot going down")}</th><th scope="col">{t("6 temps : pied qui descend", "6-beat: foot going down")}</th></tr></thead>
           <tbody>{BATTEMENTS.map(([a, ...x]) => <tr><th scope="row" class="chrono">{t(a, a.replace(",", "."))}</th>{x.map((y) => <td>{y}</td>)}</tr>)}</tbody>
         </table></div>
