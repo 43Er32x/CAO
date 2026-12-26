@@ -5,6 +5,7 @@ import Base from "../../layouts/Base.astro";
 import "../../styles/technique.css";
 import Tete from "../../components/Tete.astro";
 import Niveau from "../../components/Niveau.astro";
+import ChoixMannequin from "../../components/ChoixMannequin.astro";
 import Optimum from "../../components/Optimum.astro";
 import NavNages from "../../components/NavNages.astro";
 import Essentiel from "../../components/Essentiel.astro";
@@ -83,6 +84,7 @@ const SOURCES = [
         <span class="choix" role="group" aria-label={t("Nage", "Stroke")}>{NAGES.map((n) => <button type="button" class="pastille" data-nage={n.id} aria-pressed={String(n.id === "crawl")}>{n.n}</button>)}</span>
         <span class="choix" role="group" aria-label={t("Point de départ", "Starting point")}><button type="button" class="pastille" data-mur="virage" aria-pressed="true">{t("Après un virage", "After a turn")}</button><button type="button" class="pastille" data-mur="depart" aria-pressed="false">{t("Après le plongeon", "After the dive")}</button><span id="n-depart" hidden>{t("Après le départ dans l'eau", "After the in-water start")}</span></span>
       </div>
+      <ChoixMannequin />
       <div class="ecrans ecrans--un" id="ecrans"><figure class="ecran"><canvas id="c-gros" role="img" aria-label={t("Nageur animé sous l'eau, vu de profil", "Animated swimmer under water, side view")}></canvas><figcaption id="o-phase"></figcaption></figure></div>
       <div class="lecture">
         <button type="button" class="pastille" id="b-joue">⏸ Pause</button>

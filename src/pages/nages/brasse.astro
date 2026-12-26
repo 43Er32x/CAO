@@ -6,6 +6,7 @@ import "../../styles/technique.css";
 import Tete from "../../components/Tete.astro";
 import TestBassin from "../../components/TestBassin.astro";
 import Niveau from "../../components/Niveau.astro";
+import ChoixMannequin from "../../components/ChoixMannequin.astro";
 import Essentiel from "../../components/Essentiel.astro";
 import Optimum from "../../components/Optimum.astro";
 import SeuilCadence from "../../components/SeuilCadence.astro";
@@ -86,6 +87,7 @@ const SOURCES = [
     <div class="conteneur">
       <h2>{t("Le simulateur.", "The simulator.")}</h2>
       <p class="intro">{t("En jaune : ce qui propulse. Plus la couleur est vive, plus la poussée est forte. Les flèches rouges : la poussée sur l'eau. Le nageur ralentit et accélère selon son geste.", "Yellow: what is propelling. The brighter the colour, the harder the push. Red arrows: the push against the water. The swimmer slows down and speeds up with the movement.")}</p>
+      <ChoixMannequin />
       <div class="ecrans ecrans--egal" id="ecrans">
         <figure class="ecran"><canvas id="c-profil" role="img" aria-label={t("Nageur de brasse animé, vu de profil sous l'eau", "Animated breaststroke swimmer, side view under water")}></canvas><figcaption>{t("De profil", "Side view")}</figcaption></figure>
         <figure class="ecran"><canvas id="c-dessus" role="img" aria-label={t("Le même nageur vu du dessus : ouverture des mains et ciseau", "The same swimmer from above: hand opening and kick")}></canvas><figcaption>{t("Du dessus", "Top view")}</figcaption></figure>

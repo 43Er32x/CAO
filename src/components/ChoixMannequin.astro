@@ -1,0 +1,21 @@
+---
+/** Choix du mannequin des simulateurs : homme, femme ou enfant. Le choix reste sur l'appareil. Logique : src/scripts/choix-mannequin.ts. */
+import { langueDe, traducteur } from "../lib/i18n";
+const t = traducteur(langueDe(Astro));
+const FORMES = [["homme", t("Homme", "Man")], ["femme", t("Femme", "Woman")], ["enfant", t("Enfant", "Child")]];
+const { calculs = true } = Astro.props as { calculs?: boolean };
+---
+<div class="mannequin" role="group" aria-label={t("Mannequin", "Model")}>
+  <span>{t("Mannequin", "Model")}</span>
+  {FORMES.map(([id, nom], i) => <button type="button" data-mannequin={id} aria-pressed={i ? "false" : "true"}>{nom}</button>)}
+  {calculs && <small>{t("Change l'apparence, pas les calculs.", "Changes the look, not the numbers.")}</small>}
+</div>
+<script>import "../scripts/choix-mannequin";</script>
+<style>
+  .mannequin { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0 0 .8rem; font-size: .92rem; }
+  .mannequin span { font-weight: 700; margin-right: .3rem; } .mannequin small { opacity: .75; margin-left: .3rem; }
+  .mannequin button { font: inherit; font-weight: 600; min-height: 44px; padding: .4rem .95rem; border: 1px solid currentColor; border-radius: var(--rayon); background: transparent; color: inherit; cursor: pointer; }
+  .mannequin button[aria-pressed="true"] { background: var(--soleil); border-color: var(--soleil); color: var(--abysse); }
+  .mannequin button:focus-visible { outline: 3px solid var(--lagon); outline-offset: 2px; }
+  @media (max-width: 700px) { .mannequin span { flex: 1 1 100%; } .mannequin button { flex: 1; } .mannequin small { flex: 1 1 100%; margin: 0; } }
+</style>

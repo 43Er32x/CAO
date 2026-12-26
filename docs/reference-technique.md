@@ -183,6 +183,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/components/Bienvenue.astro` | Popup de bienvenue (première visite) + visite guidée pas à pas, passable à tout moment. Relançable depuis le pied de page (bouton [data-guide-ouvrir]) ou avec ?guide=1. |
 | `src/components/BoutonsSSO.astro` | Boutons « Continuer avec Google / Apple / Microsoft / Facebook » (seulement les fournisseurs configurés). |
 | `src/components/CarteActivite.astro` | Carte d'une activité du club. |
+| `src/components/ChoixMannequin.astro` | Choix du mannequin des simulateurs : homme, femme ou enfant. Le choix reste sur l'appareil. Logique : src/scripts/choix-mannequin.ts. |
 | `src/components/ChoixTemps.astro` | Choix d'un temps cible sans rien taper : épreuve et bassin en boutons, gros chrono à flèches, curseur et propositions calculées sur le record perso. |
 | `src/components/Confirmation.astro` | Fenêtre de confirmation du site, à la place de celle du navigateur. Pour un formulaire ou un bouton : data-confirmer="Question ? Précision." (facultatif : data-confirmer-oui="Texte du bouton"). Depuis un script : await window.caoConfirmer("Question ?", { oui, danger }). |
 | `src/components/Eau.astro` | Fond animé : lumière sous l'eau (caustiques) en WebGL, avec repli en dégradé CSS. De temps en temps, un nageur passe en coulée. |
@@ -237,6 +238,7 @@ Les pages publiques existent aussi en anglais sous `/en`.
 | `src/scripts/apnee.ts` | Page « Apnée douce » : minuteur de blocages courts, plafonné selon l'âge. L'âge et la case « quelqu'un est à côté de moi » sont obligatoires. |
 | `src/scripts/brasse.ts` | Simulateurs de la page « La brasse » : nageur articulé (profil, dessus et derrière), vitesse dans le cycle, durée de glisse à puissance égale, coulée. Repères : x vers l'avant, y vers l'extérieur, z vers le haut, en mètres, bassin à l'origine. Le geste est dessiné à partir de positions clés. Modèle pédagogique : m·dv/dt = bras + jambes − K(t)·v², où K(t) suit la surface vue de face (buste relevé, cuisses, bras… |
 | `src/scripts/cadence.ts` | Seuil de cadence (papillon, dos, crawl, brasse) : quelle distance par cycle garder pour aller plus vite en tournant plus vite. |
+| `src/scripts/choix-mannequin.ts` | Boutons « Homme, Femme, Enfant » : change le mannequin de toutes les toiles de la page et garde le choix sur l'appareil. |
 | `src/scripts/corps.ts` | Silhouette de profil commune aux simulateurs de coulée et de virage : articulations en mètres, dessin du plus loin au plus proche. |
 | `src/scripts/coulees.ts` | Simulateur de la page « Les coulées » : de la poussée au mur (ou de l'entrée dans l'eau) jusqu'aux 15 m, dans les quatre nages. Modèle : M·dv/dt = −K·v² en glisse ; K dépend de la profondeur (Tor et al.) et de la position. Ondulations : 2,5·(Kréf·vk² − K·v²), vk baissant de 1,5 % par ondulation : l'ondulation devient alors utile sous 1,29 × vk, soit environ 2,1 m/s pour vk = 1,60 m/s, des nageurs nationaux (Lyttle… |
 | `src/scripts/courbe.ts` | Petit traceur de courbes de chronos en SVG (plus haut = plus rapide), partagé par la progression et le comparateur. |

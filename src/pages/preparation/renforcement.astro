@@ -7,6 +7,7 @@ import "../../styles/preparation.css";
 import Tete from "../../components/Tete.astro";
 import NavPrepa from "../../components/NavPrepa.astro";
 import Niveau from "../../components/Niveau.astro";
+import ChoixMannequin from "../../components/ChoixMannequin.astro";
 import Etudes from "../../components/Etudes.astro";
 import { langueDe, traducteur } from "../../lib/i18n";
 const t = traducteur(langueDe(Astro));
@@ -95,6 +96,7 @@ const PREUVES = [
     <div class="conteneur">
       <h2>{t("Les exercices.", "The exercises.")}</h2>
       <p class="intro">{t("En jaune : la partie du corps qui travaille ou s'étire. Regarde le geste, puis touche « Voir l'erreur » pour repérer le piège, entouré en orange.", "Yellow: the body part that works or stretches. Watch the movement, then tap “Show the mistake” to spot the trap, circled in orange.")}</p>
+      <ChoixMannequin calculs={false} />
       <div class="filtres">
         <div class="choix" role="group" aria-label={t("Partie du corps", "Body part")}>{FAMILLES.map(([id, n], i) => <button type="button" class="pastille" data-famille={id} aria-pressed={i ? "false" : "true"}>{n}</button>)}</div>
         <div class="choix" role="group" aria-label={t("Matériel", "Equipment")}>{MATERIEL.map(([id, n], i) => <button type="button" class="pastille" data-materiel={id} aria-pressed={i ? "false" : "true"}>{n}</button>)}</div>

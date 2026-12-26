@@ -5,6 +5,7 @@ import Base from "../../layouts/Base.astro";
 import "../../styles/technique.css";
 import Tete from "../../components/Tete.astro";
 import Niveau from "../../components/Niveau.astro";
+import ChoixMannequin from "../../components/ChoixMannequin.astro";
 import Optimum from "../../components/Optimum.astro";
 import NavNages from "../../components/NavNages.astro";
 import Essentiel from "../../components/Essentiel.astro";
@@ -103,6 +104,7 @@ const SOURCES = [
     <div class="conteneur">
       <h2>{t("Le virage au ralenti.", "The turn in slow motion.")}</h2>
       <p class="choix" role="group" aria-label={t("Type de virage", "Type of turn")} style="margin-top:1rem">{GENRES.map(([id, n]) => <button type="button" class="pastille" data-genre={id} aria-pressed={String(id === "crawl")}>{n}</button>)}</p>
+      <ChoixMannequin />
       <div class="ecrans ecrans--un" id="ecrans"><figure class="ecran"><canvas id="c-virage" role="img" aria-label={t("Nageur animé qui vire au mur, vu de profil", "Animated swimmer turning at the wall, side view")}></canvas><figcaption id="o-etape"></figcaption></figure></div>
       <div class="lecture">
         <button type="button" class="pastille" id="b-joue">⏸ Pause</button>
