@@ -1,9 +1,9 @@
 ---
 /** Fond animé : lumière sous l'eau (caustiques) en WebGL, avec repli en dégradé CSS. De temps en temps, un nageur passe en coulée. */
-interface Props { intensite?: number }
-const { intensite = 1 } = Astro.props;
+interface Props { intensite?: number; haut?: boolean }
+const { intensite = 1, haut = false } = Astro.props; // haut : sur grand écran, le nageur passe au-dessus du contenu
 ---
-<div class="eau" data-intensite={intensite}>
+<div class="eau" data-intensite={intensite} data-haut={haut ? "" : undefined}>
   <canvas class="eau__toile" aria-hidden="true"></canvas>
   <div class="eau__voile" aria-hidden="true"></div>
   <div class="eau__bulles" aria-hidden="true">
@@ -11,10 +11,11 @@ const { intensite = 1 } = Astro.props;
   </div>
 </div>
 <script>
+  import { dessinerNageur } from "../scripts/nageur-eau";
   const FRAG = `
 precision highp float;
 uniform vec2 r; uniform float t; uniform float k; uniform vec2 m;
-uniform vec4 nz; uniform float np; uniform float na; // nageur : tête (x, y), longueur, sens ; phase des ondulations ; opacité
+uniform vec4 nz; uniform float np; uniform float na; uniform sampler2D nt; // nageur : tête (x, y), longueur, sens ; hauteur des pieds ; opacité
 vec2 h(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return -1. + 2. * fract(sin(p) * 43758.5453); }
 float n(vec2 p){
   vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
@@ -27,49 +28,7 @@ float crete(vec2 p, float t){
   return v;
 }
 
-// Nageur en coulée dauphin, s = 0 au bout des doigts, 1 aux orteils. Haut du corps : légère ondulation ; jambes :
-// chaîne articulée hanche (s = .6) → genou (.79) → cheville (.91) → orteils. Angles positifs vers le dos (le haut).
-float tronc(float s, float ph){ return .018 * smoothstep(.22, .6, s) * sin(6.2832 * .9 * s - ph); }
-float ondule(float s, float ph){
-  if (s <= .6) return tronc(s, ph);
-  float yh = tronc(.6, ph);
-  float a0 = atan((tronc(.6, ph) - tronc(.59, ph)) / .01);
-  float a1 = a0 + .2 * sin(ph - 1.);                       // cuisses : battement depuis la hanche
-  float a2 = a1 + .42 * (.5 + .5 * sin(ph - 2.3));           // genou : ne plie que vers le haut, puis claque
-  float a3 = a2 + .32 * sin(ph - 3.2) - .12;                // cheville : fouet des pieds, pointes tendues
-  float y = yh + (min(s, .79) - .6) * tan(a1);
-  if (s > .79) y += (min(s, .91) - .79) * tan(a2);
-  if (s > .91) y += (s - .91) * tan(a3);
-  return y;
-}
-// Cosinus de la pente locale : garde l'épaisseur des segments inclinés
-float pente(float s, float ph){ float m = (ondule(s + .003, ph) - ondule(s - .003, ph)) / .006; return inversesqrt(1. + m * m); }
-// Demi-épaisseurs côté dos (x) et côté ventre (y), en longueurs de corps
-vec2 profil(float s){
-  vec2 e = vec2(.004);                                                // bout des doigts
-  e = mix(e, vec2(.015, .013), smoothstep(.0, .06, s));               // mains, avant-bras
-  e = mix(e, vec2(.020, .016), smoothstep(.12, .2, s));               // bras qui serrent la tête
-  e = mix(e, vec2(.030, .050), smoothstep(.2, .26, s));               // tête sous les bras
-  e = mix(e, vec2(.024, .030), smoothstep(.28, .32, s));              // nuque, cou
-  e = mix(e, vec2(.052, .058), smoothstep(.31, .40, s));              // omoplates, poitrine
-  e = mix(e, vec2(.036, .047), smoothstep(.42, .53, s));              // creux des reins, ventre
-  e = mix(e, vec2(.052, .040), smoothstep(.54, .61, s));              // fessiers, bassin
-  e = mix(e, vec2(.036, .038), smoothstep(.62, .72, s));              // cuisses
-  e = mix(e, vec2(.025, .022), smoothstep(.74, .79, s));              // genoux
-  e = mix(e, vec2(.031, .022), smoothstep(.79, .85, s));              // mollets
-  e = mix(e, vec2(.012, .013), smoothstep(.86, .91, s));              // chevilles
-  e = mix(e, vec2(.016, .010), smoothstep(.91, .95, s));              // pieds tendus
-  e = mix(e, vec2(.004, .003), smoothstep(.96, 1., s));               // orteils
-  return e;
-}
-// Distance signée à une forme (ligne ondulante + profil), sur [a, b] seulement
-float forme(float s, float yl, float ph, float lag, float dy0, float a, float b, float maigre){
-  float sc = clamp(s, a, b);
-  float dy = yl - ondule(sc, ph + lag) - dy0;
-  vec2 p = profil(sc) * maigre;
-  float e = dy > 0. ? p.x : p.y;
-  return s == sc ? abs(dy) * pente(sc, ph + lag) - e : length(vec2(s - sc, dy)) - e;
-}
+vec4 dans(vec2 p){ return p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1. ? vec4(0.) : texture2D(nt, p); }
 void main(){
   vec2 uv = gl_FragCoord.xy / r.y;
   vec2 q = gl_FragCoord.xy / r;
@@ -89,43 +48,23 @@ void main(){
     float s = -d0.x * nz.w / nz.z;
     float yl = d0.y / nz.z;
     if (s > -.1 && s < 2.6 && abs(yl) < .5) {
-      float flou = .006 + .004 / max(nz.z, .2);
+      // Le nageur est une image du mannequin, redessinée à chaque pas (nageur-eau.ts)
+      vec2 tx = vec2(nz.w > 0. ? 1.2 - s : s + .1, yl) / vec2(1.3, .4875) + vec2(0., .5);
+      vec4 corps = dans(tx);
       // Ombre portée vers le fond : la lumière vient de la surface
-      float sc0 = clamp(s, 0., 1.);
-      float sous = yl - ondule(sc0, np);
-      float ombre = smoothstep(.12, .4, s) * (1. - smoothstep(.85, 1.05, s)) * smoothstep(0., -.05, sous) * exp(max(-sous, 0.) * -5.);
-      col *= 1. - .28 * ombre * na;
-      // Côté opposé (derrière, plus sombre) : bras décalé, jambe en léger retard
-      float brasLoin = forme(s, yl, np, 0., .009, 0., .3, .85);
-      float jambeLoin = forme(s, yl, np, -.1, .009, .63, 1., .9);
-      float loin = 1. - smoothstep(-flou, flou, min(brasLoin, jambeLoin));
-      col = mix(col, vec3(.004, .012, .03), loin * .7 * na);
-      // Côté proche : corps entier, modelé éclairé par le haut
-      float sc = clamp(s, 0., 1.);
-      float dy = yl - ondule(sc, np);
-      vec2 p = profil(sc);
-      float e = dy > 0. ? p.x : p.y;
-      float dist = s == sc ? abs(dy) * pente(sc, np) - e : length(vec2(s - sc, dy)) - e;
-      float corps = 1. - smoothstep(-flou, flou, dist);
-      float ny = clamp(dy / max(e, .001), -1., 1.);                    // -1 ventre … 1 dos
-      float lum = .25 + .75 * smoothstep(-1., 1.2, ny);
-      vec3 peau = mix(vec3(.004, .016, .045), vec3(.05, .15, .27), lum);
-      // Bonnet (couleur du club, éteinte par l'eau) et maillot sombre
-      // Bonnet arrondi : couvre le crâne (avant et dessus de la tête), pas la nuque
-      float bonnet = (1. - smoothstep(.0, .012, length(vec2((sc - .245) * 1.25, dy - .006)) - .042)) * smoothstep(.2, .215, sc);
-      float maillot = smoothstep(.535, .545, sc) * (1. - smoothstep(.63, .64, sc));
-      // Bonnet noir en latex, reflet discret
-      peau = mix(peau, vec3(.006, .008, .012) + vec3(.1, .16, .2) * pow(lum, 6.) * .35, bonnet);
-      peau = mix(peau, vec3(.01, .015, .035) + vec3(.05, .1, .16) * pow(lum, 3.), maillot * .9);
-      col = mix(col, peau, corps * .9 * na);
-      // Caustiques qui glissent sur le dos, liseré de lumière sur l'arête supérieure
-      col += lagon * c * corps * smoothstep(0., 1., ny) * (1. - bonnet) * .35 * na * k;
-      float liseret = (1. - smoothstep(0., .011, abs(dist))) * step(0., dy) * smoothstep(.3, .36, sc) * (1. - smoothstep(.9, 1., sc));
-      col += vec3(.5, .88, 1.) * liseret * (.25 + .55 * c) * na * k;
+      float ombre = (dans(tx + vec2(.0, .1)).a + dans(tx + vec2(.012, .16)).a + dans(tx + vec2(-.012, .22)).a) / 3.;
+      col *= 1. - .3 * ombre * na;
+      // L'eau éteint les couleurs, surtout le rouge ; le corps reste plus sombre que le texte posé dessus
+      vec3 peau = corps.rgb * vec3(.5, .68, .8) + vec3(.0, .02, .055) * corps.a;
+      col = mix(col, peau / max(corps.a, .001), corps.a * .96 * na);
+      // Caustiques qui glissent sur la peau, plus fortes côté surface
+      float dessus = corps.a - dans(tx + vec2(0., .035)).a;
+      float clair = dot(corps.rgb, vec3(.33));
+      col += lagon * c * clair * .4 * na * k + vec3(.5, .88, 1.) * max(dessus, 0.) * (.18 + .4 * c) * na * k;
       // Sillage : remous derrière les pieds
       float sw = max(s - 1., 0.);
-      float sillage = step(1., s) * exp(-sw * 2.) * exp(-pow(dy / (.03 + sw * .14), 2.));
-      float bouillon = .55 + .45 * n(vec2(s * 16. + np * .5, yl * 34.));
+      float sillage = smoothstep(.98, 1.06, s) * exp(-sw * 2.) * exp(-pow((yl - np) / (.03 + sw * .14), 2.));
+      float bouillon = .55 + .45 * n(vec2(s * 16. + t * 5., yl * 34.));
       col += vec3(.45, .85, 1.) * sillage * bouillon * .18 * na * k;
     }
     // Bulles laissées sur place derrière lui (cellules fixes dans l'eau), qui remontent en vieillissant
@@ -167,6 +106,11 @@ void main(){
     gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const uR = gl.getUniformLocation(prog, "r"), uT = gl.getUniformLocation(prog, "t"), uK = gl.getUniformLocation(prog, "k"), uM = gl.getUniformLocation(prog, "m");
     const uNz = gl.getUniformLocation(prog, "nz"), uNp = gl.getUniformLocation(prog, "np"), uNa = gl.getUniformLocation(prog, "na");
+    // Toile du nageur, envoyée à la carte graphique seulement pendant son passage
+    const image = document.createElement("canvas"); image.width = 768; image.height = 288; const pinceau = image.getContext("2d")!;
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    for (const [q, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, q, x);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
     // Passages du nageur : hauteur, sens, taille et vitesse tirés au hasard, un premier assez vite puis toutes les 10 à 25 s
     const hasard = (a: number, b: number) => a + Math.random() * (b - a);
     let nageur: null | { debut: number; duree: number; x0: number; dx: number; y: number; L: number; sens: number } = null;
@@ -176,7 +120,7 @@ void main(){
       if (!nageur && now > prochain) {
         const sens = Math.random() < .5 ? 1 : -1, L = (innerWidth < 700 ? .36 : .46) * hasard(.85, 1.15);
         const x0 = sens > 0 ? -.05 : aspect + .05, x1 = sens > 0 ? aspect + L * 2.6 : -L * 2.6;
-        nageur = { debut: now, x0, dx: x1 - x0, y: hasard(.28, .68), L, sens, duree: (Math.abs(x1 - x0) / hasard(.38, .55)) * 1000 };
+        nageur = { debut: now, x0, dx: x1 - x0, y: racine.dataset.haut !== undefined && innerWidth > 1000 ? hasard(.74, .78) : hasard(.28, .68), L, sens, duree: (Math.abs(x1 - x0) / hasard(.38, .55)) * 1000 };
       }
       if (!nageur) { gl!.uniform4f(uNz, 0, 0, 0, 1); return; }
       const p = (now - nageur.debut) / nageur.duree;
@@ -184,7 +128,8 @@ void main(){
       // Coulée : départ rapide qui ralentit un peu, légère remontée
       const av = .7 * p + .3 * (1 - (1 - p) * (1 - p));
       gl!.uniform4f(uNz, nageur.x0 + nageur.dx * av, nageur.y + .04 * p, nageur.L, nageur.sens);
-      gl!.uniform1f(uNp, ((now - nageur.debut) / 1000) * 6.2832 * 1.7);
+      gl!.uniform1f(uNp, dessinerNageur(pinceau, ((now - nageur.debut) / 1000) * 6.2832 * 1.7, nageur.sens));
+      gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, gl!.RGBA, gl!.UNSIGNED_BYTE, image);
       gl!.uniform1f(uNa, Math.min(1, p * 8, (1 - p) * 6) * .9);
     };
     gl.uniform1f(uK, Number(racine.dataset.intensite ?? 1));

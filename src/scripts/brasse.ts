@@ -146,7 +146,7 @@ function dessinerArriere() {
   const el = $<HTMLCanvasElement>("#c-arriere"); if (!el.clientWidth) return;
   const { g, w, h } = preparer(el), e = Math.min(w / 1.7, h / .95) / Math.max(1, r.m.taille / 180), v: Vue = { g, e, ox: w / 2, oy: h * .4 }, surface = eau({ ...v, oy: v.oy + .07 * e }, w, h, avance), S = posture(), l = .2 * S.h, d = r.defaut;
   for (const s of [1, -1]) { const E = (p: P3): Pt => [s * p[1], S.ep[1] + p[2]]; M.bras(v, [s * (l - .03), S.ep[1]], E(S.co), E(S.ma), { coul: M.LOIN, avant: M.effort(S.fb, true) }); }
-  const [tx, ty] = px(v, [0, S.ep[1] + .1]); g.fillStyle = M.BONNET_BLANC; g.beginPath(); g.arc(tx, ty, .1 * e, 0, TAU); g.fill();
+  const [tx, ty] = px(v, [0, S.ep[1] + .1]); g.fillStyle = M.BONNET; g.strokeStyle = M.BORD; g.lineWidth = 1.6; g.beginPath(); g.arc(tx, ty, .1 * e, 0, TAU); g.fill(); g.stroke();
   M.busteFace(v, [0, S.ep[1]], l + .01, .12, 0); M.busteFace(v, [0, S.ha[1]], .175, .12, 0, M.TISSU);
   for (const s of [1, -1]) {
     const L = s > 0 ? S : S.autre, J = (p: P3, k = 0): Pt => [s * p[1], S.ha[1] + p[2] - k], ch = J(L.ch, .01), or = J(L.or, .035);

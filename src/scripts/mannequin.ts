@@ -1,11 +1,13 @@
 /**
  * Mannequin commun aux simulateurs /nages : membres galbés, mains, pieds, buste, tête de profil ou de face, avec volume et contour.
  * Tout est en mètres, y vers le haut. « sens » : +1 ventre vers le fond (nageur vers la droite), -1 sur le dos, valeurs intermédiaires quand le corps vrille.
- * Le jaune est réservé à ce qui propulse : le bonnet est blanc.
+ * Le jaune est réservé à ce qui propulse : le bonnet est celui du club, en silicone noir avec le logo argenté.
  */
 import { px, PEAU, SOLEIL, LAGON, TAU, type Pt, type Vue } from "./nage";
 
-export const LOIN = "#a07a72", BONNET_BLANC = "#f2f6fb", TISSU = "#1a2440", TISSU_LOIN = "#121a30", CONTOUR = "rgba(38,16,24,.6)";
+export const LOIN = "#a07a72", BONNET = "#12151b", BORD = "rgba(206,218,236,.85)", TISSU = "#1a2440", TISSU_LOIN = "#121a30", CONTOUR = "rgba(38,16,24,.6)";
+/** Logo du bonnet (même dessin que le bonnet silicone de la boutique). Une fois chargé, les toiles arrêtées se redessinent */
+const LOGO = new Image(); LOGO.onload = () => dispatchEvent(new Event("resize")); LOGO.src = "/nages/logo-bonnet.png";
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const entre = (a: Pt, b: Pt, k: number): Pt => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
 /** Mélange de deux couleurs #rrggbb */
@@ -119,8 +121,12 @@ export function tete(v: Vue, c: Pt, deg: number, o: { sens?: number; tourne?: nu
   // Bonnet : du front à la nuque ; il couvre tout quand le visage est de l'autre côté
   const front = tourne < 0 ? lerp(.062, -.09, t) : .062, nuque = lerp(-.055, tourne < 0 ? -.07 : .05, t);
   const bon = new Path2D(); bon.moveTo(...Q(front, .16)); bon.quadraticCurveTo(...Q(lerp(.035, tourne < 0 ? -.085 : .075, t), 0), ...Q(nuque, -.16)); bon.lineTo(...Q(.2, -.16)); bon.lineTo(...Q(.2, .16)); bon.closePath();
-  g.fillStyle = BONNET_BLANC; g.fill(bon); g.strokeStyle = "rgba(38,16,24,.35)"; g.lineWidth = .007 * v.e; g.stroke(bon);
-  g.strokeStyle = LAGON; g.lineWidth = .016 * v.e; g.beginPath(); g.moveTo(...Q(.14, -.02)); g.quadraticCurveTo(...Q(.09, -.06), ...Q(.02, -.12)); g.stroke();
+  g.fillStyle = BONNET; g.fill(bon); g.strokeStyle = "rgba(206,218,236,.3)"; g.lineWidth = .006 * v.e; g.stroke(bon);
+  // Liseré clair : le bonnet noir reste lisible sur le fond sombre, dans l'eau comme dehors
+  g.save(); g.clip(bon); g.strokeStyle = BORD; g.lineWidth = Math.max(1.6, .014 * v.e); g.stroke(p);
+  const large = Math.cos((t * Math.PI) / 2);
+  if (LOGO.complete && LOGO.naturalWidth && large > .3) { const [X, Y] = Q(.052, -.022 - .05 * t), l = .148 * k * v.e; g.translate(X, Y); g.rotate(Math.PI / 2 - a); g.scale(large, 1); g.drawImage(LOGO, -l / 2, -l * .19, l, l * .38); }
+  g.restore();
   g.strokeStyle = "rgba(60,30,60,.16)"; g.lineWidth = .05 * v.e; g.beginPath(); const bas = s > 0 ? -.1 : .1; g.moveTo(...Q(.1, -bas)); g.lineTo(...Q(-.03, -bas)); if (Math.abs(Math.sin(a)) < .5) g.stroke();
   if (tourne > -.45) {
     const y = lerp(.082, .036, t), ell = (x: number, f: number, rx: number, ry: number, coul: string) => { const [X, Y] = Q(x, f); g.fillStyle = coul; g.beginPath(); g.ellipse(X, Y, rx * v.e, ry * v.e, -a, 0, TAU); g.fill(); };
@@ -156,8 +162,9 @@ export function busteFace(v: Vue, c: Pt, l: number, ep: number, r: number, coul 
 /** Tête de face. vis : décalage du visage sur le côté ; leve : visage relevé vers nous ; null : seul le bonnet se voit */
 export function teteFace(v: Vue, c: Pt, vis: number | null, leve = 0, bouche = 0) {
   const g = v.g, o = lisser(v, Array.from({ length: 16 }, (_, i): Pt => [c[0] + Math.cos((i / 16) * TAU) * .1, c[1] + Math.sin((i / 16) * TAU) * .118])), ell = (x: number, y: number, rx: number, ry: number, s: string) => { const [X, Y] = px(v, [c[0] + x, c[1] + y]); g.fillStyle = s; g.beginPath(); g.ellipse(X, Y, rx * v.e, ry * v.e, 0, 0, TAU); g.fill(); };
-  volume(v, o, BONNET_BLANC, [c, [c[0] + .001, c[1]]], .1); g.save(); g.clip(o);
-  g.strokeStyle = LAGON; g.lineWidth = .014 * v.e; g.beginPath(); g.moveTo(...px(v, [c[0] - (vis ?? 0) * .6, c[1] + .13])); g.lineTo(...px(v, [c[0] - (vis ?? 0) * .3, c[1] - (vis === null ? .13 : 0)])); g.stroke();
+  volume(v, o, BONNET, [c, [c[0] + .001, c[1]]], .1); g.save(); g.clip(o);
+  g.strokeStyle = BORD; g.lineWidth = Math.max(1.6, .014 * v.e); g.stroke(o);
+  g.strokeStyle = "rgba(206,218,236,.35)"; g.lineWidth = .01 * v.e; g.beginPath(); g.moveTo(...px(v, [c[0] - (vis ?? 0) * .6, c[1] + .13])); g.lineTo(...px(v, [c[0] - (vis ?? 0) * .3, c[1] - (vis === null ? .13 : 0)])); g.stroke();
   if (vis !== null) {
     const y = -.175 + .14 * leve; ell(vis, y, .08, .08, PEAU);
     for (const s of [1, -1]) { ell(vis + s * .031, y + .036, .023, .017, "#0b1020"); ell(vis + s * .031 - .004, y + .04, .009, .006, "rgba(0,224,255,.75)"); }
